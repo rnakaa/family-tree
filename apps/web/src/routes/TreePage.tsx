@@ -22,7 +22,14 @@ import { getLocale } from '@/paraglide/runtime.js';
 
 const EXPANDED_KEY = 'family-tree.expandedParents';
 
-export function TreePage({ me }: { me: SessionUser }) {
+export function TreePage({
+  me,
+  focusPersonId,
+}: {
+  me: SessionUser;
+  /** 年表や地図から「この人」を指定して開かれたとき。 */
+  focusPersonId?: string | null;
+}) {
   const queryClient = useQueryClient();
   const [settings] = useDisplaySettings();
   const [selected, setSelected] = useState<string | null>(null);
@@ -102,6 +109,15 @@ export function TreePage({ me }: { me: SessionUser }) {
     },
     [openPerson],
   );
+
+  // 年表や地図から来たときは、その人を開いて寄る。1回だけ。
+  const focused = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusPersonId || !layout || focused.current === focusPersonId) return;
+    focused.current = focusPersonId;
+    setSelected(focusPersonId);
+    canvas.current?.focusPerson(focusPersonId);
+  }, [focusPersonId, layout]);
 
   const canEdit = roleAtLeast(me.role, 'editor');
   const selectedName = useMemo(() => {

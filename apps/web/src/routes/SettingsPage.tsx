@@ -45,7 +45,7 @@ export function SettingsPage({ me }: { me: SessionUser }) {
     <main className="mx-auto w-full max-w-2xl px-5 py-6 pb-24">
       <header className="mb-6 flex items-center gap-3">
         <Button variant="ghost" size="icon" asChild aria-label={m.back()}>
-          <Link to="/">
+          <Link to="/" search={{ person: undefined }}>
             <ArrowLeft className="size-5" aria-hidden />
           </Link>
         </Button>

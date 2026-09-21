@@ -140,6 +140,50 @@ const femaleRomaji = [
   'Riko',
 ];
 
+/** デモ用の地名。年表と地図で使う。緯度経度は各市の中心あたり。 */
+const demoPlaces = [
+  { name: '長野県 諏訪市', address: '長野県諏訪市', lat: 36.0392, lng: 138.1146 },
+  { name: '東京都 世田谷区', address: '東京都世田谷区', lat: 35.6464, lng: 139.6533 },
+  { name: '大阪府 大阪市', address: '大阪府大阪市北区', lat: 34.6937, lng: 135.5023 },
+  { name: '北海道 札幌市', address: '北海道札幌市中央区', lat: 43.0618, lng: 141.3545 },
+  { name: '福岡県 福岡市', address: '福岡県福岡市博多区', lat: 33.5904, lng: 130.4017 },
+  { name: '愛知県 名古屋市', address: '愛知県名古屋市中区', lat: 35.1815, lng: 136.9066 },
+  { name: '京都府 京都市', address: '京都府京都市中京区', lat: 35.0116, lng: 135.7681 },
+  { name: '宮城県 仙台市', address: '宮城県仙台市青葉区', lat: 38.2682, lng: 140.8694 },
+  { name: '広島県 広島市', address: '広島県広島市中区', lat: 34.3853, lng: 132.4553 },
+  { name: '沖縄県 那覇市', address: '沖縄県那覇市', lat: 26.2124, lng: 127.6809 },
+  { name: '新潟県 長岡市', address: '新潟県長岡市', lat: 37.4461, lng: 138.8512 },
+  { name: '静岡県 浜松市', address: '静岡県浜松市中央区', lat: 34.7108, lng: 137.7261 },
+] as const;
+
+/** 墓所。寺社名と区画も入れて、地図のピンから行き方が分かるようにする。 */
+const demoGraves = [
+  {
+    name: '法泉寺（諏訪）',
+    address: '長野県諏訪市湖南',
+    lat: 36.047,
+    lng: 138.103,
+    temple: '法泉寺',
+    section: '第3区 12番',
+  },
+  {
+    name: '豪徳寺（世田谷）',
+    address: '東京都世田谷区豪徳寺',
+    lat: 35.6486,
+    lng: 139.648,
+    temple: '豪徳寺',
+    section: '西側 A-7',
+  },
+  {
+    name: '大徳寺（京都）',
+    address: '京都府京都市北区紫野',
+    lat: 35.044,
+    lng: 135.746,
+    temple: '大徳寺',
+    section: '本坊裏 4番',
+  },
+] as const;
+
 /** 毎回同じデモデータになるよう、乱数は固定の種から作る。 */
 function makeRandom(seed: number) {
   let state = seed >>> 0;
@@ -274,7 +318,10 @@ function buildFamily(target = 200): Built {
           birthYear,
           birthMonth: twin ? kids[i - 1]!.birthDate!.month : undefined,
           birthDay: twin ? kids[i - 1]!.birthDate!.day : undefined,
-          deathYear: dies ? birthYear + 70 + Math.floor(random() * 20) : undefined,
+          // 「没年 = 生年+70〜89」が今年を超えないようにする。年表に未来が並ぶため。
+          deathYear: dies
+            ? Math.min(currentYear - 1, birthYear + 70 + Math.floor(random() * 20))
+            : undefined,
           generation,
         });
         if (twin) kid.birthTime = `0${6 + i}:1${i}`;
@@ -298,11 +345,16 @@ function buildFamily(target = 200): Built {
           surname: 1 + Math.floor(random() * (surnames.length - 1)),
           gender: kid.gender === '男性' ? '女性' : '男性',
           birthYear: kid.birthDate!.year + Math.floor(random() * 6) - 2,
-          deathYear: !kid.isLiving && chance(0.5) ? kid.deathDate!.year + 3 : undefined,
+          deathYear:
+            !kid.isLiving && chance(0.5)
+              ? Math.min(currentYear - 1, kid.deathDate!.year + 3)
+              : undefined,
           generation,
         });
         persons.push(spouse);
         const marriageYear = kid.birthDate!.year + 24 + Math.floor(random() * 6);
+        // まだ起きていない出来事は作らない（年表に未来が並んでしまうため）。
+        if (marriageYear > currentYear) continue;
         const divorced = chance(0.08);
         const unionId = uuidv7();
         unions.push({
@@ -312,14 +364,14 @@ function buildFamily(target = 200): Built {
           type: 'marriage',
           startDate: ambiguous(marriageYear, 5, 12),
           startSort: sortOf(ambiguous(marriageYear, 5, 12)),
-          endDate: divorced ? ambiguous(marriageYear + 9) : null,
-          endSort: divorced ? sortOf(ambiguous(marriageYear + 9)) : null,
+          endDate: divorced ? ambiguous(Math.min(currentYear, marriageYear + 9)) : null,
+          endSort: divorced ? sortOf(ambiguous(Math.min(currentYear, marriageYear + 9))) : null,
           endReason: divorced ? 'divorce' : null,
         });
         next.push({ person: kid, spouse, unionId });
 
         // 離婚した人は再婚する。「元配偶者・本人・現配偶者」の並びを確かめられる。
-        if (divorced && persons.length < target) {
+        if (divorced && persons.length < target && marriageYear + 12 <= currentYear) {
           const second = makePerson({
             surname: 1 + Math.floor(random() * (surnames.length - 1)),
             gender: spouse.gender === '男性' ? '女性' : '男性',
@@ -440,7 +492,66 @@ async function main(): Promise<void> {
     return new Map<string, { photoId: string; key: string; bytes: number }>();
   });
 
+  // 年表と地図のために、場所・住まい・墓所も入れる。
+  const placeRows = demoPlaces.map((place) => ({ id: uuidv7(), ...place }));
+  const graveRows = demoGraves.map((grave) => ({
+    id: uuidv7(),
+    name: grave.name,
+    address: grave.address,
+    lat: grave.lat,
+    lng: grave.lng,
+  }));
+  const factRows: (typeof schema.personFacts.$inferInsert)[] = [];
+  const burialRows: (typeof schema.burials.$inferInsert)[] = [];
+
+  built.persons.forEach((person, index) => {
+    const birthPlace = placeRows[index % placeRows.length]!;
+    person.birthPlaceId = birthPlace.id;
+
+    // 3人に2人くらいは、引っ越した先を1〜2件持たせる。
+    const moves = index % 3 === 0 ? 0 : 1 + (index % 2);
+    const bornIn = person.birthDate?.year ?? 1950;
+    for (let i = 0; i < moves; i++) {
+      const place = placeRows[(index * 5 + i * 3 + 1) % placeRows.length]!;
+      const from = ambiguous(Math.min(2024, bornIn + 20 + i * 15));
+      const to = i === moves - 1 ? null : ambiguous(Math.min(2025, bornIn + 34 + i * 15));
+      factRows.push({
+        id: uuidv7(),
+        personId: person.id!,
+        kind: 'residence',
+        title: place.name,
+        placeId: place.id,
+        fromDate: from,
+        fromSort: sortOf(from),
+        toDate: to,
+        toSort: sortOf(to),
+        position: i,
+      });
+    }
+
+    if (!person.isLiving) {
+      const grave = graveRows[index % graveRows.length]!;
+      const source = demoGraves[index % demoGraves.length]!;
+      person.deathPlaceId = placeRows[(index * 7) % placeRows.length]!.id;
+      burialRows.push({
+        id: uuidv7(),
+        personId: person.id!,
+        placeId: grave.id,
+        templeName: source.temple,
+        section: source.section,
+        directions: '最寄り駅からバス10分、山門を入って右手の道を進みます。',
+      });
+    }
+  });
+
+  // 挙式場所も少し入れておくと、年表の婚姻に場所が付く。
+  built.unions.forEach((union, index) => {
+    if (index % 4 !== 0) return;
+    union.ceremonyPlaceId = placeRows[(index * 3) % placeRows.length]!.id;
+  });
+
   await db.transaction(async (tx) => {
+    await tx.insert(schema.places).values([...placeRows, ...graveRows]);
     if (avatars.size > 0) {
       await tx.insert(schema.photos).values(
         [...avatars.values()].map((avatar) => ({
@@ -478,6 +589,14 @@ async function main(): Promise<void> {
           })),
       );
     }
+    for (let i = 0; i < factRows.length; i += 200) {
+      await tx.insert(schema.personFacts).values(factRows.slice(i, i + 200));
+    }
+    if (burialRows.length > 0) {
+      for (let i = 0; i < burialRows.length; i += 200) {
+        await tx.insert(schema.burials).values(burialRows.slice(i, i + 200));
+      }
+    }
     await tx
       .insert(schema.appSettings)
       .values({ id: 'singleton', rootPersonId: built.persons[0]!.id })
@@ -488,7 +607,9 @@ async function main(): Promise<void> {
   });
 
   console.log(
-    `デモの家系図を入れました：人物 ${built.persons.length}人、夫婦 ${built.unions.length}組、親子 ${built.children.length}件`,
+    `デモの家系図を入れました：人物 ${built.persons.length}人、夫婦 ${built.unions.length}組、` +
+      `親子 ${built.children.length}件、場所 ${placeRows.length + graveRows.length}件、` +
+      `住まい ${factRows.length}件、墓所 ${burialRows.length}件`,
   );
   await closeDb();
 }

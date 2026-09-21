@@ -217,6 +217,45 @@ export async function uploadPhoto(file: File, personId?: string): Promise<{ phot
   return { photoId: slot.photoId };
 }
 
+export type TimelineKind =
+  | 'birth'
+  | 'death'
+  | 'marriage'
+  | 'separation'
+  | 'education'
+  | 'occupation'
+  | 'residence'
+  | 'certification'
+  | 'other';
+
+export interface TimelineEvent {
+  id: string;
+  kind: TimelineKind;
+  date: { year: number; month?: number; day?: number; qualifier: string; calendar: string };
+  sort: number;
+  personIds: string[];
+  title?: string | null;
+  placeName?: string | null;
+  reason?: string | null;
+}
+
+export type MarkerKind = 'birth' | 'death' | 'residence' | 'grave' | 'ceremony';
+
+export interface MappedPlace {
+  id: string;
+  name: string;
+  address: string | null;
+  lat: number;
+  lng: number;
+  markers: {
+    kind: MarkerKind;
+    personIds: string[];
+    detail?: string | null;
+    fromYear?: number | null;
+    toYear?: number | null;
+  }[];
+}
+
 export const api = {
   me: () => request<SessionUser>('/me'),
   updateMe: (input: UpdateMeInput) =>
@@ -327,6 +366,12 @@ export const api = {
 
   exportGedcomUrl: (privatizeLiving: boolean) =>
     `${base}/export/gedcom?privatizeLiving=${privatizeLiving}`,
+  timeline: () =>
+    request<{ events: TimelineEvent[]; range: { from: number | null; to: number | null } }>(
+      '/timeline',
+    ),
+  placeMap: () => request<{ places: MappedPlace[] }>('/places/map'),
+
   audit: (entityType: string, entityId: string) =>
     request<AuditEntry[]>(
       `/audit?entityType=${encodeURIComponent(entityType)}&entityId=${encodeURIComponent(entityId)}&limit=50`,

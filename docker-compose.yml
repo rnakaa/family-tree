@@ -154,6 +154,8 @@ services:
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-localhost:8443}
       ACME_EMAIL: ${ACME_EMAIL:-admin@example.com}
+      # 地図タイルの配信元。自前で立てる場合はここも合わせて変える。
+      MAP_TILE_ORIGIN: ${MAP_TILE_ORIGIN:-https://tile.openstreetmap.org}
     ports:
       - '${HTTP_PORT:-8081}:80'
       - '${HTTPS_PORT:-8443}:443'

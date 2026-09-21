@@ -21,6 +21,7 @@ import { questionRoutes } from './routes/questions.js';
 import { searchRoutes } from './routes/search.js';
 import { treeRoutes } from './routes/tree.js';
 import { unionRoutes } from './routes/unions.js';
+import { viewRoutes } from './routes/views.js';
 
 export function createApp() {
   const app = new Hono<{ Variables: AppVariables }>();
@@ -79,6 +80,7 @@ export function createApp() {
   guarded.route('/', answerRoutes);
   guarded.route('/', searchRoutes);
   guarded.route('/', kinshipRoutes);
+  guarded.route('/', viewRoutes);
   guarded.route('/', gedcomRoutes);
   guarded.route('/', adminRoutes);
   guarded.route('/', eventRoutes);

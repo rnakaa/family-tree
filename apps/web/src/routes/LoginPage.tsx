@@ -28,7 +28,7 @@ export function LoginPage() {
       return;
     }
     await queryClient.invalidateQueries();
-    await navigate({ to: '/' });
+    await navigate({ to: '/', search: { person: undefined } });
   }
 
   return (

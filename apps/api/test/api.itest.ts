@@ -205,3 +205,44 @@ describe('ログイン試行の制限（要件5章）', () => {
     expect(row?.disabledAt ?? null).toBeNull();
   });
 });
+
+describe('年表と地図（要件6章）', () => {
+  it('年表は古い順で、未来の出来事を含まない', async () => {
+    const response = await request('/api/v1/timeline');
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      events: { sort: number; kind: string; date: { year: number } }[];
+      range: { from: number | null; to: number | null };
+    };
+    expect(body.events.length).toBeGreaterThan(10);
+    const sorts = body.events.map((event) => event.sort);
+    expect(sorts).toEqual([...sorts].sort((a, b) => a - b));
+    expect(body.range.to ?? 0).toBeLessThanOrEqual(new Date().getFullYear());
+    expect(new Set(body.events.map((event) => event.kind))).toContain('birth');
+  });
+
+  it('地図は緯度経度のある場所だけを返す', async () => {
+    const response = await request('/api/v1/places/map');
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      places: { lat: number; lng: number; markers: { kind: string; personIds: string[] }[] }[];
+    };
+    expect(body.places.length).toBeGreaterThan(0);
+    for (const place of body.places) {
+      expect(Number.isFinite(place.lat)).toBe(true);
+      expect(Number.isFinite(place.lng)).toBe(true);
+      // 誰とも結びついていない場所は出さない。
+      expect(place.markers.length).toBeGreaterThan(0);
+    }
+    const kinds = new Set(
+      body.places.flatMap((place) => place.markers.map((marker) => marker.kind)),
+    );
+    expect(kinds).toContain('grave');
+    expect(kinds).toContain('residence');
+  });
+
+  it('ログインしていないと見えない', async () => {
+    expect((await app.request('http://localhost/api/v1/timeline')).status).toBe(401);
+    expect((await app.request('http://localhost/api/v1/places/map')).status).toBe(401);
+  });
+});

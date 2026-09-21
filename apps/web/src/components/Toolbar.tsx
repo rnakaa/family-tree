@@ -1,5 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import {
+  CalendarRange,
+  Frame,
   Locate,
   Map as MapIcon,
   Maximize2,
@@ -114,7 +116,7 @@ export function Toolbar({
             aria-label={m.tree_minimap()}
             className="rounded-full"
           >
-            <MapIcon className="size-5" aria-hidden />
+            <Frame className="size-5" aria-hidden />
           </Button>
         </Hint>
       </div>
@@ -135,6 +137,24 @@ export function Toolbar({
           </Hint>
         </>
       )}
+
+      <span className="mx-0.5 h-6 w-px bg-line" aria-hidden />
+
+      <Hint label={m.nav_timeline()}>
+        <Button variant="ghost" size="icon" asChild className="rounded-full">
+          <Link to="/timeline" aria-label={m.nav_timeline()}>
+            <CalendarRange className="size-5" aria-hidden />
+          </Link>
+        </Button>
+      </Hint>
+
+      <Hint label={m.nav_map()}>
+        <Button variant="ghost" size="icon" asChild className="rounded-full">
+          <Link to="/map" aria-label={m.nav_map()}>
+            <MapIcon className="size-5" aria-hidden />
+          </Link>
+        </Button>
+      </Hint>
 
       <Hint label={m.settings()}>
         <Button variant="ghost" size="icon" asChild className="rounded-full">

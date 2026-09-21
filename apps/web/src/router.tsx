@@ -20,6 +20,14 @@ import { TreePage } from '@/routes/TreePage';
 const SettingsPage = lazy(() =>
   import('@/routes/SettingsPage').then((module) => ({ default: module.SettingsPage })),
 );
+// 年表と地図も、開いたときに読み込む。地図の描画ライブラリは大きいので、
+// 家系図しか見ない人には一切届かないようにしておく。
+const TimelinePage = lazy(() =>
+  import('@/routes/TimelinePage').then((module) => ({ default: module.TimelinePage })),
+);
+const MapPage = lazy(() =>
+  import('@/routes/MapPage').then((module) => ({ default: module.MapPage })),
+);
 
 export interface RouterContext {
   queryClient: QueryClient;
@@ -50,10 +58,41 @@ async function requireSession(context: RouterContext): Promise<SessionUser> {
 const treeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
+  // 年表や地図から「この人」を開けるようにする。
+  validateSearch: (search: Record<string, unknown>) => ({
+    person: typeof search.person === 'string' ? search.person : undefined,
+  }),
   beforeLoad: ({ context }) => requireSession(context),
   component: function Tree() {
     const me = treeRoute.useRouteContext();
-    return <TreePage me={me} />;
+    const { person } = treeRoute.useSearch();
+    return <TreePage me={me} focusPersonId={person ?? null} />;
+  },
+});
+
+const timelineRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/timeline',
+  beforeLoad: ({ context }) => requireSession(context),
+  component: function Timeline() {
+    return (
+      <Suspense fallback={null}>
+        <TimelinePage />
+      </Suspense>
+    );
+  },
+});
+
+const mapRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/map',
+  beforeLoad: ({ context }) => requireSession(context),
+  component: function MapView() {
+    return (
+      <Suspense fallback={null}>
+        <MapPage />
+      </Suspense>
+    );
   },
 });
 
@@ -94,6 +133,8 @@ const inviteRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   treeRoute,
+  timelineRoute,
+  mapRoute,
   settingsRoute,
   loginRoute,
   resetRoute,
