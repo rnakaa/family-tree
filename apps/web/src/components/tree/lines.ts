@@ -1,0 +1,104 @@
+import type { FamilyEdge, MarriageEdge } from '@family-tree/tree-layout';
+
+const CORNER = 7;
+
+export interface FamilyPaths {
+  /** 幹と、きょうだいの横線。 */
+  spine: string;
+  /** 子ごとの枝。養子・継子は破線にする。 */
+  branches: { key: string; d: string; dashed: boolean }[];
+}
+
+/**
+ * 婚姻線の中間から子へ下ろす線を組み立てる（要件 8章「線の形」）。
+ * 曲がり角は半径7pxの角丸、交差箇所は小さな半円でまたぐ。
+ */
+export function familyPaths(edge: FamilyEdge): FamilyPaths {
+  const { originX, originY, stemY, childTopY, left, right, links, hops } = edge;
+  const hasHorizontal = right - left > 1;
+
+  if (!hasHorizontal) {
+    // 子が1人で、親の中間の真下にいる場合はまっすぐ下ろす。
+    const child = links[0];
+    return {
+      spine: `M ${originX} ${originY} L ${originX} ${stemY}`,
+      branches: child
+        ? [
+            {
+              key: child.childNodeId,
+              d: `M ${child.x} ${stemY} L ${child.x} ${childTopY}`,
+              dashed: child.relation !== 'biological',
+            },
+          ]
+        : [],
+    };
+  }
+
+  const childXs = new Set(links.map((link) => round(link.x)));
+  const leftGoesDown = childXs.has(round(left));
+  const rightGoesDown = childXs.has(round(right));
+  const radius = Math.min(CORNER, (right - left) / 2);
+
+  const parts: string[] = [`M ${originX} ${originY} L ${originX} ${stemY}`];
+  parts.push(`M ${left} ${stemY + (leftGoesDown ? radius : -radius)}`);
+  parts.push(`Q ${left} ${stemY} ${left + radius} ${stemY}`);
+
+  // 他の家族の線をまたぐところは小さな半円にして、つながっていないことを示す。
+  let cursor = left + radius;
+  for (const hop of hops) {
+    if (hop <= cursor + 4 || hop >= right - radius - 4) continue;
+    parts.push(`L ${hop - 4} ${stemY}`);
+    parts.push(`A 4 4 0 0 1 ${hop + 4} ${stemY}`);
+    cursor = hop + 4;
+  }
+  parts.push(`L ${right - radius} ${stemY}`);
+  parts.push(`Q ${right} ${stemY} ${right} ${stemY + (rightGoesDown ? radius : -radius)}`);
+
+  const branches = links.map((link) => {
+    const isEnd = round(link.x) === round(left) || round(link.x) === round(right);
+    const from = isEnd ? stemY + radius : stemY;
+    return {
+      key: link.childNodeId,
+      d: `M ${link.x} ${from} L ${link.x} ${childTopY}`,
+      dashed: link.relation !== 'biological',
+    };
+  });
+
+  return { spine: parts.join(' '), branches };
+}
+
+/** 婚姻線。隣り合わない相手は下にずらして、間のアイコンを避ける。 */
+export function marriagePath(edge: MarriageEdge, iconRadius: number): string {
+  const gap = iconRadius + 2;
+  if (edge.drop === 0) {
+    return `M ${edge.x1 + gap} ${edge.y} L ${edge.x2 - gap} ${edge.y}`;
+  }
+  const top = edge.y - edge.drop;
+  const radius = 8;
+  return [
+    `M ${edge.x1} ${top + gap}`,
+    `L ${edge.x1} ${edge.y - radius}`,
+    `Q ${edge.x1} ${edge.y} ${edge.x1 + radius} ${edge.y}`,
+    `L ${edge.x2 - radius} ${edge.y}`,
+    `Q ${edge.x2} ${edge.y} ${edge.x2} ${edge.y - radius}`,
+    `L ${edge.x2} ${top + gap}`,
+  ].join(' ');
+}
+
+/** 離婚を示す、線の上の斜め2本線。 */
+export function divorceMarks(
+  edge: MarriageEdge,
+): { x1: number; y1: number; x2: number; y2: number }[] {
+  const center = (edge.x1 + edge.x2) / 2;
+  const y = edge.y;
+  return [-4, 4].map((offset) => ({
+    x1: center + offset - 4,
+    y1: y + 6,
+    x2: center + offset + 4,
+    y2: y - 6,
+  }));
+}
+
+function round(value: number): number {
+  return Math.round(value * 2) / 2;
+}

@@ -1,0 +1,233 @@
+# 一族ごとに「取得 → .env を書く → make up」で立ち上がる構成（要件 11章）。
+# プロファイル: dev（ホットリロード + Mailpit）/ prod（Caddy + ビルド済みの画面）。
+
+x-api-env: &api-env
+  NODE_ENV: ${NODE_ENV:-production}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  DATABASE_URL: postgres://${POSTGRES_USER:-family}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD を .env に設定してください}@postgres:5432/${POSTGRES_DB:-family_tree}
+  APP_URL: ${APP_URL:-https://localhost:8443}
+  AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET を .env に設定してください（make setup で生成できます）}
+  SESSION_DAYS: ${SESSION_DAYS:-90}
+  SMTP_HOST: ${SMTP_HOST:-mailpit}
+  SMTP_PORT: ${SMTP_PORT:-1025}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_SECURE: ${SMTP_SECURE:-false}
+  MAIL_FROM: ${MAIL_FROM:-家系図 <no-reply@example.com>}
+  S3_ENDPOINT: ${S3_ENDPOINT:-http://garage:3900}
+  S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-}
+  S3_REGION: ${S3_REGION:-garage}
+  S3_BUCKET: ${S3_BUCKET:-family-photos}
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+  S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
+  IMGPROXY_URL: ${IMGPROXY_PUBLIC_URL:-/img}
+  IMGPROXY_KEY: ${IMGPROXY_KEY:-}
+  IMGPROXY_SALT: ${IMGPROXY_SALT:-}
+  MEDIA_URL_TTL: ${MEDIA_URL_TTL:-10800}
+  FAMILY_NAME: ${FAMILY_NAME:-わたしたちの家系図}
+  ACCENT_COLOR: ${ACCENT_COLOR:-#3F5B4A}
+  OTEL_ENABLED: ${OTEL_ENABLED:-false}
+
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  postgres:
+    <<: *restart
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-family}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD を .env に設定してください}
+      POSTGRES_DB: ${POSTGRES_DB:-family_tree}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    ports:
+      - '${POSTGRES_PORT:-127.0.0.1:55433}:5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-family} -d ${POSTGRES_DB:-family_tree}']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  garage:
+    <<: *restart
+    image: dxflrs/garage:v1.0.1
+    environment:
+      GARAGE_ALLOW_WORLD_READABLE_SECRETS: 'true'
+    volumes:
+      - ./infra/garage/garage.toml:/etc/garage.toml:ro
+      - garage-meta:/var/lib/garage/meta
+      - garage-data:/var/lib/garage/data
+    ports:
+      - '${GARAGE_S3_PORT:-127.0.0.1:3902}:3900'
+      - '${GARAGE_ADMIN_PORT:-127.0.0.1:3903}:3903'
+
+  imgproxy:
+    <<: *restart
+    image: darthsim/imgproxy:v3.28
+    environment:
+      IMGPROXY_KEY: ${IMGPROXY_KEY:-}
+      IMGPROXY_SALT: ${IMGPROXY_SALT:-}
+      IMGPROXY_USE_S3: 'true'
+      IMGPROXY_S3_ENDPOINT: ${S3_ENDPOINT:-http://garage:3900}
+      IMGPROXY_S3_REGION: ${S3_REGION:-garage}
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      # EXIFは持ち出さない。AVIF/WebPは受け手に合わせて返す。
+      IMGPROXY_STRIP_METADATA: 'true'
+      IMGPROXY_STRIP_COLOR_PROFILE: 'true'
+      IMGPROXY_ENABLE_AVIF_DETECTION: 'true'
+      IMGPROXY_ENABLE_WEBP_DETECTION: 'true'
+      IMGPROXY_MAX_SRC_RESOLUTION: '50'
+      IMGPROXY_TTL: '86400'
+    depends_on:
+      - garage
+    healthcheck:
+      test: ['CMD', 'imgproxy', 'health']
+      interval: 30s
+      timeout: 5s
+      retries: 5
+
+  migrate:
+    profiles: ['prod']
+    image: ${IMAGE_API:-ghcr.io/rnakaa/family-tree-api:latest}
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment: *api-env
+    command: ['node', 'dist/scripts/migrate.js']
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: 'no'
+
+  api:
+    <<: *restart
+    profiles: ['prod']
+    image: ${IMAGE_API:-ghcr.io/rnakaa/family-tree-api:latest}
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment: *api-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  worker:
+    <<: *restart
+    profiles: ['prod']
+    image: ${IMAGE_API:-ghcr.io/rnakaa/family-tree-api:latest}
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment: *api-env
+    command: ['node', 'dist/worker.js']
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    profiles: ['prod']
+    image: ${IMAGE_WEB:-ghcr.io/rnakaa/family-tree-web:latest}
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    volumes:
+      - web-dist:/srv
+    restart: 'no'
+
+  caddy:
+    <<: *restart
+    profiles: ['prod']
+    image: caddy:2-alpine
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost:8443}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@example.com}
+    ports:
+      - '${HTTP_PORT:-8081}:80'
+      - '${HTTPS_PORT:-8443}:443'
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - web-dist:/srv:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      web:
+        condition: service_completed_successfully
+
+  # --- 開発用 ---------------------------------------------------------------
+
+  api-dev:
+    profiles: ['dev']
+    image: node:22-alpine
+    working_dir: /app
+    environment:
+      <<: *api-env
+      NODE_ENV: development
+      APP_URL: ${APP_URL:-http://localhost:5174}
+    command: sh -c "corepack enable && pnpm install && pnpm --filter @family-tree/api db:migrate && pnpm --filter @family-tree/api dev"
+    volumes:
+      - .:/app
+      - pnpm-store:/root/.local/share/pnpm/store
+    ports:
+      - '${API_PORT:-3001}:3000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  worker-dev:
+    profiles: ['dev']
+    image: node:22-alpine
+    working_dir: /app
+    environment:
+      <<: *api-env
+      NODE_ENV: development
+    command: sh -c "corepack enable && pnpm install && pnpm --filter @family-tree/api dev:worker"
+    volumes:
+      - .:/app
+      - ./backups:/backups
+      - pnpm-store:/root/.local/share/pnpm/store
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web-dev:
+    profiles: ['dev']
+    image: node:22-alpine
+    working_dir: /app
+    environment:
+      VITE_API_URL: ${VITE_API_URL:-http://localhost:3001}
+    command: sh -c "corepack enable && pnpm install && pnpm --filter @family-tree/web dev --host 0.0.0.0"
+    volumes:
+      - .:/app
+      - pnpm-store:/root/.local/share/pnpm/store
+    ports:
+      - '${WEB_PORT:-5174}:5173'
+
+  mailpit:
+    profiles: ['dev']
+    image: axllent/mailpit:latest
+    ports:
+      - '${MAILPIT_PORT:-8026}:8025'
+    environment:
+      MP_MAX_MESSAGES: 500
+
+volumes:
+  postgres-data:
+  garage-meta:
+  garage-data:
+  caddy-data:
+  caddy-config:
+  web-dist:
+  pnpm-store:

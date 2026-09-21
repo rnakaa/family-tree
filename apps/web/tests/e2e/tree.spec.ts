@@ -1,0 +1,85 @@
+import { expect, test } from '@playwright/test';
+import { freeze, openTree } from './helpers';
+
+test.describe('家系図', () => {
+  test.beforeEach(async ({ page }) => {
+    await openTree(page);
+  });
+
+  test('人物のアイコンが並び、線が描かれている', async ({ page }) => {
+    // 画面の外は描かない（要件 8章）ので、まずは見えている分だけを確かめる。
+    await expect(page.locator('.react-flow__node').first()).toBeVisible();
+    expect(await page.locator('.react-flow__node').count()).toBeGreaterThan(1);
+    // 自作の線はビューポート内のSVGに描く。
+    expect(await page.locator('.react-flow__viewport svg path').count()).toBeGreaterThan(0);
+
+    // 全体表示にすると、もっと多くのアイコンが出る。
+    const before = await page.locator('.react-flow__node').count();
+    await page.getByRole('button', { name: '全体', exact: true }).click();
+    await page.waitForTimeout(700);
+    expect(await page.locator('.react-flow__node').count()).toBeGreaterThan(before);
+  });
+
+  test('アイコンをタップすると詳細プロフィールが出る', async ({ page }) => {
+    await page.locator('.react-flow__node').first().click();
+    await expect(page.getByRole('tab', { name: '基本' })).toBeVisible();
+    await page.getByRole('tab', { name: '家族' }).click();
+    await expect(page.getByRole('tab', { name: '家族', selected: true })).toBeVisible();
+  });
+
+  test('名前でさがして、その人へ移動できる', async ({ page }) => {
+    await page.getByRole('button', { name: 'さがす' }).click();
+    const box = page.getByPlaceholder('名前でさがす');
+    await box.fill('やまだ');
+    const first = page.locator('[role="dialog"] li button').first();
+    await first.waitFor({ state: 'visible' });
+    await first.click();
+    await expect(page.getByRole('tab', { name: '基本' })).toBeVisible();
+  });
+
+  test('全体表示ボタンで図全体が入る', async ({ page }) => {
+    await page.getByRole('button', { name: '全体', exact: true }).click();
+    await expect(page.locator('.react-flow__node').first()).toBeVisible();
+  });
+});
+
+test.describe('見た目', () => {
+  test.beforeEach(async ({ page }) => {
+    await openTree(page);
+    await freeze(page);
+  });
+
+  test('家系図の画面', async ({ page }) => {
+    // 質問カードは内容が日によって変わるので隠す。
+    await page.addStyleTag({ content: 'aside { visibility: hidden !important; }' });
+    await page.getByRole('button', { name: '全体', exact: true }).click();
+    await page.waitForTimeout(600);
+    await expect(page).toHaveScreenshot('tree.png', { fullPage: false });
+  });
+
+  test('詳細パネル', async ({ page }) => {
+    await page.addStyleTag({ content: 'aside { visibility: hidden !important; }' });
+    await page.locator('.react-flow__node').first().click();
+    await page.getByRole('tab', { name: '基本' }).waitFor();
+    await page.waitForTimeout(400);
+    await expect(page).toHaveScreenshot('person-panel.png');
+  });
+});
+
+test.describe('設定', () => {
+  test('文字サイズとテーマを変えられる', async ({ page }) => {
+    await openTree(page);
+    await page.getByRole('link', { name: '設定' }).click();
+    await expect(page.getByRole('heading', { name: '設定' })).toBeVisible();
+
+    await page.getByRole('radio', { name: '大きい' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-text-size', 'large');
+
+    await page.getByRole('radio', { name: '暗い' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+
+    // 設定は再読み込みしても残る。
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  });
+});

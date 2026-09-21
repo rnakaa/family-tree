@@ -1,0 +1,154 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.js';
+import { auth } from '../src/auth.js';
+import { closeDb, getDb, schema } from '../src/db/index.js';
+import { exportGedcom } from '../src/services/gedcom.js';
+
+/**
+ * 実際のPostgreSQLに対する疎通テスト。
+ * CIでは migrations ジョブがマイグレーションとデモデータを用意してから走らせる。
+ */
+const app = createApp();
+const email = `itest-${randomUUID().slice(0, 8)}@example.com`;
+const password = 'familytree-itest';
+let cookie = '';
+
+async function request(path: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  if (cookie) headers.set('cookie', cookie);
+  if (init.body && !headers.has('content-type')) headers.set('content-type', 'application/json');
+  return app.request(`http://localhost${path}`, { ...init, headers });
+}
+
+beforeAll(async () => {
+  await auth.api.signUpEmail({ body: { email, password, name: '疎通テスト', locale: 'ja' } });
+  const { eq } = await import('drizzle-orm');
+  await getDb().update(schema.user).set({ role: 'owner' }).where(eq(schema.user.email, email));
+
+  const signIn = await app.request('http://localhost/api/auth/sign-in/email', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  expect(signIn.status).toBe(200);
+  cookie = (signIn.headers.getSetCookie?.() ?? [signIn.headers.get('set-cookie') ?? ''])
+    .map((value) => value.split(';')[0])
+    .filter(Boolean)
+    .join('; ');
+  expect(cookie).not.toBe('');
+});
+
+afterAll(async () => {
+  await closeDb();
+});
+
+describe('ログインの壁', () => {
+  it('ログインしていないと家系図は見えない', async () => {
+    const response = await app.request('http://localhost/api/v1/tree');
+    expect(response.status).toBe(401);
+  });
+
+  it('死活監視は認証なしで応答する', async () => {
+    expect((await app.request('http://localhost/healthz')).status).toBe(200);
+    expect((await app.request('http://localhost/readyz')).status).toBe(200);
+  });
+
+  it('自由登録は塞がれている', async () => {
+    const response = await app.request('http://localhost/api/auth/sign-up/email', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'stranger@example.com', password: 'password1', name: 'x' }),
+    });
+    expect(response.status).toBe(403);
+  });
+});
+
+describe('人物と関係', () => {
+  let personId = '';
+  let version = 0;
+
+  it('名前だけで登録できる', async () => {
+    const response = await request('/api/v1/persons', {
+      method: 'POST',
+      body: JSON.stringify({ given: '一', family: '試験' }),
+    });
+    expect(response.status).toBe(201);
+    const person = (await response.json()) as { id: string; version: number };
+    personId = person.id;
+    version = person.version;
+    expect(personId).toBeTruthy();
+  });
+
+  it('名前が1つもないと弾く', async () => {
+    const response = await request('/api/v1/persons', { method: 'POST', body: JSON.stringify({}) });
+    expect(response.status).toBe(422);
+  });
+
+  it('親を同時に作れる', async () => {
+    const response = await request('/api/v1/persons', {
+      method: 'POST',
+      body: JSON.stringify({
+        given: '親',
+        family: '試験',
+        anchor: { kind: 'parent', personId, relation: 'biological' },
+      }),
+    });
+    expect(response.status).toBe(201);
+    const detail = (await (await request(`/api/v1/persons/${personId}`)).json()) as {
+      parents: { personId: string }[];
+    };
+    expect(detail.parents.length).toBeGreaterThan(0);
+  });
+
+  it('versionが合わないと409になる', async () => {
+    const ok = await request(`/api/v1/persons/${personId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ version, note: '一度目' }),
+    });
+    expect(ok.status).toBe(200);
+    const stale = await request(`/api/v1/persons/${personId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ version, note: '二度目' }),
+    });
+    expect(stale.status).toBe(409);
+  });
+
+  it('検索で見つかる', async () => {
+    const response = await request(`/api/v1/search?q=${encodeURIComponent('しけん')}`);
+    expect(response.status).toBe(200);
+  });
+});
+
+describe('家系図のデータ', () => {
+  it('ETagが効き、2回目は304になる', async () => {
+    const first = await request('/api/v1/tree');
+    expect(first.status).toBe(200);
+    const etag = first.headers.get('etag');
+    expect(etag).toBeTruthy();
+    const second = await request('/api/v1/tree', { headers: { 'if-none-match': etag! } });
+    expect(second.status).toBe(304);
+  });
+
+  it('GEDCOMで書き出して読み直せる', async () => {
+    const text = await exportGedcom(getDb());
+    expect(text).toContain('0 HEAD');
+    expect(text).toContain('0 TRLR');
+    const preview = await request('/api/v1/import/gedcom?dryRun=true', {
+      method: 'POST',
+      body: text,
+    });
+    expect(preview.status).toBe(200);
+    const counts = (await preview.json()) as { persons: number; families: number };
+    expect(counts.persons).toBeGreaterThan(0);
+  });
+});
+
+describe('仕様書', () => {
+  it('OpenAPIを返す', async () => {
+    const response = await app.request('http://localhost/api/v1/openapi.json');
+    expect(response.status).toBe(200);
+    const document = (await response.json()) as { paths: Record<string, unknown> };
+    expect(Object.keys(document.paths).length).toBeGreaterThan(30);
+  });
+});

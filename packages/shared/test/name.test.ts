@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { detectContactKind } from '../src/enums-core.js';
 import { displayName, normalizeForSearch, personNamesSchema, searchKeys } from '../src/name.js';
-import { detectContactKind } from '../src/person.js';
 
 const base = personNamesSchema.parse({
   family: '山田',

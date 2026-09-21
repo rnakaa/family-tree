@@ -1,1 +1,87 @@
-# family-tree
+# 家系図 Web アプリ
+
+一族ごとに自分たちでホストできる、ログイン必須の家系図Webアプリです。
+家族が写真付きのアイコンをタップして人物を知り、思い出を書き足していける「家族の資料館」を目指しています。
+
+詳しい仕様は [家系図Webアプリ 要件定義書](./家系図Webアプリ%20要件定義書.md) にあります。
+
+## 3手順で立ち上げる
+
+```bash
+git clone git@github.com:rnakaa/family-tree.git
+cd family-tree
+make setup          # .env を作り、秘密鍵を自動生成する
+make up             # 本番構成で起動（HTTPSはCaddyが自動取得）
+```
+
+つづけて、写真の保存先と最初の管理者を用意します。
+
+```bash
+make setup-storage  # Garageのバケットと鍵を作る（表示された2行を .env に貼る）
+make init-admin     # 最初のオーナーを作る
+make seed           # （任意）デモ用の架空の家系図 約200人
+```
+
+`.env` の `SITE_ADDRESS` に独自ドメインを書いておくと、Caddyが証明書を自動で取得します。
+メールは開発中 Mailpit（`http://localhost:8026`）に届きます。本番は `SMTP_*` を設定してください。
+
+## 開発
+
+```bash
+corepack enable
+pnpm install
+make dev            # Docker で一式（ホットリロード + Mailpit）
+```
+
+Docker を使わずに動かす場合は、PostgreSQL 17 を用意して次のようにします。
+
+```bash
+export DATABASE_URL=postgres://family:family@localhost:5432/family_tree
+export AUTH_SECRET=$(openssl rand -base64 48)
+pnpm --filter @family-tree/api db:migrate
+pnpm --filter @family-tree/api seed
+pnpm --filter @family-tree/api init-admin
+pnpm dev            # API :3000 / 画面 :5173
+```
+
+| コマンド | 内容 |
+| --- | --- |
+| `pnpm lint` | 整形と静的解析（Biome） |
+| `pnpm -r typecheck` | 型チェック |
+| `pnpm -r test` | 単体テスト（配置アルゴリズムのルール検証を含む） |
+| `pnpm --filter @family-tree/api test:integration` | 実DBに対するAPIの疎通テスト |
+| `pnpm e2e` | 画面の自動テスト（スマホとPCの見た目の差分比較を含む） |
+| `pnpm --filter @family-tree/web check:i18n` | 訳漏れの検出 |
+
+`make help` で運用コマンドの一覧が出ます。
+
+## 構成
+
+```
+apps/
+  api/           Hono + Drizzle + Better Auth（APIとWorkerで同じイメージ）
+  web/           React 19 + Vite + TanStack Router/Query + Tailwind v4
+packages/
+  shared/        zodスキーマ、曖昧な日付、氏名の表示、/tree のペイロード型
+                 （`@family-tree/shared/pure` は zod を含まない画面向けの入口）
+  tree-layout/   家系図の配置アルゴリズム（要件8章）
+infra/
+  caddy/         HTTPS・振り分け・セキュリティヘッダー
+  garage/        写真の保存（S3互換）
+```
+
+APIサーバーは状態を持ちません。セッションはDBに置き、写真はブラウザからS3へ直接
+アップロードし、時間のかかる処理はWorkerに回すので、`make scale n=3` で台数を
+増やせます。
+
+## 大事にしていること
+
+- **ログインしないと何も見えない。** 写真URLも署名付きで数時間で失効します。
+- **壊れない・消えない。** 毎日バックアップし、GEDCOM形式で書き出せます。
+  CIでは毎回「バックアップから復元できるか」を試しています。
+- **迷わせない。** 名前だけで人を登録でき、質問に1つずつ答えるだけで記録が増えます。
+  文字サイズとダークモードを切り替えられます。
+
+## ライセンス
+
+依存ライブラリは商用利用可能なOSSライセンスのみを使っています。

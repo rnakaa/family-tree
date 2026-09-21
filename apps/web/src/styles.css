@@ -1,0 +1,164 @@
+@import "tailwindcss";
+
+/* ダークモードは data-theme で切り替える（OS設定は起動時のスクリプトで反映）。 */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/*
+ * デザイントークン（要件 9章）。方向性は「静かな紙とインク」。
+ * 主役は家族の写真で、UIはその背景に徹する。
+ */
+@theme {
+  --color-paper: #faf8f5;
+  --color-surface: #ffffff;
+  --color-ink: #1c1b19;
+  --color-muted: #6b665e;
+  --color-line: #d9d4cc;
+  --color-accent: var(--accent, #3f5b4a);
+  --color-accent-soft: color-mix(in oklab, var(--color-accent) 12%, transparent);
+
+  --font-sans: "Inter", "Noto Sans JP", system-ui, sans-serif;
+  --font-serif: "Shippori Mincho", "Noto Serif JP", serif;
+
+  --radius-card: 12px;
+  --radius-button: 8px;
+  --radius-sheet: 20px;
+
+  /* 浮いているものだけに、大きく柔らかい影を付ける。 */
+  --shadow-float: 0 18px 48px -18px rgb(28 27 25 / 0.28), 0 2px 8px -2px rgb(28 27 25 / 0.08);
+  --shadow-panel: 0 24px 64px -24px rgb(28 27 25 / 0.35);
+
+  /* ばねの動き（stiffness 300 / damping 30 相当）。 */
+  --ease-spring: linear(
+    0,
+    0.245 6.7%,
+    0.67 15.3%,
+    1.03 25.5%,
+    1.114 31.7%,
+    1.13 38.5%,
+    1.03 52.7%,
+    0.993 66.7%,
+    1
+  );
+}
+
+:root {
+  --accent: #3f5b4a;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --accent: #8fb39c;
+  color-scheme: dark;
+
+  --color-paper: #161514;
+  --color-surface: #1f1e1c;
+  --color-ink: #edeae4;
+  --color-muted: #a39e95;
+  --color-line: #3a3733;
+}
+
+@layer base {
+  html {
+    /* 高齢者向けの「大きい文字」モード（要件 9章）。 */
+    font-size: 16px;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  html[data-text-size="large"] {
+    font-size: 18px;
+  }
+
+  body {
+    margin: 0;
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-feature-settings: "palt";
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior: none;
+  }
+
+  /* 年齢や年は等幅数字でそろえる。 */
+  .tabular,
+  time,
+  .year {
+    font-variant-numeric: tabular-nums;
+  }
+
+  h1,
+  h2,
+  .serif {
+    font-family: var(--font-serif);
+    font-weight: 500;
+    letter-spacing: 0.01em;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  /* OSの「視差効果を減らす」設定では動きを止める（要件 9章）。 */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  /* 家系図の背景：薄い点のグリッド。拡大すると点が増える。 */
+  .dot-grid {
+    background-image: radial-gradient(
+      circle at 1px 1px,
+      color-mix(in oklab, var(--color-line) 70%, transparent) 1px,
+      transparent 0
+    );
+  }
+
+  /* 操作バーや詳細パネルのすりガラス。 */
+  .frosted {
+    background: color-mix(in oklab, var(--color-surface) 82%, transparent);
+    backdrop-filter: blur(16px) saturate(140%);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
+  }
+
+  /* タップ領域は44px以上（WCAG 2.2 AA、要件 12章）。 */
+  .tap {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+}
+
+/* React Flow の既定の見た目を打ち消し、紙とインクに寄せる。 */
+.react-flow__attribution {
+  display: none;
+}
+.react-flow__node {
+  cursor: pointer;
+  /* 人物の追加や展開で配置が変わったとき、新しい位置へばねの動きで移動する（要件 9章）。 */
+  transition: transform 280ms var(--ease-spring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .react-flow__node {
+    transition: none;
+  }
+}
+.react-flow__pane {
+  cursor: grab;
+}
+.react-flow__pane.dragging {
+  cursor: grabbing;
+}
+.react-flow__minimap {
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-line);
+  background: color-mix(in oklab, var(--color-surface) 90%, transparent) !important;
+}

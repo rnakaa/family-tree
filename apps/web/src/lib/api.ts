@@ -1,0 +1,254 @@
+import type {
+  Answer,
+  CreatePersonInput,
+  Question,
+  SearchResult,
+  SessionUser,
+  TreePayload,
+  UpdateMeInput,
+  UpdatePersonInput,
+} from '@family-tree/shared';
+
+const base = '/api/v1';
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly issues?: { path: string; message: string }[],
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${base}${path}`, {
+      credentials: 'include',
+      ...init,
+      headers: {
+        ...(init.body && typeof init.body === 'string'
+          ? { 'content-type': 'application/json' }
+          : {}),
+        ...init.headers,
+      },
+    });
+  } catch {
+    throw new ApiError(0, 'offline', '通信できませんでした');
+  }
+  if (response.status === 204 || response.status === 304) return undefined as T;
+  const text = await response.text();
+  const body = text ? (JSON.parse(text) as unknown) : undefined;
+  if (!response.ok) {
+    const error = (
+      body as {
+        error?: { code: string; message: string; issues?: { path: string; message: string }[] };
+      }
+    )?.error;
+    throw new ApiError(
+      response.status,
+      error?.code ?? 'error',
+      error?.message ?? 'うまくいきませんでした',
+      error?.issues,
+    );
+  }
+  return body as T;
+}
+
+const json = (value: unknown) => JSON.stringify(value);
+
+export interface PersonDetail {
+  person: Record<string, unknown> & {
+    id: string;
+    version: number;
+    familyName: string | null;
+    givenName: string | null;
+    familyKana: string | null;
+    givenKana: string | null;
+    familyRomaji: string | null;
+    givenRomaji: string | null;
+    calledBy: string | null;
+    posthumousName: string | null;
+    nameVariants: { script: string; family?: string; given?: string }[];
+    formerFamilyNames: string[];
+    aliases: string[];
+    gender: string | null;
+    birthDate: { year: number; month?: number; day?: number; qualifier: string } | null;
+    deathDate: { year: number; month?: number; day?: number; qualifier: string } | null;
+    isLiving: boolean;
+    note: string | null;
+    hobbies: string[];
+    skills: string[];
+    languages: string[];
+    dialect: string | null;
+  };
+  contacts: { id: string; kind: string; value: string; label: string | null; visibility: string }[];
+  facts: {
+    id: string;
+    kind: string;
+    title: string;
+    detail: string | null;
+    fromDate: { year: number } | null;
+    toDate: { year: number } | null;
+    placeId: string | null;
+  }[];
+  burial: {
+    templeName: string | null;
+    section: string | null;
+    directions: string | null;
+    placeId: string | null;
+  } | null;
+  places: {
+    id: string;
+    name: string;
+    address: string | null;
+    lat: number | null;
+    lng: number | null;
+  }[];
+  photos: {
+    id: string;
+    url: string;
+    thumbUrl: string;
+    caption: string | null;
+    takenYear: number | null;
+    blurhash: string | null;
+  }[];
+  parents: { unionId: string; personId: string; relation: string }[];
+  spouses: { unionId: string; personId: string | null; type: string; endReason: string | null }[];
+  children: { unionId: string; personId: string; relation: string; position: number }[];
+  answerCount: number;
+}
+
+export interface QuestionCard {
+  question: {
+    id: string;
+    category: string;
+    text: string;
+    answerType: string;
+    choices: string[];
+  } | null;
+  subject: { personId: string; display: string; isLiving: boolean } | null;
+  answeredCount?: number;
+  requested?: boolean;
+}
+
+export interface AnswerWithQuestion extends Answer {
+  question: { text: string; category: string } | null;
+  photos: { id: string; url: string; thumbUrl: string; blurhash: string | null }[];
+}
+
+export const api = {
+  me: () => request<SessionUser>('/me'),
+  updateMe: (input: UpdateMeInput) =>
+    request<SessionUser>('/me', { method: 'PATCH', body: json(input) }),
+  sessions: () =>
+    request<
+      {
+        id: string;
+        createdAt: string;
+        updatedAt: string;
+        expiresAt: string;
+        ipAddress: string | null;
+        userAgent: string | null;
+        current: boolean;
+      }[]
+    >('/me/sessions'),
+  revokeSession: (id: string) => request<{ ok: true }>(`/me/sessions/${id}`, { method: 'DELETE' }),
+
+  tree: () => request<TreePayload>('/tree'),
+  person: (id: string) => request<PersonDetail>(`/persons/${id}`),
+  createPerson: (input: CreatePersonInput) =>
+    request<{ id: string }>('/persons', { method: 'POST', body: json(input) }),
+  updatePerson: (id: string, input: UpdatePersonInput) =>
+    request<{ id: string; version: number }>(`/persons/${id}`, {
+      method: 'PATCH',
+      body: json(input),
+    }),
+  deletePerson: (id: string) => request<{ ok: true }>(`/persons/${id}`, { method: 'DELETE' }),
+
+  search: (q: string) => request<SearchResult[]>(`/search?q=${encodeURIComponent(q)}`),
+  kinship: (to: string) =>
+    request<{ kinship: { label: string; up: number; down: number; inLaw: boolean } | null }>(
+      `/kinship?to=${encodeURIComponent(to)}`,
+    ),
+
+  todaysQuestion: (skip = false) =>
+    request<QuestionCard>(`/questions/today${skip ? '?skip=true' : ''}`),
+  questions: () => request<Question[]>('/questions'),
+  answers: (personId: string) => request<AnswerWithQuestion[]>(`/persons/${personId}/answers`),
+  createAnswer: (
+    personId: string,
+    input: { questionId?: string | null; body: string; photoIds?: string[] },
+  ) => request<Answer>(`/persons/${personId}/answers`, { method: 'POST', body: json(input) }),
+
+  settings: () =>
+    request<{
+      familyName: string;
+      accentColor: string;
+      rootPersonId: string | null;
+      lastBackupAt: string | null;
+    } | null>('/settings'),
+  updateSettings: (input: {
+    familyName?: string;
+    accentColor?: string;
+    rootPersonId?: string | null;
+  }) => request<unknown>('/settings', { method: 'PATCH', body: json(input) }),
+
+  createInvitation: (input: {
+    role: string;
+    email?: string;
+    personId?: string;
+    sendEmail: boolean;
+  }) =>
+    request<{ url: string; expiresAt: string }>('/invitations', {
+      method: 'POST',
+      body: json(input),
+    }),
+  lookupInvitation: (token: string) =>
+    request<{
+      email: string | null;
+      role: string;
+      personId: string | null;
+      locale: string;
+      familyName: string;
+      expiresAt: string;
+    }>(`/invitations/lookup?token=${encodeURIComponent(token)}`),
+  acceptInvitation: (input: { token: string; email: string; password: string; name: string }) =>
+    request<{ ok: true }>('/invitations/accept', { method: 'POST', body: json(input) }),
+
+  passwordCheck: (password: string) =>
+    request<{ breached: boolean; checked: boolean }>('/auth-help/password-check', {
+      method: 'POST',
+      body: json({ password }),
+    }),
+  redeemResetCode: (email: string, code: string) =>
+    request<{ ok: boolean; token?: string }>('/auth-help/redeem-code', {
+      method: 'POST',
+      body: json({ email, code }),
+    }),
+
+  uploadUrl: (input: { contentType: string; contentLength: number; personId?: string }) =>
+    request<{ photoId: string; uploadUrl: string; headers: Record<string, string> }>(
+      '/photos/upload-url',
+      {
+        method: 'POST',
+        body: json(input),
+      },
+    ),
+  completePhoto: (
+    photoId: string,
+    input: { personId?: string; caption?: string; setAsAvatar?: boolean },
+  ) => request<{ ok: true }>(`/photos/${photoId}/complete`, { method: 'POST', body: json(input) }),
+
+  exportGedcomUrl: (privatizeLiving: boolean) =>
+    `${base}/export/gedcom?privatizeLiving=${privatizeLiving}`,
+  status: () =>
+    request<{
+      lastBackupAt: string | null;
+      lastBackupBytes: number | null;
+      counts: Record<string, number>;
+    }>('/admin/status'),
+};

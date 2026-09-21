@@ -34,3 +34,4 @@ apps/web/tests/e2e/**/*-snapshots/*-actual.png
 .idea/
 .vscode/*
 !.vscode/extensions.json
+apps/web/tests/e2e/.auth/

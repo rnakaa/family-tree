@@ -1,0 +1,177 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PNPM_VERSION: 10.18.0
+  NODE_VERSION: 22
+
+jobs:
+  check:
+    name: 静的解析・型・単体テスト
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: 整形と静的解析
+        run: pnpm lint
+      - name: 型チェック
+        run: pnpm -r typecheck
+      - name: 単体テスト（配置アルゴリズムのルール検証を含む）
+        run: pnpm -r test
+      - name: 訳漏れの検出
+        run: pnpm --filter @family-tree/web check:i18n
+
+  migrations:
+    name: マイグレーションとバックアップ復元
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: family
+          POSTGRES_PASSWORD: family
+          POSTGRES_DB: family_tree
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U family"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://family:family@localhost:5432/family_tree
+      AUTH_SECRET: ci-secret-ci-secret-ci-secret-ci-secret
+      NODE_ENV: test
+      LOG_LEVEL: warn
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: マイグレーションを流す
+        run: pnpm --filter @family-tree/api db:migrate
+      - name: マイグレーションに差分がないことを確認
+        run: |
+          pnpm --filter @family-tree/api db:generate
+          git diff --exit-code apps/api/drizzle
+      - name: デモデータを入れる
+        run: pnpm --filter @family-tree/api seed
+      - name: バックアップから復元できるか試す（要件11章）
+        run: |
+          sudo apt-get update && sudo apt-get install -y postgresql-client
+          mkdir -p backups
+          pg_dump --no-owner --no-privileges "$DATABASE_URL" | gzip > backups/ci.sql.gz
+          psql "$DATABASE_URL" -c 'drop schema public cascade; create schema public;'
+          gunzip -c backups/ci.sql.gz | psql "$DATABASE_URL" -v ON_ERROR_STOP=1 >/dev/null
+          test "$(psql "$DATABASE_URL" -t -A -c 'select count(*) from persons')" -gt 100
+      - name: APIの疎通テスト
+        run: pnpm --filter @family-tree/api test:integration
+
+  e2e:
+    name: 画面の自動テスト
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: family
+          POSTGRES_PASSWORD: family
+          POSTGRES_DB: family_tree
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U family"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://family:family@localhost:5432/family_tree
+      AUTH_SECRET: ci-secret-ci-secret-ci-secret-ci-secret
+      APP_URL: http://localhost:4173
+      NODE_ENV: test
+      LOG_LEVEL: warn
+      VITE_API_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @family-tree/web exec playwright install --with-deps chromium
+      - name: 下ごしらえ（マイグレーション・デモデータ・管理者）
+        run: |
+          pnpm --filter @family-tree/api db:migrate
+          pnpm --filter @family-tree/api seed
+          ADMIN_EMAIL=e2e@example.com ADMIN_PASSWORD=familytree1 ADMIN_NAME=テスト \
+            pnpm --filter @family-tree/api init-admin
+      - name: スマホとPCの両方で画面を確認する
+        run: pnpm --filter @family-tree/web e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report
+          retention-days: 7
+
+  images:
+    name: コンテナイメージを公開する
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [check, migrations, e2e]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - name: api
+            dockerfile: apps/api/Dockerfile
+          - name: web
+            dockerfile: apps/web/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ghcr.io/${{ github.repository }}-${{ matrix.name }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          # Raspberry Pi でも動くよう arm64 も出す（要件 11章）。
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

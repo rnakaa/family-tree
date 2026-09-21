@@ -8,10 +8,10 @@ import {
   unionTypeSchema,
   visibilitySchema,
 } from './enums.js';
+import { uuidSchema } from './ids.js';
 import { personNamesSchema } from './name.js';
 
-export const uuidSchema = z.uuid();
-export type Id = string;
+export { type Id, uuidSchema } from './ids.js';
 
 /** 性別は任意・自由記述可（要件 7章）。既知の値は表示や続柄計算に使う。 */
 export const genderSchema = z.string().max(32);
@@ -236,26 +236,3 @@ export const photoSchema = z.object({
   createdAt: z.iso.datetime(),
 });
 export type Photo = z.infer<typeof photoSchema>;
-
-/** SNSのURLからサービスを判定する（要件 7章「SNS」）。 */
-export function detectContactKind(url: string): z.infer<typeof contactKindSchema> {
-  const host = safeHost(url);
-  if (!host) return 'other';
-  if (host.endsWith('instagram.com')) return 'instagram';
-  if (host === 'x.com' || host.endsWith('.x.com') || host.endsWith('twitter.com')) return 'x';
-  if (host.endsWith('facebook.com') || host.endsWith('fb.com')) return 'facebook';
-  if (host.endsWith('linkedin.com')) return 'linkedin';
-  if (host.endsWith('youtube.com') || host === 'youtu.be') return 'youtube';
-  if (host.endsWith('line.me')) return 'line';
-  return 'website';
-}
-
-function safeHost(url: string): string | null {
-  try {
-    return new URL(url.includes('://') ? url : `https://${url}`).hostname
-      .toLowerCase()
-      .replace(/^www\./, '');
-  } catch {
-    return null;
-  }
-}
