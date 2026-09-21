@@ -1,0 +1,79 @@
+import { z } from 'zod';
+
+/**
+ * 環境変数。足りない値があれば起動時に落として、設定ミスを本番まで持ち込まない。
+ * 既定値は `make setup` が作る `.env` と合わせてある。
+ */
+const schema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+
+  /** 例: postgres://family:pass@postgres:5432/family_tree */
+  DATABASE_URL: z.string().min(1),
+  DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
+
+  /** ブラウザから見えるアプリのURL。招待リンクやメールの本文に使う。 */
+  APP_URL: z.url().default('http://localhost:5173'),
+  /** Cookieとトークンの署名に使う秘密鍵。`make setup` が生成する。 */
+  AUTH_SECRET: z.string().min(32),
+  /** ログイン状態を保つ日数（要件 5章：最大90日）。 */
+  SESSION_DAYS: z.coerce.number().int().min(1).max(365).default(90),
+
+  SMTP_HOST: z.string().default('mailpit'),
+  SMTP_PORT: z.coerce.number().int().default(1025),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASSWORD: z.string().optional(),
+  SMTP_SECURE: z.stringbool().default(false),
+  MAIL_FROM: z.string().default('家系図 <no-reply@example.com>'),
+
+  S3_ENDPOINT: z.string().default('http://garage:3900'),
+  S3_REGION: z.string().default('garage'),
+  S3_BUCKET: z.string().default('family-photos'),
+  S3_ACCESS_KEY_ID: z.string().default(''),
+  S3_SECRET_ACCESS_KEY: z.string().default(''),
+  /** パス形式のエンドポイント（Garage / MinIO互換）。 */
+  S3_FORCE_PATH_STYLE: z.stringbool().default(true),
+  /** ブラウザから直接PUTするときに使う公開エンドポイント。 */
+  S3_PUBLIC_ENDPOINT: z.string().optional(),
+
+  /** imgproxy の署名鍵。写真URLの署名に使う。 */
+  IMGPROXY_URL: z.string().default('http://imgproxy:8080'),
+  IMGPROXY_KEY: z.string().default(''),
+  IMGPROXY_SALT: z.string().default(''),
+  /** 画像URLの有効期間（秒）。要件 5章「数時間で失効」。 */
+  MEDIA_URL_TTL: z.coerce
+    .number()
+    .int()
+    .min(60)
+    .default(3 * 60 * 60),
+
+  /** 一族の表示名とアクセント色（管理画面から変更できる既定値）。 */
+  FAMILY_NAME: z.string().default('わたしたちの家系図'),
+  ACCENT_COLOR: z.string().default('#3F5B4A'),
+
+  /** OpenTelemetry は既定で無効（要件 4章）。 */
+  OTEL_ENABLED: z.stringbool().default(false),
+});
+
+export type Env = z.infer<typeof schema>;
+
+let cached: Env | null = null;
+
+export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
+  const parsed = schema.safeParse(source);
+  if (!parsed.success) {
+    const lines = parsed.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`);
+    throw new Error(`環境変数の設定に問題があります:\n${lines.join('\n')}`);
+  }
+  return parsed.data;
+}
+
+export function env(): Env {
+  if (!cached) cached = loadEnv();
+  return cached;
+}
+
+export function isProduction(): boolean {
+  return env().NODE_ENV === 'production';
+}

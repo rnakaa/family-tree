@@ -19,9 +19,9 @@ infra/caddy/data/
 infra/caddy/config/
 
 # runtime data
-backups/
-data/
-uploads/
+/backups/
+/data/
+/uploads/
 
 # test artifacts
 coverage/

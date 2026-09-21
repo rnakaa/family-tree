@@ -1,0 +1,256 @@
+import { auditEntrySchema, localeSchema, roleSchema, uuidSchema } from '@family-tree/shared';
+import { desc, eq, sql } from 'drizzle-orm';
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { createResetLink } from '../auth.js';
+import { getDb, schema } from '../db/index.js';
+import { badRequest, notFound } from '../errors.js';
+import { parseBody, parseParams, parseQuery } from '../http.js';
+import type { AppVariables } from '../middleware/context.js';
+import { currentUser, requireRole } from '../middleware/context.js';
+import { doc } from '../openapi.js';
+import { listAudit, recordAudit } from '../services/audit.js';
+import { enqueue } from '../services/queue.js';
+
+export const adminRoutes = new Hono<{ Variables: AppVariables }>();
+
+doc({
+  method: 'get',
+  path: '/api/v1/settings',
+  summary: '一族の設定（表示名・アクセント色・起点）',
+  tags: ['admin'],
+});
+adminRoutes.get('/settings', async (c) => {
+  const [row] = await getDb().select().from(schema.appSettings).limit(1);
+  return c.json(row ?? null);
+});
+
+const settingsInput = z.object({
+  familyName: z.string().min(1).max(80).optional(),
+  accentColor: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .optional(),
+  rootPersonId: uuidSchema.nullish(),
+  defaultLocale: localeSchema.optional(),
+});
+
+doc({
+  method: 'patch',
+  path: '/api/v1/settings',
+  summary: '一族の設定を変える（オーナー）',
+  tags: ['admin'],
+  body: settingsInput,
+});
+adminRoutes.patch('/settings', requireRole('owner'), async (c) => {
+  const user = currentUser(c);
+  const input = await parseBody(c, settingsInput);
+  const db = getDb();
+  const [updated] = await db
+    .insert(schema.appSettings)
+    .values({ id: 'singleton', ...input })
+    .onConflictDoUpdate({ target: schema.appSettings.id, set: input })
+    .returning();
+  await recordAudit(db, user, {
+    action: 'update',
+    entityType: 'settings',
+    entityId: 'singleton',
+    after: input,
+  });
+  return c.json(updated);
+});
+
+doc({ method: 'get', path: '/api/v1/admin/users', summary: 'ユーザーの一覧', tags: ['admin'] });
+adminRoutes.get('/admin/users', requireRole('admin'), async (c) => {
+  const rows = await getDb()
+    .select({
+      id: schema.user.id,
+      email: schema.user.email,
+      name: schema.user.name,
+      role: schema.user.role,
+      personId: schema.user.personId,
+      locale: schema.user.locale,
+      createdAt: schema.user.createdAt,
+      disabledAt: schema.user.disabledAt,
+    })
+    .from(schema.user)
+    .orderBy(desc(schema.user.createdAt));
+  return c.json(rows);
+});
+
+const userPatch = z.object({
+  role: roleSchema.optional(),
+  personId: uuidSchema.nullish(),
+  disabled: z.boolean().optional(),
+});
+
+doc({
+  method: 'patch',
+  path: '/api/v1/admin/users/:id',
+  summary: '権限や家系図上の紐づけを変える',
+  tags: ['admin'],
+  params: z.object({ id: z.string().min(1) }),
+  body: userPatch,
+});
+adminRoutes.patch('/admin/users/:id', requireRole('admin'), async (c) => {
+  const actor = currentUser(c);
+  const { id } = parseParams(c, z.object({ id: z.string().min(1) }));
+  const input = await parseBody(c, userPatch);
+  // オーナーを作れるのはオーナーだけ。自分の権限は下げられない。
+  if (input.role === 'owner' && actor.role !== 'owner')
+    throw badRequest('オーナーを増やせるのはオーナーだけです');
+  if (id === actor.id && input.role && input.role !== actor.role) {
+    throw badRequest('自分の権限は変えられません');
+  }
+  const patch: Record<string, unknown> = {};
+  if (input.role) patch.role = input.role;
+  if (input.personId !== undefined) patch.personId = input.personId;
+  if (input.disabled !== undefined) patch.disabledAt = input.disabled ? new Date() : null;
+  const [updated] = await getDb()
+    .update(schema.user)
+    .set(patch)
+    .where(eq(schema.user.id, id))
+    .returning();
+  if (!updated) throw notFound();
+  if (input.disabled) await getDb().delete(schema.session).where(eq(schema.session.userId, id));
+  await recordAudit(getDb(), actor, {
+    action: 'update',
+    entityType: 'user',
+    entityId: id,
+    after: patch,
+  });
+  return c.json({ ok: true });
+});
+
+doc({
+  method: 'post',
+  path: '/api/v1/admin/users/:id/reset-link',
+  summary: '再設定リンクを発行して手渡す（メールが届かない人向け）',
+  tags: ['admin'],
+  params: z.object({ id: z.string().min(1) }),
+});
+adminRoutes.post('/admin/users/:id/reset-link', requireRole('admin'), async (c) => {
+  const actor = currentUser(c);
+  const { id } = parseParams(c, z.object({ id: z.string().min(1) }));
+  const [target] = await getDb().select().from(schema.user).where(eq(schema.user.id, id)).limit(1);
+  if (!target) throw notFound();
+  const url = await createResetLink(target.email);
+  if (!url) throw badRequest('再設定リンクを作れませんでした');
+  await recordAudit(getDb(), actor, {
+    action: 'update',
+    entityType: 'user_reset_link',
+    entityId: id,
+  });
+  return c.json({ url, expiresInMinutes: 30 });
+});
+
+const auditQuery = z.object({
+  entityType: z.string().max(40).optional(),
+  entityId: z.string().max(80).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+doc({
+  method: 'get',
+  path: '/api/v1/audit',
+  summary: '変更履歴を見る',
+  tags: ['admin'],
+  query: auditQuery,
+  response: z.array(auditEntrySchema),
+});
+adminRoutes.get('/audit', requireRole('editor'), async (c) => {
+  const query = parseQuery(c, auditQuery);
+  return c.json(await listAudit(getDb(), query));
+});
+
+doc({
+  method: 'post',
+  path: '/api/v1/audit/:id/revert',
+  summary: '変更を元に戻す',
+  tags: ['admin'],
+  params: z.object({ id: uuidSchema }),
+});
+adminRoutes.post('/audit/:id/revert', requireRole('editor'), async (c) => {
+  const user = currentUser(c);
+  const { id } = parseParams(c, z.object({ id: uuidSchema }));
+  const db = getDb();
+  const [entry] = await db
+    .select()
+    .from(schema.auditLog)
+    .where(eq(schema.auditLog.id, id))
+    .limit(1);
+  if (!entry) throw notFound('その履歴は見つかりません');
+  if (entry.revertedAt) throw badRequest('この変更はすでに元に戻されています');
+  if (entry.entityType !== 'person' && entry.entityType !== 'union') {
+    throw badRequest('この種類の変更は元に戻せません');
+  }
+  const before = entry.before as Record<string, unknown> | null;
+  if (!before) throw badRequest('元に戻すための記録がありません');
+
+  const table = entry.entityType === 'person' ? schema.persons : schema.unions;
+  const {
+    id: _id,
+    version: _version,
+    createdAt: _createdAt,
+    updatedAt: _updatedAt,
+    ...rest
+  } = before as Record<string, unknown> & { id?: string };
+  await db
+    .update(table)
+    .set({ ...rest, version: sql`${table.version} + 1` } as never)
+    .where(eq(table.id, entry.entityId));
+  await db
+    .update(schema.auditLog)
+    .set({ revertedAt: new Date(), revertedByUserId: user.id })
+    .where(eq(schema.auditLog.id, id));
+  await recordAudit(db, user, {
+    action: 'revert',
+    entityType: entry.entityType,
+    entityId: entry.entityId,
+    after: rest,
+  });
+  return c.json({ ok: true });
+});
+
+doc({
+  method: 'post',
+  path: '/api/v1/admin/backup',
+  summary: 'いますぐバックアップを取る',
+  tags: ['admin'],
+});
+adminRoutes.post('/admin/backup', requireRole('owner'), async (c) => {
+  await enqueue('backup.run', {});
+  return c.json({ ok: true, queued: true });
+});
+
+doc({
+  method: 'get',
+  path: '/api/v1/admin/status',
+  summary: '最後のバックアップ日時とデータ量',
+  tags: ['admin'],
+});
+adminRoutes.get('/admin/status', requireRole('admin'), async (c) => {
+  const db = getDb();
+  const [settings] = await db.select().from(schema.appSettings).limit(1);
+  const [counts] = await db.execute<{
+    persons: number;
+    unions: number;
+    photos: number;
+    answers: number;
+    users: number;
+    db_bytes: number;
+  }>(sql`
+    select
+      (select count(*)::int from persons where deleted_at is null) as persons,
+      (select count(*)::int from unions where deleted_at is null) as unions,
+      (select count(*)::int from photos where deleted_at is null) as photos,
+      (select count(*)::int from answers where deleted_at is null) as answers,
+      (select count(*)::int from "user") as users,
+      pg_database_size(current_database())::bigint as db_bytes
+  `);
+  return c.json({
+    lastBackupAt: settings?.lastBackupAt ?? null,
+    lastBackupBytes: settings?.lastBackupBytes ?? null,
+    counts,
+  });
+});

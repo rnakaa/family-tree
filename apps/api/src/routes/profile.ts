@@ -1,0 +1,259 @@
+import {
+  burialSchema,
+  contactInputSchema,
+  dateSortKey,
+  personFactInputSchema,
+  placeInputSchema,
+  uuidSchema,
+} from '@family-tree/shared';
+import { and, asc, eq, ilike } from 'drizzle-orm';
+import { Hono } from 'hono';
+import { uuidv7 } from 'uuidv7';
+import { z } from 'zod';
+import { getDb, schema } from '../db/index.js';
+import { forbidden, notFound } from '../errors.js';
+import { parseBody, parseParams, parseQuery } from '../http.js';
+import type { AppVariables } from '../middleware/context.js';
+import { currentUser, requireRole } from '../middleware/context.js';
+import { doc } from '../openapi.js';
+import { recordAudit } from '../services/audit.js';
+import { publishChange } from '../services/events.js';
+
+export const profileRoutes = new Hono<{ Variables: AppVariables }>();
+const personParams = z.object({ id: uuidSchema });
+
+function sortOf(date: unknown): number | null {
+  if (!date) return null;
+  const key = dateSortKey(date as never);
+  return Number.isFinite(key) ? key : null;
+}
+
+/** 閲覧者は自分のプロフィールだけ触れる（要件 5章）。 */
+function assertCanEdit(user: { role: string; personId: string | null }, personId: string): void {
+  if (user.role === 'viewer' && user.personId !== personId) throw forbidden();
+}
+
+doc({
+  method: 'post',
+  path: '/api/v1/persons/:id/contacts',
+  summary: '連絡先やSNSを足す（項目ごとに公開範囲を選べる）',
+  tags: ['profile'],
+  params: personParams,
+  body: contactInputSchema,
+  status: 201,
+});
+profileRoutes.post('/persons/:id/contacts', async (c) => {
+  const user = currentUser(c);
+  const { id } = parseParams(c, personParams);
+  assertCanEdit(user, id);
+  const input = await parseBody(c, contactInputSchema);
+  const [created] = await getDb()
+    .insert(schema.contacts)
+    .values({ id: uuidv7(), personId: id, ...input })
+    .returning();
+  await recordAudit(getDb(), user, {
+    action: 'create',
+    entityType: 'contact',
+    entityId: created!.id,
+    after: created,
+  });
+  return c.json(created, 201);
+});
+
+doc({
+  method: 'delete',
+  path: '/api/v1/contacts/:id',
+  summary: '連絡先を消す',
+  tags: ['profile'],
+  params: z.object({ id: uuidSchema }),
+});
+profileRoutes.delete('/contacts/:id', async (c) => {
+  const user = currentUser(c);
+  const { id } = parseParams(c, z.object({ id: uuidSchema }));
+  const [row] = await getDb()
+    .select()
+    .from(schema.contacts)
+    .where(eq(schema.contacts.id, id))
+    .limit(1);
+  if (!row) throw notFound();
+  assertCanEdit(user, row.personId);
+  await getDb().delete(schema.contacts).where(eq(schema.contacts.id, id));
+  await recordAudit(getDb(), user, {
+    action: 'delete',
+    entityType: 'contact',
+    entityId: id,
+    before: row,
+  });
+  return c.json({ ok: true });
+});
+
+doc({
+  method: 'post',
+  path: '/api/v1/persons/:id/facts',
+  summary: '学歴・職歴・居住地などを足す',
+  tags: ['profile'],
+  params: personParams,
+  body: personFactInputSchema,
+  status: 201,
+});
+profileRoutes.post('/persons/:id/facts', async (c) => {
+  const user = currentUser(c);
+  const { id } = parseParams(c, personParams);
+  assertCanEdit(user, id);
+  const input = await parseBody(c, personFactInputSchema);
+  const [created] = await getDb()
+    .insert(schema.personFacts)
+    .values({
+      id: uuidv7(),
+      personId: id,
+      kind: input.kind,
+      title: input.title,
+      detail: input.detail ?? null,
+      placeId: input.placeId ?? null,
+      fromDate: input.from ?? null,
+      fromSort: sortOf(input.from),
+      toDate: input.to ?? null,
+      toSort: sortOf(input.to),
+      position: input.position ?? 0,
+    })
+    .returning();
+  await recordAudit(getDb(), user, {
+    action: 'create',
+    entityType: 'person_fact',
+    entityId: created!.id,
+    after: created,
+  });
+  publishChange({ type: 'person', entityId: id, actorUserId: user.id });
+  return c.json(created, 201);
+});
+
+doc({
+  method: 'delete',
+  path: '/api/v1/facts/:id',
+  summary: '学歴・職歴などを消す',
+  tags: ['profile'],
+  params: z.object({ id: uuidSchema }),
+});
+profileRoutes.delete('/facts/:id', async (c) => {
+  const user = currentUser(c);
+  const { id } = parseParams(c, z.object({ id: uuidSchema }));
+  const [row] = await getDb()
+    .select()
+    .from(schema.personFacts)
+    .where(eq(schema.personFacts.id, id))
+    .limit(1);
+  if (!row) throw notFound();
+  assertCanEdit(user, row.personId);
+  await getDb().delete(schema.personFacts).where(eq(schema.personFacts.id, id));
+  await recordAudit(getDb(), user, {
+    action: 'delete',
+    entityType: 'person_fact',
+    entityId: id,
+    before: row,
+  });
+  return c.json({ ok: true });
+});
+
+const burialInput = burialSchema.omit({ id: true, personId: true });
+
+doc({
+  method: 'put',
+  path: '/api/v1/persons/:id/burial',
+  summary: '墓所（寺社名・区画・行き方）を記録する',
+  tags: ['profile'],
+  params: personParams,
+  body: burialInput,
+});
+profileRoutes.put('/persons/:id/burial', requireRole('editor'), async (c) => {
+  const user = currentUser(c);
+  const { id } = parseParams(c, personParams);
+  const input = await parseBody(c, burialInput);
+  const [saved] = await getDb()
+    .insert(schema.burials)
+    .values({ id: uuidv7(), personId: id, ...input })
+    .onConflictDoUpdate({ target: schema.burials.personId, set: input })
+    .returning();
+  await recordAudit(getDb(), user, {
+    action: 'update',
+    entityType: 'burial',
+    entityId: id,
+    after: saved,
+  });
+  return c.json(saved);
+});
+
+doc({
+  method: 'post',
+  path: '/api/v1/places',
+  summary: '場所を登録する（出生地・居住地・墓所で共用）',
+  tags: ['profile'],
+  body: placeInputSchema,
+  status: 201,
+});
+profileRoutes.post('/places', requireRole('editor'), async (c) => {
+  const input = await parseBody(c, placeInputSchema);
+  const [created] = await getDb()
+    .insert(schema.places)
+    .values({
+      id: input.id ?? uuidv7(),
+      name: input.name,
+      address: input.address ?? null,
+      lat: input.lat ?? null,
+      lng: input.lng ?? null,
+    })
+    .returning();
+  return c.json(created, 201);
+});
+
+doc({
+  method: 'get',
+  path: '/api/v1/places',
+  summary: '登録済みの場所を探す',
+  tags: ['profile'],
+  query: z.object({ q: z.string().max(80).default('') }),
+});
+profileRoutes.get('/places', async (c) => {
+  const { q } = parseQuery(c, z.object({ q: z.string().max(80).default('') }));
+  const rows = await getDb()
+    .select()
+    .from(schema.places)
+    .where(q ? ilike(schema.places.name, `%${q}%`) : undefined)
+    .orderBy(asc(schema.places.name))
+    .limit(30);
+  return c.json(rows);
+});
+
+doc({
+  method: 'patch',
+  path: '/api/v1/persons/:id/photos',
+  summary: '写真の並べ替えと代表写真の選択',
+  tags: ['profile'],
+  params: personParams,
+  body: z.object({ photoIds: z.array(uuidSchema).max(200), avatarPhotoId: uuidSchema.nullish() }),
+});
+profileRoutes.patch('/persons/:id/photos', async (c) => {
+  const user = currentUser(c);
+  const { id } = parseParams(c, personParams);
+  assertCanEdit(user, id);
+  const input = await parseBody(
+    c,
+    z.object({ photoIds: z.array(uuidSchema).max(200), avatarPhotoId: uuidSchema.nullish() }),
+  );
+  const db = getDb();
+  await db.transaction(async (tx) => {
+    for (const [index, photoId] of input.photoIds.entries()) {
+      await tx
+        .update(schema.personPhotos)
+        .set({ position: index })
+        .where(and(eq(schema.personPhotos.personId, id), eq(schema.personPhotos.photoId, photoId)));
+    }
+    if (input.avatarPhotoId !== undefined) {
+      await tx
+        .update(schema.persons)
+        .set({ avatarPhotoId: input.avatarPhotoId })
+        .where(eq(schema.persons.id, id));
+    }
+  });
+  publishChange({ type: 'tree', entityId: id, actorUserId: user.id });
+  return c.json({ ok: true });
+});
