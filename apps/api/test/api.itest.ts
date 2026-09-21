@@ -152,3 +152,44 @@ describe('仕様書', () => {
     expect(Object.keys(document.paths).length).toBeGreaterThan(30);
   });
 });
+
+describe('ログイン試行の制限（要件5章）', () => {
+  const victim = `lockout-${randomUUID().slice(0, 8)}@example.com`;
+
+  beforeAll(async () => {
+    await auth.api.signUpEmail({
+      body: { email: victim, password: 'familytree-itest', name: '制限テスト', locale: 'ja' },
+    });
+  });
+
+  it('続けて間違えると待ち時間が入り、ロックはされない', async () => {
+    const attempt = (password: string) =>
+      app.request('http://localhost/api/auth/sign-in/email', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: victim, password }),
+      });
+
+    let throttled = false;
+    for (let i = 0; i < 12; i++) {
+      const response = await attempt('definitely-wrong');
+      if (response.status === 429) {
+        throttled = true;
+        break;
+      }
+      expect(response.status).toBe(401);
+    }
+    expect(throttled, '10回失敗しても待ち時間が入らなかった').toBe(true);
+
+    // 正しいパスワードでも待ち時間の間は入れないが、アカウントは生きている。
+    const { loginDelaySeconds } = await import('../src/auth.js');
+    expect(await loginDelaySeconds(victim)).toBeGreaterThan(0);
+    const { eq } = await import('drizzle-orm');
+    const [row] = await getDb()
+      .select()
+      .from(schema.user)
+      .where(eq(schema.user.email, victim))
+      .limit(1);
+    expect(row?.disabledAt ?? null).toBeNull();
+  });
+});

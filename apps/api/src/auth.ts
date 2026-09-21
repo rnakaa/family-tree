@@ -3,6 +3,7 @@ import { defaultLocale, type Locale, type Role } from '@family-tree/shared';
 import { hash as argon2Hash, verify as argon2Verify } from '@node-rs/argon2';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { and, desc, eq, gte } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import { getDb, schema } from './db/index.js';
@@ -179,6 +180,43 @@ export const auth = betterAuth({
     window: 60,
     max: 60,
     storage: 'database',
+    customRules: {
+      // ログインは下の hooks でアカウント単位に数えるので、
+      // ここのIP単位の制限は「明らかな機械的な連打」だけを止める幅にしておく。
+      // 家族が同じ回線から使うので、厳しすぎると巻き添えになる。
+      '/sign-in/email': { window: 60, max: 20 },
+      '/request-password-reset': { window: 300, max: 5 },
+    },
+  },
+  hooks: {
+    /**
+     * 同じアカウントへの連続失敗に待ち時間を入れる（要件 5章）。
+     * アカウントのロックはしない。身内のアプリで締め出すと復旧が大変なため。
+     */
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== '/sign-in/email') return;
+      const email = (ctx.body as { email?: string } | undefined)?.email;
+      if (!email) return;
+      const wait = await loginDelaySeconds(email);
+      if (wait > 0) {
+        throw new APIError('TOO_MANY_REQUESTS', {
+          message: `続けて間違えたため、${wait}秒ほど待ってからお試しください。`,
+          code: 'TOO_MANY_LOGIN_ATTEMPTS',
+          retryAfter: wait,
+        });
+      }
+    }),
+    after: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== '/sign-in/email') return;
+      const email = (ctx.body as { email?: string } | undefined)?.email;
+      if (!email) return;
+      const succeeded = !!ctx.context.newSession;
+      await recordLoginAttempt(
+        email,
+        succeeded,
+        ctx.request?.headers.get('x-forwarded-for') ?? undefined,
+      );
+    }),
   },
 });
 

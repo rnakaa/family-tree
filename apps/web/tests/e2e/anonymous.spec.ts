@@ -1,5 +1,4 @@
 import { expect, test } from '@playwright/test';
-import { account } from './helpers';
 
 /** ログイン前の画面（セッションなしで確かめる）。 */
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -12,7 +11,8 @@ test('ログインしていないと家系図は見えない', async ({ page }) 
 
 test('間違ったパスワードでは入れない', async ({ page }) => {
   await page.goto('/login');
-  await page.getByLabel('メールアドレス').fill(account.email);
+  // 本物のアカウントは使わない。試行回数の制限（要件5章）に巻き込まれないため。
+  await page.getByLabel('メールアドレス').fill('nobody-here@example.com');
   await page.getByLabel('パスワード').fill('wrong-password-here');
   await page.getByRole('button', { name: 'ログイン' }).click();
   await expect(page.getByRole('alert')).toBeVisible();
