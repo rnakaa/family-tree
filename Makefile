@@ -9,8 +9,8 @@ PNPM ?= pnpm
 DATE := $(shell date +%Y%m%d-%H%M)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup setup-storage dev up down restart scale migrate init-admin seed \
-        test lint typecheck e2e build backup restore update logs ps clean
+.PHONY: help setup setup-storage dev demo demo-setup demo-down up down restart scale migrate \
+        init-admin seed test lint typecheck e2e build backup restore update logs ps clean
 
 help: ## このヘルプを表示する
 	@grep -hE '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -42,6 +42,45 @@ setup-storage: ## Garageのバケットと鍵を用意する（発行された�
 
 dev: ## 開発環境を起動する（ホットリロード + Mailpit）
 	$(DEV) up --build
+
+# --- 手元でさっと見る -------------------------------------------------------
+# Docker は PostgreSQL だけ使い、APIと画面はホストで動かす。
+# 本番用の .env がなくても動くよう、デモ専用の値をここで渡している。
+DEMO_DB ?= family-tree-demo-db
+DEMO_DB_PORT ?= 55432
+DEMO_API_PORT ?= 3011
+DEMO_WEB_PORT ?= 4173
+DEMO_ENV = DATABASE_URL=postgres://family:family@localhost:$(DEMO_DB_PORT)/family_tree \
+           AUTH_SECRET=demo-secret-demo-secret-demo-secret-1234 \
+           NODE_ENV=development LOG_LEVEL=warn \
+           APP_URL=http://localhost:$(DEMO_WEB_PORT)
+
+demo-setup: ## デモ用のDBを立てて、架空の家系図200人とデモアカウントを入れる
+	@docker rm -f $(DEMO_DB) >/dev/null 2>&1 || true
+	@docker run -d --name $(DEMO_DB) \
+	  -e POSTGRES_USER=family -e POSTGRES_PASSWORD=family -e POSTGRES_DB=family_tree \
+	  -p 127.0.0.1:$(DEMO_DB_PORT):5432 postgres:17-alpine >/dev/null
+	@printf 'PostgreSQLの起動を待っています'
+	@until docker exec $(DEMO_DB) pg_isready -U family >/dev/null 2>&1; do printf '.'; sleep 1; done; echo ' できました'
+	@$(DEMO_ENV) $(PNPM) --filter @family-tree/api db:migrate >/dev/null
+	@$(DEMO_ENV) $(PNPM) --filter @family-tree/api seed
+	@$(DEMO_ENV) ADMIN_EMAIL=demo@example.com ADMIN_PASSWORD=familytree1 ADMIN_NAME=デモ \
+	  $(PNPM) --filter @family-tree/api init-admin
+	@docker exec $(DEMO_DB) psql -U family -d family_tree -q -c \
+	  'update "user" set "personId" = (select root_person_id from app_settings limit 1)' >/dev/null
+	@echo
+	@echo '  http://localhost:$(DEMO_WEB_PORT)  demo@example.com / familytree1'
+	@echo
+
+demo: demo-setup ## デモデータで手元に立ち上げる（Ctrl-Cで止める）
+	@$(DEMO_ENV) PORT=$(DEMO_API_PORT) $(PNPM) --filter @family-tree/api dev & \
+	 API_PID=$$!; trap "kill $$API_PID 2>/dev/null" EXIT INT TERM; \
+	 VITE_API_URL=http://localhost:$(DEMO_API_PORT) \
+	   $(PNPM) --filter @family-tree/web dev --port $(DEMO_WEB_PORT) --host 127.0.0.1
+
+demo-down: ## デモ用のDBを片付ける
+	@docker rm -f $(DEMO_DB) >/dev/null 2>&1 || true
+	@echo 'デモ用のDBを消しました。'
 
 up: ## 本番環境を起動する
 	$(PROD) up -d --build

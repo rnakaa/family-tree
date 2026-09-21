@@ -61,8 +61,9 @@ test.describe('見た目', () => {
     await page.addStyleTag({ content: 'aside { visibility: hidden !important; }' });
     await page.locator('.react-flow__node').first().click();
     await page.getByRole('tab', { name: '基本' }).waitFor();
-    await page.waitForTimeout(400);
-    await expect(page).toHaveScreenshot('person-panel.png');
+    // スマホの下から出るシートは動きながら出てくるので、パネルそのものを比べる。
+    // 画面全体で比べると、止まる位置のわずかな差で落ちてしまう。
+    await expect(page.getByRole('dialog')).toHaveScreenshot('person-panel.png');
   });
 });
 

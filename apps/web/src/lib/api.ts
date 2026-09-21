@@ -11,6 +11,22 @@ import type {
 
 const base = '/api/v1';
 
+/** ログイン前でも開けるページ。ここでは追い出さない。 */
+const openPaths = ['/login', '/invite/', '/reset-password'];
+let redirecting = false;
+
+/**
+ * セッションが切れたら（90日経過やサーバーの入れ替え）ログイン画面へ戻す。
+ * 放っておくと、画面は残ったまま操作だけが静かに失敗して分かりにくい。
+ */
+function handleSignedOut(): void {
+  if (typeof window === 'undefined' || redirecting) return;
+  const path = window.location.pathname;
+  if (openPaths.some((open) => path.startsWith(open))) return;
+  redirecting = true;
+  window.location.assign('/login');
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -43,6 +59,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const text = await response.text();
   const body = text ? (JSON.parse(text) as unknown) : undefined;
   if (!response.ok) {
+    if (response.status === 401) handleSignedOut();
     const error = (
       body as {
         error?: { code: string; message: string; issues?: { path: string; message: string }[] };

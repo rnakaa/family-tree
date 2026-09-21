@@ -116,12 +116,34 @@ export async function redeemResetCode(email: string, code: string): Promise<stri
   return null;
 }
 
+/**
+ * CSRF対策で許可する送信元。`localhost` と `127.0.0.1` は同じ場所なので、
+ * どちらで開いてもログインできるようにしておく（手元で開発するときの詰まりどころ）。
+ */
+function trustedOrigins(): string[] {
+  const appUrl = env().APP_URL;
+  const origins = new Set([appUrl]);
+  try {
+    const url = new URL(appUrl);
+    if (url.hostname === 'localhost') {
+      url.hostname = '127.0.0.1';
+      origins.add(url.origin);
+    } else if (url.hostname === '127.0.0.1') {
+      url.hostname = 'localhost';
+      origins.add(url.origin);
+    }
+  } catch {
+    // APP_URL は起動時に検証済みなので、ここには来ない。
+  }
+  return [...origins];
+}
+
 export const auth = betterAuth({
   appName: 'family-tree',
   baseURL: env().APP_URL,
   basePath: '/api/auth',
   secret: env().AUTH_SECRET,
-  trustedOrigins: [env().APP_URL],
+  trustedOrigins: trustedOrigins(),
   database: drizzleAdapter(getDb(), { provider: 'pg', schema, camelCase: true }),
   advanced: {
     database: { generateId: () => uuidv7() },
