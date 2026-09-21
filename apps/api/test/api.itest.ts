@@ -21,7 +21,18 @@ async function request(path: string, init: RequestInit = {}): Promise<Response> 
   return app.request(`http://localhost${path}`, { ...init, headers });
 }
 
+/**
+ * IP単位の制限（Better Authの rateLimit テーブル）を空にする。
+ * ここで確かめたいのはアカウント単位の待ち時間なので、
+ * 前の実行が残した数え上げに巻き込まれないようにする。
+ */
+async function clearIpRateLimit(): Promise<void> {
+  const { sql } = await import('drizzle-orm');
+  await getDb().execute(sql`delete from "rateLimit"`);
+}
+
 beforeAll(async () => {
+  await clearIpRateLimit();
   await auth.api.signUpEmail({ body: { email, password, name: '疎通テスト', locale: 'ja' } });
   const { eq } = await import('drizzle-orm');
   await getDb().update(schema.user).set({ role: 'owner' }).where(eq(schema.user.email, email));
@@ -160,6 +171,7 @@ describe('ログイン試行の制限（要件5章）', () => {
     await auth.api.signUpEmail({
       body: { email: victim, password: 'familytree-itest', name: '制限テスト', locale: 'ja' },
     });
+    await clearIpRateLimit();
   });
 
   it('続けて間違えると待ち時間が入り、ロックはされない', async () => {

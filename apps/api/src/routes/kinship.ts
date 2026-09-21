@@ -5,7 +5,7 @@ import { getDb } from '../db/index.js';
 import { badRequest } from '../errors.js';
 import { parseQuery } from '../http.js';
 import type { AppVariables } from '../middleware/context.js';
-import { currentUser } from '../middleware/context.js';
+import { currentLocale, currentUser } from '../middleware/context.js';
 import { doc } from '../openapi.js';
 import { kinship } from '../services/relationship.js';
 import { buildTreePayload } from '../services/tree.js';
@@ -31,5 +31,9 @@ kinshipRoutes.get('/kinship', async (c) => {
   const origin = from ?? user.personId;
   if (!origin) throw badRequest('自分が家系図のどこにいるか分からないため、続柄を計算できません');
   const payload = await buildTreePayload(getDb());
-  return c.json({ from: origin, to, kinship: kinship(payload, origin, to, locale ?? user.locale) });
+  return c.json({
+    from: origin,
+    to,
+    kinship: kinship(payload, origin, to, locale ?? currentLocale(c)),
+  });
 });

@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import { uuidv7 } from 'uuidv7';
 import { seedQuestions } from '../data/questions.js';
@@ -17,18 +17,21 @@ async function main(): Promise<void> {
 
   await db.insert(schema.appSettings).values({ id: 'singleton' }).onConflictDoNothing();
 
-  // 初期の質問リストを入れる。すでにある質問は上書きしない。
-  const existing = await db.select({ text: schema.questions.text }).from(schema.questions);
-  const known = new Set(existing.map((row) => row.text.ja ?? ''));
+  // 初期の質問リストを入れる。管理者が足した質問や、書き換えた文言は触らない。
+  const existing = await db
+    .select({ id: schema.questions.id, text: schema.questions.text })
+    .from(schema.questions);
+  const byJapanese = new Map(existing.map((row) => [row.text.ja ?? '', row]));
+
   const missing = seedQuestions
     .map((question, index) => ({ question, index }))
-    .filter(({ question }) => !known.has(question.ja));
+    .filter(({ question }) => !byJapanese.has(question.ja));
   if (missing.length > 0) {
     await db.insert(schema.questions).values(
       missing.map(({ question, index }) => ({
         id: uuidv7(),
         category: question.category,
-        text: { ja: question.ja, en: question.en },
+        text: { ja: question.ja, en: question.en, ru: question.ru },
         answerType: question.answerType ?? 'short',
         target: question.target ?? 'self',
         minAge: question.minAge ?? null,
@@ -37,7 +40,22 @@ async function main(): Promise<void> {
     );
   }
 
-  logger.info({ questionsAdded: missing.length }, 'マイグレーションが完了しました');
+  // 言語を増やしたときは、すでに入っている質問にも訳を足す。
+  // 既にある訳は上書きしないので、手で直した文言は残る。
+  let translated = 0;
+  for (const question of seedQuestions) {
+    const row = byJapanese.get(question.ja);
+    if (!row) continue;
+    const merged = { ja: question.ja, en: question.en, ru: question.ru, ...row.text };
+    if (JSON.stringify(merged) === JSON.stringify(row.text)) continue;
+    await db.update(schema.questions).set({ text: merged }).where(eq(schema.questions.id, row.id));
+    translated++;
+  }
+
+  logger.info(
+    { questionsAdded: missing.length, questionsTranslated: translated },
+    'マイグレーションが完了しました',
+  );
   await closeDb();
 }
 

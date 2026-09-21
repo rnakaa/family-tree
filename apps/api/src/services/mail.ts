@@ -72,6 +72,40 @@ const templates = {
       text: ['自動バックアップに失敗しました。', '', reason].join('\n'),
     }),
   },
+  ru: {
+    invitation: (familyName: string, url: string, inviter: string) => ({
+      subject: `Приглашение в «${familyName}»`,
+      text: [
+        `${inviter} приглашает вас в «${familyName}».`,
+        '',
+        'Перейдите по ссылке, чтобы создать учётную запись (действует 7 дней).',
+        url,
+        '',
+        'Если вы этого не ждали, просто не отвечайте на письмо.',
+      ].join('\n'),
+    }),
+    reset: (familyName: string, url: string, code: string) => ({
+      subject: `Сброс пароля в «${familyName}»`,
+      text: [
+        'Мы получили запрос на смену пароля.',
+        '',
+        'Перейдите по ссылке, чтобы задать новый (30 минут, одноразовая).',
+        url,
+        '',
+        `Чтобы продолжить на другом устройстве, введите шестизначный код: ${code}`,
+        '',
+        'Если вы не запрашивали смену, не отвечайте — пароль останется прежним.',
+      ].join('\n'),
+    }),
+    anniversary: (familyName: string, lines: string[]) => ({
+      subject: `${familyName}: сегодняшние даты`,
+      text: ['Сегодня мы вспоминаем:', '', ...lines].join('\n'),
+    }),
+    backupFailed: (familyName: string, reason: string) => ({
+      subject: `${familyName}: не удалось создать резервную копию`,
+      text: ['Запланированная резервная копия не создана.', '', reason].join('\n'),
+    }),
+  },
   en: {
     invitation: (familyName: string, url: string, inviter: string) => ({
       subject: `Invitation to ${familyName}`,

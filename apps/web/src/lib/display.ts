@@ -45,18 +45,41 @@ export function formatDate(
   if (date.day !== undefined)
     parts.push(context.locale === 'ja' ? `${date.day}日` : String(date.day));
 
-  const body = context.locale === 'ja' ? parts.join('') : reorderForEnglish(parts);
+  const body = context.locale === 'ja' ? parts.join('') : reorderDayFirst(parts);
+  const wrap = qualifierWording[context.locale] ?? qualifierWording.en!;
   switch (date.qualifier) {
     case 'about':
-      return context.locale === 'ja' ? `${body}頃` : `about ${body}`;
+      return wrap.about(body);
     case 'before':
-      return context.locale === 'ja' ? `${body}以前` : `before ${body}`;
+      return wrap.before(body);
     case 'after':
-      return context.locale === 'ja' ? `${body}以降` : `after ${body}`;
+      return wrap.after(body);
     default:
       return body;
   }
 }
+
+/** 「頃」「以前」「以降」の言い回し。言語ごとに語順も前後も変わる。 */
+const qualifierWording: Record<
+  string,
+  { about: (v: string) => string; before: (v: string) => string; after: (v: string) => string }
+> = {
+  ja: {
+    about: (v) => `${v}頃`,
+    before: (v) => `${v}以前`,
+    after: (v) => `${v}以降`,
+  },
+  en: {
+    about: (v) => `about ${v}`,
+    before: (v) => `before ${v}`,
+    after: (v) => `after ${v}`,
+  },
+  ru: {
+    about: (v) => `около ${v}`,
+    before: (v) => `до ${v}`,
+    after: (v) => `после ${v}`,
+  },
+};
 
 function monthName(month: number, locale: Locale): string {
   return new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(
@@ -64,7 +87,8 @@ function monthName(month: number, locale: Locale): string {
   );
 }
 
-function reorderForEnglish(parts: string[]): string {
+/** 英語・ロシア語は「日 月 年」の順。 */
+function reorderDayFirst(parts: string[]): string {
   const [year, month, day] = parts;
   if (day && month) return `${day} ${month} ${year}`;
   if (month) return `${month} ${year}`;
@@ -91,11 +115,50 @@ export function ageLabel(
 ): string | null {
   const age = calcAge(birth, isLiving ? new Date() : death);
   if (!age) return null;
-  const approx = age.approximate ? (context.locale === 'ja' ? 'およそ' : 'about ') : '';
-  if (isLiving) {
-    return context.locale === 'ja' ? `${approx}${age.years}歳` : `${approx}${age.years} years old`;
+  const wording = ageWording[context.locale] ?? ageWording.en!;
+  const approx = age.approximate ? wording.approx : '';
+  return isLiving ? wording.living(age.years, approx) : wording.died(age.years, approx);
+}
+
+const ageWording: Record<
+  string,
+  {
+    approx: string;
+    living: (years: number, approx: string) => string;
+    died: (years: number, approx: string) => string;
   }
-  return context.locale === 'ja' ? `享年${approx}${age.years}` : `died aged ${approx}${age.years}`;
+> = {
+  ja: {
+    approx: 'およそ',
+    living: (years, approx) => `${approx}${years}歳`,
+    died: (years, approx) => `享年${approx}${years}`,
+  },
+  en: {
+    approx: 'about ',
+    living: (years, approx) => `${approx}${years} years old`,
+    died: (years, approx) => `died aged ${approx}${years}`,
+  },
+  ru: {
+    approx: 'около ',
+    living: (years, approx) => `${approx}${years} ${russianYears(years)}`,
+    died: (years, approx) => `умер(ла) в ${approx}${years} ${russianYears(years)}`,
+  },
+};
+
+/** ロシア語は数に応じて「год / года / лет」と形が変わる。 */
+function russianYears(years: number): string {
+  const mod100 = years % 100;
+  if (mod100 >= 11 && mod100 <= 14) return 'лет';
+  switch (years % 10) {
+    case 1:
+      return 'год';
+    case 2:
+    case 3:
+    case 4:
+      return 'года';
+    default:
+      return 'лет';
+  }
 }
 
 export function relativeTime(iso: string | null | undefined, locale: Locale): string {
@@ -126,14 +189,22 @@ export function initialOf(names: Partial<PersonNames>, locale: Locale): string {
 }
 
 // 生成りの紙になじむ、彩度の低い土の色だけを使う。
-const avatarHues = [42, 66, 96, 128, 152, 196, 228, 268];
+const avatarHues = [18, 48, 82, 145, 185, 225, 268, 328];
 
-export function avatarTone(id: string): { background: string; color: string } {
+/**
+ * 写真がない人のアイコンの色。
+ * 小さな丸ははっきりした色にし、詳細パネルの大きな面は薄く敷く
+ * （同じ濃さで広げると、写真より色が主張してしまうため）。
+ */
+export function avatarTone(
+  id: string,
+  size: 'icon' | 'panel' = 'icon',
+): { background: string; color: string } {
   let hash = 0;
   for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
   const hue = avatarHues[hash % avatarHues.length]!;
   return {
-    background: `oklch(0.93 0.018 ${hue})`,
-    color: `oklch(0.44 0.035 ${hue})`,
+    background: size === 'panel' ? `oklch(0.965 0.022 ${hue})` : `oklch(0.88 0.085 ${hue})`,
+    color: `oklch(0.37 0.15 ${hue})`,
   };
 }

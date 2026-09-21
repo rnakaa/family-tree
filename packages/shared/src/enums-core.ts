@@ -65,7 +65,7 @@ export const questionTargets = ['self', 'family', 'both'] as const;
 export type QuestionTarget = (typeof questionTargets)[number];
 
 /** 対応言語。翻訳ファイルを足すだけで増やせる（要件 6章）。 */
-export const locales = ['ja', 'en'] as const;
+export const locales = ['ja', 'en', 'ru'] as const;
 export type Locale = (typeof locales)[number];
 export const defaultLocale: Locale = 'ja';
 

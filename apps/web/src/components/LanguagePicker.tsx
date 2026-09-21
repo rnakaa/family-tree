@@ -2,7 +2,7 @@ import { SegmentedControl } from '@/components/ui/misc';
 import * as m from '@/paraglide/messages.js';
 import { getLocale, locales, setLocale } from '@/paraglide/runtime.js';
 
-const labels: Record<string, string> = { ja: '日本語', en: 'English' };
+const labels: Record<string, string> = { ja: '日本語', en: 'English', ru: 'Русский' };
 
 /** ログイン画面と設定から言語を切り替えられる（要件 6章）。 */
 export function LanguagePicker() {

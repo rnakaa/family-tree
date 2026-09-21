@@ -1,8 +1,8 @@
 import type { Locale, TreePayload } from '@family-tree/shared/pure';
 import * as Tabs from '@radix-ui/react-tabs';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, X } from 'lucide-react';
-import { useMemo } from 'react';
+import { ChevronRight, Pencil, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { EmptyNote } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/misc';
@@ -20,13 +20,18 @@ import {
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { AnswersTab } from './AnswersTab';
+import { HistoryList } from './HistoryList';
+import { PersonEditForm } from './PersonEditForm';
 
 export interface PersonPanelProps {
   personId: string | null;
   payload: TreePayload;
   context: DisplayContext;
   compact: boolean;
+  /** 編集者以上かどうか。 */
   canEdit: boolean;
+  /** ログイン中の人が家系図上の誰なのか。閲覧者は自分だけ編集できる（要件5章）。 */
+  selfPersonId: string | null;
   onClose: () => void;
   onSelectPerson: (personId: string) => void;
   onAddRelative: (personId: string, kind: 'parent' | 'spouse' | 'child' | 'sibling') => void;
@@ -51,10 +56,12 @@ function PanelBody({
   payload,
   context,
   canEdit,
+  selfPersonId,
   onClose,
   onSelectPerson,
   onAddRelative,
 }: PersonPanelProps & { personId: string }) {
+  const [editing, setEditing] = useState(false);
   const detail = useQuery({
     queryKey: ['person', personId],
     queryFn: () => api.person(personId),
@@ -107,6 +114,8 @@ function PanelBody({
     context,
   );
   const relation = kinship.data?.kinship?.label;
+  // 編集者以上は誰でも、閲覧者は自分のプロフィールだけ直せる。
+  const canEditThisPerson = canEdit || selfPersonId === person.id;
 
   return (
     <div className="flex flex-col">
@@ -126,53 +135,72 @@ function PanelBody({
         relation={relation}
         isLiving={person.isLiving}
         onClose={onClose}
+        onEdit={canEditThisPerson && !editing ? () => setEditing(true) : undefined}
       />
 
-      <Tabs.Root defaultValue="basic" className="flex min-h-0 flex-1 flex-col">
-        <Tabs.List
-          className="sticky top-0 z-10 flex gap-1 overflow-x-auto border-b border-line bg-surface px-4"
-          aria-label={display}
-        >
-          {[
-            ['basic', m.profile_basic()],
-            ['family', m.profile_family()],
-            ['history', m.profile_history()],
-            ['stories', m.profile_stories()],
-            ['photos', m.profile_photos()],
-          ].map(([value, label]) => (
-            <Tabs.Trigger
-              key={value}
-              value={value!}
-              className="tap shrink-0 border-b-2 border-transparent px-3 text-sm text-muted transition-colors data-[state=active]:border-accent data-[state=active]:text-ink"
-            >
-              {label}
-            </Tabs.Trigger>
-          ))}
-        </Tabs.List>
-
-        <Tabs.Content value="basic" className="px-5 py-4">
-          <BasicTab data={data} context={context} />
-        </Tabs.Content>
-        <Tabs.Content value="family" className="px-5 py-4">
-          <FamilyTab
-            data={data}
-            payload={payload}
-            context={context}
-            canEdit={canEdit}
-            onSelectPerson={onSelectPerson}
-            onAddRelative={(kind) => onAddRelative(personId, kind)}
+      {editing ? (
+        <div className="flex flex-col gap-6 px-5 py-4">
+          <PersonEditForm
+            person={person}
+            onDone={() => setEditing(false)}
+            onCancel={() => setEditing(false)}
           />
-        </Tabs.Content>
-        <Tabs.Content value="history" className="px-5 py-4">
-          <HistoryTab data={data} context={context} />
-        </Tabs.Content>
-        <Tabs.Content value="stories" className="px-5 py-4">
-          <AnswersTab personId={personId} context={context} />
-        </Tabs.Content>
-        <Tabs.Content value="photos" className="px-5 py-4">
-          <PhotosTab data={data} />
-        </Tabs.Content>
-      </Tabs.Root>
+          <section>
+            <h2 className="mb-2 text-sm text-muted">{m.settings_history()}</h2>
+            <HistoryList personId={personId} context={context} canRevert={canEdit} />
+          </section>
+        </div>
+      ) : (
+        <Tabs.Root defaultValue="basic" className="flex min-h-0 flex-1 flex-col">
+          <Tabs.List
+            className="sticky top-0 z-10 flex gap-1 overflow-x-auto border-b border-line bg-surface px-4"
+            aria-label={display}
+          >
+            {[
+              ['basic', m.profile_basic()],
+              ['family', m.profile_family()],
+              ['history', m.profile_history()],
+              ['stories', m.profile_stories()],
+              ['photos', m.profile_photos()],
+            ].map(([value, label]) => (
+              <Tabs.Trigger
+                key={value}
+                value={value!}
+                className="tap shrink-0 border-b-2 border-transparent px-3 text-sm text-muted transition-colors data-[state=active]:border-accent data-[state=active]:text-ink"
+              >
+                {label}
+              </Tabs.Trigger>
+            ))}
+          </Tabs.List>
+
+          <Tabs.Content value="basic" className="flex flex-col gap-6 px-5 py-4">
+            <BasicTab data={data} context={context} />
+            <section>
+              <h2 className="mb-2 text-sm text-muted">{m.settings_history()}</h2>
+              <HistoryList personId={personId} context={context} canRevert={canEdit} />
+            </section>
+          </Tabs.Content>
+          <Tabs.Content value="family" className="px-5 py-4">
+            <FamilyTab
+              data={data}
+              payload={payload}
+              context={context}
+              canEdit={canEdit}
+              onSelectPerson={onSelectPerson}
+              onAddRelative={(kind) => onAddRelative(personId, kind)}
+            />
+          </Tabs.Content>
+          <Tabs.Content value="history" className="px-5 py-4">
+            <HistoryTab data={data} context={context} />
+          </Tabs.Content>
+          <Tabs.Content value="stories" className="px-5 py-4">
+            <AnswersTab personId={personId} context={context} />
+          </Tabs.Content>
+          <Tabs.Content value="photos" className="px-5 py-4">
+            <PhotosTab data={data} />
+          </Tabs.Content>
+        </Tabs.Root>
+      )}
     </div>
   );
 }
@@ -189,6 +217,7 @@ function Header({
   relation,
   isLiving,
   onClose,
+  onEdit,
 }: {
   display: string;
   reading: string;
@@ -201,8 +230,9 @@ function Header({
   relation?: string;
   isLiving: boolean;
   onClose: () => void;
+  onEdit?: () => void;
 }) {
-  const tone = avatarTone(personId);
+  const tone = avatarTone(personId, 'panel');
   return (
     <div className="relative">
       {/* タップしたアイコンが、そのままパネル上部の大きな写真になる（要件 9章）。 */}
@@ -226,15 +256,29 @@ function Header({
           </div>
         )}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-surface to-transparent" />
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={m.close()}
-          onClick={onClose}
-          className="frosted absolute right-3 top-3 rounded-full"
-        >
-          <X className="size-5" aria-hidden />
-        </Button>
+        <div className="absolute right-3 top-3 flex gap-2">
+          {onEdit && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={m.edit_profile()}
+              title={m.edit_profile()}
+              onClick={onEdit}
+              className="frosted rounded-full"
+            >
+              <Pencil className="size-5" aria-hidden />
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={m.close()}
+            onClick={onClose}
+            className="frosted rounded-full"
+          >
+            <X className="size-5" aria-hidden />
+          </Button>
+        </div>
       </div>
 
       <div className="px-5 pb-4 pt-1">

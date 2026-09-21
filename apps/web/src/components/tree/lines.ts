@@ -69,7 +69,8 @@ export function familyPaths(edge: FamilyEdge): FamilyPaths {
 
 /** 婚姻線。隣り合わない相手は下にずらして、間のアイコンを避ける。 */
 export function marriagePath(edge: MarriageEdge, iconRadius: number): string {
-  const gap = iconRadius + 2;
+  // 円のふちにぴたりと付ける。離すと切れて見え、詰めすぎると円に食い込む。
+  const gap = iconRadius;
   if (edge.drop === 0) {
     return `M ${edge.x1 + gap} ${edge.y} L ${edge.x2 - gap} ${edge.y}`;
   }

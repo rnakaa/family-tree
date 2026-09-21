@@ -1,4 +1,5 @@
 import type { TreePerson } from '@family-tree/shared/pure';
+import { defaultLayoutOptions } from '@family-tree/tree-layout';
 import { Handle, Position, useStore } from '@xyflow/react';
 import { Plus } from 'lucide-react';
 import { memo } from 'react';
@@ -16,7 +17,9 @@ export interface PersonNodeData extends Record<string, unknown> {
   onExpandParents: (personId: string) => void;
 }
 
-const ICON = 64;
+const ICON = defaultLayoutOptions.iconDiameter;
+/** 箱の幅は配置計算と同じ。アイコンはこの箱の真ん中に来る。 */
+const NODE_WIDTH = defaultLayoutOptions.nodeWidth;
 
 /**
  * 家系図のアイコン（要件 9章）。
@@ -36,7 +39,7 @@ export const PersonNode = memo(function PersonNode({ data }: { data: PersonNodeD
     return (
       <div
         className="flex items-center justify-center"
-        style={{ width: ICON, height: ICON, opacity: dimmed ? 0.25 : 1 }}
+        style={{ width: NODE_WIDTH, height: ICON, opacity: dimmed ? 0.25 : 1 }}
         role="img"
         aria-label={name}
       >
@@ -91,7 +94,7 @@ export const PersonNode = memo(function PersonNode({ data }: { data: PersonNodeD
       <div
         className={cn(
           'relative grid place-items-center overflow-hidden rounded-full bg-surface',
-          'shadow-[0_1px_3px_rgb(28_27_25/0.10)] ring-2 ring-white dark:ring-[#26241f]',
+          'shadow-[0_1px_3px_rgb(22_24_28/0.08)] ring-1 ring-line',
           isGhost && 'ring-0 outline-2 outline-dashed outline-offset-2 outline-line',
         )}
         style={{
@@ -136,7 +139,7 @@ export const PersonNode = memo(function PersonNode({ data }: { data: PersonNodeD
       </div>
 
       <p
-        className="serif mt-2 max-w-24 text-center text-[0.8125rem] leading-tight text-ink"
+        className="serif mt-2 w-full text-center text-[0.8125rem] leading-tight text-ink"
         style={{ overflowWrap: 'anywhere' }}
       >
         {name}

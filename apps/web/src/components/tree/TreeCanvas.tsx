@@ -1,5 +1,6 @@
 import type { TreePayload } from '@family-tree/shared/pure';
 import type { LayoutResult } from '@family-tree/tree-layout';
+import { defaultLayoutOptions } from '@family-tree/tree-layout';
 import {
   Background,
   BackgroundVariant,
@@ -17,7 +18,10 @@ import { PersonNode, type PersonNodeData } from './PersonNode';
 import { TreeLines } from './TreeLines';
 
 const nodeTypes = { person: PersonNode };
-const ICON = 64;
+// ノードの箱の大きさは配置計算と必ず同じ値を使う。
+// ここがずれると、アイコンだけが線からずれて見える。
+const NODE_WIDTH = defaultLayoutOptions.nodeWidth;
+const ICON = defaultLayoutOptions.iconDiameter;
 
 export interface TreeCanvasProps {
   payload: TreePayload;
@@ -76,7 +80,7 @@ export function TreeCanvas({
         {
           id: node.id,
           type: 'person' as const,
-          position: { x: node.x - ICON / 2, y: node.y - ICON / 2 },
+          position: { x: node.x - NODE_WIDTH / 2, y: node.y - ICON / 2 },
           draggable: false,
           selectable: true,
           data: {
@@ -180,8 +184,7 @@ export function TreeCanvas({
         variant={BackgroundVariant.Dots}
         gap={28}
         size={1.2}
-        color="var(--color-line)"
-        className="opacity-70"
+        color="color-mix(in oklab, var(--color-ink) 14%, transparent)"
       />
       <TreeLines layout={layout} highlighted={highlightedNodeIds} />
       {showMinimap && (

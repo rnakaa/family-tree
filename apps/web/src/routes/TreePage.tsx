@@ -233,6 +233,7 @@ export function TreePage({ me }: { me: SessionUser }) {
         context={context}
         compact={compact}
         canEdit={canEdit}
+        selfPersonId={me.personId ?? null}
         onClose={() => setSelected(null)}
         onSelectPerson={selectAndFocus}
         onAddRelative={(personId, kind) =>

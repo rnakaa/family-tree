@@ -7,7 +7,7 @@ import { getDb, schema } from '../db/index.js';
 import { forbidden, notFound } from '../errors.js';
 import { parseBody, parseParams } from '../http.js';
 import type { AppVariables } from '../middleware/context.js';
-import { currentUser } from '../middleware/context.js';
+import { currentLocale, currentUser } from '../middleware/context.js';
 import { doc } from '../openapi.js';
 import { recordAudit } from '../services/audit.js';
 import { publishChange } from '../services/events.js';
@@ -25,7 +25,8 @@ doc({
   response: z.array(answerSchema),
 });
 answerRoutes.get('/persons/:id/answers', async (c) => {
-  const user = currentUser(c);
+  currentUser(c);
+  const locale = currentLocale(c);
   const { id } = parseParams(c, personParams);
   const rows = await getDb()
     .select({
@@ -48,7 +49,7 @@ answerRoutes.get('/persons/:id/answers', async (c) => {
     rows.map(({ answer, questionText, questionCategory }) => ({
       ...answer,
       question: questionText
-        ? { text: questionText[user.locale] ?? questionText.ja ?? '', category: questionCategory }
+        ? { text: questionText[locale] ?? questionText.ja ?? '', category: questionCategory }
         : null,
       photos: answer.photoIds
         .map((photoId) => photoById.get(photoId))
@@ -151,7 +152,8 @@ doc({
   params: z.object({ id: uuidSchema }),
 });
 answerRoutes.get('/questions/:id/answers', async (c) => {
-  const user = currentUser(c);
+  currentUser(c);
+  const locale = currentLocale(c);
   const { id } = parseParams(c, z.object({ id: uuidSchema }));
   const rows = await getDb()
     .select({ answer: schema.answers, person: schema.persons })
@@ -176,7 +178,7 @@ answerRoutes.get('/questions/:id/answers', async (c) => {
               givenRomaji: person.givenRomaji,
               variants: person.nameVariants,
             },
-            { locale: user.locale },
+            { locale },
           ) || '（名前未設定）',
       },
     })),

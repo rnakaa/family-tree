@@ -1,5 +1,6 @@
 import type {
   Answer,
+  AuditEntry,
   CreatePersonInput,
   Question,
   SearchResult,
@@ -8,6 +9,7 @@ import type {
   UpdateMeInput,
   UpdatePersonInput,
 } from '@family-tree/shared';
+import { getLocale } from '@/paraglide/runtime.js';
 
 const base = '/api/v1';
 
@@ -46,6 +48,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       credentials: 'include',
       ...init,
       headers: {
+        // 画面で選んだ言語をそのまま伝える。アカウントに保存した言語より優先される
+        // ので、ログイン前に切り替えた言語でも質問やメールの文面がそろう。
+        'x-locale': getLocale(),
         ...(init.body && typeof init.body === 'string'
           ? { 'content-type': 'application/json' }
           : {}),
@@ -262,6 +267,12 @@ export const api = {
 
   exportGedcomUrl: (privatizeLiving: boolean) =>
     `${base}/export/gedcom?privatizeLiving=${privatizeLiving}`,
+  audit: (entityType: string, entityId: string) =>
+    request<AuditEntry[]>(
+      `/audit?entityType=${encodeURIComponent(entityType)}&entityId=${encodeURIComponent(entityId)}&limit=50`,
+    ),
+  revertAudit: (id: string) => request<{ ok: true }>(`/audit/${id}/revert`, { method: 'POST' }),
+
   status: () =>
     request<{
       lastBackupAt: string | null;

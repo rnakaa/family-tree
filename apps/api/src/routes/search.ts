@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { getDb } from '../db/index.js';
 import { parseQuery } from '../http.js';
 import type { AppVariables } from '../middleware/context.js';
-import { currentUser } from '../middleware/context.js';
+import { currentLocale, currentUser } from '../middleware/context.js';
 import { doc } from '../openapi.js';
 import { searchPersons } from '../services/search.js';
 
@@ -24,8 +24,8 @@ doc({
   response: z.array(searchResultSchema),
 });
 searchRoutes.get('/search', async (c) => {
-  const user = currentUser(c);
+  currentUser(c);
   const { q, limit } = parseQuery(c, querySchema);
-  const results = await searchPersons(getDb(), q, user.locale, limit);
+  const results = await searchPersons(getDb(), q, currentLocale(c), limit);
   return c.json(results);
 });

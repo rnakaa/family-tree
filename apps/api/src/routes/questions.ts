@@ -2,6 +2,7 @@ import {
   answerTypeSchema,
   calcAge,
   displayName,
+  type Locale,
   localeSchema,
   questionSchema,
   questionTargetSchema,
@@ -15,7 +16,7 @@ import { getDb, schema } from '../db/index.js';
 import { notFound } from '../errors.js';
 import { parseBody, parseParams, parseQuery } from '../http.js';
 import type { AppVariables } from '../middleware/context.js';
-import { currentUser, requireRole } from '../middleware/context.js';
+import { currentLocale, currentUser, requireRole } from '../middleware/context.js';
 import { doc } from '../openapi.js';
 import { recordAudit } from '../services/audit.js';
 
@@ -35,6 +36,7 @@ doc({
 });
 questionRoutes.get('/questions/today', async (c) => {
   const user = currentUser(c);
+  const locale = currentLocale(c);
   const { skip } = parseQuery(c, todayQuery);
   const db = getDb();
   const today = new Date().toISOString().slice(0, 10);
@@ -52,7 +54,7 @@ questionRoutes.get('/questions/today', async (c) => {
   // スキップしていなければ、今日すでに出した質問をそのまま返す。
   if (!skip && served.length > 0) {
     const last = served.at(-1)!;
-    const card = await loadCard(db, last.questionId, last.subjectPersonId, user.locale);
+    const card = await loadCard(db, last.questionId, last.subjectPersonId, locale);
     if (card) return c.json(card);
   }
 
@@ -71,7 +73,7 @@ questionRoutes.get('/questions/today', async (c) => {
     )
     .limit(1);
   if (request) {
-    const card = await loadCard(db, request.questionId, request.subjectPersonId, user.locale);
+    const card = await loadCard(db, request.questionId, request.subjectPersonId, locale);
     if (card) {
       await recordServe(db, user.id, card.question.id, card.subject.personId, today, false);
       return c.json({ ...card, requested: true });
@@ -79,7 +81,7 @@ questionRoutes.get('/questions/today', async (c) => {
   }
 
   const excluded = new Set(served.map((s) => `${s.questionId}:${s.subjectPersonId}`));
-  const candidate = await pickQuestion(db, user, excluded);
+  const candidate = await pickQuestion(db, { ...user, locale }, excluded);
   if (!candidate) return c.json({ question: null, subject: null });
   await recordServe(db, user.id, candidate.question.id, candidate.subject.personId, today, skip);
   return c.json(candidate);
@@ -95,7 +97,7 @@ async function loadCard(
   db: ReturnType<typeof getDb>,
   questionId: string,
   subjectPersonId: string,
-  locale: 'ja' | 'en',
+  locale: Locale,
 ): Promise<Card | null> {
   const [question] = await db
     .select()
@@ -163,7 +165,7 @@ async function recordServe(
  */
 async function pickQuestion(
   db: ReturnType<typeof getDb>,
-  user: { id: string; personId: string | null; locale: 'ja' | 'en' },
+  user: { id: string; personId: string | null; locale: Locale },
   excluded: Set<string>,
 ): Promise<Card | null> {
   const questions = await db

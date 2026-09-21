@@ -3,7 +3,8 @@ import { useStore, ViewportPortal } from '@xyflow/react';
 import { memo, useMemo } from 'react';
 import { divorceMarks, familyPaths, marriagePath } from './lines';
 
-const ICON_RADIUS = 32;
+// アイコンの外周（細い境界線を含む）。婚姻線をここまで伸ばすと隙間なくつながる。
+const ICON_RADIUS = 33;
 const MARGIN = 600;
 
 export interface TreeLinesProps {

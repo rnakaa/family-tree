@@ -8,24 +8,25 @@
  * 主役は家族の写真で、UIはその背景に徹する。
  */
 @theme {
-  --color-paper: #faf8f5;
+  --color-paper: #ffffff;
   --color-surface: #ffffff;
-  --color-ink: #1c1b19;
-  --color-muted: #6b665e;
-  --color-line: #d9d4cc;
-  --color-accent: var(--accent, #3f5b4a);
-  --color-accent-soft: color-mix(in oklab, var(--color-accent) 12%, transparent);
+  --color-ink: #16181c;
+  --color-muted: #5b6470;
+  --color-line: #e2e6ea;
+  --color-accent: var(--accent, #0e7a5a);
+  --color-accent-soft: color-mix(in oklab, var(--color-accent) 10%, transparent);
 
   --font-sans: "Inter", "Noto Sans JP", system-ui, sans-serif;
-  --font-serif: "Shippori Mincho", "Noto Serif JP", serif;
+  /* 明朝は和文用。キリル文字は Noto Serif が受け持つ（要件6章）。 */
+  --font-serif: "Shippori Mincho", "Noto Serif JP", "Noto Serif", serif;
 
   --radius-card: 12px;
   --radius-button: 8px;
   --radius-sheet: 20px;
 
   /* 浮いているものだけに、大きく柔らかい影を付ける。 */
-  --shadow-float: 0 18px 48px -18px rgb(28 27 25 / 0.28), 0 2px 8px -2px rgb(28 27 25 / 0.08);
-  --shadow-panel: 0 24px 64px -24px rgb(28 27 25 / 0.35);
+  --shadow-float: 0 18px 48px -18px rgb(22 24 28 / 0.22), 0 2px 8px -2px rgb(22 24 28 / 0.08);
+  --shadow-panel: 0 24px 64px -24px rgb(22 24 28 / 0.3);
 
   /* ばねの動き（stiffness 300 / damping 30 相当）。 */
   --ease-spring: linear(
@@ -42,19 +43,19 @@
 }
 
 :root {
-  --accent: #3f5b4a;
+  --accent: #0e7a5a;
   color-scheme: light;
 }
 
 :root[data-theme="dark"] {
-  --accent: #8fb39c;
+  --accent: #46cf9e;
   color-scheme: dark;
 
-  --color-paper: #161514;
-  --color-surface: #1f1e1c;
-  --color-ink: #edeae4;
-  --color-muted: #a39e95;
-  --color-line: #3a3733;
+  --color-paper: #14161a;
+  --color-surface: #1c1f25;
+  --color-ink: #e9edf2;
+  --color-muted: #99a3b0;
+  --color-line: #2e333b;
 }
 
 @layer base {
@@ -117,7 +118,7 @@
   .dot-grid {
     background-image: radial-gradient(
       circle at 1px 1px,
-      color-mix(in oklab, var(--color-line) 70%, transparent) 1px,
+      color-mix(in oklab, var(--color-ink) 12%, transparent) 1px,
       transparent 0
     );
   }
