@@ -73,10 +73,11 @@ demo-setup: ## デモ用のDBを立てて、架空の家系図200人とデモア
 	@echo
 
 demo: demo-setup ## デモデータで手元に立ち上げる（Ctrl-Cで止める）
+	@VITE_API_URL=http://localhost:$(DEMO_API_PORT) $(PNPM) --filter @family-tree/web build
 	@$(DEMO_ENV) PORT=$(DEMO_API_PORT) $(PNPM) --filter @family-tree/api dev & \
 	 API_PID=$$!; trap "kill $$API_PID 2>/dev/null" EXIT INT TERM; \
 	 VITE_API_URL=http://localhost:$(DEMO_API_PORT) \
-	   $(PNPM) --filter @family-tree/web dev --port $(DEMO_WEB_PORT) --host 127.0.0.1
+	   $(PNPM) --filter @family-tree/web preview --port $(DEMO_WEB_PORT) --host 127.0.0.1
 
 demo-down: ## デモ用のDBを片付ける
 	@docker rm -f $(DEMO_DB) >/dev/null 2>&1 || true

@@ -2,13 +2,51 @@ import { fileURLToPath } from 'node:url';
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+
+/**
+ * 開発サーバでは Service Worker を使わない。
+ *
+ * ただし何もしないと、SPAのフォールバックが `/sw.js` にHTMLを返してしまう。
+ * 一度でも本番ビルドを同じポートで開いていると、ブラウザに残ったSWが
+ * 更新に失敗してそのまま居座り、古いビルドを配り続ける（画面が何も変わらなくなる）。
+ * そこで、外れるためだけのSWを返して、確実に自分を消してもらう。
+ */
+function serviceWorkerEscapeHatch(): Plugin {
+  const script = [
+    "self.addEventListener('install', () => self.skipWaiting());",
+    "self.addEventListener('activate', (event) => {",
+    '  event.waitUntil(',
+    '    (async () => {',
+    '      await self.registration.unregister();',
+    '      const keys = await caches.keys();',
+    '      await Promise.all(keys.map((key) => caches.delete(key)));',
+    "      const windows = await self.clients.matchAll({ type: 'window' });",
+    '      for (const client of windows) client.navigate(client.url);',
+    '    })(),',
+    '  );',
+    '});',
+  ].join('\n');
+
+  return {
+    name: 'service-worker-escape-hatch',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/sw.js', (_request, response) => {
+        response.setHeader('Content-Type', 'text/javascript');
+        response.setHeader('Cache-Control', 'no-store');
+        response.end(script);
+      });
+    },
+  };
+}
 
 const apiTarget = process.env.VITE_API_URL ?? 'http://localhost:3001';
 
 export default defineConfig({
   plugins: [
+    serviceWorkerEscapeHatch(),
     react(),
     tailwindcss(),
     // 画面の文言はParaglideで型付きに（要件 6章）。使う文言だけがバンドルされる。
