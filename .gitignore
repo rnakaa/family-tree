@@ -1,0 +1,36 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build output
+dist/
+build/
+*.tsbuildinfo
+.vite/
+apps/web/src/routeTree.gen.ts
+apps/web/src/paraglide/
+
+# env & secrets
+.env
+.env.*
+!.env.example
+infra/garage/garage.toml
+infra/caddy/data/
+infra/caddy/config/
+
+# runtime data
+backups/
+data/
+uploads/
+
+# test artifacts
+coverage/
+playwright-report/
+test-results/
+apps/web/tests/e2e/**/*-snapshots/*-actual.png
+
+# editors / OS
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json

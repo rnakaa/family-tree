@@ -1,0 +1,65 @@
+/**
+ * 配置の寸法。すべてCSSピクセル。既定値は要件 9章（アイコン直径56〜64px）と
+ * 8章 ルール7（アイコン同士はアイコン幅の0.5倍以上あける）に合わせてある。
+ */
+export interface LayoutOptions {
+  /** アイコン1つ分の横の占有幅（名前ラベルを含む）。 */
+  nodeWidth: number;
+  /** アイコン＋名前ラベルの高さ。 */
+  nodeHeight: number;
+  /** 丸写真の直径。 */
+  iconDiameter: number;
+  /** きょうだい・部分木どうしの最小すき間。 */
+  minGap: number;
+  /** 夫婦の間のすき間（婚姻線の長さになる）。 */
+  spouseGap: number;
+  /** 同じブロック内で、別の婚姻の子グループどうしを離す量。 */
+  groupGap: number;
+  /** 世代の行と行の間の高さ。 */
+  rowGap: number;
+  /** きょうだい横線のレーンの間隔。 */
+  laneStep: number;
+  /** 横線の一番上のレーンを、親の行の下からどれだけ下げるか。 */
+  laneOffset: number;
+}
+
+export const defaultLayoutOptions: LayoutOptions = {
+  nodeWidth: 96,
+  nodeHeight: 104,
+  iconDiameter: 64,
+  minGap: 32,
+  spouseGap: 36,
+  groupGap: 48,
+  rowGap: 88,
+  laneStep: 14,
+  laneOffset: 26,
+};
+
+export interface LayoutInput {
+  /** 起点。省略時は自分 → 既定の起点 → 最も古い世代の順に選ぶ。 */
+  startPersonId?: string | null;
+  /** 「＋両親を表示」で親側を開いた人物。 */
+  expandedParents?: readonly string[];
+  /** 子孫を畳んだ人物。 */
+  collapsedDescendants?: readonly string[];
+  options?: Partial<LayoutOptions>;
+}
+
+export function resolveOptions(partial?: Partial<LayoutOptions>): LayoutOptions {
+  return { ...defaultLayoutOptions, ...partial };
+}
+
+/** 行の上端。 */
+export function rowTop(generation: number, o: LayoutOptions): number {
+  return generation * (o.nodeHeight + o.rowGap);
+}
+
+/** アイコン中心の y。 */
+export function rowIconCenter(generation: number, o: LayoutOptions): number {
+  return rowTop(generation, o) + o.iconDiameter / 2;
+}
+
+/** アイコン下端の y。 */
+export function rowIconBottom(generation: number, o: LayoutOptions): number {
+  return rowTop(generation, o) + o.iconDiameter;
+}
