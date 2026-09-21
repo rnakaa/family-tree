@@ -176,5 +176,19 @@
   "history_restored": "復元しました",
   "history_reverted_action": "元に戻しました",
   "history_undone": "取り消し済み",
-  "history_fields": "変えたところ: {fields}"
+  "history_fields": "変えたところ: {fields}",
+  "photos_empty": "まだ写真がありません。",
+  "photo_add": "写真を追加",
+  "photo_uploading": "送っています…",
+  "photo_set_avatar": "代表写真にする",
+  "photo_is_avatar": "代表写真",
+  "photo_change_top": "写真を変える",
+  "photo_too_large": "画像が大きすぎます。25MBまでにしてください。",
+  "photo_bad_type": "この形式の画像は使えません。JPEGかPNGでお試しください。",
+  "photo_failed": "写真を送れませんでした。もう一度お試しください。",
+  "face_title": "顔の位置を合わせる",
+  "face_lead": "丸を顔に重ねて、大きさを合わせてください。家系図の丸いアイコンはここが出ます。",
+  "face_size": "大きさ",
+  "face_done": "これでよい",
+  "face_skip": "そのまま使う"
 }

@@ -176,5 +176,19 @@
   "history_restored": "restored this person",
   "history_reverted_action": "undid a change",
   "history_undone": "undone",
-  "history_fields": "Changed: {fields}"
+  "history_fields": "Changed: {fields}",
+  "photos_empty": "No photos yet.",
+  "photo_add": "Add a photo",
+  "photo_uploading": "Uploading…",
+  "photo_set_avatar": "Use as the main photo",
+  "photo_is_avatar": "Main photo",
+  "photo_change_top": "Change the main photo",
+  "photo_too_large": "That image is too large. The limit is 25MB.",
+  "photo_bad_type": "That image format is not supported. Try JPEG or PNG.",
+  "photo_failed": "The photo could not be uploaded. Please try again.",
+  "face_title": "Position the face",
+  "face_lead": "Drag the circle over the face and adjust its size. This is what shows on the tree.",
+  "face_size": "Size",
+  "face_done": "Looks good",
+  "face_skip": "Use as is"
 }

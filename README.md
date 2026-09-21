@@ -25,6 +25,20 @@ make seed           # （任意）デモ用の架空の家系図 約200人
 `.env` の `SITE_ADDRESS` に独自ドメインを書いておくと、Caddyが証明書を自動で取得します。
 メールは開発中 Mailpit（`http://localhost:8026`）に届きます。本番は `SMTP_*` を設定してください。
 
+## 手元でさっと見る
+
+```bash
+make demo       # PostgreSQLだけDockerで立て、架空の家系図200人を入れて起動する
+make demo-down  # 片付ける
+```
+
+`http://localhost:4173` に `demo@example.com` / `familytree1` で入れます。
+
+写真の保存先（`S3_ACCESS_KEY_ID`）を設定していないときに限り、APIが写真を
+自分のディスク（`LOCAL_MEDIA_DIR`、既定は `apps/api/.media`）に置き、
+imgproxyの代わりにその場で切り出して返します。手元で試すためのもので、
+`NODE_ENV=production` では動きません（APIが状態を持つと台数を増やせないため）。
+
 ## 開発
 
 ```bash

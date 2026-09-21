@@ -52,6 +52,11 @@ const schema = z.object({
   FAMILY_NAME: z.string().default('わたしたちの家系図'),
   ACCENT_COLOR: z.string().default('#3F5B4A'),
 
+  /**
+   * S3を用意しない手元での置き場所。本番では使わない（下の `useLocalMedia` 参照）。
+   */
+  LOCAL_MEDIA_DIR: z.string().default('.media'),
+
   /** OpenTelemetry は既定で無効（要件 4章）。 */
   OTEL_ENABLED: z.stringbool().default(false),
 });
@@ -76,4 +81,15 @@ export function env(): Env {
 
 export function isProduction(): boolean {
   return env().NODE_ENV === 'production';
+}
+
+/**
+ * S3の設定が無いときだけ、写真をAPIサーバーのディスクに置く。
+ *
+ * これは手元で動かすためのもので、本番では必ずS3互換のストレージを使う。
+ * ディスクに置くとAPIが状態を持ってしまい、台数を増やせなくなるため
+ * （要件 3章）、本番では有効にならないようにしてある。
+ */
+export function useLocalMedia(): boolean {
+  return !isProduction() && env().S3_ACCESS_KEY_ID.trim() === '';
 }

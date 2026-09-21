@@ -22,6 +22,8 @@ infra/caddy/config/
 # runtime data
 /backups/
 /data/
+# S3を使わない手元での写真置き場
+.media/
 /uploads/
 
 # test artifacts

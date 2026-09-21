@@ -352,6 +352,13 @@ export interface PersonDetail {
     takenYear: number | null;
     blurhash: string | null;
   }[];
+  /** 代表写真。顔の位置で丸く切り出した版も返す。 */
+  avatar: {
+    photoId: string;
+    url: string;
+    roundUrl: string;
+    face: { x: number; y: number; size: number } | null;
+  } | null;
   parents: { unionId: string; personId: string; relation: string }[];
   spouses: { unionId: string; personId: string | null; type: string; endReason: string | null }[];
   children: { unionId: string; personId: string; relation: string; position: number }[];
@@ -445,8 +452,39 @@ export async function loadPersonDetail(
     }
   }
 
+  const avatarPhoto =
+    photoRows.find(({ photo }) => photo.id === person.avatarPhotoId)?.photo ?? null;
+  const [faceRow] = person.avatarPhotoId
+    ? await db
+        .select()
+        .from(schema.photoPeople)
+        .where(
+          and(
+            eq(schema.photoPeople.photoId, person.avatarPhotoId),
+            eq(schema.photoPeople.personId, id),
+          ),
+        )
+        .limit(1)
+    : [];
+  const crop =
+    faceRow &&
+    faceRow.faceX !== null &&
+    faceRow.faceY !== null &&
+    faceRow.faceW !== null &&
+    faceRow.faceH !== null
+      ? { x: faceRow.faceX, y: faceRow.faceY, w: faceRow.faceW, h: faceRow.faceH }
+      : null;
+
   return {
     person,
+    avatar: avatarPhoto
+      ? {
+          photoId: avatarPhoto.id,
+          url: mediaUrl(avatarPhoto.storageKey, { width: 1200, height: 900 }),
+          roundUrl: mediaUrl(avatarPhoto.storageKey, { width: 320, fill: true, crop }),
+          face: crop ? { x: crop.x, y: crop.y, size: crop.w } : null,
+        }
+      : null,
     contacts: contacts.filter((contact) => canSee(contact.visibility, viewer, id)),
     facts,
     burial: burialRows[0] ?? null,

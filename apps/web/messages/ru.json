@@ -176,5 +176,19 @@
   "history_restored": "восстановил(а) этого человека",
   "history_reverted_action": "отменил(а) изменение",
   "history_undone": "отменено",
-  "history_fields": "Изменено: {fields}"
+  "history_fields": "Изменено: {fields}",
+  "photos_empty": "Фотографий пока нет.",
+  "photo_add": "Добавить фотографию",
+  "photo_uploading": "Загружается…",
+  "photo_set_avatar": "Сделать главной",
+  "photo_is_avatar": "Главная",
+  "photo_change_top": "Заменить главное фото",
+  "photo_too_large": "Файл слишком большой. Ограничение — 25 МБ.",
+  "photo_bad_type": "Этот формат не поддерживается. Попробуйте JPEG или PNG.",
+  "photo_failed": "Не удалось загрузить фотографию. Попробуйте ещё раз.",
+  "face_title": "Наведите круг на лицо",
+  "face_lead": "Наведите круг на лицо и подберите размер. Именно это видно на древе.",
+  "face_size": "Размер",
+  "face_done": "Готово",
+  "face_skip": "Оставить как есть"
 }

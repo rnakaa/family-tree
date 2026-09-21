@@ -1,7 +1,8 @@
 import { createHmac } from 'node:crypto';
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { env } from '../env.js';
+import { env, useLocalMedia } from '../env.js';
+import { signMediaParams } from './local-media.js';
 
 let client: S3Client | null = null;
 
@@ -42,7 +43,17 @@ export async function createUploadUrl(
   contentType: string,
   contentLength: number,
   ttlSeconds = 600,
+  photoId?: string,
 ): Promise<{ url: string; headers: Record<string, string>; expiresAt: Date }> {
+  // 手元ではS3が無いので、APIが直接受け取る（本番では通らない）。
+  if (useLocalMedia() && photoId) {
+    return {
+      url: `/api/v1/photos/${photoId}/raw`,
+      headers: { 'Content-Type': contentType },
+      expiresAt: new Date(Date.now() + ttlSeconds * 1000),
+    };
+  }
+
   const command = new PutObjectCommand({
     Bucket: env().S3_BUCKET,
     Key: storageKey,
@@ -67,6 +78,8 @@ export interface MediaOptions {
   /** 故人は彩度を落として表示する（要件 9章）。 */
   desaturate?: boolean;
   ttlSeconds?: number;
+  /** 顔の位置（0〜1の相対座標）。丸いアイコンをここに合わせて切り出す。 */
+  crop?: { x: number; y: number; w: number; h: number } | null;
 }
 
 /**
@@ -79,13 +92,35 @@ export function mediaUrl(storageKey: string, options: MediaOptions = {}): string
   const height = options.height ?? width;
   const ttl = options.ttlSeconds ?? config.MEDIA_URL_TTL;
   const expires = Math.floor(Date.now() / 1000) + ttl;
+
+  if (useLocalMedia()) {
+    const params = new URLSearchParams({
+      key: storageKey,
+      w: String(width),
+      h: String(height),
+      exp: String(expires),
+    });
+    if (options.fill) params.set('fill', '1');
+    if (options.desaturate) params.set('sat', '1');
+    if (options.crop) {
+      params.set(
+        'crop',
+        [options.crop.x, options.crop.y, options.crop.w, options.crop.h].map(round4).join(','),
+      );
+    }
+    params.set('sig', signMediaParams(params, expires));
+    return `/api/v1/media?${params.toString()}`;
+  }
+
   const source = Buffer.from(`s3://${config.S3_BUCKET}/${storageKey}`).toString('base64url');
 
-  const parts = [
-    `exp:${expires}`,
-    `rs:${options.fill ? 'fill' : 'fit'}:${width}:${height}:0`,
-    'g:sm',
-  ];
+  const parts = [`exp:${expires}`];
+  // 顔の位置が分かっているときは、そこを切り出してから縮める。
+  if (options.crop) {
+    const { x, y, w, h } = options.crop;
+    parts.push(`crop:${round4(w)}:${round4(h)}:nowe:${round4(x)}:${round4(y)}`);
+  }
+  parts.push(`rs:${options.fill ? 'fill' : 'fit'}:${width}:${height}:0`, 'g:sm');
   if (options.desaturate) parts.push('sa:0.65');
   parts.push('f:avif');
   const path = `/${parts.join('/')}/${source}`;
@@ -97,4 +132,8 @@ export function mediaUrl(storageKey: string, options: MediaOptions = {}): string
   hmac.update(path);
   const signature = hmac.digest('base64url');
   return `${config.IMGPROXY_URL}/${signature}${path}`;
+}
+
+function round4(value: number): number {
+  return Math.round(value * 10000) / 10000;
 }

@@ -109,7 +109,11 @@ jobs:
       APP_URL: http://localhost:4173
       NODE_ENV: test
       LOG_LEVEL: warn
+      PORT: 3000
       VITE_API_URL: http://localhost:3000
+      # S3を用意しないので、写真はAPIのディスクに置く（本番では無効）。
+      E2E_EMAIL: e2e@example.com
+      E2E_PASSWORD: familytree1
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

@@ -32,9 +32,19 @@ export async function buildTreePayload(
         birthOrder: schema.persons.birthOrder,
         avatarStorageKey: schema.photos.storageKey,
         blurhash: schema.photos.blurhash,
+        faceX: schema.photoPeople.faceX,
+        faceY: schema.photoPeople.faceY,
+        faceW: schema.photoPeople.faceW,
+        faceH: schema.photoPeople.faceH,
       })
       .from(schema.persons)
       .leftJoin(schema.photos, sql`${schema.photos.id} = ${schema.persons.avatarPhotoId}`)
+      // 代表写真の中で、その人の顔がどこにあるか。丸く切り出すのに使う。
+      .leftJoin(
+        schema.photoPeople,
+        sql`${schema.photoPeople.photoId} = ${schema.persons.avatarPhotoId}
+            and ${schema.photoPeople.personId} = ${schema.persons.id}`,
+      )
       .where(isNull(schema.persons.deletedAt))
       .orderBy(asc(schema.persons.id)),
     db
@@ -86,7 +96,12 @@ export async function buildTreePayload(
     birthSort: row.birthSort,
     birthOrder: row.birthOrder,
     avatarUrl: row.avatarStorageKey
-      ? mediaUrl(row.avatarStorageKey, { width: 160, fill: true, desaturate: !row.isLiving })
+      ? mediaUrl(row.avatarStorageKey, {
+          width: 160,
+          fill: true,
+          desaturate: !row.isLiving,
+          crop: faceCrop(row),
+        })
       : null,
     blurhash: row.blurhash,
   }));
@@ -110,6 +125,18 @@ export async function buildTreePayload(
   };
 }
 
+/** 顔の位置が入っていれば切り出しに使う。無ければ写真全体から丸く取る。 */
+export function faceCrop(row: {
+  faceX: number | null;
+  faceY: number | null;
+  faceW: number | null;
+  faceH: number | null;
+}): { x: number; y: number; w: number; h: number } | null {
+  if (row.faceX === null || row.faceY === null || row.faceW === null || row.faceH === null)
+    return null;
+  return { x: row.faceX, y: row.faceY, w: row.faceW, h: row.faceH };
+}
+
 /**
  * 内容が変わったときだけ変わる短い文字列。ETagにして、差分がなければ304を返す。
  * ペイロードを組み立てずに済むよう、件数と最終更新日時だけで作る。
@@ -121,6 +148,7 @@ export async function treeVersion(db: Database): Promise<string> {
       (select concat(count(*), '-', coalesce(max(updated_at)::text, '')) from persons where deleted_at is null),
       (select concat(count(*), '-', coalesce(max(updated_at)::text, '')) from unions where deleted_at is null),
       (select concat(count(*), '-', coalesce(max(created_at)::text, '')) from union_children),
+      (select concat(count(*), '-', coalesce(max(created_at)::text, '')) from photo_people),
       (select coalesce(max(updated_at)::text, '') from app_settings)
     ) as signature
   `);

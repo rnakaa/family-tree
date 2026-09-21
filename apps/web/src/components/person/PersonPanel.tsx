@@ -1,7 +1,7 @@
 import type { Locale, TreePayload } from '@family-tree/shared/pure';
 import * as Tabs from '@radix-ui/react-tabs';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, Pencil, X } from 'lucide-react';
+import { Camera, ChevronRight, Pencil, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { EmptyNote } from '@/components/ui/card';
@@ -20,8 +20,11 @@ import {
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { AnswersTab } from './AnswersTab';
+import { FacePositionDialog } from './FacePositionDialog';
 import { HistoryList } from './HistoryList';
 import { PersonEditForm } from './PersonEditForm';
+import { PhotosTab } from './PhotosTab';
+import { usePhotoManager } from './usePhotoManager';
 
 export interface PersonPanelProps {
   personId: string | null;
@@ -62,6 +65,7 @@ function PanelBody({
   onAddRelative,
 }: PersonPanelProps & { personId: string }) {
   const [editing, setEditing] = useState(false);
+  const photos = usePhotoManager(personId);
   const detail = useQuery({
     queryKey: ['person', personId],
     queryFn: () => api.person(personId),
@@ -69,6 +73,8 @@ function PanelBody({
   const kinship = useQuery({
     queryKey: ['kinship', personId],
     queryFn: () => api.kinship(personId),
+    // 自分が家系図のどこにいるか分からない人には続柄が出せないので、聞きにいかない。
+    enabled: !!selfPersonId && selfPersonId !== personId,
     retry: false,
   });
 
@@ -122,7 +128,7 @@ function PanelBody({
       <Header
         display={display}
         reading={reading}
-        photo={data.photos[0]?.url ?? null}
+        photo={data.avatar?.url ?? data.photos[0]?.url ?? null}
         personId={person.id}
         localeCode={context.locale}
         names={names}
@@ -136,6 +142,8 @@ function PanelBody({
         isLiving={person.isLiving}
         onClose={onClose}
         onEdit={canEditThisPerson && !editing ? () => setEditing(true) : undefined}
+        onChangePhoto={canEditThisPerson ? photos.pick : undefined}
+        changingPhoto={photos.uploading}
       />
 
       {editing ? (
@@ -197,10 +205,25 @@ function PanelBody({
             <AnswersTab personId={personId} context={context} />
           </Tabs.Content>
           <Tabs.Content value="photos" className="px-5 py-4">
-            <PhotosTab data={data} />
+            <PhotosTab data={data} canEdit={canEditThisPerson} photos={photos} />
           </Tabs.Content>
         </Tabs.Root>
       )}
+
+      <input
+        ref={photos.fileInput}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/avif,image/heic"
+        className="sr-only"
+        onChange={photos.onFileChange}
+      />
+      <FacePositionDialog
+        open={photos.adjusting !== null}
+        imageUrl={photos.adjusting?.url ?? null}
+        initial={photos.adjusting?.face ?? null}
+        onCancel={photos.cancelAdjust}
+        onSave={photos.saveFace}
+      />
     </div>
   );
 }
@@ -218,6 +241,8 @@ function Header({
   isLiving,
   onClose,
   onEdit,
+  onChangePhoto,
+  changingPhoto,
 }: {
   display: string;
   reading: string;
@@ -231,6 +256,8 @@ function Header({
   isLiving: boolean;
   onClose: () => void;
   onEdit?: () => void;
+  onChangePhoto?: () => void;
+  changingPhoto: boolean;
 }) {
   const tone = avatarTone(personId, 'panel');
   return (
@@ -257,6 +284,23 @@ function Header({
         )}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-surface to-transparent" />
         <div className="absolute right-3 top-3 flex gap-2">
+          {onChangePhoto && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={m.photo_change_top()}
+              title={m.photo_change_top()}
+              onClick={onChangePhoto}
+              disabled={changingPhoto}
+              className="frosted rounded-full"
+            >
+              {changingPhoto ? (
+                <Spinner className="size-4" />
+              ) : (
+                <Camera className="size-5" aria-hidden />
+              )}
+            </Button>
+          )}
           {onEdit && (
             <Button
               variant="ghost"
@@ -470,23 +514,5 @@ function HistoryTab({ data, context }: { data: PersonDetail; context: DisplayCon
       {section(m.profile_occupation(), 'occupation')}
       {section(m.profile_residence(), 'residence')}
     </div>
-  );
-}
-
-function PhotosTab({ data }: { data: PersonDetail }) {
-  if (data.photos.length === 0) return <EmptyNote>{m.profile_empty()}</EmptyNote>;
-  return (
-    <ul className="grid grid-cols-3 gap-2">
-      {data.photos.map((photo) => (
-        <li key={photo.id} className="overflow-hidden rounded-[--radius-button] bg-paper">
-          <img
-            src={photo.thumbUrl}
-            alt={photo.caption ?? ''}
-            loading="lazy"
-            className="aspect-square size-full object-cover"
-          />
-        </li>
-      ))}
-    </ul>
   );
 }

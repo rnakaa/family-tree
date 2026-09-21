@@ -138,6 +138,13 @@ export interface PersonDetail {
     takenYear: number | null;
     blurhash: string | null;
   }[];
+  /** 代表写真。顔の位置で丸く切り出した版も来る。 */
+  avatar: {
+    photoId: string;
+    url: string;
+    roundUrl: string;
+    face: { x: number; y: number; size: number } | null;
+  } | null;
   parents: { unionId: string; personId: string; relation: string }[];
   spouses: { unionId: string; personId: string | null; type: string; endReason: string | null }[];
   children: { unionId: string; personId: string; relation: string; position: number }[];
@@ -160,6 +167,54 @@ export interface QuestionCard {
 export interface AnswerWithQuestion extends Answer {
   question: { text: string; category: string } | null;
   photos: { id: string; url: string; thumbUrl: string; blurhash: string | null }[];
+}
+
+/** 受け付ける画像の種類。HEICはiPhoneの既定なので入れておく。 */
+const acceptedImageTypes = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/avif',
+  'image/heic',
+] as const;
+
+export const maxPhotoBytes = 25 * 1024 * 1024;
+
+export class PhotoError extends Error {
+  constructor(readonly reason: 'too-large' | 'bad-type' | 'failed') {
+    super(reason);
+    this.name = 'PhotoError';
+  }
+}
+
+/**
+ * 写真を1枚上げる。
+ * 署名付きURLをもらってそこへ直接送り、終わったことをAPIに伝える（要件 10章）。
+ */
+export async function uploadPhoto(file: File, personId?: string): Promise<{ photoId: string }> {
+  if (file.size > maxPhotoBytes) throw new PhotoError('too-large');
+  const contentType = (acceptedImageTypes as readonly string[]).includes(file.type)
+    ? file.type
+    : null;
+  if (!contentType) throw new PhotoError('bad-type');
+
+  const slot = await api.uploadUrl({
+    contentType: contentType as (typeof acceptedImageTypes)[number],
+    contentLength: file.size,
+    personId,
+  });
+
+  const response = await fetch(slot.uploadUrl, {
+    method: 'PUT',
+    body: file,
+    headers: slot.headers,
+    // 手元ではAPIが直接受け取るので、Cookieを付ける必要がある。
+    credentials: slot.uploadUrl.startsWith('/') ? 'include' : 'omit',
+  }).catch(() => null);
+  if (!response?.ok) throw new PhotoError('failed');
+
+  await api.completePhoto(slot.photoId, { personId });
+  return { photoId: slot.photoId };
 }
 
 export const api = {
@@ -251,6 +306,11 @@ export const api = {
       method: 'POST',
       body: json({ email, code }),
     }),
+
+  setAvatar: (
+    personId: string,
+    input: { photoId: string; face: { x: number; y: number; size: number } | null },
+  ) => request<{ ok: true }>(`/persons/${personId}/avatar`, { method: 'PUT', body: json(input) }),
 
   uploadUrl: (input: { contentType: string; contentLength: number; personId?: string }) =>
     request<{ photoId: string; uploadUrl: string; headers: Record<string, string> }>(

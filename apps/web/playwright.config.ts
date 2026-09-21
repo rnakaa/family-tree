@@ -1,6 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const baseURL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4173';
+// ポートは環境に合わせて変えられるようにしておく。
+// 3000 や 4173 が他のアプリで埋まっている手元でも動かせるように。
+const apiPort = process.env.E2E_API_PORT ?? process.env.PORT ?? '3000';
+const webPort = process.env.E2E_WEB_PORT ?? '4173';
+const baseURL = process.env.E2E_BASE_URL ?? `http://127.0.0.1:${webPort}`;
 
 /**
  * 画面の自動テスト（要件 11章 CI）。
@@ -43,12 +47,23 @@ export default defineConfig({
     // ログイン前の画面は、セッションを持たない状態で確かめる。
     { name: 'anon', testMatch: /anonymous\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
   ],
+  // E2E_BASE_URL を渡したときは、すでに動いているものに向ける（手元の `make demo` など）。
+  // 渡さないときは、APIと画面を両方ここで立ち上げる（CIはこちら）。
   webServer: process.env.E2E_BASE_URL
     ? undefined
-    : {
-        command: 'pnpm preview',
-        url: baseURL,
-        reuseExistingServer: true,
-        timeout: 120_000,
-      },
+    : [
+        {
+          command: 'pnpm --filter @family-tree/api dev',
+          url: `http://127.0.0.1:${apiPort}/healthz`,
+          reuseExistingServer: true,
+          timeout: 120_000,
+          stdout: 'pipe',
+        },
+        {
+          command: `pnpm run build && pnpm exec vite preview --port ${webPort} --host 127.0.0.1`,
+          url: baseURL,
+          reuseExistingServer: true,
+          timeout: 180_000,
+        },
+      ],
 });
