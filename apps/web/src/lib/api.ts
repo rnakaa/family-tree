@@ -146,7 +146,14 @@ export interface PersonDetail {
     face: { x: number; y: number; size: number } | null;
   } | null;
   parents: { unionId: string; personId: string; relation: string }[];
-  spouses: { unionId: string; personId: string | null; type: string; endReason: string | null }[];
+  spouses: {
+    unionId: string;
+    personId: string | null;
+    type: string;
+    endReason: string | null;
+    startDate: { year: number; month?: number; day?: number; qualifier: string } | null;
+    endDate: { year: number; month?: number; day?: number; qualifier: string } | null;
+  }[];
   children: { unionId: string; personId: string; relation: string; position: number }[];
   answerCount: number;
 }
@@ -366,6 +373,47 @@ export const api = {
 
   exportGedcomUrl: (privatizeLiving: boolean) =>
     `${base}/export/gedcom?privatizeLiving=${privatizeLiving}`,
+  // 経歴（学歴・職歴・住まい・資格・できごと）
+  createFact: (personId: string, input: Record<string, unknown>) =>
+    request<{ id: string }>(`/persons/${personId}/facts`, { method: 'POST', body: json(input) }),
+  updateFact: (id: string, input: Record<string, unknown>) =>
+    request<{ id: string }>(`/facts/${id}`, { method: 'PATCH', body: json(input) }),
+  deleteFact: (id: string) => request<{ ok: true }>(`/facts/${id}`, { method: 'DELETE' }),
+
+  // 連絡先・SNS
+  createContact: (personId: string, input: Record<string, unknown>) =>
+    request<{ id: string }>(`/persons/${personId}/contacts`, { method: 'POST', body: json(input) }),
+  updateContact: (id: string, input: Record<string, unknown>) =>
+    request<{ id: string }>(`/contacts/${id}`, { method: 'PATCH', body: json(input) }),
+  deleteContact: (id: string) => request<{ ok: true }>(`/contacts/${id}`, { method: 'DELETE' }),
+
+  // 墓所
+  saveBurial: (personId: string, input: Record<string, unknown>) =>
+    request<{ id: string }>(`/persons/${personId}/burial`, { method: 'PUT', body: json(input) }),
+
+  // 場所
+  places: (q: string) =>
+    request<
+      { id: string; name: string; address: string | null; lat: number | null; lng: number | null }[]
+    >(`/places?q=${encodeURIComponent(q)}`),
+  createPlace: (input: {
+    name: string;
+    address?: string | null;
+    lat?: number | null;
+    lng?: number | null;
+  }) => request<{ id: string; name: string }>('/places', { method: 'POST', body: json(input) }),
+  geocode: (q: string) =>
+    request<{
+      enabled: boolean;
+      results: { name: string; address: string; lat: number; lng: number }[];
+    }>(`/places/search?q=${encodeURIComponent(q)}`),
+
+  // 質問と回答
+  allQuestions: () => request<Question[]>('/questions'),
+  updateAnswer: (id: string, input: { body: string }) =>
+    request<Answer>(`/answers/${id}`, { method: 'PATCH', body: json(input) }),
+  deleteAnswer: (id: string) => request<{ ok: true }>(`/answers/${id}`, { method: 'DELETE' }),
+
   timeline: () =>
     request<{ events: TimelineEvent[]; range: { from: number | null; to: number | null } }>(
       '/timeline',

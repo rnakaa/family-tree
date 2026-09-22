@@ -246,3 +246,73 @@ describe('年表と地図（要件6章）', () => {
     expect((await app.request('http://localhost/api/v1/places/map')).status).toBe(401);
   });
 });
+
+describe('消した人の扱い', () => {
+  it('削除した人の出来事は年表にも地図にも残らない', async () => {
+    const created = await request('/api/v1/persons', {
+      method: 'POST',
+      body: JSON.stringify({ given: '消える人', family: '疎通' }),
+    });
+    const person = (await created.json()) as { id: string };
+
+    const place = await request('/api/v1/places', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: `疎通テストの地 ${randomUUID().slice(0, 6)}`,
+        lat: 35.0,
+        lng: 135.0,
+      }),
+    });
+    const placeId = ((await place.json()) as { id: string }).id;
+
+    await request(`/api/v1/persons/${person.id}/facts`, {
+      method: 'POST',
+      body: JSON.stringify({
+        kind: 'residence',
+        title: '消えるはずの住まい',
+        placeId,
+        from: { year: 1999, qualifier: 'exact', calendar: 'gregorian' },
+      }),
+    });
+
+    const before = (await (await request('/api/v1/timeline')).json()) as {
+      events: { id: string }[];
+    };
+    expect(before.events.some((event) => event.id.startsWith('fact:'))).toBe(true);
+    const beforeMap = (await (await request('/api/v1/places/map')).json()) as {
+      places: { id: string }[];
+    };
+    expect(beforeMap.places.some((candidate) => candidate.id === placeId)).toBe(true);
+
+    await request(`/api/v1/persons/${person.id}`, { method: 'DELETE' });
+
+    const after = (await (await request('/api/v1/timeline')).json()) as {
+      events: { personIds: string[] }[];
+    };
+    expect(after.events.some((event) => event.personIds.includes(person.id))).toBe(false);
+    const afterMap = (await (await request('/api/v1/places/map')).json()) as {
+      places: { id: string }[];
+    };
+    expect(afterMap.places.some((candidate) => candidate.id === placeId)).toBe(false);
+  });
+
+  it('同じ名前の場所は作り直さない', async () => {
+    const name = `重複チェック ${randomUUID().slice(0, 6)}`;
+    const first = await request('/api/v1/places', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    });
+    expect(first.status).toBe(201);
+    const firstId = ((await first.json()) as { id: string }).id;
+
+    // 2回目は作らずに、同じ場所を返す。座標が分かったときだけ埋める。
+    const second = await request('/api/v1/places', {
+      method: 'POST',
+      body: JSON.stringify({ name, lat: 35.5, lng: 139.5 }),
+    });
+    expect(second.status).toBe(200);
+    const filled = (await second.json()) as { id: string; lat: number | null };
+    expect(filled.id).toBe(firstId);
+    expect(filled.lat).toBe(35.5);
+  });
+});

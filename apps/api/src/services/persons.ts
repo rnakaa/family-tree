@@ -360,7 +360,15 @@ export interface PersonDetail {
     face: { x: number; y: number; size: number } | null;
   } | null;
   parents: { unionId: string; personId: string; relation: string }[];
-  spouses: { unionId: string; personId: string | null; type: string; endReason: string | null }[];
+  spouses: {
+    unionId: string;
+    personId: string | null;
+    type: string;
+    endReason: string | null;
+    /** 経歴書に婚姻の日を出すために返す。 */
+    startDate: AmbiguousDate | null;
+    endDate: AmbiguousDate | null;
+  }[];
   children: { unionId: string; personId: string; relation: string; position: number }[];
   answerCount: number;
 }
@@ -503,6 +511,8 @@ export async function loadPersonDetail(
       personId: row.partnerAId === id ? row.partnerBId : row.partnerAId,
       type: row.type,
       endReason: row.endReason,
+      startDate: row.startDate ?? null,
+      endDate: row.endDate ?? null,
     })),
     children: childRows,
     answerCount: answerRows[0]?.count ?? 0,

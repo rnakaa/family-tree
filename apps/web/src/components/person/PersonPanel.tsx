@@ -20,10 +20,15 @@ import {
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { AnswersTab } from './AnswersTab';
+import { BurialEditor } from './BurialEditor';
+import { ContactsEditor } from './ContactsEditor';
 import { FacePositionDialog } from './FacePositionDialog';
+import { FactsEditor } from './FactsEditor';
 import { HistoryList } from './HistoryList';
+import { LifeRecord } from './LifeRecord';
 import { PersonEditForm } from './PersonEditForm';
 import { PhotosTab } from './PhotosTab';
+import { QuestionsEditor } from './QuestionsEditor';
 import { usePhotoManager } from './usePhotoManager';
 
 export interface PersonPanelProps {
@@ -147,16 +152,34 @@ function PanelBody({
       />
 
       {editing ? (
-        <div className="flex flex-col gap-6 px-5 py-4">
+        <div className="flex flex-col gap-8 px-5 py-4">
           <PersonEditForm
-            person={person}
+            data={data}
             onDone={() => setEditing(false)}
             onCancel={() => setEditing(false)}
           />
-          <section>
-            <h2 className="mb-2 text-sm text-muted">{m.settings_history()}</h2>
+
+          <EditSection title={m.edit_section_history()}>
+            <FactsEditor data={data} personId={personId} />
+          </EditSection>
+
+          <EditSection title={m.edit_section_contacts()}>
+            <ContactsEditor data={data} personId={personId} />
+          </EditSection>
+
+          {!person.isLiving && (
+            <EditSection title={m.edit_section_grave()}>
+              <BurialEditor data={data} personId={personId} />
+            </EditSection>
+          )}
+
+          <EditSection title={m.edit_section_questions()}>
+            <QuestionsEditor personId={personId} context={context} />
+          </EditSection>
+
+          <EditSection title={m.settings_history()}>
             <HistoryList personId={personId} context={context} canRevert={canEdit} />
-          </section>
+          </EditSection>
         </div>
       ) : (
         <Tabs.Root defaultValue="basic" className="flex min-h-0 flex-1 flex-col">
@@ -199,7 +222,7 @@ function PanelBody({
             />
           </Tabs.Content>
           <Tabs.Content value="history" className="px-5 py-4">
-            <HistoryTab data={data} context={context} />
+            <LifeRecord data={data} payload={payload} context={context} />
           </Tabs.Content>
           <Tabs.Content value="stories" className="px-5 py-4">
             <AnswersTab personId={personId} context={context} />
@@ -339,6 +362,16 @@ function Header({
   );
 }
 
+/** 編集画面の中の区切り。それぞれが独立して保存される。 */
+function EditSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="border-t border-line pt-6">
+      <h3 className="mb-3 text-sm font-medium text-muted">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   if (children === null || children === undefined || children === '') return null;
   return (
@@ -473,46 +506,6 @@ function FamilyTab({
           </Button>
         </div>
       )}
-    </div>
-  );
-}
-
-function HistoryTab({ data, context }: { data: PersonDetail; context: DisplayContext }) {
-  const byKind = (kind: string) => data.facts.filter((fact) => fact.kind === kind);
-  const section = (label: string, kind: string) => {
-    const facts = byKind(kind);
-    if (facts.length === 0) return null;
-    return (
-      <section className="py-2">
-        <h3 className="mb-1.5 text-sm text-muted">{label}</h3>
-        <ul className="flex flex-col gap-2">
-          {facts.map((fact) => (
-            <li key={fact.id} className="border-l-2 border-line pl-3">
-              <p className="text-[0.95rem] text-ink">{fact.title}</p>
-              <p className="year text-xs text-muted">
-                {[
-                  fact.fromDate ? formatDate(fact.fromDate as never, context) : '',
-                  fact.toDate ? formatDate(fact.toDate as never, context) : '',
-                ]
-                  .filter(Boolean)
-                  .join(' – ')}
-              </p>
-              {fact.detail && <p className="mt-0.5 text-sm text-muted">{fact.detail}</p>}
-            </li>
-          ))}
-        </ul>
-      </section>
-    );
-  };
-
-  const anything = data.facts.length > 0;
-  if (!anything) return <EmptyNote>{m.profile_empty()}</EmptyNote>;
-
-  return (
-    <div>
-      {section(m.profile_education(), 'education')}
-      {section(m.profile_occupation(), 'occupation')}
-      {section(m.profile_residence(), 'residence')}
     </div>
   );
 }

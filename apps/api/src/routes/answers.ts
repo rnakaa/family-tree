@@ -119,6 +119,45 @@ answerRoutes.post('/persons/:id/answers', async (c) => {
   );
 });
 
+const updateAnswerSchema = z.object({
+  body: z.string().min(1).max(8000),
+  photoIds: z.array(uuidSchema).max(10).optional(),
+});
+
+doc({
+  method: 'patch',
+  path: '/api/v1/answers/:id',
+  summary: '自分の回答を書き直す',
+  tags: ['answers'],
+  params: z.object({ id: uuidSchema }),
+  body: updateAnswerSchema,
+});
+answerRoutes.patch('/answers/:id', async (c) => {
+  const user = currentUser(c);
+  const { id } = parseParams(c, z.object({ id: uuidSchema }));
+  const input = await parseBody(c, updateAnswerSchema);
+  const db = getDb();
+  const [answer] = await db.select().from(schema.answers).where(eq(schema.answers.id, id)).limit(1);
+  if (!answer) throw notFound();
+  // 書いた人と管理者だけが直せる。他人の思い出を上書きさせない。
+  if (answer.authorUserId !== user.id && user.role !== 'admin' && user.role !== 'owner')
+    throw forbidden();
+  const [updated] = await db
+    .update(schema.answers)
+    .set({ body: input.body, photoIds: input.photoIds ?? answer.photoIds })
+    .where(eq(schema.answers.id, id))
+    .returning();
+  await recordAudit(db, user, {
+    action: 'update',
+    entityType: 'answer',
+    entityId: id,
+    before: answer,
+    after: updated,
+  });
+  publishChange({ type: 'answer', entityId: answer.subjectPersonId, actorUserId: user.id });
+  return c.json(updated);
+});
+
 doc({
   method: 'delete',
   path: '/api/v1/answers/:id',

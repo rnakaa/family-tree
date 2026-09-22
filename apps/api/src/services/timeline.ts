@@ -1,5 +1,5 @@
 import type { AmbiguousDate } from '@family-tree/shared';
-import { asc, isNull, sql } from 'drizzle-orm';
+import { asc, eq, isNull, sql } from 'drizzle-orm';
 import { type Database, schema } from '../db/index.js';
 
 /**
@@ -62,7 +62,13 @@ export async function buildTimeline(db: Database): Promise<TimelineEvent[]> {
       })
       .from(schema.unions)
       .where(isNull(schema.unions.deletedAt)),
-    db.select().from(schema.personFacts).orderBy(asc(schema.personFacts.fromSort)),
+    // 消した人の出来事は年表に残さない。
+    db
+      .select({ fact: schema.personFacts })
+      .from(schema.personFacts)
+      .innerJoin(schema.persons, eq(schema.persons.id, schema.personFacts.personId))
+      .where(isNull(schema.persons.deletedAt))
+      .orderBy(asc(schema.personFacts.fromSort)),
     db.select({ id: schema.places.id, name: schema.places.name }).from(schema.places),
   ]);
 
@@ -117,7 +123,7 @@ export async function buildTimeline(db: Database): Promise<TimelineEvent[]> {
     }
   }
 
-  for (const fact of facts) {
+  for (const { fact } of facts) {
     if (!fact.fromDate) continue;
     const kind = (timelineKinds as readonly string[]).includes(fact.kind)
       ? (fact.kind as TimelineKind)

@@ -43,6 +43,7 @@ export async function buildPlaceMap(db: Database): Promise<MappedPlace[]> {
       })
       .from(schema.persons)
       .where(isNull(schema.persons.deletedAt)),
+    // 消した人の住まいや墓所は地図に出さない。
     db
       .select({
         personId: schema.personFacts.personId,
@@ -52,8 +53,19 @@ export async function buildPlaceMap(db: Database): Promise<MappedPlace[]> {
         toDate: schema.personFacts.toDate,
       })
       .from(schema.personFacts)
-      .where(and(eq(schema.personFacts.kind, 'residence'), isNotNull(schema.personFacts.placeId))),
-    db.select().from(schema.burials).where(isNotNull(schema.burials.placeId)),
+      .innerJoin(schema.persons, eq(schema.persons.id, schema.personFacts.personId))
+      .where(
+        and(
+          eq(schema.personFacts.kind, 'residence'),
+          isNotNull(schema.personFacts.placeId),
+          isNull(schema.persons.deletedAt),
+        ),
+      ),
+    db
+      .select({ burial: schema.burials })
+      .from(schema.burials)
+      .innerJoin(schema.persons, eq(schema.persons.id, schema.burials.personId))
+      .where(and(isNotNull(schema.burials.placeId), isNull(schema.persons.deletedAt))),
     db
       .select({
         id: schema.unions.id,
@@ -86,7 +98,7 @@ export async function buildPlaceMap(db: Database): Promise<MappedPlace[]> {
       toYear: residence.toDate?.year ?? null,
     });
   }
-  for (const burial of burials) {
+  for (const { burial } of burials) {
     add(burial.placeId, {
       kind: 'grave',
       personIds: [burial.personId],

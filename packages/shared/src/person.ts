@@ -203,6 +203,9 @@ export const personFactInputSchema = personFactSchema
   .partial({ position: true });
 export type PersonFactInput = z.infer<typeof personFactInputSchema>;
 
+export const personFactPatchSchema = personFactInputSchema.partial();
+export type PersonFactPatch = z.infer<typeof personFactPatchSchema>;
+
 export const contactSchema = z.object({
   id: uuidSchema,
   kind: contactKindSchema,
@@ -214,6 +217,9 @@ export type Contact = z.infer<typeof contactSchema>;
 
 export const contactInputSchema = contactSchema.omit({ id: true });
 export type ContactInput = z.infer<typeof contactInputSchema>;
+
+export const contactPatchSchema = contactInputSchema.partial();
+export type ContactPatch = z.infer<typeof contactPatchSchema>;
 
 export const burialSchema = z.object({
   id: uuidSchema,

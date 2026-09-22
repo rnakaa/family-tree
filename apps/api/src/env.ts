@@ -57,6 +57,12 @@ const schema = z.object({
    */
   LOCAL_MEDIA_DIR: z.string().default('.media'),
 
+  /**
+   * 住所から緯度経度を引く先（OpenStreetMapのNominatim）。
+   * 空にすると地名の検索を止められる。外に問い合わせたくない一族向け。
+   */
+  GEOCODER_URL: z.string().default('https://nominatim.openstreetmap.org/search'),
+
   /** OpenTelemetry は既定で無効（要件 4章）。 */
   OTEL_ENABLED: z.stringbool().default(false),
 });

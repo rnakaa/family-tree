@@ -1,8 +1,10 @@
 import {
   burialSchema,
   contactInputSchema,
+  contactPatchSchema,
   dateSortKey,
   personFactInputSchema,
+  personFactPatchSchema,
   placeInputSchema,
   uuidSchema,
 } from '@family-tree/shared';
@@ -14,10 +16,11 @@ import { getDb, schema } from '../db/index.js';
 import { forbidden, notFound } from '../errors.js';
 import { parseBody, parseParams, parseQuery } from '../http.js';
 import type { AppVariables } from '../middleware/context.js';
-import { currentUser, requireRole } from '../middleware/context.js';
+import { currentLocale, currentUser, requireRole } from '../middleware/context.js';
 import { doc } from '../openapi.js';
 import { recordAudit } from '../services/audit.js';
 import { publishChange } from '../services/events.js';
+import { geocode, geocodingEnabled } from '../services/geocode.js';
 
 export const profileRoutes = new Hono<{ Variables: AppVariables }>();
 const personParams = z.object({ id: uuidSchema });
@@ -88,6 +91,41 @@ profileRoutes.delete('/contacts/:id', async (c) => {
 });
 
 doc({
+  method: 'patch',
+  path: '/api/v1/contacts/:id',
+  summary: '連絡先を書き直す',
+  tags: ['profile'],
+  params: z.object({ id: uuidSchema }),
+  body: contactPatchSchema,
+});
+profileRoutes.patch('/contacts/:id', async (c) => {
+  const user = currentUser(c);
+  const { id } = parseParams(c, z.object({ id: uuidSchema }));
+  const input = await parseBody(c, contactPatchSchema);
+  const db = getDb();
+  const [before] = await db
+    .select()
+    .from(schema.contacts)
+    .where(eq(schema.contacts.id, id))
+    .limit(1);
+  if (!before) throw notFound();
+  assertCanEdit(user, before.personId);
+  const [updated] = await db
+    .update(schema.contacts)
+    .set(input)
+    .where(eq(schema.contacts.id, id))
+    .returning();
+  await recordAudit(db, user, {
+    action: 'update',
+    entityType: 'contact',
+    entityId: id,
+    before,
+    after: updated,
+  });
+  return c.json(updated);
+});
+
+doc({
   method: 'post',
   path: '/api/v1/persons/:id/facts',
   summary: '学歴・職歴・居住地などを足す',
@@ -125,6 +163,58 @@ profileRoutes.post('/persons/:id/facts', async (c) => {
   });
   publishChange({ type: 'person', entityId: id, actorUserId: user.id });
   return c.json(created, 201);
+});
+
+doc({
+  method: 'patch',
+  path: '/api/v1/facts/:id',
+  summary: '学歴・職歴・できごとを書き直す',
+  tags: ['profile'],
+  params: z.object({ id: uuidSchema }),
+  body: personFactPatchSchema,
+});
+profileRoutes.patch('/facts/:id', async (c) => {
+  const user = currentUser(c);
+  const { id } = parseParams(c, z.object({ id: uuidSchema }));
+  const input = await parseBody(c, personFactPatchSchema);
+  const db = getDb();
+  const [before] = await db
+    .select()
+    .from(schema.personFacts)
+    .where(eq(schema.personFacts.id, id))
+    .limit(1);
+  if (!before) throw notFound();
+  assertCanEdit(user, before.personId);
+
+  const patch: Partial<typeof schema.personFacts.$inferInsert> = {};
+  if (input.kind !== undefined) patch.kind = input.kind;
+  if (input.title !== undefined) patch.title = input.title;
+  if (input.detail !== undefined) patch.detail = input.detail ?? null;
+  if (input.placeId !== undefined) patch.placeId = input.placeId ?? null;
+  if (input.from !== undefined) {
+    patch.fromDate = input.from ?? null;
+    patch.fromSort = sortOf(input.from);
+  }
+  if (input.to !== undefined) {
+    patch.toDate = input.to ?? null;
+    patch.toSort = sortOf(input.to);
+  }
+  if (input.position !== undefined) patch.position = input.position;
+
+  const [updated] = await db
+    .update(schema.personFacts)
+    .set(patch)
+    .where(eq(schema.personFacts.id, id))
+    .returning();
+  await recordAudit(db, user, {
+    action: 'update',
+    entityType: 'person_fact',
+    entityId: id,
+    before,
+    after: updated,
+  });
+  publishChange({ type: 'person', entityId: before.personId, actorUserId: user.id });
+  return c.json(updated);
 });
 
 doc({
@@ -192,11 +282,35 @@ doc({
 });
 profileRoutes.post('/places', requireRole('editor'), async (c) => {
   const input = await parseBody(c, placeInputSchema);
-  const [created] = await getDb()
+  const db = getDb();
+
+  // 同じ場所を何度も作らない。名前が同じものがあればそれを使い回す。
+  // 座標が後から分かったときだけ、その1回で埋める。
+  const [existing] = await db
+    .select()
+    .from(schema.places)
+    .where(eq(schema.places.name, input.name.trim()))
+    .limit(1);
+  if (existing) {
+    const needsCoords = existing.lat === null && input.lat != null && input.lng != null;
+    if (!needsCoords) return c.json(existing, 200);
+    const [filled] = await db
+      .update(schema.places)
+      .set({
+        lat: input.lat ?? null,
+        lng: input.lng ?? null,
+        address: input.address ?? existing.address,
+      })
+      .where(eq(schema.places.id, existing.id))
+      .returning();
+    return c.json(filled, 200);
+  }
+
+  const [created] = await db
     .insert(schema.places)
     .values({
       id: input.id ?? uuidv7(),
-      name: input.name,
+      name: input.name.trim(),
       address: input.address ?? null,
       lat: input.lat ?? null,
       lng: input.lng ?? null,
@@ -221,6 +335,22 @@ profileRoutes.get('/places', async (c) => {
     .orderBy(asc(schema.places.name))
     .limit(30);
   return c.json(rows);
+});
+
+const geocodeQuery = z.object({ q: z.string().min(2).max(120) });
+
+doc({
+  method: 'get',
+  path: '/api/v1/places/search',
+  summary: '地名や住所から緯度経度を引く（地図にピンを立てるため）',
+  tags: ['profile'],
+  query: geocodeQuery,
+});
+profileRoutes.get('/places/search', async (c) => {
+  currentUser(c);
+  const { q } = parseQuery(c, geocodeQuery);
+  if (!geocodingEnabled()) return c.json({ enabled: false, results: [] });
+  return c.json({ enabled: true, results: await geocode(q, currentLocale(c)) });
 });
 
 doc({

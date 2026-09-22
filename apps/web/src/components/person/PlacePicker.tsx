@@ -1,0 +1,228 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { MapPin, Search, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/field';
+import { Spinner } from '@/components/ui/misc';
+import { api } from '@/lib/api';
+import { cn } from '@/lib/utils';
+import * as m from '@/paraglide/messages.js';
+
+export interface PlaceOption {
+  id: string;
+  name: string;
+  address: string | null;
+  lat: number | null;
+  lng: number | null;
+}
+
+/**
+ * 場所を選ぶ（出生地・住まい・墓所などで共用）。
+ * すでに登録した場所から選ぶか、地名を検索して緯度経度ごと登録する。
+ * 座標が無くても名前だけで残せるが、その場合は地図に出ない。
+ */
+export function PlacePicker({
+  label,
+  value,
+  known,
+  onChange,
+}: {
+  label: string;
+  value: PlaceOption | null;
+  /** すでにこの人のプロフィールに出てきている場所。 */
+  known: PlaceOption[];
+  onChange: (place: PlaceOption | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [debounced, setDebounced] = useState('');
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebounced(query.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
+  const saved = useQuery({
+    queryKey: ['places', debounced],
+    queryFn: () => api.places(debounced),
+    enabled: open,
+    staleTime: 30_000,
+  });
+
+  const found = useQuery({
+    queryKey: ['geocode', debounced],
+    queryFn: () => api.geocode(debounced),
+    enabled: open && debounced.length >= 2,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+
+  const create = useMutation({
+    mutationFn: (input: {
+      name: string;
+      address?: string | null;
+      lat?: number | null;
+      lng?: number | null;
+    }) => api.createPlace(input),
+  });
+
+  const choose = async (place: PlaceOption) => {
+    onChange(place);
+    setOpen(false);
+    setQuery('');
+  };
+
+  const chooseFound = async (result: {
+    name: string;
+    address: string;
+    lat: number;
+    lng: number;
+  }) => {
+    const created = await create.mutateAsync({
+      name: result.name,
+      address: result.address,
+      lat: result.lat,
+      lng: result.lng,
+    });
+    await choose({
+      id: created.id,
+      name: result.name,
+      address: result.address,
+      lat: result.lat,
+      lng: result.lng,
+    });
+  };
+
+  const chooseManual = async () => {
+    if (!query.trim()) return;
+    const created = await create.mutateAsync({ name: query.trim() });
+    await choose({ id: created.id, name: query.trim(), address: null, lat: null, lng: null });
+  };
+
+  const suggestions = [...known, ...(saved.data ?? [])].filter(
+    (place, index, all) => all.findIndex((other) => other.id === place.id) === index,
+  );
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-sm font-medium text-muted">{label}</span>
+
+      {value ? (
+        <div className="flex items-center gap-2 rounded-[--radius-button] border border-line bg-surface px-3 py-2.5">
+          <MapPin
+            className={cn('size-4 shrink-0', value.lat === null ? 'text-muted' : 'text-accent')}
+            aria-hidden
+          />
+          <span className="min-w-0 flex-1 truncate text-[0.95rem] text-ink">{value.name}</span>
+          <button
+            type="button"
+            aria-label={m.place_clear()}
+            onClick={() => onChange(null)}
+            className="-m-1 p-1 text-muted hover:text-ink"
+          >
+            <X className="size-4" aria-hidden />
+          </button>
+        </div>
+      ) : (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => setOpen((previous) => !previous)}
+        >
+          <Search className="size-4" aria-hidden />
+          {m.place_search()}
+        </Button>
+      )}
+
+      {value && value.lat === null && (
+        <p className="text-xs text-muted">{m.place_needs_coords()}</p>
+      )}
+
+      {open && !value && (
+        <div className="rounded-[--radius-card] border border-line bg-surface p-3">
+          <Input
+            autoFocus
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={m.place_search()}
+            aria-label={m.place_search()}
+          />
+
+          {suggestions.length > 0 && (
+            <>
+              <p className="mt-3 text-xs text-muted">{m.place_existing()}</p>
+              <ul className="mt-1 flex flex-col">
+                {suggestions.slice(0, 6).map((place) => (
+                  <li key={place.id}>
+                    <button
+                      type="button"
+                      onClick={() => choose(place)}
+                      className="tap flex w-full items-center gap-2 rounded-[--radius-button] px-2 text-left text-sm text-ink hover:bg-accent-soft"
+                    >
+                      <MapPin
+                        className={cn(
+                          'size-3.5 shrink-0',
+                          place.lat === null ? 'text-muted' : 'text-accent',
+                        )}
+                        aria-hidden
+                      />
+                      <span className="truncate">{place.name}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+
+          {debounced.length >= 2 && (
+            <>
+              <p className="mt-3 flex items-center gap-2 text-xs text-muted">
+                {m.place_from_map()}
+                {found.isFetching && <Spinner className="size-3" />}
+              </p>
+              {found.data?.enabled === false && (
+                <p className="mt-1 text-xs text-muted">{m.place_geocode_off()}</p>
+              )}
+              <ul className="mt-1 flex flex-col">
+                {(found.data?.results ?? []).map((result) => (
+                  <li key={`${result.lat},${result.lng}`}>
+                    <button
+                      type="button"
+                      onClick={() => chooseFound(result)}
+                      disabled={create.isPending}
+                      className="tap flex w-full flex-col items-start rounded-[--radius-button] px-2 py-1 text-left hover:bg-accent-soft"
+                    >
+                      <span className="text-sm text-ink">{result.name}</span>
+                      <span className="truncate text-xs text-muted">{result.address}</span>
+                    </button>
+                  </li>
+                ))}
+                {found.isFetched &&
+                  (found.data?.results.length ?? 0) === 0 &&
+                  found.data?.enabled && (
+                    <li className="px-2 py-1 text-xs text-muted">{m.place_no_results()}</li>
+                  )}
+              </ul>
+            </>
+          )}
+
+          <div className="mt-3 flex justify-between gap-2">
+            <Button type="button" variant="quiet" size="sm" onClick={() => setOpen(false)}>
+              {m.cancel()}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!query.trim() || create.isPending}
+              onClick={chooseManual}
+            >
+              {m.place_manual()}
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

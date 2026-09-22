@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { EmptyNote } from '@/components/ui/card';
-import { Spinner } from '@/components/ui/misc';
+import { SegmentedControl, Spinner } from '@/components/ui/misc';
 import { api, type TimelineEvent, type TimelineKind } from '@/lib/api';
 import { avatarTone, type DisplayContext, formatDate, initialOf, nameOf } from '@/lib/display';
 import { useDisplaySettings } from '@/lib/display-settings';
@@ -45,6 +45,8 @@ export function TimelinePage() {
     calendar: settings.calendar,
   };
   const [kinds, setKinds] = useState<Set<TimelineKind>>(new Set());
+  // 既定は横。年が左から右へ流れ、同じ年の出来事は縦に積む。
+  const [layout, setLayout] = useState<'horizontal' | 'vertical'>('horizontal');
 
   const timeline = useQuery({ queryKey: ['timeline'], queryFn: api.timeline, staleTime: 60_000 });
   const tree = useQuery({ queryKey: ['tree'], queryFn: api.tree, staleTime: 60_000 });
@@ -109,10 +111,22 @@ export function TimelinePage() {
     <PageShell
       title={m.timeline_title()}
       lead={m.timeline_lead()}
+      wide={layout === 'horizontal'}
       actions={
-        <span className="year hidden text-sm text-muted sm:block">
-          {m.timeline_count({ count: events.length })}
-        </span>
+        <div className="flex items-center gap-3">
+          <span className="year hidden text-sm text-muted sm:block">
+            {m.timeline_count({ count: events.length })}
+          </span>
+          <SegmentedControl
+            label={m.timeline_horizontal()}
+            value={layout}
+            onChange={setLayout}
+            options={[
+              { value: 'horizontal', label: m.timeline_horizontal() },
+              { value: 'vertical', label: m.timeline_vertical() },
+            ]}
+          />
+        </div>
       }
     >
       {availableKinds.length > 1 && (
@@ -141,6 +155,8 @@ export function TimelinePage() {
 
       {byYear.length === 0 ? (
         <EmptyNote>{m.timeline_empty()}</EmptyNote>
+      ) : layout === 'horizontal' ? (
+        <HorizontalTimeline byYear={byYear} context={context} personById={personById} />
       ) : (
         <ol className="relative">
           {/* 縦の一本線。年ごとの区切りはこの線の上に置く。 */}
@@ -231,6 +247,109 @@ function TimelineRow({
           <span className="text-sm text-muted">{kindLabel[event.kind]()}</span>
         </div>
         {detail && <p className="mt-0.5 text-xs text-muted">{detail}</p>}
+      </div>
+    </li>
+  );
+}
+
+type PersonIndex = Map<string, NonNullable<ReturnType<typeof Map.prototype.get>>>;
+
+/**
+ * 横に流れる年表。年ごとの列を左から右へ並べ、同じ年の出来事は縦に積む。
+ * 家系図と同じく、指でもマウスでも横にスクロールできる。
+ */
+function HorizontalTimeline({
+  byYear,
+  context,
+  personById,
+}: {
+  byYear: [number, TimelineEvent[]][];
+  context: DisplayContext;
+  personById: PersonIndex;
+}) {
+  const scroller = useRef<HTMLDivElement>(null);
+
+  // 縦ホイールでも横に動くようにする（マウスだけの環境で詰まらないため）。
+  const onWheel = (event: React.WheelEvent<HTMLDivElement>) => {
+    if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+    const element = scroller.current;
+    if (!element) return;
+    element.scrollLeft += event.deltaY;
+  };
+
+  return (
+    <div>
+      <p className="mb-2 text-xs text-muted">{m.timeline_scroll_hint()}</p>
+      <section
+        ref={scroller}
+        onWheel={onWheel}
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: 横スクロールする領域は、キーボードだけで使う人が中を動かせるように焦点を受け取る必要がある
+        tabIndex={0}
+        aria-label={m.timeline_title()}
+        // 出来事の多い年に合わせて縦に伸びてしまうので、高さを決めて中で収める。
+        className="max-h-[min(62dvh,34rem)] overflow-auto overscroll-x-contain rounded-[--radius-card] border border-line bg-surface"
+      >
+        {/* 年の目盛り。列の先頭にそろえる。 */}
+        <ol className="flex min-w-max items-start gap-4 p-4">
+          {byYear.map(([year, yearEvents]) => (
+            <li key={year} className="flex w-56 shrink-0 flex-col gap-2">
+              <div className="sticky top-0 flex items-center gap-2">
+                <span className="year text-sm font-medium text-ink">{year}</span>
+                <span className="h-px flex-1 bg-line" aria-hidden />
+              </div>
+              <ul className="flex flex-col gap-2">
+                {yearEvents.map((event) => (
+                  <EventCard
+                    key={event.id}
+                    event={event}
+                    context={context}
+                    personById={personById}
+                  />
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ol>
+      </section>
+    </div>
+  );
+}
+
+function EventCard({
+  event,
+  context,
+  personById,
+}: {
+  event: TimelineEvent;
+  context: DisplayContext;
+  personById: PersonIndex;
+}) {
+  const people = event.personIds
+    .map((id) => personById.get(id))
+    .filter((person): person is NonNullable<typeof person> => !!person);
+  const detail = [...new Set([event.title, event.placeName].filter(Boolean))].join(' · ');
+
+  return (
+    <li className="rounded-[--radius-button] border border-line bg-paper px-3 py-2">
+      <div className="flex items-center gap-1.5">
+        <span className={cn('size-1.5 shrink-0 rounded-full', kindTone[event.kind])} aria-hidden />
+        <time dateTime={String(event.date.year)} className="year text-xs text-muted">
+          {formatDate(event.date as never, context)}
+        </time>
+      </div>
+      <div className="mt-1 flex flex-col gap-0.5">
+        {people.map((person) => (
+          <Link
+            key={person.id}
+            to="/"
+            search={{ person: person.id }}
+            className="serif truncate text-[0.95rem] text-ink hover:text-accent"
+          >
+            {nameOf(person, context) || m.unnamed()}
+          </Link>
+        ))}
+        <span className="text-xs text-muted">{kindLabel[event.kind]()}</span>
+        {detail && <span className="truncate text-xs text-muted">{detail}</span>}
       </div>
     </li>
   );

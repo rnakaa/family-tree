@@ -36,6 +36,8 @@ export const factKinds = [
   'occupation',
   'residence',
   'certification',
+  /** 結婚記念日や受賞など、その人にとって大事な日。 */
+  'milestone',
   'other',
 ] as const;
 export type FactKind = (typeof factKinds)[number];
