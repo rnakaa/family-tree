@@ -30,7 +30,6 @@ interface Draft {
   birthTime: string;
   deathDate: AmbiguousDate | null;
   isLiving: boolean;
-  buddhistSect: string;
   hobbies: string;
   skills: string;
   dialect: string;
@@ -70,7 +69,6 @@ function toDraft(person: Person): Draft {
     birthTime: (person.birthTime as string | null) ?? '',
     deathDate: (person.deathDate as AmbiguousDate | null) ?? null,
     isLiving: person.isLiving,
-    buddhistSect: (person.buddhistSect as string | null) ?? '',
     hobbies: listToText(person.hobbies),
     skills: listToText(person.skills),
     dialect: person.dialect ?? '',
@@ -139,7 +137,6 @@ export function PersonEditForm({
         deathDate: draft.deathDate,
         deathPlaceId: deathPlace?.id ?? null,
         isLiving: draft.isLiving,
-        buddhistSect: blankToNull(draft.buddhistSect),
         hobbies: textToList(draft.hobbies),
         skills: textToList(draft.skills),
         dialect: blankToNull(draft.dialect),
@@ -283,7 +280,6 @@ export function PersonEditForm({
               known={data.places}
               onChange={setDeathPlace}
             />
-            {text('buddhistSect', m.field_sect())}
           </>
         )}
       </section>
