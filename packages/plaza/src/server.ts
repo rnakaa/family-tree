@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { ClientMessage } from './protocol.js';
+import { type ClientMessage, emotes } from './protocol.js';
 
 /**
  * 画面から届いたものを確かめる（サーバー専用。画面の束に zod を入れないよう分けてある）。
@@ -15,6 +15,8 @@ const clientMessage = z.discriminatedUnion('t', [
     r: z.number().finite(),
     m: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   }),
+  z.object({ t: z.literal('emote'), e: z.enum(emotes) }),
+  z.object({ t: z.literal('avatar') }),
   z.object({ t: z.literal('ping'), ts: z.number().finite() }),
 ]);
 
@@ -28,3 +30,10 @@ export function parseClientMessage(raw: string): ClientMessage | null {
   const parsed = clientMessage.safeParse(data);
   return parsed.success ? (parsed.data as ClientMessage) : null;
 }
+
+/** 見た目の保存（API）。中身は normalizeAvatar で範囲に収めるので、ここでは形だけ見る。 */
+export const avatarInputSchema = z.object({
+  parts: z.record(z.string(), z.number()),
+  adjust: z.record(z.string(), z.number()).optional(),
+  body: z.object({ height: z.number(), build: z.number() }).partial().optional(),
+});

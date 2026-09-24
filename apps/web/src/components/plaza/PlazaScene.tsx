@@ -33,7 +33,14 @@ function Players({ state }: { state: PlazaState }) {
         const pose = state.poses.get(player.id);
         if (!pose) return null;
         return (
-          <Avatar key={player.id} info={player} pose={pose} self={player.id === state.selfId} />
+          <Avatar
+            key={player.id}
+            config={player.avatar}
+            pose={pose}
+            self={player.id === state.selfId}
+            signal={() => state.emotes.get(player.id)}
+            neighbors={() => state.poses.values()}
+          />
         );
       })}
     </>

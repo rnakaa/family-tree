@@ -15,6 +15,13 @@
       "when": 1789986152303,
       "tag": "0001_graceful_deathstrike",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1790271840207,
+      "tag": "0002_fluffy_lady_ursula",
+      "breakpoints": true
     }
   ]
 }

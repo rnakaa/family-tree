@@ -81,7 +81,7 @@ let toonGradient: THREE.DataTexture | null = null;
 /** アニメ調の3段の陰影（トゥーン）。 */
 export function toonRamp(): THREE.DataTexture {
   if (toonGradient) return toonGradient;
-  const data = new Uint8Array([150, 150, 150, 255, 210, 210, 210, 255, 255, 255, 255, 255]);
+  const data = new Uint8Array([196, 196, 196, 255, 228, 228, 228, 255, 255, 255, 255, 255]);
   toonGradient = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
   toonGradient.minFilter = THREE.NearestFilter;
   toonGradient.magFilter = THREE.NearestFilter;

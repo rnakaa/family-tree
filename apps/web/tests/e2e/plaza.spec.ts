@@ -47,6 +47,16 @@ test('2人が同じひろばにいると互いが見え、歩くと相手の画�
       )
       .toBeGreaterThan(8);
 
+    // 相手がジャンプすると、こちらの画面でも名前札が一緒に跳ねる。
+    const standing = await tagPosition(page, 'ひろばの相手');
+    await other.keyboard.press('Space');
+    await expect
+      .poll(async () => standing.y - (await tagPosition(page, 'ひろばの相手')).y, {
+        timeout: 5_000,
+        intervals: [50],
+      })
+      .toBeGreaterThan(6);
+
     // 相手が出ていくと、人数が戻る。
     await context.close();
     await expect(page.getByTestId('plaza-count')).toHaveText('1人', { timeout: 15_000 });

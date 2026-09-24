@@ -1,9 +1,11 @@
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
-import { defaultAvatar, PLAZA_WS_PATH } from '@family-tree/plaza';
+import { PLAZA_WS_PATH } from '@family-tree/plaza';
 import { WebSocket, WebSocketServer } from 'ws';
 import { auth, trustedOrigins } from '../auth.js';
+import { getDb } from '../db/index.js';
 import { logger } from '../logger.js';
+import { loadAvatar } from '../services/plaza.js';
 import { PlazaHub, type PlazaUser } from './hub.js';
 
 /** 接続が生きているかを確かめる間隔。スマホの回線が黙って切れたときに気づくため。 */
@@ -38,7 +40,8 @@ export async function authenticate(request: IncomingMessage): Promise<PlazaUser 
   const raw = session.user as Record<string, unknown>;
   if (raw.disabledAt) return null;
   const name = session.user.name?.trim() || session.user.email.split('@')[0] || '?';
-  return { id: session.user.id, name, info: { avatar: defaultAvatar(session.user.id) } };
+  const { avatar } = await loadAvatar(getDb(), session.user.id);
+  return { id: session.user.id, name, avatar };
 }
 
 export interface RealtimeHandle {
@@ -47,7 +50,12 @@ export interface RealtimeHandle {
 }
 
 /** HTTPサーバーに、ひろばの WebSocket を相乗りさせる。 */
-export function attachRealtime(server: Server, hub = new PlazaHub()): RealtimeHandle {
+export function attachRealtime(
+  server: Server,
+  hub = new PlazaHub({
+    loadAvatar: async (userId) => (await loadAvatar(getDb(), userId)).avatar,
+  }),
+): RealtimeHandle {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD });
   const alive = new WeakMap<WebSocket, boolean>();
 

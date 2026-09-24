@@ -19,6 +19,13 @@ let realtime: RealtimeHandle;
 let base = '';
 const origin = new URL(env().APP_URL).origin;
 
+async function api(path: string, cookie: string, init: RequestInit = {}): Promise<Response> {
+  return app.request(`http://localhost/api/v1${path}`, {
+    ...init,
+    headers: { 'content-type': 'application/json', origin, cookie },
+  });
+}
+
 async function signIn(name: string): Promise<string> {
   const email = `plaza-${randomUUID().slice(0, 8)}@example.com`;
   const password = 'familytree-plaza';
@@ -122,5 +129,60 @@ describe('ひろばの WebSocket', () => {
     const left = await b.next('leave');
     expect(left.id).toBe(welcomeA.self);
     b.socket.close();
+  });
+});
+
+describe('アバターの保存', () => {
+  it('まだ作っていなければ既定の顔、保存すると範囲に収めて残る', async () => {
+    const cookie = await signIn('つくるひと');
+    const first = (await (await api('/plaza/avatar', cookie)).json()) as {
+      avatar: { parts: Record<string, number> };
+      saved: boolean;
+    };
+    expect(first.saved).toBe(false);
+    expect(first.avatar.parts.eyes).toBeGreaterThanOrEqual(0);
+
+    const put = await api('/plaza/avatar', cookie, {
+      method: 'PUT',
+      body: JSON.stringify({
+        parts: { ...first.avatar.parts, hair: 5, eyes: 999, mouth: -3 },
+        adjust: { eyeY: 4 },
+        body: { height: 80, build: 20 },
+      }),
+    });
+    expect(put.status).toBe(200);
+    const saved = (await put.json()) as { avatar: { parts: Record<string, number> } };
+    expect(saved.avatar.parts.hair).toBe(5);
+    expect(saved.avatar.parts.eyes).toBe(39);
+    expect(saved.avatar.parts.mouth).toBe(0);
+
+    const again = (await (await api('/plaza/avatar', cookie)).json()) as {
+      avatar: { parts: Record<string, number>; body: { height: number } };
+      saved: boolean;
+    };
+    expect(again.saved).toBe(true);
+    expect(again.avatar.parts.hair).toBe(5);
+    expect(again.avatar.body.height).toBe(80);
+
+    // ひろばに入ると、保存した見た目で現れる。
+    const client = await open({ origin, cookie });
+    const welcome = await client.next('welcome');
+    const me = welcome.players.find((player) => player.id === welcome.self);
+    expect(me?.avatar.parts.hair).toBe(5);
+    client.socket.close();
+  });
+
+  it('形の違うものは受け付けない', async () => {
+    const cookie = await signIn('まちがい');
+    const response = await api('/plaza/avatar', cookie, {
+      method: 'PUT',
+      body: JSON.stringify({ parts: 'nope' }),
+    });
+    expect(response.status).toBe(422);
+  });
+
+  it('ログインしていないと読めない', async () => {
+    const response = await app.request('http://localhost/api/v1/plaza/avatar');
+    expect(response.status).toBe(401);
   });
 });

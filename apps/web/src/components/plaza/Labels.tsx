@@ -2,6 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useMemo, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
 import type { PlazaState } from '@/lib/plaza/state';
+import { headTop } from './avatar/Avatar';
 
 /**
  * 頭の上の名前札（M3 では吹き出しもここに出す）。
@@ -15,9 +16,6 @@ export class LabelRegistry {
     else this.elements.delete(id);
   }
 }
-
-/** 頭のてっぺんの高さ（足元から）。 */
-const HEAD_TOP = 1.62;
 
 export function LabelLayer({ state, registry }: { state: PlazaState; registry: LabelRegistry }) {
   useSyncExternalStore(state.subscribe, state.getVersion);
@@ -53,11 +51,12 @@ export function LabelProjector({
   useFrame(() => {
     for (const [id, element] of registry.elements) {
       const pose = state.poses.get(id);
-      if (!pose) {
+      const player = state.players.get(id);
+      if (!pose || !player) {
         element.style.opacity = '0';
         continue;
       }
-      point.set(pose.x, pose.y + HEAD_TOP + pose.lift, pose.z);
+      point.set(pose.x, pose.y + headTop(player.avatar) + 0.12 + pose.lift, pose.z);
       const distance = camera.position.distanceTo(point);
       point.project(camera);
       const behind = point.z > 1;

@@ -16,6 +16,7 @@ import { kinshipRoutes } from './routes/kinship.js';
 import { meRoutes } from './routes/me.js';
 import { personRoutes } from './routes/persons.js';
 import { photoRoutes } from './routes/photos.js';
+import { plazaRoutes } from './routes/plaza.js';
 import { profileRoutes } from './routes/profile.js';
 import { questionRoutes } from './routes/questions.js';
 import { searchRoutes } from './routes/search.js';
@@ -84,6 +85,7 @@ export function createApp() {
   guarded.route('/', gedcomRoutes);
   guarded.route('/', adminRoutes);
   guarded.route('/', eventRoutes);
+  guarded.route('/', plazaRoutes);
   app.route('/api/v1', guarded);
 
   app.notFound((c) => c.json({ error: { code: 'not_found', message: '見つかりません' } }, 404));

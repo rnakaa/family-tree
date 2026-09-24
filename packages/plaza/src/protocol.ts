@@ -20,8 +20,15 @@ export interface PlayerInfo {
   bubble: string | null;
 }
 
+/** 身ぶり。手を振る・ジャンプ・くるっと回る・うなずく・おどる。 */
+export const emotes = ['wave', 'jump', 'spin', 'nod', 'dance'] as const;
+export type Emote = (typeof emotes)[number];
+
 export type ClientMessage =
   | { t: 'move'; x: number; z: number; r: number; m: MoveMode }
+  | { t: 'emote'; e: Emote }
+  /** 見た目を保存したので、DBから読み直してみんなに配ってほしい。 */
+  | { t: 'avatar' }
   | { t: 'ping'; ts: number };
 
 export type ServerMessage =
@@ -29,6 +36,8 @@ export type ServerMessage =
   | { t: 'join'; player: PlayerInfo; pose: PoseTuple }
   | { t: 'leave'; id: string }
   | { t: 'state'; now: number; poses: PoseTuple[] }
+  | { t: 'emote'; id: string; e: Emote }
+  | { t: 'avatar'; id: string; avatar: AvatarConfig }
   /** 行けない場所へ動こうとしたときに、正しい位置へ戻す。 */
   | { t: 'correct'; x: number; z: number }
   /** 同じ人が別のタブで入り直した。古い方はここで止まる。 */

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { seededRandom } from '../src/random';
 import { parseClientMessage } from '../src/server';
 import {
   AVATAR_RADIUS,
@@ -9,7 +10,6 @@ import {
   portalExit,
   portals,
   resolvePosition,
-  seededRandom,
   spawnPoint,
   trees,
   WALK_RADIUS,

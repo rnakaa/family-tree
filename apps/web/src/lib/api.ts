@@ -1,3 +1,4 @@
+import type { AvatarConfig } from '@family-tree/plaza';
 import type {
   Answer,
   AuditEntry,
@@ -514,4 +515,11 @@ export const api = {
       lastBackupBytes: number | null;
       counts: Record<string, number>;
     }>('/admin/status'),
+
+  plazaAvatar: () => request<{ avatar: AvatarConfig; saved: boolean }>('/plaza/avatar'),
+  savePlazaAvatar: (avatar: AvatarConfig) =>
+    request<{ avatar: AvatarConfig; saved: true }>('/plaza/avatar', {
+      method: 'PUT',
+      body: json(avatar),
+    }),
 };

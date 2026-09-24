@@ -1,4 +1,5 @@
 import {
+  type AvatarConfig,
   type ClientMessage,
   CloseCode,
   type MoveMode,
@@ -22,7 +23,7 @@ export interface Peer {
 export interface PlazaUser {
   id: string;
   name: string;
-  info?: Partial<Pick<PlayerInfo, 'avatar'>>;
+  avatar: AvatarConfig;
 }
 
 interface Player {
@@ -37,18 +38,23 @@ interface Player {
   tokens: number;
   tokensAt: number;
   dropped: number;
+  lastEmoteAt: number;
 }
 
 const BUCKET_SIZE = 40;
 const REFILL_PER_SECOND = 20;
 /** 歩く合図が止まったら、しばらくして立ち止まったことにする。 */
 const IDLE_AFTER_MS = 1500;
+/** 身ぶりは続けて出しすぎない。 */
+const EMOTE_COOLDOWN_MS = 450;
 
 export interface HubOptions {
   now?: () => number;
   /** 位置を配る間隔。テストでは0にして手で tick() を呼ぶ。 */
   tickMs?: number;
   random?: () => number;
+  /** 保存し直した見た目を読む（DB）。 */
+  loadAvatar?: (userId: string) => Promise<AvatarConfig>;
 }
 
 function normalizeAngle(value: number): number {
@@ -66,10 +72,12 @@ export class PlazaHub {
   private readonly timer: ReturnType<typeof setInterval> | null;
   private readonly now: () => number;
   private readonly random: () => number;
+  private readonly loadAvatar: ((userId: string) => Promise<AvatarConfig>) | null;
 
   constructor(options: HubOptions = {}) {
     this.now = options.now ?? Date.now;
     this.random = options.random ?? Math.random;
+    this.loadAvatar = options.loadAvatar ?? null;
     const tickMs = options.tickMs ?? TICK_MS;
     this.timer = tickMs > 0 ? setInterval(() => this.tick(), tickMs) : null;
     this.timer?.unref?.();
@@ -91,7 +99,7 @@ export class PlazaHub {
     const info: PlayerInfo = {
       id: user.id,
       name: user.name,
-      avatar: user.info?.avatar ?? previous?.info.avatar ?? { version: 1, color: '#8ab4f8' },
+      avatar: user.avatar,
       bubble: previous?.info.bubble ?? null,
     };
     const player: Player = {
@@ -105,6 +113,7 @@ export class PlazaHub {
       tokens: BUCKET_SIZE,
       tokensAt: now,
       dropped: 0,
+      lastEmoteAt: 0,
     };
     this.players.set(user.id, player);
 
@@ -161,7 +170,26 @@ export class PlazaHub {
       case 'move':
         this.move(player, message);
         return;
+      case 'emote': {
+        const now = this.now();
+        if (now - player.lastEmoteAt < EMOTE_COOLDOWN_MS) return;
+        player.lastEmoteAt = now;
+        this.broadcast({ t: 'emote', id: player.info.id, e: message.e }, player.info.id);
+        return;
+      }
+      case 'avatar':
+        void this.refreshAvatar(player);
+        return;
     }
+  }
+
+  private async refreshAvatar(player: Player): Promise<void> {
+    if (!this.loadAvatar) return;
+    const avatar = await this.loadAvatar(player.info.id).catch(() => null);
+    // 読み込んでいるあいだに出ていった・入れ替わったなら配らない。
+    if (!avatar || this.players.get(player.info.id) !== player) return;
+    player.info = { ...player.info, avatar };
+    this.broadcast({ t: 'avatar', id: player.info.id, avatar });
   }
 
   private move(player: Player, message: Extract<ClientMessage, { t: 'move' }>): void {

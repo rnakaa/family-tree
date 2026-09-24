@@ -34,6 +34,9 @@ const MapPage = lazy(() =>
 const PlazaPage = lazy(() =>
   import('@/routes/PlazaPage').then((module) => ({ default: module.PlazaPage })),
 );
+const AvatarEditorPage = lazy(() =>
+  import('@/routes/AvatarEditorPage').then((module) => ({ default: module.AvatarEditorPage })),
+);
 
 export interface RouterContext {
   queryClient: QueryClient;
@@ -127,6 +130,18 @@ const plazaRoute = createRoute({
   },
 });
 
+const avatarRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/plaza/avatar',
+  component: function AvatarEditor() {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <AvatarEditorPage />
+      </Suspense>
+    );
+  },
+});
+
 const settingsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/settings',
@@ -162,7 +177,14 @@ const inviteRoute = createRoute({
 });
 
 const routeTree = rootRoute.addChildren([
-  appRoute.addChildren([treeRoute, timelineRoute, mapRoute, plazaRoute, settingsRoute]),
+  appRoute.addChildren([
+    treeRoute,
+    timelineRoute,
+    mapRoute,
+    plazaRoute,
+    avatarRoute,
+    settingsRoute,
+  ]),
   loginRoute,
   resetRoute,
   inviteRoute,

@@ -1,16 +1,25 @@
-import { type PlayerInfo, RUN_SPEED, WALK_SPEED } from '@family-tree/plaza';
+import {
+  type AvatarConfig,
+  avatarColor,
+  avatarKey,
+  type Emote,
+  hairColors,
+  RUN_SPEED,
+  skinColors,
+  WALK_SPEED,
+} from '@family-tree/plaza';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { Pose } from '@/lib/plaza/state';
 import { toon } from '../palette';
 import { useDust } from './Dust';
-import { blobShadowTexture, defaultFaceTextures } from './face';
+import { blobShadowTexture, type Expression, FaceCanvas } from './face';
+import { hairAsset } from './hair';
+import { HEAD_RADIUS, headGeometry, headScale } from './head';
 import { damp, dampAngle, shortestAngle, spring, stepSpring } from './motion';
 
-const SKIN = '#ffe1cc';
 const PANTS = '#4d5673';
-const HAIR = '#5a3d2b';
 
 /** 体の形（下がふくらんだ釣り鐘）。 */
 const torsoGeometry = new THREE.LatheGeometry(
@@ -32,22 +41,48 @@ const footGeometry = new THREE.SphereGeometry(1, 14, 10)
   .translate(0, -0.29, 0.03);
 const armGeometry = new THREE.CapsuleGeometry(0.06, 0.14, 4, 10).translate(0, -0.12, 0);
 const handGeometry = new THREE.SphereGeometry(0.072, 14, 10).translate(0, -0.27, 0);
-const headGeometry = new THREE.SphereGeometry(0.38, 36, 28);
-/** 顔の絵を貼る、頭の前半分（少しだけ外側）。 */
-export const FACE_SPAN = { phi: 1.5, theta: 1.16, center: Math.PI / 2 - 0.04 };
-const faceGeometry = new THREE.SphereGeometry(
-  0.383,
-  36,
-  28,
-  Math.PI / 2 - FACE_SPAN.phi / 2,
-  FACE_SPAN.phi,
-  FACE_SPAN.center - FACE_SPAN.theta / 2,
-  FACE_SPAN.theta,
-);
-/** いまは仮の髪（M2で髪型を選べるようにする）。 */
-const hairGeometry = new THREE.SphereGeometry(0.398, 36, 20, 0, Math.PI * 2, 0, 1.25);
 const shadowGeometry = new THREE.CircleGeometry(0.46, 24).rotateX(-Math.PI / 2);
 const ringGeometry = new THREE.RingGeometry(0.5, 0.6, 40).rotateX(-Math.PI / 2);
+
+/** 身ぶりの長さ（秒）。ひまなときの「のび」と「あくび」も同じ仕組みで動かす。 */
+type Action = Emote | 'stretch' | 'yawn';
+const durations: Record<Action, number> = {
+  wave: 1.7,
+  jump: 0.95,
+  spin: 1.0,
+  nod: 0.9,
+  dance: 2.4,
+  stretch: 1.8,
+  yawn: 1.6,
+};
+const faces: Record<Action, Expression> = {
+  wave: 'happy',
+  jump: 'happy',
+  spin: 'happy',
+  nod: 'wink',
+  dance: 'happy',
+  stretch: 'blink',
+  yawn: 'sleepy',
+};
+
+/** 外から身ぶりを伝える（at が変わったら1回だけ動く）。 */
+export interface EmoteSignal {
+  e: Emote;
+  at: number;
+}
+
+/** 体の高さと体つき（0〜100）を、大きさの倍率にする。 */
+export function bodyScale(config: AvatarConfig): { height: number; build: number } {
+  return {
+    height: 0.88 + (config.body.height / 100) * 0.28,
+    build: 0.85 + (config.body.build / 100) * 0.35,
+  };
+}
+
+/** 頭のてっぺんの高さ（足元から）。名前札の位置に使う。 */
+export function headTop(config: AvatarConfig): number {
+  return 0.8 * bodyScale(config).height + 0.34 + HEAD_RADIUS * 1.15;
+}
 
 interface Anim {
   yaw: number;
@@ -66,9 +101,38 @@ interface Anim {
   secondBlinkAt: number;
   drop: number;
   dropVelocity: number;
+  action: { kind: Action; start: number; launched: boolean } | null;
+  lastSignal: number;
+  idleSince: number;
+  nextIdleAction: number;
+  greeted: Set<Pose>;
+  greetAt: number;
 }
 
-export function Avatar({ info, pose, self }: { info: PlayerInfo; pose: Pose; self: boolean }) {
+function envelope(k: number): number {
+  const ease = (x: number) => x * x * (3 - 2 * x);
+  return ease(Math.min(1, k * 5)) * ease(Math.min(1, (1 - k) * 5));
+}
+
+export function Avatar({
+  config,
+  pose,
+  self = false,
+  signal,
+  neighbors,
+  preview = false,
+  pointer,
+}: {
+  config: AvatarConfig;
+  pose: Pose;
+  self?: boolean;
+  signal?: () => EmoteSignal | undefined;
+  neighbors?: () => Iterable<Pose>;
+  /** アバター作りの画面：土ぼこりや足元の輪を出さず、カーソルの方を見る。 */
+  preview?: boolean;
+  /** カーソルの位置（-1〜1）。 */
+  pointer?: { x: number; y: number };
+}) {
   const dust = useDust();
   const root = useRef<THREE.Group>(null);
   const yawGroup = useRef<THREE.Group>(null);
@@ -78,16 +142,21 @@ export function Avatar({ info, pose, self }: { info: PlayerInfo; pose: Pose; sel
   const hipR = useRef<THREE.Group>(null);
   const armL = useRef<THREE.Group>(null);
   const armR = useRef<THREE.Group>(null);
-  const face = useRef<THREE.Mesh>(null);
   const shadow = useRef<THREE.Mesh>(null);
   const ring = useRef<THREE.Mesh>(null);
 
+  const { parts } = config;
+  const skin = skinColors[parts.skin] ?? skinColors[0];
+  const hairColor = hairColors[parts.hairColor] ?? hairColors[0];
+  const clothes = avatarColor(config);
+  const scale = bodyScale(config);
+
   const materials = useMemo(
     () => ({
-      body: toon(info.avatar.color),
-      skin: toon(SKIN),
+      body: toon(clothes),
+      skin: toon(skin),
       pants: toon(PANTS),
-      hair: toon(HAIR),
+      hair: toon(hairColor, { side: THREE.DoubleSide }),
       shadow: new THREE.MeshBasicMaterial({
         map: blobShadowTexture(),
         transparent: true,
@@ -100,30 +169,40 @@ export function Avatar({ info, pose, self }: { info: PlayerInfo; pose: Pose; sel
         depthWrite: false,
       }),
     }),
-    [info.avatar.color],
+    [clothes, skin, hairColor],
   );
-  const faces = useMemo(() => defaultFaceTextures(), []);
+  useEffect(
+    () => () => {
+      for (const material of Object.values(materials)) material.dispose();
+    },
+    [materials],
+  );
+
+  // 顔の絵は1人に1枚。表情が変わったときだけ描き直す。
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 見た目の変更は下の setConfig で反映する
+  const faceCanvas = useMemo(() => new FaceCanvas(config, preview ? 512 : 256), [preview]);
+  const key = avatarKey(config);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 見た目の中身（key）が変わったときだけ描き直す
+  useEffect(() => {
+    faceCanvas.setConfig(config);
+  }, [faceCanvas, key]);
+  useEffect(() => () => faceCanvas.dispose(), [faceCanvas]);
   const faceMaterial = useMemo(
     () =>
       new THREE.MeshBasicMaterial({
-        map: faces.open,
+        map: faceCanvas.texture,
         transparent: true,
         depthWrite: false,
         polygonOffset: true,
         polygonOffsetFactor: -2,
       }),
-    [faces],
+    [faceCanvas],
   );
+  useEffect(() => () => faceMaterial.dispose(), [faceMaterial]);
 
-  useEffect(
-    () => () => {
-      for (const material of Object.values(materials)) material.dispose();
-      faceMaterial.dispose();
-      faces.open.dispose();
-      faces.blink.dispose();
-    },
-    [materials, faceMaterial, faces],
-  );
+  const headParts = headGeometry(parts.face);
+  const hair = hairAsset(parts.hair);
+  const hairScale = headScale(parts.face);
 
   const anim = useRef<Anim>({
     yaw: pose.r,
@@ -141,8 +220,14 @@ export function Avatar({ info, pose, self }: { info: PlayerInfo; pose: Pose; sel
     blinkUntil: 0,
     secondBlinkAt: -1,
     // 入ってきたばかりなら、空からぽとんと降ってくる。
-    drop: performance.now() - pose.bornAt < 1500 ? 3.2 : 0,
+    drop: !preview && performance.now() - pose.bornAt < 1500 ? 3.2 : 0,
     dropVelocity: 0,
+    action: null,
+    lastSignal: signal?.()?.at ?? 0,
+    idleSince: 0,
+    nextIdleAction: 10 + Math.random() * 10,
+    greeted: new Set(),
+    greetAt: -1,
   });
 
   useFrame(({ clock }, rawDt) => {
@@ -150,26 +235,53 @@ export function Avatar({ info, pose, self }: { info: PlayerInfo; pose: Pose; sel
     const a = anim.current;
     const t = clock.elapsedTime;
     if (!root.current || !yawGroup.current || !body.current || !head.current) return;
+    if (!hipL.current || !hipR.current || !armL.current || !armR.current) return;
 
     root.current.position.set(pose.x, pose.y, pose.z);
 
+    // 外から届いた身ぶり。
+    const incoming = signal?.();
+    if (incoming && incoming.at !== a.lastSignal) {
+      a.lastSignal = incoming.at;
+      a.action = { kind: incoming.e, start: t, launched: false };
+      if (incoming.e === 'jump') a.squash.velocity += 3.5;
+    }
+
     // 着地：落ちてきたら、ぎゅっとつぶれて、ぷるんと戻る。
-    if (a.drop > 0) {
+    if (a.drop > 0 || a.dropVelocity > 0) {
       a.dropVelocity -= 24 * dt;
       a.drop += a.dropVelocity * dt;
       if (a.drop <= 0) {
         a.drop = 0;
         a.squash.velocity += Math.min(9, -a.dropVelocity * 0.55);
-        dust(pose.x, pose.y, pose.z, 1.8, 10);
+        if (!preview) dust(pose.x, pose.y, pose.z, 1.8, 10);
         a.dropVelocity = 0;
       }
     }
+
+    // 身ぶりの進み具合。
+    const action = a.action;
+    let k = 0;
+    let e = 0;
+    if (action) {
+      k = (t - action.start) / durations[action.kind];
+      if (k >= 1) a.action = null;
+      else e = envelope(k);
+      if (action.kind === 'jump' && !action.launched && t - action.start > 0.12) {
+        action.launched = true;
+        a.dropVelocity = 6.4;
+        a.drop = 0.001;
+      }
+    }
+    const doing = a.action?.kind;
 
     // 向き：くるっと振り向く。曲がるときは内側へ少し傾く。
     const previousYaw = a.yaw;
     a.yaw = dampAngle(a.yaw, pose.r, 11, dt);
     const yawRate = dt > 0 ? shortestAngle(previousYaw, a.yaw) / dt : 0;
-    yawGroup.current.rotation.y = a.yaw;
+    const spin =
+      doing === 'spin' ? (k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2) * Math.PI * 2 : 0;
+    yawGroup.current.rotation.y = a.yaw + spin;
 
     // 歩き方：足の運びを実際の速さに合わせるので、すべって見えない。
     const speed = pose.speed;
@@ -186,20 +298,51 @@ export function Avatar({ info, pose, self }: { info: PlayerInfo; pose: Pose; sel
     const bounce = Math.abs(s);
     const walk = a.walk;
     const swing = walk * (0.7 + a.run * 0.35);
-
-    hipL.current!.rotation.x = s * swing;
-    hipR.current!.rotation.x = -s * swing;
-    hipL.current!.position.y = 0.34 + Math.max(0, -Math.cos(a.phase)) * 0.05 * walk;
-    hipR.current!.position.y = 0.34 + Math.max(0, Math.cos(a.phase)) * 0.05 * walk;
-    armL.current!.rotation.x = -s * swing * 0.95;
-    armR.current!.rotation.x = s * swing * 0.95;
-
-    // 立ち止まっているときは、息をするように少しふくらみ、ゆらゆらする。
     const idle = 1 - walk;
+    const airborne = a.drop > 0 ? 1 : 0;
+
+    const danceBeat = doing === 'dance' ? Math.sin(t * 9) : 0;
+    hipL.current.rotation.x = s * swing + danceBeat * 0.3 * e;
+    hipR.current.rotation.x = -s * swing - danceBeat * 0.3 * e;
+    hipL.current.position.y = 0.34 + Math.max(0, -Math.cos(a.phase)) * 0.05 * walk;
+    hipR.current.position.y = 0.34 + Math.max(0, Math.cos(a.phase)) * 0.05 * walk;
+
+    // 腕：ふだんは歩きに合わせて振り、身ぶりのときは身ぶりの形へ寄せる。
     const breath = Math.sin(t * 2.3) * 0.012 * idle;
-    const sway = Math.sin(t * 1.35) * 0.035 * idle;
-    armL.current!.rotation.z = 0.18 + a.run * 0.3 + Math.sin(t * 2.3) * 0.03 * idle;
-    armR.current!.rotation.z = -0.18 - a.run * 0.3 - Math.sin(t * 2.3) * 0.03 * idle;
+    const restZ = 0.18 + a.run * 0.3 + Math.sin(t * 2.3) * 0.03 * idle;
+    let leftZ = restZ;
+    let rightZ = -restZ;
+    const leftX = -s * swing * 0.95;
+    let rightX = s * swing * 0.95;
+    if (airborne || doing === 'jump') {
+      const up = Math.max(airborne, e);
+      leftZ = THREE.MathUtils.lerp(leftZ, 2.3, up);
+      rightZ = THREE.MathUtils.lerp(rightZ, -2.3, up);
+    }
+    switch (doing) {
+      case 'wave':
+        rightZ = THREE.MathUtils.lerp(rightZ, -2.55 + Math.sin(t * 13) * 0.35, e);
+        rightX = THREE.MathUtils.lerp(rightX, 0.1, e);
+        break;
+      case 'spin':
+        leftZ = THREE.MathUtils.lerp(leftZ, 1.25, e);
+        rightZ = THREE.MathUtils.lerp(rightZ, -1.25, e);
+        break;
+      case 'dance':
+        leftZ = THREE.MathUtils.lerp(leftZ, 1.4 + danceBeat * 0.9, e);
+        rightZ = THREE.MathUtils.lerp(rightZ, -1.4 + danceBeat * 0.9, e);
+        break;
+      case 'stretch':
+        leftZ = THREE.MathUtils.lerp(leftZ, 2.9, e);
+        rightZ = THREE.MathUtils.lerp(rightZ, -2.9, e);
+        break;
+      case 'yawn':
+        rightX = THREE.MathUtils.lerp(rightX, -1.9, e);
+        rightZ = THREE.MathUtils.lerp(rightZ, -0.45, e);
+        break;
+    }
+    armL.current.rotation.set(leftX, 0, leftZ);
+    armR.current.rotation.set(rightX, 0, rightZ);
 
     // 歩き出しで伸び、止まるときにつぶれて、ぷるんと揺れる（wobble が正ならつぶれる）。
     const change = (walk - a.prevWalk) / Math.max(dt, 1e-3);
@@ -208,10 +351,17 @@ export function Avatar({ info, pose, self }: { info: PlayerInfo; pose: Pose; sel
     a.prevWalk = walk;
     const wobble = stepSpring(a.squash, 0, 190, 6.5, dt);
     const stepSquash = (0.45 - bounce) * 0.08 * walk;
-    const squash = stepSquash + wobble * 0.2;
+    const squash = stepSquash + wobble * 0.2 - (doing === 'stretch' ? 0.07 * e : 0);
     body.current.scale.set(1 + squash * 0.55, 1 - squash + breath, 1 + squash * 0.55);
-    body.current.position.y = a.drop + bounce * 0.075 * walk * (1 + a.run * 0.7);
+    const hop =
+      doing === 'dance'
+        ? Math.abs(danceBeat) * 0.1 * e
+        : doing === 'spin'
+          ? Math.sin(k * Math.PI) * 0.16
+          : 0;
+    body.current.position.y = a.drop + bounce * 0.075 * walk * (1 + a.run * 0.7) + hop;
     body.current.rotation.x = damp(body.current.rotation.x, walk * 0.1 + a.run * 0.14, 8, dt);
+    const sway = Math.sin(t * 1.35) * 0.035 * idle + danceBeat * 0.2 * e;
     body.current.rotation.z = damp(
       body.current.rotation.z,
       Math.max(-0.22, Math.min(0.22, -yawRate * 0.045)) * walk + s * 0.05 * walk + sway,
@@ -219,22 +369,74 @@ export function Avatar({ info, pose, self }: { info: PlayerInfo; pose: Pose; sel
       dt,
     );
 
+    // 近くの人を見る。新しく来た人には手を振る。
+    let nearest: Pose | null = null;
+    if (neighbors && !preview) {
+      let best = 4.5;
+      const now = performance.now();
+      for (const other of neighbors()) {
+        if (other === pose) continue;
+        const distance = Math.hypot(other.x - pose.x, other.z - pose.z);
+        if (distance < best) {
+          best = distance;
+          nearest = other;
+        }
+        if (
+          distance < 9 &&
+          now - other.bornAt < 2200 &&
+          now - pose.bornAt > 3000 &&
+          !a.greeted.has(other)
+        ) {
+          a.greeted.add(other);
+          if (Math.random() < 0.6) a.greetAt = t + 0.4 + Math.random() * 0.7;
+        }
+      }
+    }
+    if (a.greetAt > 0 && t > a.greetAt && !a.action) {
+      a.greetAt = -1;
+      a.action = { kind: 'wave', start: t, launched: false };
+    }
+
     // 頭：体より少し遅れてついてくる。ひまなときはキョロキョロする。
-    if (walk < 0.12) {
+    if (preview && pointer) {
+      a.lookTarget = THREE.MathUtils.clamp(pointer.x * 0.6, -0.6, 0.6);
+    } else if (walk < 0.12) {
       if (t > a.nextLook) {
-        a.lookTarget = Math.random() < 0.35 ? 0 : (Math.random() - 0.5) * 1.3;
+        if (nearest && Math.random() < 0.65) {
+          const angle = Math.atan2(nearest.x - pose.x, nearest.z - pose.z);
+          a.lookTarget = THREE.MathUtils.clamp(shortestAngle(a.yaw, angle), -1.1, 1.1);
+        } else {
+          a.lookTarget = Math.random() < 0.35 ? 0 : (Math.random() - 0.5) * 1.3;
+        }
         a.nextLook = t + 1.8 + Math.random() * 4;
       }
     } else {
       a.lookTarget = 0;
     }
+    let pitchTarget = -body.current.rotation.x * 0.7;
+    if (preview && pointer) pitchTarget += THREE.MathUtils.clamp(pointer.y * 0.25, -0.25, 0.25);
+    if (doing === 'nod') pitchTarget += Math.sin(k * Math.PI * 4) * 0.32 * (1 - k);
+    if (doing === 'stretch' || doing === 'yawn') pitchTarget -= 0.22 * e;
     head.current.rotation.y = stepSpring(a.headYaw, a.lookTarget, 55, 9, dt);
-    head.current.rotation.x = stepSpring(a.headPitch, -body.current.rotation.x * 0.7, 140, 8, dt);
-    head.current.rotation.z = -s * 0.08 * walk + Math.sin(t * 1.1) * 0.05 * idle;
+    head.current.rotation.x = stepSpring(a.headPitch, pitchTarget, 140, 8, dt);
+    head.current.rotation.z =
+      -s * 0.08 * walk + Math.sin(t * 1.1) * 0.05 * idle + (doing === 'wave' ? 0.14 * e : 0);
+
+    // ひまが続くと、のびをしたり、あくびをしたりする。
+    if (walk < 0.05 && !a.action && a.drop === 0) {
+      a.idleSince += dt;
+      if (a.idleSince > a.nextIdleAction) {
+        a.action = { kind: Math.random() < 0.5 ? 'stretch' : 'yawn', start: t, launched: false };
+        a.idleSince = 0;
+        a.nextIdleAction = 14 + Math.random() * 16;
+      }
+    } else if (walk > 0.2) {
+      a.idleSince = 0;
+    }
 
     // 足音のかわりに、足元に小さな土ぼこり。
     const sign = s >= 0;
-    if (walk > 0.35 && sign !== a.lastSign) {
+    if (!preview && walk > 0.35 && sign !== a.lastSign) {
       const side = sign ? 0.12 : -0.12;
       dust(
         pose.x + Math.cos(a.yaw) * side,
@@ -246,7 +448,7 @@ export function Avatar({ info, pose, self }: { info: PlayerInfo; pose: Pose; sel
     }
     a.lastSign = sign;
 
-    // まばたき（ときどき2回続けて）。
+    // 表情：身ぶりの顔、まばたき（ときどき2回続けて）、ふだんの顔。
     if (t > a.nextBlink) {
       a.blinkUntil = t + 0.11;
       a.secondBlinkAt = Math.random() < 0.25 ? t + 0.24 : -1;
@@ -254,22 +456,25 @@ export function Avatar({ info, pose, self }: { info: PlayerInfo; pose: Pose; sel
     }
     const blinking =
       t < a.blinkUntil || (a.secondBlinkAt > 0 && t > a.secondBlinkAt && t < a.secondBlinkAt + 0.1);
-    const wanted = blinking ? faces.blink : faces.open;
-    if (faceMaterial.map !== wanted) {
-      faceMaterial.map = wanted;
-      faceMaterial.needsUpdate = true;
+    let expression: Expression = blinking ? 'blink' : 'open';
+    if (a.action) {
+      expression = faces[a.action.kind];
+      if (a.action.kind === 'stretch' && k > 0.6) expression = 'happy';
+    } else if (airborne) {
+      expression = 'happy';
     }
+    faceCanvas.setExpression(expression);
 
     // 影は、高く跳ぶほど小さく薄くなる。名前札も一緒に浮かせる。
     const lift = body.current.position.y;
     pose.lift = lift;
     if (shadow.current) shadow.current.scale.setScalar(Math.max(0.4, 1 - lift * 0.35));
     if (ring.current) {
-      const pulse = 0.5 + Math.sin(t * 3) * 0.2;
-      (ring.current.material as THREE.MeshBasicMaterial).opacity = pulse;
+      (ring.current.material as THREE.MeshBasicMaterial).opacity = 0.5 + Math.sin(t * 3) * 0.2;
     }
   });
 
+  const neckY = 0.8 * scale.height;
   return (
     <group ref={root}>
       <mesh
@@ -278,7 +483,7 @@ export function Avatar({ info, pose, self }: { info: PlayerInfo; pose: Pose; sel
         material={materials.shadow}
         position={[0, 0.03, 0]}
       />
-      {self && (
+      {self && !preview && (
         <mesh
           ref={ring}
           geometry={ringGeometry}
@@ -288,33 +493,32 @@ export function Avatar({ info, pose, self }: { info: PlayerInfo; pose: Pose; sel
       )}
       <group ref={yawGroup}>
         <group ref={body}>
-          <group ref={hipL} position={[0.115, 0.34, 0]}>
-            <mesh geometry={legGeometry} material={materials.pants} />
-            <mesh geometry={footGeometry} material={materials.pants} />
+          <group scale={[scale.build, scale.height, scale.build]}>
+            <group ref={hipL} position={[0.115, 0.34, 0]}>
+              <mesh geometry={legGeometry} material={materials.pants} />
+              <mesh geometry={footGeometry} material={materials.pants} />
+            </group>
+            <group ref={hipR} position={[-0.115, 0.34, 0]}>
+              <mesh geometry={legGeometry} material={materials.pants} />
+              <mesh geometry={footGeometry} material={materials.pants} />
+            </group>
+            <mesh geometry={torsoGeometry} material={materials.body} />
+            <group ref={armL} position={[0.235, 0.7, 0]}>
+              <mesh geometry={armGeometry} material={materials.body} />
+              <mesh geometry={handGeometry} material={materials.skin} />
+            </group>
+            <group ref={armR} position={[-0.235, 0.7, 0]}>
+              <mesh geometry={armGeometry} material={materials.body} />
+              <mesh geometry={handGeometry} material={materials.skin} />
+            </group>
           </group>
-          <group ref={hipR} position={[-0.115, 0.34, 0]}>
-            <mesh geometry={legGeometry} material={materials.pants} />
-            <mesh geometry={footGeometry} material={materials.pants} />
-          </group>
-          <mesh geometry={torsoGeometry} material={materials.body} />
-          <group ref={armL} position={[0.235, 0.7, 0]}>
-            <mesh geometry={armGeometry} material={materials.body} />
-            <mesh geometry={handGeometry} material={materials.skin} />
-          </group>
-          <group ref={armR} position={[-0.235, 0.7, 0]}>
-            <mesh geometry={armGeometry} material={materials.body} />
-            <mesh geometry={handGeometry} material={materials.skin} />
-          </group>
-          <group ref={head} position={[0, 0.8, 0]}>
-            <group position={[0, 0.34, 0]} scale={[1.04, 0.96, 1]}>
-              <mesh geometry={headGeometry} material={materials.skin} />
-              <mesh ref={face} geometry={faceGeometry} material={faceMaterial} renderOrder={2} />
-              <mesh
-                geometry={hairGeometry}
-                material={materials.hair}
-                rotation={[-0.42, 0, 0]}
-                position={[0, 0.01, -0.01]}
-              />
+          <group ref={head} position={[0, neckY, 0]}>
+            <group position={[0, 0.34, 0]}>
+              <mesh geometry={headParts.head} material={materials.skin} />
+              <mesh geometry={headParts.face} material={faceMaterial} renderOrder={2} />
+              <group scale={hairScale}>
+                {hair.geometry && <mesh geometry={hair.geometry} material={materials.hair} />}
+              </group>
             </group>
           </group>
         </group>

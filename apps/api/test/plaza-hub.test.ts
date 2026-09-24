@@ -1,4 +1,4 @@
-import { CloseCode, type ServerMessage, WALK_RADIUS } from '@family-tree/plaza';
+import { CloseCode, defaultAvatar, type ServerMessage, WALK_RADIUS } from '@family-tree/plaza';
 import { describe, expect, it } from 'vitest';
 import { type Peer, PlazaHub } from '../src/realtime/hub';
 
@@ -20,7 +20,14 @@ class FakePeer implements Peer {
 
 function setup() {
   let now = 1_000_000;
-  const hub = new PlazaHub({ now: () => now, tickMs: 0, random: () => 0.5 });
+  const saved = defaultAvatar('saved');
+  saved.parts.hair = 7;
+  const hub = new PlazaHub({
+    now: () => now,
+    tickMs: 0,
+    random: () => 0.5,
+    loadAvatar: async () => saved,
+  });
   return {
     hub,
     advance: (ms: number) => {
@@ -29,8 +36,8 @@ function setup() {
   };
 }
 
-const alice = { id: 'alice', name: 'ありす' };
-const bob = { id: 'bob', name: 'ぼぶ' };
+const alice = { id: 'alice', name: 'ありす', avatar: defaultAvatar('alice') };
+const bob = { id: 'bob', name: 'ぼぶ', avatar: defaultAvatar('bob') };
 
 describe('ひろばの入退室', () => {
   it('入ると、いまいる人と位置が届き、ほかの人には入ってきたことが届く', () => {
@@ -155,5 +162,44 @@ describe('歩く', () => {
     for (let i = 0; i < 100; i++) hub.receive('alice', a, JSON.stringify({ t: 'ping', ts: i }));
     // ためておける40通ぶんだけ返事が来る。
     expect(a.inbox.filter((message) => message.t === 'pong')).toHaveLength(39);
+  });
+});
+
+describe('身ぶりと見た目', () => {
+  it('身ぶりはほかの人にだけ届き、続けて出しすぎると間引く', () => {
+    const { hub, advance } = setup();
+    const a = new FakePeer();
+    const b = new FakePeer();
+    hub.connect(alice, a);
+    hub.connect(bob, b);
+    hub.receive('alice', a, JSON.stringify({ t: 'emote', e: 'wave' }));
+    hub.receive('alice', a, JSON.stringify({ t: 'emote', e: 'jump' }));
+    advance(600);
+    hub.receive('alice', a, JSON.stringify({ t: 'emote', e: 'spin' }));
+    const seen = b.inbox.filter((message) => message.t === 'emote');
+    expect(seen.map((message) => (message as { e: string }).e)).toEqual(['wave', 'spin']);
+    expect(a.inbox.some((message) => message.t === 'emote')).toBe(false);
+  });
+
+  it('知らない身ぶりは捨てる', () => {
+    const { hub } = setup();
+    const a = new FakePeer();
+    const b = new FakePeer();
+    hub.connect(alice, a);
+    hub.connect(bob, b);
+    hub.receive('alice', a, JSON.stringify({ t: 'emote', e: 'moonwalk' }));
+    expect(b.inbox.some((message) => message.t === 'emote')).toBe(false);
+  });
+
+  it('見た目を保存し直すと、読み直してみんなに配る', async () => {
+    const { hub } = setup();
+    const a = new FakePeer();
+    const b = new FakePeer();
+    hub.connect(alice, a);
+    hub.connect(bob, b);
+    hub.receive('alice', a, JSON.stringify({ t: 'avatar' }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(b.last('avatar')?.avatar.parts.hair).toBe(7);
+    expect(a.last('avatar')?.id).toBe('alice');
   });
 });

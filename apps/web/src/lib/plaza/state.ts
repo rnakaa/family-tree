@@ -1,4 +1,5 @@
 import {
+  type Emote,
   groundHeight,
   INTERPOLATION_DELAY_MS,
   type MoveMode,
@@ -58,6 +59,8 @@ export class PlazaState {
   readonly input: LocalInput = { stick: { x: 0, z: 0 }, keys: new Set(), run: false, target: null };
   /** サーバーから届いた「ここにいるべき」（自分の位置のずれを直す）。 */
   correction: Vec2 | null = null;
+  /** 最後の身ぶり（アバターが毎フレーム見て、新しければ動く）。 */
+  readonly emotes = new Map<string, { e: Emote; at: number }>();
 
   private readonly tracks = new Map<string, Sample[]>();
   private clockOffset: number | null = null;
@@ -122,10 +125,24 @@ export class PlazaState {
       case 'correct':
         this.correction = { x: message.x, z: message.z };
         return;
+      case 'emote':
+        this.playEmote(message.id, message.e);
+        return;
+      case 'avatar': {
+        const player = this.players.get(message.id);
+        if (!player) return;
+        this.players.set(message.id, { ...player, avatar: message.avatar });
+        this.changed();
+        return;
+      }
       case 'replaced':
       case 'pong':
         return;
     }
+  }
+
+  playEmote(id: string, e: Emote): void {
+    this.emotes.set(id, { e, at: performance.now() });
   }
 
   private place(pose: PoseTuple, at: number, bornAt = performance.now()): void {

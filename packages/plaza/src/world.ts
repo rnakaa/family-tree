@@ -1,3 +1,5 @@
+import { seededRandom } from './random.js';
+
 /**
  * ひろばの地形。サーバー（位置の確かめ）と画面（描画と自分の移動）が同じ値を使うので、
  * ここを変えれば両方が一緒に変わる。単位はおおよそメートル。アバターの背丈は 1.3 ほど。
@@ -83,18 +85,6 @@ export const portals: PortalSpec[] = [
   portal('soon-garden', null, -26, 6),
   portal('soon-lighthouse', null, 26, 6),
 ];
-
-/** 決まった種から同じ乱数を出す（サーバーと画面で木の位置をそろえる）。 */
-export function seededRandom(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 /** 広場から各入口へ続く小道の向き。木や花はこの上に置かない。 */
 export function pathAngles(): number[] {
