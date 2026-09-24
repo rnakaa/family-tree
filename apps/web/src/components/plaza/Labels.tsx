@@ -1,0 +1,75 @@
+import { useFrame, useThree } from '@react-three/fiber';
+import { useMemo, useSyncExternalStore } from 'react';
+import * as THREE from 'three';
+import type { PlazaState } from '@/lib/plaza/state';
+
+/**
+ * 頭の上の名前札（M3 では吹き出しもここに出す）。
+ * 3Dの中に文字を描くと日本語の字形が重いので、ふつうのHTMLを重ねて、
+ * 毎フレーム頭の位置へ動かす（React は描き直さず、style だけを書き換える）。
+ */
+export class LabelRegistry {
+  readonly elements = new Map<string, HTMLElement>();
+  set(id: string, element: HTMLElement | null): void {
+    if (element) this.elements.set(id, element);
+    else this.elements.delete(id);
+  }
+}
+
+/** 頭のてっぺんの高さ（足元から）。 */
+const HEAD_TOP = 1.62;
+
+export function LabelLayer({ state, registry }: { state: PlazaState; registry: LabelRegistry }) {
+  useSyncExternalStore(state.subscribe, state.getVersion);
+  return (
+    <div className="pointer-events-none absolute inset-0 z-[5] overflow-hidden" aria-hidden>
+      {state.list().map((player) => (
+        <div
+          key={player.id}
+          ref={(element) => registry.set(player.id, element)}
+          className="plaza-label"
+          data-player={player.id}
+          style={{ opacity: 0 }}
+        >
+          <div className={player.id === state.selfId ? 'plaza-tag plaza-tag--self' : 'plaza-tag'}>
+            {player.name}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Canvas の中から、名前札を頭の位置へ動かす。 */
+export function LabelProjector({
+  state,
+  registry,
+}: {
+  state: PlazaState;
+  registry: LabelRegistry;
+}) {
+  const { camera, size } = useThree();
+  const point = useMemo(() => new THREE.Vector3(), []);
+  useFrame(() => {
+    for (const [id, element] of registry.elements) {
+      const pose = state.poses.get(id);
+      if (!pose) {
+        element.style.opacity = '0';
+        continue;
+      }
+      point.set(pose.x, pose.y + HEAD_TOP + pose.lift, pose.z);
+      const distance = camera.position.distanceTo(point);
+      point.project(camera);
+      const behind = point.z > 1;
+      const x = (point.x * 0.5 + 0.5) * size.width;
+      const y = (-point.y * 0.5 + 0.5) * size.height;
+      const scale = THREE.MathUtils.clamp(12 / distance, 0.5, 1.15);
+      const far = distance > 60;
+      element.style.opacity =
+        behind || far ? '0' : distance > 40 ? String((60 - distance) / 20) : '1';
+      element.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%) scale(${scale.toFixed(3)})`;
+      element.style.zIndex = String(10000 - Math.round(distance * 10));
+    }
+  });
+  return null;
+}

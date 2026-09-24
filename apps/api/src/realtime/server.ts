@@ -1,0 +1,107 @@
+import type { IncomingMessage, Server } from 'node:http';
+import type { Duplex } from 'node:stream';
+import { defaultAvatar, PLAZA_WS_PATH } from '@family-tree/plaza';
+import { WebSocket, WebSocketServer } from 'ws';
+import { auth, trustedOrigins } from '../auth.js';
+import { logger } from '../logger.js';
+import { PlazaHub, type PlazaUser } from './hub.js';
+
+/** 接続が生きているかを確かめる間隔。スマホの回線が黙って切れたときに気づくため。 */
+const HEARTBEAT_MS = 25_000;
+/** 1通の上限。位置や吹き出しには十分で、大きなものは送れない。 */
+const MAX_PAYLOAD = 4 * 1024;
+
+function headersOf(request: IncomingMessage): Headers {
+  const headers = new Headers();
+  for (const [key, value] of Object.entries(request.headers)) {
+    if (value === undefined) continue;
+    if (Array.isArray(value)) for (const item of value) headers.append(key, item);
+    else headers.set(key, value);
+  }
+  return headers;
+}
+
+function refuse(socket: Duplex, status: number, message: string): void {
+  socket.write(`HTTP/1.1 ${status} ${message}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+  socket.destroy();
+}
+
+/**
+ * ログインしている人だけを通す。
+ * WebSocket はCookieが自動で付くので、別のサイトから開かれた接続（送信元が違う）は断る。
+ */
+export async function authenticate(request: IncomingMessage): Promise<PlazaUser | null> {
+  const origin = request.headers.origin;
+  if (!origin || !trustedOrigins().includes(origin)) return null;
+  const session = await auth.api.getSession({ headers: headersOf(request) }).catch(() => null);
+  if (!session?.user) return null;
+  const raw = session.user as Record<string, unknown>;
+  if (raw.disabledAt) return null;
+  const name = session.user.name?.trim() || session.user.email.split('@')[0] || '?';
+  return { id: session.user.id, name, info: { avatar: defaultAvatar(session.user.id) } };
+}
+
+export interface RealtimeHandle {
+  hub: PlazaHub;
+  close(): Promise<void>;
+}
+
+/** HTTPサーバーに、ひろばの WebSocket を相乗りさせる。 */
+export function attachRealtime(server: Server, hub = new PlazaHub()): RealtimeHandle {
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD });
+  const alive = new WeakMap<WebSocket, boolean>();
+
+  server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+    const path = new URL(request.url ?? '/', 'http://localhost').pathname;
+    if (path !== PLAZA_WS_PATH) {
+      refuse(socket, 404, 'Not Found');
+      return;
+    }
+    void authenticate(request).then((user) => {
+      if (!user) {
+        refuse(socket, 401, 'Unauthorized');
+        return;
+      }
+      wss.handleUpgrade(request, socket, head, (ws) => {
+        alive.set(ws, true);
+        const peer = {
+          send: (data: string) => {
+            if (ws.readyState === WebSocket.OPEN) ws.send(data);
+          },
+          close: (code: number, reason: string) => ws.close(code, reason),
+        };
+        ws.on('pong', () => alive.set(ws, true));
+        ws.on('message', (data, isBinary) => {
+          if (isBinary) return;
+          hub.receive(user.id, peer, data.toString());
+        });
+        ws.on('close', () => hub.disconnect(user.id, peer));
+        ws.on('error', (error) => logger.debug({ err: error }, 'ひろばの接続でエラー'));
+        hub.connect(user, peer);
+        logger.debug({ userId: user.id, players: hub.size }, 'ひろばに入りました');
+      });
+    });
+  });
+
+  const heartbeat = setInterval(() => {
+    for (const ws of wss.clients) {
+      if (!alive.get(ws)) {
+        ws.terminate();
+        continue;
+      }
+      alive.set(ws, false);
+      ws.ping();
+    }
+  }, HEARTBEAT_MS);
+  heartbeat.unref();
+
+  return {
+    hub,
+    close: () =>
+      new Promise((resolve) => {
+        clearInterval(heartbeat);
+        hub.close();
+        wss.close(() => resolve());
+      }),
+  };
+}

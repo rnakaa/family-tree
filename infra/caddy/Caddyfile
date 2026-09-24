@@ -23,6 +23,11 @@
 		reverse_proxy imgproxy:8080
 	}
 
+	# ひろば（WebSocket）は1台の realtime サービスが受け持つ。
+	handle /api/v1/plaza/ws {
+		reverse_proxy realtime:3000
+	}
+
 	# APIは台数を増やせるよう、サービス名で名前解決して振り分ける。
 	handle /api/* {
 		reverse_proxy api:3000 {

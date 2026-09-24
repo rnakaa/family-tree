@@ -7,6 +7,18 @@ export const account = {
 
 export const stateFile = 'tests/e2e/.auth/state.json';
 
+/**
+ * ひろばで「2人が互いに見える」を確かめるための2人目。
+ * いなければ、1人目（オーナー）が招待して作る。
+ */
+export const secondAccount = {
+  email: process.env.E2E_EMAIL_2 ?? 'e2e-plaza@example.com',
+  password: process.env.E2E_PASSWORD_2 ?? 'familytree-plaza',
+  name: 'ひろばの相手',
+};
+
+export const secondStateFile = 'tests/e2e/.auth/state-2.json';
+
 /** 保存したセッションで家系図を開く。 */
 export async function openTree(page: Page): Promise<void> {
   await page.goto('/');

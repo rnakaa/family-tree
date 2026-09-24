@@ -9,6 +9,7 @@ export default defineConfig({
   entry: {
     server: 'src/server.ts',
     worker: 'src/worker.ts',
+    realtime: 'src/realtime.ts',
     'scripts/migrate': 'src/scripts/migrate.ts',
     'scripts/init-admin': 'src/scripts/init-admin.ts',
     'scripts/seed': 'src/scripts/seed.ts',

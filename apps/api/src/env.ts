@@ -63,6 +63,13 @@ const schema = z.object({
    */
   GEOCODER_URL: z.string().default('https://nominatim.openstreetmap.org/search'),
 
+  /**
+   * ひろば（WebSocket）をどこで受けるか。
+   * embedded: APIサーバーが一緒に受ける（1台で動かすとき・開発時）。
+   * separate: 専用の realtime サービスが受ける（APIの台数を増やす本番）。
+   */
+  REALTIME_MODE: z.enum(['embedded', 'separate']).default('embedded'),
+
   /** OpenTelemetry は既定で無効（要件 4章）。 */
   OTEL_ENABLED: z.stringbool().default(false),
 });

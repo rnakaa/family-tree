@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useRouterState } from '@tanstack/react-router';
-import { CalendarRange, Globe2, Network, Search, Settings } from 'lucide-react';
+import { CalendarRange, Flower2, Globe2, Network, Search, Settings } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { ReactNode } from 'react';
 import { Hint, Kbd } from '@/components/ui/misc';
@@ -10,12 +10,13 @@ import * as m from '@/paraglide/messages.js';
 import { BrandMark } from './BrandMark';
 import { useCommandPalette } from './CommandPalette';
 
-type Destination = '/' | '/timeline' | '/map' | '/settings';
+type Destination = '/' | '/timeline' | '/map' | '/plaza' | '/settings';
 
 const tabs: { to: Destination; label: () => string; icon: ReactNode }[] = [
   { to: '/', label: m.nav_tree, icon: <Network /> },
   { to: '/timeline', label: m.nav_timeline, icon: <CalendarRange /> },
   { to: '/map', label: m.nav_map, icon: <Globe2 /> },
+  { to: '/plaza', label: m.nav_plaza, icon: <Flower2 /> },
 ];
 
 function useCurrentPath(): string {
@@ -119,7 +120,7 @@ export function NavBar() {
       {/* スマホ：親指の届く下のタブ。真ん中に検索。 */}
       <nav
         aria-label={m.nav_label()}
-        className="glass fixed inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-30 grid grid-cols-5 rounded-[22px] p-1 md:hidden"
+        className="glass fixed inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-30 grid grid-cols-6 rounded-[22px] p-1 md:hidden"
         style={{ viewTransitionName: 'app-nav' }}
       >
         {tabs.slice(0, 2).map((tab) => (
@@ -136,6 +137,7 @@ export function NavBar() {
           </span>
         </button>
         <MobileTab tab={tabs[2]!} path={path} />
+        <MobileTab tab={tabs[3]!} path={path} />
         <MobileTab tab={{ to: '/settings', label: m.settings, icon: <Settings /> }} path={path} />
       </nav>
     </>

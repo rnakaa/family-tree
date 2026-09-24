@@ -1,0 +1,187 @@
+import {
+  groundHeight,
+  type MoveMode,
+  RUN_SPEED,
+  resolvePosition,
+  round2,
+  TICK_MS,
+  WALK_SPEED,
+} from '@family-tree/plaza';
+import { useFrame } from '@react-three/fiber';
+import { useEffect, useRef } from 'react';
+import type { PlazaConnection } from '@/lib/plaza/connection';
+import type { PlazaState } from '@/lib/plaza/state';
+import { damp } from '../avatar/motion';
+import type { CameraView } from './CameraRig';
+
+const MOVE_KEYS: Record<string, [number, number]> = {
+  KeyW: [0, 1],
+  ArrowUp: [0, 1],
+  KeyS: [0, -1],
+  ArrowDown: [0, -1],
+  KeyA: [-1, 0],
+  ArrowLeft: [-1, 0],
+  KeyD: [1, 0],
+  ArrowRight: [1, 0],
+};
+
+function typing(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+}
+
+/** PCのキー操作。入力欄に文字を打っているあいだは歩かない。 */
+function useKeyboard(state: PlazaState) {
+  useEffect(() => {
+    const down = (event: KeyboardEvent) => {
+      if (typing(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.code in MOVE_KEYS) {
+        state.input.keys.add(event.code);
+        state.input.target = null;
+        event.preventDefault();
+      }
+      if (event.key === 'Shift') state.input.run = true;
+    };
+    const up = (event: KeyboardEvent) => {
+      state.input.keys.delete(event.code);
+      if (event.key === 'Shift') state.input.run = false;
+    };
+    const blur = () => {
+      state.input.keys.clear();
+      state.input.run = false;
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', blur);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', blur);
+    };
+  }, [state]);
+}
+
+/**
+ * 自分のアバターを動かす。押したらすぐ動くよう画面の側で先に動かし、
+ * 1秒に10回、サーバーへ位置を知らせる。
+ */
+export function LocalPlayer({
+  state,
+  connection,
+  view,
+}: {
+  state: PlazaState;
+  connection: PlazaConnection;
+  view: CameraView;
+}) {
+  useKeyboard(state);
+  const velocity = useRef({ x: 0, z: 0 });
+  const sent = useRef({ x: Number.NaN, z: 0, r: 0, m: 0 as MoveMode, at: 0 });
+  const stuck = useRef(0);
+  const runToTarget = useRef(false);
+  const lastTarget = useRef<unknown>(null);
+
+  useFrame((_, rawDt) => {
+    const dt = Math.min(rawDt, 0.1);
+    const id = state.selfId;
+    const pose = id ? state.poses.get(id) : undefined;
+    if (!pose) return;
+
+    if (state.correction) {
+      pose.x = state.correction.x;
+      pose.z = state.correction.z;
+      state.correction = null;
+    }
+
+    // 行きたい向き（カメラから見た前後左右）。
+    let fx = 0;
+    let fz = 0;
+    for (const code of state.input.keys) {
+      const direction = MOVE_KEYS[code];
+      if (!direction) continue;
+      fx += direction[0];
+      fz += direction[1];
+    }
+    fx += state.input.stick.x;
+    fz += state.input.stick.z;
+    const forward = { x: -Math.sin(view.yaw), z: -Math.cos(view.yaw) };
+    const right = { x: Math.cos(view.yaw), z: -Math.sin(view.yaw) };
+    let dx = forward.x * fz + right.x * fx;
+    let dz = forward.z * fz + right.z * fx;
+    let magnitude = Math.min(1, Math.hypot(dx, dz));
+    let running = state.input.run || Math.hypot(state.input.stick.x, state.input.stick.z) > 0.92;
+
+    const target = state.input.target;
+    if (magnitude > 0.05) {
+      state.input.target = null;
+    } else if (target) {
+      if (target !== lastTarget.current) {
+        lastTarget.current = target;
+        // 遠くをタップしたら、走っていく。
+        runToTarget.current = Math.hypot(target.x - pose.x, target.z - pose.z) > 9;
+        stuck.current = 0;
+      }
+      dx = target.x - pose.x;
+      dz = target.z - pose.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance < 0.18) {
+        state.input.target = null;
+        magnitude = 0;
+      } else {
+        // 着く手前でゆっくりになる。
+        magnitude = Math.min(1, distance / 0.9 + 0.15);
+        running = runToTarget.current && distance > 2;
+      }
+    }
+    const length = Math.hypot(dx, dz) || 1;
+    const speed = (running ? RUN_SPEED : WALK_SPEED) * magnitude;
+    const wantX = (dx / length) * speed;
+    const wantZ = (dz / length) * speed;
+    const accel = speed > 0.01 ? 9 : 12;
+    velocity.current.x = damp(velocity.current.x, wantX, accel, dt);
+    velocity.current.z = damp(velocity.current.z, wantZ, accel, dt);
+
+    const next = resolvePosition(
+      pose.x + velocity.current.x * dt,
+      pose.z + velocity.current.z * dt,
+    );
+    const moved = Math.hypot(next.x - pose.x, next.z - pose.z);
+    const actual = dt > 0 ? moved / dt : 0;
+    pose.x = next.x;
+    pose.z = next.z;
+    pose.y = groundHeight(next.x, next.z);
+    pose.speed = actual;
+    if (Math.hypot(velocity.current.x, velocity.current.z) > 0.3) {
+      pose.r = Math.atan2(velocity.current.x, velocity.current.z);
+    }
+    pose.mode = actual < 0.25 ? 0 : actual > WALK_SPEED + 0.5 ? 2 : 1;
+
+    // 何かに引っかかって進めないときは、タップした行き先をあきらめる。
+    if (state.input.target && actual < 0.35 && speed > 0.5) {
+      stuck.current += dt;
+      if (stuck.current > 0.6) state.input.target = null;
+    } else {
+      stuck.current = 0;
+    }
+
+    const now = performance.now();
+    const last = sent.current;
+    if (now - last.at < TICK_MS) return;
+    const changed =
+      Number.isNaN(last.x) ||
+      Math.hypot(pose.x - last.x, pose.z - last.z) > 0.01 ||
+      Math.abs(pose.r - last.r) > 0.03 ||
+      pose.mode !== last.m;
+    if (!changed) return;
+    connection.send({
+      t: 'move',
+      x: round2(pose.x),
+      z: round2(pose.z),
+      r: round2(pose.r),
+      m: pose.mode,
+    });
+    sent.current = { x: pose.x, z: pose.z, r: pose.r, m: pose.mode, at: now };
+  });
+
+  return null;
+}

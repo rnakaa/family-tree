@@ -1,16 +1,49 @@
-import { test as setup } from '@playwright/test';
-import { account, stateFile } from './helpers';
+import { type Page, test as setup } from '@playwright/test';
+import { account, secondAccount, secondStateFile, stateFile } from './helpers';
+
+async function logIn(page: Page, email: string, password: string): Promise<boolean> {
+  await page.goto('/login');
+  await page.getByLabel('メールアドレス').fill(email);
+  await page.getByLabel('パスワード').fill(password);
+  await page.getByRole('button', { name: 'ログイン' }).click();
+  const outcome = await Promise.race([
+    page.waitForURL('/').then(() => 'in' as const),
+    page
+      .getByRole('alert')
+      .waitFor()
+      .then(() => 'refused' as const),
+  ]);
+  if (outcome !== 'in') return false;
+  await page.locator('.react-flow__node').first().waitFor({ state: 'visible' });
+  return true;
+}
 
 /**
  * ログインは1回だけ行い、セッションを使い回す。
  * 試行回数の制限（要件 5章）を本物のまま残しておくため。
  */
-setup('ログインしてセッションを保存する', async ({ page }) => {
-  await page.goto('/login');
-  await page.getByLabel('メールアドレス').fill(account.email);
-  await page.getByLabel('パスワード').fill(account.password);
-  await page.getByRole('button', { name: 'ログイン' }).click();
-  await page.waitForURL('/');
-  await page.locator('.react-flow__node').first().waitFor({ state: 'visible' });
+setup('ログインしてセッションを保存する', async ({ page, browser }) => {
+  if (!(await logIn(page, account.email, account.password))) {
+    throw new Error(`${account.email} でログインできません`);
+  }
   await page.context().storageState({ path: stateFile });
+
+  // 2人目（ひろば用）。まだいなければ、1人目が招待して作る。
+  const context = await browser.newContext();
+  const second = await context.newPage();
+  if (!(await logIn(second, secondAccount.email, secondAccount.password))) {
+    const invited = await page.request.post('/api/v1/invitations', {
+      data: { email: secondAccount.email, role: 'viewer', locale: 'ja', sendEmail: false },
+    });
+    const { url } = (await invited.json()) as { url: string };
+    const token = url.split('/invite/')[1]!;
+    await second.request.post('/api/v1/invitations/accept', {
+      data: { token, ...secondAccount },
+    });
+    if (!(await logIn(second, secondAccount.email, secondAccount.password))) {
+      throw new Error('2人目のアカウントを作れませんでした');
+    }
+  }
+  await context.storageState({ path: secondStateFile });
+  await context.close();
 });

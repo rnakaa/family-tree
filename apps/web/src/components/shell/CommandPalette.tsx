@@ -5,6 +5,7 @@ import { useNavigate } from '@tanstack/react-router';
 import {
   CalendarRange,
   CornerDownLeft,
+  Flower2,
   Globe2,
   Locate,
   Moon,
@@ -215,6 +216,13 @@ function CommandPalette({
         label: m.nav_map(),
         icon: <Globe2 />,
         run: () => void navigate({ to: '/map' }),
+      },
+      {
+        key: 'page-plaza',
+        group: 'pages',
+        label: m.nav_plaza(),
+        icon: <Flower2 />,
+        run: () => void navigate({ to: '/plaza' }),
       },
       {
         key: 'page-settings',

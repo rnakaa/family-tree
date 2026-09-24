@@ -456,5 +456,18 @@
   "auth_tagline": "Family records that last for generations.",
   "auth_tagline_lead": "Photos, memories and connections — an archive just for your family.",
   "map_cluster": "{places} places · {count} people (tap to zoom in)",
-  "timeline_fit": "Show all"
+  "timeline_fit": "Show all",
+  "nav_plaza": "Plaza",
+  "plaza_eyebrow": "Family plaza",
+  "plaza_title": "Plaza",
+  "plaza_count": "{count} here",
+  "plaza_you": "You",
+  "plaza_connecting": "Heading to the plaza…",
+  "plaza_reconnecting": "Reconnecting…",
+  "plaza_replaced": "The plaza is open in another tab",
+  "plaza_take_over": "Use this tab",
+  "plaza_hint_desktop": "Click to walk · WASD to move (Shift to run) · Drag to look around",
+  "plaza_hint_touch": "Tap to walk · Pinch to zoom",
+  "plaza_no_webgl": "This device can't show the 3D plaza. Please try another browser or device.",
+  "plaza_joystick": "Movement stick"
 }

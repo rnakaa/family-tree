@@ -30,6 +30,10 @@ const TimelinePage = lazy(() =>
 const MapPage = lazy(() =>
   import('@/routes/MapPage').then((module) => ({ default: module.MapPage })),
 );
+// ひろばは3Dの描画ライブラリ（three.js）を使うので、開いた人にだけ届ける。
+const PlazaPage = lazy(() =>
+  import('@/routes/PlazaPage').then((module) => ({ default: module.PlazaPage })),
+);
 
 export interface RouterContext {
   queryClient: QueryClient;
@@ -111,6 +115,18 @@ const mapRoute = createRoute({
   },
 });
 
+const plazaRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/plaza',
+  component: function Plaza() {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <PlazaPage />
+      </Suspense>
+    );
+  },
+});
+
 const settingsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/settings',
@@ -146,7 +162,7 @@ const inviteRoute = createRoute({
 });
 
 const routeTree = rootRoute.addChildren([
-  appRoute.addChildren([treeRoute, timelineRoute, mapRoute, settingsRoute]),
+  appRoute.addChildren([treeRoute, timelineRoute, mapRoute, plazaRoute, settingsRoute]),
   loginRoute,
   resetRoute,
   inviteRoute,

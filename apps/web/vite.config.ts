@@ -76,6 +76,8 @@ export default defineConfig({
       workbox: {
         // 写真は署名付きURLで失効するのでキャッシュしない。画面の骨格だけ持つ。
         globPatterns: ['**/*.{js,css,html,svg,woff2}'],
+        // ひろばはつながっているときしか遊べないので、3Dの描画ライブラリは先に取り込まない。
+        globIgnores: ['**/three-*.js', '**/PlazaPage-*.js'],
         navigateFallbackDenylist: [/^\/api/, /^\/img/],
         runtimeCaching: [
           {
@@ -102,14 +104,15 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': { target: apiTarget, changeOrigin: true },
+      // ひろばの WebSocket（/api/v1/plaza/ws）も同じ口で通す。
+      '/api': { target: apiTarget, changeOrigin: true, ws: true },
       '/img': { target: apiTarget, changeOrigin: true },
     },
   },
   preview: {
     port: 4173,
     proxy: {
-      '/api': { target: apiTarget, changeOrigin: true },
+      '/api': { target: apiTarget, changeOrigin: true, ws: true },
       '/img': { target: apiTarget, changeOrigin: true },
     },
   },
@@ -123,6 +126,7 @@ export default defineConfig({
         manualChunks: {
           canvas: ['@xyflow/react'],
           motion: ['motion'],
+          three: ['three'],
         },
       },
     },

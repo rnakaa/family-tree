@@ -456,5 +456,18 @@
   "auth_tagline": "家族の記録は、何十年も残る。",
   "auth_tagline_lead": "写真と思い出と、つながり。一族だけの資料館です。",
   "map_cluster": "{places}か所・{count}人（たたくと寄ります）",
-  "timeline_fit": "全体を見る"
+  "timeline_fit": "全体を見る",
+  "nav_plaza": "ひろば",
+  "plaza_eyebrow": "みんなのひろば",
+  "plaza_title": "ひろば",
+  "plaza_count": "{count}人",
+  "plaza_you": "あなた",
+  "plaza_connecting": "ひろばへ向かっています…",
+  "plaza_reconnecting": "つなぎ直しています…",
+  "plaza_replaced": "別のタブでひろばを開いています",
+  "plaza_take_over": "このタブで開く",
+  "plaza_hint_desktop": "クリックで歩く ・ WASDで移動（Shiftで走る） ・ ドラッグで見回す",
+  "plaza_hint_touch": "タップで歩く ・ 2本指で寄る",
+  "plaza_no_webgl": "この端末では3Dのひろばを表示できません。別のブラウザか端末でお試しください。",
+  "plaza_joystick": "移動のスティック"
 }

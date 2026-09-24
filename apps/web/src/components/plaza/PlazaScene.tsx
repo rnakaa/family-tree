@@ -1,0 +1,152 @@
+import { Canvas, useFrame } from '@react-three/fiber';
+import { useMemo, useRef, useSyncExternalStore } from 'react';
+import * as THREE from 'three';
+import type { PlazaConnection } from '@/lib/plaza/connection';
+import type { PlazaState } from '@/lib/plaza/state';
+import { Avatar } from './avatar/Avatar';
+import { DustProvider } from './avatar/Dust';
+import { CameraRig, type CameraView } from './controls/CameraRig';
+import { LocalPlayer } from './controls/LocalPlayer';
+import { LabelProjector, type LabelRegistry } from './Labels';
+import type { PlazaPalette } from './palette';
+import type { QualitySettings } from './quality';
+import { MAX_PUSHERS, windUniforms } from './wind';
+import { Fountain } from './world/Fountain';
+import { Ground } from './world/Ground';
+import { Meadow } from './world/Meadow';
+import { PlazaSquare } from './world/PlazaSquare';
+import { PortalPads } from './world/PortalPads';
+import { Butterflies, Clouds, Trees } from './world/Scenery';
+import { SkyDome } from './world/SkyDome';
+
+/** ほかの人の位置を補間する（アバターより先に動かす）。 */
+function Interpolator({ state }: { state: PlazaState }) {
+  useFrame((_, dt) => state.interpolate(Math.min(dt, 0.05)));
+  return null;
+}
+
+function Players({ state }: { state: PlazaState }) {
+  useSyncExternalStore(state.subscribe, state.getVersion);
+  return (
+    <>
+      {state.list().map((player) => {
+        const pose = state.poses.get(player.id);
+        if (!pose) return null;
+        return (
+          <Avatar key={player.id} info={player} pose={pose} self={player.id === state.selfId} />
+        );
+      })}
+    </>
+  );
+}
+
+/** 風を吹かせ、アバターの足元の草花をよけさせる。 */
+function WindDriver({ state }: { state: PlazaState }) {
+  useFrame((_, dt) => {
+    windUniforms.uTime.value += Math.min(dt, 0.05);
+    const self = state.selfId ? state.poses.get(state.selfId) : undefined;
+    const poses = [...state.poses.values()];
+    if (self) {
+      poses.sort(
+        (a, b) => Math.hypot(a.x - self.x, a.z - self.z) - Math.hypot(b.x - self.x, b.z - self.z),
+      );
+    }
+    for (let i = 0; i < MAX_PUSHERS; i++) {
+      const pose = poses[i];
+      const slot = windUniforms.uPushers.value[i]!;
+      if (pose) slot.set(pose.x, 0.85, pose.z);
+      else slot.set(0, 0, 0);
+    }
+  });
+  return null;
+}
+
+/** タップした行き先に、ぽわんと広がる輪。 */
+function TargetMarker({ state }: { state: PlazaState }) {
+  const mesh = useRef<THREE.Mesh>(null);
+  const material = useMemo(
+    () => new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthWrite: false }),
+    [],
+  );
+  const born = useRef(0);
+  const last = useRef<unknown>(null);
+  useFrame(({ clock }) => {
+    const target = state.input.target;
+    if (!mesh.current) return;
+    if (!target) {
+      mesh.current.visible = false;
+      last.current = null;
+      return;
+    }
+    if (target !== last.current) {
+      last.current = target;
+      born.current = clock.elapsedTime;
+    }
+    const age = clock.elapsedTime - born.current;
+    mesh.current.visible = true;
+    mesh.current.position.set(target.x, 0.05, target.z);
+    const pulse = (age * 1.4) % 1;
+    mesh.current.scale.setScalar(0.5 + pulse * 0.7 + Math.max(0, 0.4 - age) * 1.2);
+    material.opacity = 0.85 * (1 - pulse);
+  });
+  return (
+    <mesh ref={mesh} material={material} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
+      <ringGeometry args={[0.32, 0.42, 36]} />
+    </mesh>
+  );
+}
+
+export function PlazaScene({
+  state,
+  connection,
+  view,
+  palette,
+  quality,
+  labels,
+  onTap,
+}: {
+  state: PlazaState;
+  connection: PlazaConnection;
+  view: CameraView;
+  palette: PlazaPalette;
+  quality: QualitySettings;
+  labels: LabelRegistry;
+  onTap?: () => void;
+}) {
+  return (
+    <Canvas
+      flat
+      dpr={quality.dpr}
+      gl={{ antialias: quality.quality !== 'low', powerPreference: 'high-performance' }}
+      camera={{ fov: 45, near: 0.1, far: 700, position: [0, 30, 40] }}
+      className="plaza-canvas"
+    >
+      <color attach="background" args={[palette.skyHorizon]} />
+      <fog attach="fog" args={[palette.fog, palette.fogNear, palette.fogFar]} />
+      <hemisphereLight args={[palette.hemiSky, palette.hemiGround, palette.hemiIntensity]} />
+      <directionalLight
+        position={[30, 50, 20]}
+        intensity={palette.sunIntensity}
+        color={palette.sun}
+      />
+      <SkyDome palette={palette} />
+      <Ground palette={palette} segments={quality.quality === 'low' ? 70 : 150} />
+      <Meadow palette={palette} flowerCount={quality.flowers} grassCount={quality.grass} />
+      <PlazaSquare palette={palette} />
+      <Fountain palette={palette} />
+      <Trees palette={palette} />
+      {quality.quality !== 'low' && <Clouds night={palette.night} />}
+      <Butterflies count={quality.butterflies} />
+      <PortalPads palette={palette} />
+      <TargetMarker state={state} />
+      <DustProvider>
+        <Interpolator state={state} />
+        <LocalPlayer state={state} connection={connection} view={view} />
+        <Players state={state} />
+      </DustProvider>
+      <CameraRig state={state} view={view} onTap={onTap} />
+      <LabelProjector state={state} registry={labels} />
+      <WindDriver state={state} />
+    </Canvas>
+  );
+}

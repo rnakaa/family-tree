@@ -27,6 +27,10 @@ export default defineConfig({
     timezoneId: 'Asia/Tokyo',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
+    // GPUのないCIでも、地図とひろば（WebGL）を描けるようにする。
+    launchOptions: {
+      args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--use-gl=angle'],
+    },
   },
   projects: [
     { name: 'setup', testMatch: /auth\.setup\.ts/ },
