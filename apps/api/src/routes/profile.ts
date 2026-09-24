@@ -280,7 +280,9 @@ doc({
   body: placeInputSchema,
   status: 201,
 });
-profileRoutes.post('/places', requireRole('editor'), async (c) => {
+// 閲覧者も自分の出身地を選べるように、場所の登録は全員に開けておく。
+// 場所は名前と座標だけの共有データで、誰かの記録を書き換えるものではない。
+profileRoutes.post('/places', requireRole('viewer'), async (c) => {
   const input = await parseBody(c, placeInputSchema);
   const db = getDb();
 

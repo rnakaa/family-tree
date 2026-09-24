@@ -129,6 +129,100 @@ describe('人物と関係', () => {
     const response = await request(`/api/v1/search?q=${encodeURIComponent('しけん')}`);
     expect(response.status).toBe(200);
   });
+
+  it('親子の種類を後から直せる', async () => {
+    const detail = (await (await request(`/api/v1/persons/${personId}`)).json()) as {
+      parents: { unionId: string; relation: string }[];
+    };
+    const unionId = detail.parents[0]!.unionId;
+    const response = await request(`/api/v1/unions/${unionId}/children/${personId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ relation: 'adopted' }),
+    });
+    expect(response.status).toBe(200);
+    const after = (await (await request(`/api/v1/persons/${personId}`)).json()) as {
+      parents: { relation: string }[];
+    };
+    expect(after.parents[0]!.relation).toBe('adopted');
+  });
+
+  it('婚姻の日と終わり方を後から直せる', async () => {
+    const spouse = await request('/api/v1/persons', {
+      method: 'POST',
+      body: JSON.stringify({ given: '配偶', family: '試験', anchor: { kind: 'spouse', personId } }),
+    });
+    expect(spouse.status).toBe(201);
+    const detail = (await (await request(`/api/v1/persons/${personId}`)).json()) as {
+      spouses: { unionId: string; version: number }[];
+    };
+    const union = detail.spouses[0]!;
+    const response = await request(`/api/v1/unions/${union.unionId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        version: union.version,
+        type: 'marriage',
+        startDate: { year: 1970, month: 4, qualifier: 'exact', calendar: 'gregorian' },
+        endDate: { year: 1990, qualifier: 'about', calendar: 'gregorian' },
+        endReason: 'divorce',
+      }),
+    });
+    expect(response.status).toBe(200);
+    const after = (await (await request(`/api/v1/persons/${personId}`)).json()) as {
+      spouses: { startDate: { year: number } | null; endReason: string | null; version: number }[];
+    };
+    expect(after.spouses[0]!.startDate?.year).toBe(1970);
+    expect(after.spouses[0]!.endReason).toBe('divorce');
+    expect(after.spouses[0]!.version).toBe(union.version + 1);
+  });
+
+  it('他言語の表記と出生順を保存できる', async () => {
+    const current = (await (await request(`/api/v1/persons/${personId}`)).json()) as {
+      person: { version: number };
+    };
+    const response = await request(`/api/v1/persons/${personId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        version: current.person.version,
+        variants: [{ script: 'ru', family: 'Сикэн', given: 'Хадзимэ' }],
+        birthOrder: 2,
+      }),
+    });
+    expect(response.status).toBe(200);
+    const after = (await (await request(`/api/v1/persons/${personId}`)).json()) as {
+      person: { nameVariants: { script: string }[]; birthOrder: number | null };
+    };
+    expect(after.person.nameVariants[0]?.script).toBe('ru');
+    expect(after.person.birthOrder).toBe(2);
+  });
+
+  it('写真の説明と撮影年を直し、一覧から外せる', async () => {
+    const photoId = randomUUID();
+    await getDb()
+      .insert(schema.photos)
+      .values({ id: photoId, storageKey: `itest/${photoId}.jpg`, width: 10, height: 10 });
+    await getDb().insert(schema.personPhotos).values({ id: randomUUID(), personId, photoId });
+
+    const patched = await request(`/api/v1/photos/${photoId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ caption: '七五三', takenYear: 1985 }),
+    });
+    expect(patched.status).toBe(200);
+    const detail = (await (await request(`/api/v1/persons/${personId}`)).json()) as {
+      photos: { id: string; caption: string | null; takenYear: number | null }[];
+    };
+    const photo = detail.photos.find((candidate) => candidate.id === photoId);
+    expect(photo?.caption).toBe('七五三');
+    expect(photo?.takenYear).toBe(1985);
+
+    const removed = await request(`/api/v1/persons/${personId}/photos/${photoId}`, {
+      method: 'DELETE',
+    });
+    expect(removed.status).toBe(200);
+    const after = (await (await request(`/api/v1/persons/${personId}`)).json()) as {
+      photos: { id: string }[];
+    };
+    expect(after.photos.some((candidate) => candidate.id === photoId)).toBe(false);
+  });
 });
 
 describe('家系図のデータ', () => {
@@ -237,8 +331,10 @@ describe('年表と地図（要件6章）', () => {
     const kinds = new Set(
       body.places.flatMap((place) => place.markers.map((marker) => marker.kind)),
     );
+    // 登録する場所は出身地と墓地だけ。住まいや亡くなった場所は地図に出さない。
     expect(kinds).toContain('grave');
-    expect(kinds).toContain('residence');
+    expect(kinds).toContain('birth');
+    expect([...kinds].every((kind) => kind === 'birth' || kind === 'grave')).toBe(true);
   });
 
   it('ログインしていないと見えない', async () => {
@@ -270,9 +366,12 @@ describe('消した人の扱い', () => {
       body: JSON.stringify({
         kind: 'residence',
         title: '消えるはずの住まい',
-        placeId,
         from: { year: 1999, qualifier: 'exact', calendar: 'gregorian' },
       }),
+    });
+    await request(`/api/v1/persons/${person.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ version: 1, birthPlaceId: placeId }),
     });
 
     const before = (await (await request('/api/v1/timeline')).json()) as {

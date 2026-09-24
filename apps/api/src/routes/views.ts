@@ -25,7 +25,7 @@ viewRoutes.get('/timeline', async (c) => {
 doc({
   method: 'get',
   path: '/api/v1/places/map',
-  summary: '地図に出す場所（出生地・住まい・墓所など）',
+  summary: '地図に出す場所（出身地と墓地）',
   tags: ['tree'],
 });
 viewRoutes.get('/places/map', async (c) => {

@@ -368,6 +368,8 @@ export interface PersonDetail {
     /** 経歴書に婚姻の日を出すために返す。 */
     startDate: AmbiguousDate | null;
     endDate: AmbiguousDate | null;
+    /** 婚姻の記録を直すときの楽観ロック用。 */
+    version: number;
   }[];
   children: { unionId: string; personId: string; relation: string; position: number }[];
   answerCount: number;
@@ -513,6 +515,7 @@ export async function loadPersonDetail(
       endReason: row.endReason,
       startDate: row.startDate ?? null,
       endDate: row.endDate ?? null,
+      version: row.version,
     })),
     children: childRows,
     answerCount: answerRows[0]?.count ?? 0,

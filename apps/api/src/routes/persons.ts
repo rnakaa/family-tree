@@ -1,5 +1,6 @@
 import {
   addChildSchema,
+  childRelationSchema,
   createPersonSchema,
   relationAnchorSchema,
   reorderChildrenSchema,
@@ -177,6 +178,43 @@ personRoutes.patch('/unions/:id/children', requireRole('editor'), async (c) => {
     entityType: 'union_children_order',
     entityId: id,
     after: { childIds },
+  });
+  publishChange({ type: 'tree', entityId: id, actorUserId: user.id });
+  return c.json({ ok: true });
+});
+
+const childRelationPatch = z.object({ relation: childRelationSchema });
+
+doc({
+  method: 'patch',
+  path: '/api/v1/unions/:id/children/:childId',
+  summary: '親子の種類（実子・養子・継子・里子）を直す',
+  tags: ['unions'],
+  params: z.object({ id: uuidSchema, childId: uuidSchema }),
+  body: childRelationPatch,
+});
+personRoutes.patch('/unions/:id/children/:childId', requireRole('editor'), async (c) => {
+  const user = currentUser(c);
+  const { id, childId } = parseParams(c, z.object({ id: uuidSchema, childId: uuidSchema }));
+  const { relation } = await parseBody(c, childRelationPatch);
+  const db = getDb();
+  const [before] = await db
+    .select()
+    .from(schema.unionChildren)
+    .where(and(eq(schema.unionChildren.unionId, id), eq(schema.unionChildren.childId, childId)))
+    .limit(1);
+  if (!before) throw notFound('その親子関係は登録されていません');
+  const [updated] = await db
+    .update(schema.unionChildren)
+    .set({ relation })
+    .where(eq(schema.unionChildren.id, before.id))
+    .returning();
+  await recordAudit(db, user, {
+    action: 'update',
+    entityType: 'union_child',
+    entityId: `${id}:${childId}`,
+    before,
+    after: updated,
   });
   publishChange({ type: 'tree', entityId: id, actorUserId: user.id });
   return c.json({ ok: true });

@@ -7,7 +7,7 @@ import { uuidv7 } from 'uuidv7';
 import { z } from 'zod';
 import { getDb, schema } from '../db/index.js';
 import { useLocalMedia } from '../env.js';
-import { badRequest, notFound } from '../errors.js';
+import { badRequest, forbidden, notFound } from '../errors.js';
 import { parseBody, parseParams } from '../http.js';
 import type { AppVariables } from '../middleware/context.js';
 import { currentUser, requireRole } from '../middleware/context.js';
@@ -216,6 +216,104 @@ photoRoutes.get('/media', async (c) => {
   c.header('Content-Type', 'image/webp');
   c.header('Cache-Control', 'private, max-age=3600');
   return c.body(image as unknown as ArrayBuffer);
+});
+
+const photoPatchSchema = z.object({
+  caption: z.string().max(400).nullish(),
+  takenYear: z.int().min(1800).max(3000).nullish(),
+});
+
+/**
+ * 写真を直せるのは編集者以上か、その写真が載っている本人（閲覧者は自分だけ、要件 5章）。
+ */
+async function assertCanEditPhoto(
+  user: { role: string; personId: string | null },
+  photoId: string,
+): Promise<void> {
+  if (user.role !== 'viewer') return;
+  if (!user.personId) throw forbidden();
+  const [link] = await getDb()
+    .select({ id: schema.personPhotos.id })
+    .from(schema.personPhotos)
+    .where(
+      and(
+        eq(schema.personPhotos.photoId, photoId),
+        eq(schema.personPhotos.personId, user.personId),
+      ),
+    )
+    .limit(1);
+  if (!link) throw forbidden();
+}
+
+doc({
+  method: 'patch',
+  path: '/api/v1/photos/:id',
+  summary: '写真の説明と撮影年を書き直す',
+  tags: ['photos'],
+  params: z.object({ id: uuidSchema }),
+  body: photoPatchSchema,
+});
+photoRoutes.patch('/photos/:id', requireRole('viewer'), async (c) => {
+  const user = currentUser(c);
+  const { id } = parseParams(c, z.object({ id: uuidSchema }));
+  const input = await parseBody(c, photoPatchSchema);
+  const db = getDb();
+  const [before] = await db
+    .select()
+    .from(schema.photos)
+    .where(and(eq(schema.photos.id, id), isNull(schema.photos.deletedAt)))
+    .limit(1);
+  if (!before) throw notFound('その写真は見つかりません');
+  await assertCanEditPhoto(user, id);
+
+  const patch: Partial<typeof schema.photos.$inferInsert> = {};
+  if (input.caption !== undefined) patch.caption = input.caption?.trim() || null;
+  if (input.takenYear !== undefined) patch.takenYear = input.takenYear ?? null;
+  const [updated] = await db
+    .update(schema.photos)
+    .set(patch)
+    .where(eq(schema.photos.id, id))
+    .returning();
+  await recordAudit(db, user, {
+    action: 'update',
+    entityType: 'photo',
+    entityId: id,
+    before: { caption: before.caption, takenYear: before.takenYear },
+    after: { caption: updated?.caption ?? null, takenYear: updated?.takenYear ?? null },
+  });
+  return c.json({ id, caption: updated?.caption ?? null, takenYear: updated?.takenYear ?? null });
+});
+
+doc({
+  method: 'delete',
+  path: '/api/v1/persons/:id/photos/:photoId',
+  summary: 'その人の写真一覧から外す（写真そのものは消さない）',
+  tags: ['photos'],
+  params: z.object({ id: uuidSchema, photoId: uuidSchema }),
+});
+photoRoutes.delete('/persons/:id/photos/:photoId', requireRole('viewer'), async (c) => {
+  const user = currentUser(c);
+  const { id, photoId } = parseParams(c, z.object({ id: uuidSchema, photoId: uuidSchema }));
+  if (user.role === 'viewer' && user.personId !== id) throw forbidden();
+  const db = getDb();
+  const removed = await db
+    .delete(schema.personPhotos)
+    .where(and(eq(schema.personPhotos.personId, id), eq(schema.personPhotos.photoId, photoId)))
+    .returning();
+  if (removed.length === 0) throw notFound('その写真はこの人に登録されていません');
+  // 代表写真だったなら外す。外さないと、一覧にない写真がアイコンに残る。
+  await db
+    .update(schema.persons)
+    .set({ avatarPhotoId: null })
+    .where(and(eq(schema.persons.id, id), eq(schema.persons.avatarPhotoId, photoId)));
+  await recordAudit(db, user, {
+    action: 'delete',
+    entityType: 'person_photo',
+    entityId: `${id}:${photoId}`,
+    before: removed[0],
+  });
+  publishChange({ type: 'tree', entityId: id, actorUserId: user.id });
+  return c.json({ ok: true });
 });
 
 const avatarSchema = z.object({

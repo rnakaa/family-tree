@@ -156,6 +156,16 @@ const demoPlaces = [
   { name: '静岡県 浜松市', address: '静岡県浜松市中央区', lat: 34.7108, lng: 137.7261 },
 ] as const;
 
+/** 海外で生まれた家族もいる。地球儀で一族の広がりが見えるように。 */
+const overseasPlaces = [
+  { name: 'ハワイ州 ホノルル', address: 'Honolulu, Hawaii, USA', lat: 21.3069, lng: -157.8583 },
+  { name: 'サンパウロ', address: 'São Paulo, Brazil', lat: -23.5505, lng: -46.6333 },
+  { name: 'ロサンゼルス', address: 'Los Angeles, California, USA', lat: 34.0522, lng: -118.2437 },
+  { name: 'ロンドン', address: 'London, United Kingdom', lat: 51.5074, lng: -0.1278 },
+  { name: 'シドニー', address: 'Sydney, Australia', lat: -33.8688, lng: 151.2093 },
+  { name: 'バンクーバー', address: 'Vancouver, Canada', lat: 49.2827, lng: -123.1207 },
+] as const;
+
 /** 墓所。寺社名と区画も入れて、地図のピンから行き方が分かるようにする。 */
 const demoGraves = [
   {
@@ -492,8 +502,10 @@ async function main(): Promise<void> {
     return new Map<string, { photoId: string; key: string; bytes: number }>();
   });
 
-  // 年表と地図のために、場所・住まい・墓所も入れる。
+  // 年表と地図のために、出身地・住まい・墓所も入れる。
+  // 登録する場所は出身地と墓地だけ（住まいは経歴として文字で残す）。
   const placeRows = demoPlaces.map((place) => ({ id: uuidv7(), ...place }));
+  const overseasRows = overseasPlaces.map((place) => ({ id: uuidv7(), ...place }));
   const graveRows = demoGraves.map((grave) => ({
     id: uuidv7(),
     name: grave.name,
@@ -505,12 +517,16 @@ async function main(): Promise<void> {
   const burialRows: (typeof schema.burials.$inferInsert)[] = [];
 
   built.persons.forEach((person, index) => {
-    const birthPlace = placeRows[index % placeRows.length]!;
+    const bornIn = person.birthDate?.year ?? 1950;
+    // 戦後生まれの5人に1人くらいは海外で生まれている。
+    const birthPlace =
+      bornIn >= 1955 && index % 5 === 0
+        ? overseasRows[index % overseasRows.length]!
+        : placeRows[index % placeRows.length]!;
     person.birthPlaceId = birthPlace.id;
 
     // 3人に2人くらいは、引っ越した先を1〜2件持たせる。
     const moves = index % 3 === 0 ? 0 : 1 + (index % 2);
-    const bornIn = person.birthDate?.year ?? 1950;
     for (let i = 0; i < moves; i++) {
       const place = placeRows[(index * 5 + i * 3 + 1) % placeRows.length]!;
       const from = ambiguous(Math.min(2024, bornIn + 20 + i * 15));
@@ -520,7 +536,6 @@ async function main(): Promise<void> {
         personId: person.id!,
         kind: 'residence',
         title: place.name,
-        placeId: place.id,
         fromDate: from,
         fromSort: sortOf(from),
         toDate: to,
@@ -532,7 +547,6 @@ async function main(): Promise<void> {
     if (!person.isLiving) {
       const grave = graveRows[index % graveRows.length]!;
       const source = demoGraves[index % demoGraves.length]!;
-      person.deathPlaceId = placeRows[(index * 7) % placeRows.length]!.id;
       burialRows.push({
         id: uuidv7(),
         personId: person.id!,
@@ -544,14 +558,8 @@ async function main(): Promise<void> {
     }
   });
 
-  // 挙式場所も少し入れておくと、年表の婚姻に場所が付く。
-  built.unions.forEach((union, index) => {
-    if (index % 4 !== 0) return;
-    union.ceremonyPlaceId = placeRows[(index * 3) % placeRows.length]!.id;
-  });
-
   await db.transaction(async (tx) => {
-    await tx.insert(schema.places).values([...placeRows, ...graveRows]);
+    await tx.insert(schema.places).values([...placeRows, ...overseasRows, ...graveRows]);
     if (avatars.size > 0) {
       await tx.insert(schema.photos).values(
         [...avatars.values()].map((avatar) => ({
@@ -608,7 +616,7 @@ async function main(): Promise<void> {
 
   console.log(
     `デモの家系図を入れました：人物 ${built.persons.length}人、夫婦 ${built.unions.length}組、` +
-      `親子 ${built.children.length}件、場所 ${placeRows.length + graveRows.length}件、` +
+      `親子 ${built.children.length}件、場所 ${placeRows.length + overseasRows.length + graveRows.length}件、` +
       `住まい ${factRows.length}件、墓所 ${burialRows.length}件`,
   );
   await closeDb();
