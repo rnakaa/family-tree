@@ -1,4 +1,4 @@
-import type { PortalId } from '@family-tree/plaza';
+import type { PlazaDecor, PortalId } from '@family-tree/plaza';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { useMemo, useRef, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
@@ -19,6 +19,7 @@ import { Meadow } from './world/Meadow';
 import { PlazaSquare } from './world/PlazaSquare';
 import { Portals, PortalWatcher } from './world/Portals';
 import { Butterflies, Clouds, Trees } from './world/Scenery';
+import { SeasonalDecor } from './world/Seasonal';
 import { SkyDome } from './world/SkyDome';
 
 /** ほかの人の位置を補間する（アバターより先に動かす）。 */
@@ -27,7 +28,7 @@ function Interpolator({ state }: { state: PlazaState }) {
   return null;
 }
 
-function Players({ state }: { state: PlazaState }) {
+function Players({ state, crowned }: { state: PlazaState; crowned: ReadonlySet<string> }) {
   useSyncExternalStore(state.subscribe, state.getVersion);
   return (
     <>
@@ -42,6 +43,7 @@ function Players({ state }: { state: PlazaState }) {
             self={player.id === state.selfId}
             signal={() => state.emotes.get(player.id)}
             neighbors={() => state.poses.values()}
+            crowned={crowned.has(player.id)}
           />
         );
       })}
@@ -113,6 +115,9 @@ export function PlazaScene({
   palette,
   quality,
   labels,
+  decor,
+  banners,
+  crowned,
   onTap,
   onNearPortal,
 }: {
@@ -122,6 +127,11 @@ export function PlazaScene({
   palette: PlazaPalette;
   quality: QualitySettings;
   labels: LabelRegistry;
+  /** 季節と誕生日の飾り（届くまでは null）。 */
+  decor: PlazaDecor | null;
+  banners: { birthday: string | null; newYear: string };
+  /** 今日が誕生日の人（アバターに王冠）。 */
+  crowned: ReadonlySet<string>;
   onTap?: () => void;
   /** 入口の前で立ち止まった／離れた。 */
   onNearPortal?: (id: PortalId | null) => void;
@@ -150,6 +160,15 @@ export function PlazaScene({
       <Trees palette={palette} />
       {quality.quality !== 'low' && <Clouds night={palette.night} />}
       <Butterflies count={quality.butterflies} />
+      {decor && (
+        <SeasonalDecor
+          decor={decor}
+          night={decor.evening || palette.night}
+          lowQuality={quality.quality === 'low'}
+          birthdayBanner={banners.birthday}
+          newYearBanner={banners.newYear}
+        />
+      )}
       <Portals palette={palette} state={state} />
       {onNearPortal && <PortalWatcher state={state} onNear={onNearPortal} />}
       <TargetMarker state={state} />
@@ -157,7 +176,7 @@ export function PlazaScene({
       <DustProvider>
         <Interpolator state={state} />
         <LocalPlayer state={state} connection={connection} view={view} />
-        <Players state={state} />
+        <Players state={state} crowned={crowned} />
       </DustProvider>
       <CameraRig state={state} view={view} onTap={onTap} />
       <LabelProjector state={state} registry={labels} />

@@ -1,4 +1,4 @@
-import type { AvatarConfig, GiftDrop } from '@family-tree/plaza';
+import type { AvatarConfig, GiftDrop, PlazaDecor } from '@family-tree/plaza';
 import type {
   Answer,
   AuditEntry,
@@ -523,6 +523,11 @@ export const api = {
       body: json(avatar),
     }),
   plazaWardrobe: () => request<PlazaWardrobe>('/plaza/wardrobe'),
+  /** 広場の季節と誕生日の飾り。date は開発用の日付の切り替え（'YYYY-MM-DD' か 'YYYY-MM-DDTHH'）。 */
+  plazaDecor: (date?: string) =>
+    request<{ decor: PlazaDecor }>(
+      date ? `/plaza/decor?date=${encodeURIComponent(date)}` : '/plaza/decor',
+    ),
   giftRecipients: () =>
     request<{ people: { id: string; name: string }[] }>('/plaza/gift-recipients'),
   sendGift: (input: { to: string; item: string; message: string }) =>

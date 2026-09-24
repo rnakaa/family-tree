@@ -670,5 +670,17 @@
   "trolley_result_left": "Все вышли",
   "trolley_reached": "Верно: {count} из {total}",
   "trolley_prize_wait": "Открываем сундук…",
-  "trolley_prize_note": "Приз можно надеть в гардеробе аватара"
+  "trolley_prize_note": "Приз можно надеть в гардеробе аватара",
+  "plaza_season_spring": "Весна",
+  "plaza_season_summer": "Лето",
+  "plaza_season_autumn": "Осень",
+  "plaza_season_winter": "Зима",
+  "plaza_new_year": "Новый год",
+  "plaza_newyear_banner": "С Новым годом!",
+  "plaza_birthday_name": "{name}",
+  "plaza_birthday_banner": "С днём рождения, {names}!",
+  "plaza_birthday_today": "Сегодня день рождения: {names}",
+  "plaza_decor_override": "Просмотр: площадь на {date}",
+  "plaza_decor_try": "Сменить сезон",
+  "plaza_decor_reset": "Вернуться к сегодня"
 }

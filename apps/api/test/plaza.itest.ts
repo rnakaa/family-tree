@@ -2,12 +2,12 @@ import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { PLAZA_WS_PATH, type ServerMessage } from '@family-tree/plaza';
 import { serve } from '@hono/node-server';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { createApp } from '../src/app.js';
 import { auth } from '../src/auth.js';
-import { closeDb, getDb } from '../src/db/index.js';
+import { closeDb, getDb, schema } from '../src/db/index.js';
 import { env } from '../src/env.js';
 import { attachRealtime, type RealtimeHandle } from '../src/realtime/server.js';
 
@@ -317,5 +317,63 @@ describe('プレゼントときせかえ', () => {
     const drop = await b.next('gift-drop');
     expect(drop.gift.from.name).toBe(`るす${tag}`);
     b.socket.close();
+  });
+});
+
+describe('季節と誕生日の飾り', () => {
+  it('季節とお正月は日付で変わる。形のおかしい日付は断る', async () => {
+    const cookie = await signIn('こよみ');
+    const decor = async (date: string) =>
+      (await (await api(`/plaza/decor?date=${date}`, cookie)).json()).decor;
+    expect((await decor('2031-04-05')).season).toBe('spring');
+    expect((await decor('2031-08-05')).season).toBe('summer');
+    expect((await decor('2031-10-05')).season).toBe('autumn');
+    expect(await decor('2031-01-02')).toMatchObject({ season: 'winter', newYear: true });
+    expect((await api('/plaza/decor?date=nope', cookie)).status).toBe(400);
+  });
+
+  it('誕生日は、生きている家族だけ。亡くなった方・消した人には反応しない', async () => {
+    const tag = randomUUID().slice(0, 6);
+    const cookie = await signIn(`たんじょう${tag}`);
+    const db = getDb();
+    const birth = (year: number) => ({
+      year,
+      month: 12,
+      day: 29,
+      qualifier: 'exact' as const,
+      calendar: 'gregorian' as const,
+    });
+    const [living, passed, dated, removed] = await db
+      .insert(schema.persons)
+      .values([
+        { givenName: `いきてる${tag}`, birthDate: birth(1990), isLiving: true },
+        { givenName: `なくなった${tag}`, birthDate: birth(1920), isLiving: false },
+        {
+          givenName: `没年あり${tag}`,
+          birthDate: birth(1930),
+          isLiving: true,
+          deathDate: birth(2001),
+        },
+        {
+          givenName: `消した${tag}`,
+          birthDate: birth(1980),
+          isLiving: true,
+          deletedAt: new Date(),
+        },
+      ])
+      .returning({ id: schema.persons.id });
+    // いきている人は、アカウントにつながっている（アバターに王冠）。
+    const me = (await (await api('/me', cookie)).json()) as { id: string };
+    await db.update(schema.user).set({ personId: living!.id }).where(eq(schema.user.id, me.id));
+
+    const { decor } = await (await api('/plaza/decor?date=2031-12-29', cookie)).json();
+    const ours = decor.birthdays.filter((entry: { personId: string }) =>
+      [living, passed, dated, removed].some((row) => row!.id === entry.personId),
+    );
+    expect(ours).toEqual([{ personId: living!.id, name: `いきてる${tag}`, userId: me.id }]);
+    const other = await (await api('/plaza/decor?date=2031-12-28', cookie)).json();
+    expect(
+      other.decor.birthdays.some((entry: { personId: string }) => entry.personId === living!.id),
+    ).toBe(false);
   });
 });

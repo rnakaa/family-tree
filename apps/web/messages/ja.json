@@ -670,5 +670,17 @@
   "trolley_result_left": "みんな降りてしまいました",
   "trolley_reached": "{total}問中 {count}問 正解",
   "trolley_prize_wait": "宝箱を開けています…",
-  "trolley_prize_note": "もらった服はアバター作りの「きせかえ」で着られます"
+  "trolley_prize_note": "もらった服はアバター作りの「きせかえ」で着られます",
+  "plaza_season_spring": "春",
+  "plaza_season_summer": "夏",
+  "plaza_season_autumn": "秋",
+  "plaza_season_winter": "冬",
+  "plaza_new_year": "お正月",
+  "plaza_newyear_banner": "あけまして おめでとう",
+  "plaza_birthday_name": "{name}さん",
+  "plaza_birthday_banner": "{names} おたんじょうび おめでとう！",
+  "plaza_birthday_today": "きょうは {names} の おたんじょうび",
+  "plaza_decor_override": "開発用：{date} の広場",
+  "plaza_decor_try": "季節を試す",
+  "plaza_decor_reset": "今日に戻す"
 }

@@ -670,5 +670,17 @@
   "trolley_result_left": "Everyone got off",
   "trolley_reached": "{count} of {total} correct",
   "trolley_prize_wait": "Opening the chest…",
-  "trolley_prize_note": "Wear your prize from the Closet in the avatar maker"
+  "trolley_prize_note": "Wear your prize from the Closet in the avatar maker",
+  "plaza_season_spring": "Spring",
+  "plaza_season_summer": "Summer",
+  "plaza_season_autumn": "Autumn",
+  "plaza_season_winter": "Winter",
+  "plaza_new_year": "New Year",
+  "plaza_newyear_banner": "Happy New Year!",
+  "plaza_birthday_name": "{name}",
+  "plaza_birthday_banner": "Happy birthday, {names}!",
+  "plaza_birthday_today": "It's {names}'s birthday today",
+  "plaza_decor_override": "Preview: the plaza on {date}",
+  "plaza_decor_try": "Try a season",
+  "plaza_decor_reset": "Back to today"
 }

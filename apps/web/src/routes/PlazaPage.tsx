@@ -2,21 +2,44 @@ import {
   avatarColor,
   type Emote,
   type GameId,
+  type PlazaDecor,
   type PortalId,
   portals,
   routeToPortal,
+  type Season,
   wearItem,
 } from '@family-tree/plaza';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { Gamepad2, Gift, Hourglass, RefreshCw, Shirt, Users } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  Cake,
+  Flower2,
+  Gamepad2,
+  Gift,
+  Hourglass,
+  Leaf,
+  RefreshCw,
+  Shirt,
+  Snowflake,
+  Sparkles,
+  Sun,
+  Users,
+} from 'lucide-react';
+import {
+  type CSSProperties,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { createCameraView } from '@/components/plaza/controls/CameraRig';
 import { Joystick } from '@/components/plaza/controls/Joystick';
 import { LabelLayer, LabelRegistry } from '@/components/plaza/Labels';
 import { usePlaza } from '@/components/plaza/PlazaProvider';
 import { PlazaScene } from '@/components/plaza/PlazaScene';
-import { plazaPalette } from '@/components/plaza/palette';
+import { eveningPalette, plazaPalette, seasonalPalette } from '@/components/plaza/palette';
 import { detectQuality } from '@/components/plaza/quality';
 import { BubbleEditor } from '@/components/plaza/ui/BubbleEditor';
 import { EmoteBar } from '@/components/plaza/ui/EmoteBar';
@@ -28,6 +51,7 @@ import { Spinner } from '@/components/ui/misc';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
+import { getLocale } from '@/paraglide/runtime.js';
 
 function supportsWebGL(): boolean {
   try {
@@ -65,16 +89,82 @@ function promptDismissed(): boolean {
   }
 }
 
+const seasonLabel: Record<Season, () => string> = {
+  spring: m.plaza_season_spring,
+  summer: m.plaza_season_summer,
+  autumn: m.plaza_season_autumn,
+  winter: m.plaza_season_winter,
+};
+const seasonIcon: Record<Season, typeof Sun> = {
+  spring: Flower2,
+  summer: Sun,
+  autumn: Leaf,
+  winter: Snowflake,
+};
+
+/** 開発用の日付の切り替え（それぞれの季節の、ある日）。 */
+function trialDates(year: number): { label: () => string; date: string }[] {
+  return [
+    { label: m.plaza_season_spring, date: `${year}-04-06` },
+    { label: m.plaza_season_summer, date: `${year}-08-10T19` },
+    { label: m.plaza_season_autumn, date: `${year}-10-20` },
+    { label: m.plaza_season_winter, date: `${year}-12-25` },
+    { label: m.plaza_new_year, date: `${year + 1}-01-01` },
+  ];
+}
+
+/** 誕生日の人の名前を「ゆいさん、けんさん」のようにつなぐ。 */
+function birthdayNames(decor: PlazaDecor | null): string | null {
+  if (!decor?.birthdays.length) return null;
+  const names = decor.birthdays.map((person) => m.plaza_birthday_name({ name: person.name }));
+  return new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(names);
+}
+
 /**
  * ひろば。ログインしている家族が、アバターで集まる3Dの広場（rnakaa/family-tree#1）。
+ * 季節と誕生日で見た目が変わる（rnakaa/family-tree#10）。dateOverride は開発用の日付。
  */
-export function PlazaPage() {
+export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
   const { state, connection, status, setLocation, cover, reveal, enterRoom, online } = usePlaza();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const view = useRef(createCameraView()).current;
   const dark = useDarkTheme();
-  const palette = useMemo(() => plazaPalette(dark), [dark]);
+  // 今日の飾りはサーバーが日本時間で決める。日付が変わるのに合わせて、ときどき聞き直す。
+  const decorQuery = useQuery({
+    queryKey: ['plaza-decor', dateOverride ?? null],
+    queryFn: () => api.plazaDecor(dateOverride),
+    refetchInterval: dateOverride ? false : 15 * 60_000,
+    retry: false,
+  });
+  const decor = decorQuery.data?.decor ?? null;
+  const season = decor?.season ?? null;
+  const evening = decor?.evening ?? false;
+  const palette = useMemo(() => {
+    const base = plazaPalette(dark);
+    if (!season) return base;
+    const seasonal = seasonalPalette(base, season);
+    return evening ? eveningPalette(seasonal) : seasonal;
+  }, [dark, season, evening]);
+  const names = birthdayNames(decor);
+  const crowned = useMemo(
+    () => new Set(decor?.birthdays.flatMap((person) => (person.userId ? [person.userId] : []))),
+    [decor],
+  );
+  const SeasonIcon = season ? seasonIcon[season] : null;
+
+  // 左上の札の下端。スマホでは、案内をその下に出す（誕生日などで札の高さが変わる）。
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [panelBottom, setPanelBottom] = useState(136);
+  useEffect(() => {
+    const element = panelRef.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() =>
+      setPanelBottom(Math.round(element.getBoundingClientRect().bottom)),
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
   const [webgl] = useState(supportsWebGL);
   const [hintVisible, setHintVisible] = useState(true);
   const [panel, setPanel] = useState<'people' | 'places' | null>(null);
@@ -198,7 +288,11 @@ export function PlazaPage() {
   }
 
   return (
-    <div className="plaza-page fixed inset-0 overflow-hidden" data-plaza-status={status}>
+    <div
+      className="plaza-page fixed inset-0 overflow-hidden"
+      data-plaza-status={status}
+      style={{ '--plaza-panel-bottom': `${panelBottom}px` } as CSSProperties}
+    >
       <PlazaScene
         state={state}
         connection={connection}
@@ -206,13 +300,22 @@ export function PlazaPage() {
         palette={palette}
         quality={quality}
         labels={labels}
+        decor={decor}
+        banners={{
+          birthday: names ? m.plaza_birthday_banner({ names }) : null,
+          newYear: m.plaza_newyear_banner(),
+        }}
+        crowned={crowned}
         onTap={() => setHintVisible(false)}
         onNearPortal={onNear}
       />
       <LabelLayer state={state} registry={labels} />
 
       {/* 左上：ひろばの名前と、いまいる人 */}
-      <div className="pointer-events-none absolute left-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 flex max-w-[calc(100vw-1.5rem)] flex-col gap-2 md:top-[5.25rem] md:w-[19rem]">
+      <div
+        ref={panelRef}
+        className="pointer-events-none absolute left-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 flex max-w-[calc(100vw-1.5rem)] flex-col gap-2 md:top-[5.25rem] md:w-[19rem]"
+      >
         <section className="glass pointer-events-auto animate-rise-in rounded-[22px] p-4">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
@@ -220,6 +323,37 @@ export function PlazaPage() {
               <h1 className="serif mt-1 whitespace-nowrap text-2xl leading-tight text-ink">
                 {m.plaza_title()}
               </h1>
+              {decor && SeasonIcon && (
+                <p
+                  className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted"
+                  data-testid="plaza-decor"
+                  data-season={decor.season}
+                  data-new-year={decor.newYear}
+                  data-evening={decor.evening}
+                >
+                  <span className="flex items-center gap-1 whitespace-nowrap rounded-full bg-sunken/70 px-2 py-0.5">
+                    <SeasonIcon className="size-3.5 text-accent" aria-hidden />
+                    {seasonLabel[decor.season]()}
+                  </span>
+                  {decor.newYear && (
+                    <span className="flex items-center gap-1 whitespace-nowrap rounded-full bg-sunken/70 px-2 py-0.5">
+                      <Sparkles className="size-3.5 text-accent" aria-hidden />
+                      {m.plaza_new_year()}
+                    </span>
+                  )}
+                </p>
+              )}
+              {names && (
+                <p
+                  className="mt-2 flex items-start gap-1.5 text-sm leading-snug text-ink"
+                  data-testid="plaza-birthday"
+                >
+                  <Cake className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
+                  <span className="break-keep [overflow-wrap:anywhere]">
+                    {m.plaza_birthday_today({ names })}
+                  </span>
+                </p>
+              )}
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1">
               <button
@@ -267,6 +401,38 @@ export function PlazaPage() {
               </Link>
             </div>
           </div>
+          {dateOverride && (
+            <div
+              className="mt-3 flex flex-wrap items-center gap-1 border-t border-line pt-2 text-xs text-muted"
+              data-testid="plaza-date-switch"
+            >
+              <span className="mr-1 whitespace-nowrap">
+                {decor ? m.plaza_decor_override({ date: decor.date }) : m.plaza_decor_try()}
+              </span>
+              {trialDates(new Date().getFullYear()).map((trial) => (
+                <Link
+                  key={trial.date}
+                  to="/plaza"
+                  search={{ date: trial.date }}
+                  replace
+                  className={cn(
+                    'rounded-full px-2 py-0.5 transition-colors hover:bg-sunken/70 hover:text-ink',
+                    dateOverride === trial.date && 'bg-accent-soft text-accent',
+                  )}
+                >
+                  {trial.label()}
+                </Link>
+              ))}
+              <Link
+                to="/plaza"
+                search={{ date: undefined }}
+                replace
+                className="rounded-full px-2 py-0.5 underline-offset-2 hover:underline"
+              >
+                {m.plaza_decor_reset()}
+              </Link>
+            </div>
+          )}
           {panel === 'places' && (
             <ul className="mt-3 flex flex-col gap-0.5 border-t border-line pt-2">
               {portals.map((spec) => (
@@ -346,14 +512,14 @@ export function PlazaPage() {
         className={cn(
           'glass pointer-events-none absolute bottom-[calc(6.25rem+env(safe-area-inset-bottom))] left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full px-4 py-2 text-xs text-ink transition-opacity duration-700 md:bottom-6',
           hintVisible && status === 'open' && !showPrompt ? 'opacity-100' : 'opacity-0',
-          coarse && 'bottom-auto top-[8.5rem]',
+          coarse && 'bottom-auto top-[calc(var(--plaza-panel-bottom)+0.5rem)]',
         )}
       >
         {coarse ? m.plaza_hint_touch() : m.plaza_hint_desktop()}
       </p>
 
       {showPrompt && !asking && (
-        <div className="pointer-events-none absolute inset-x-0 top-[9.5rem] z-30 flex justify-center px-4 md:top-[5.25rem]">
+        <div className="pointer-events-none absolute inset-x-0 top-[calc(var(--plaza-panel-bottom)+0.75rem)] z-30 flex justify-center px-4 md:top-[5.25rem]">
           <div className="glass pointer-events-auto w-full max-w-sm animate-rise-in rounded-[24px] p-5 text-center">
             <p className="serif text-xl text-ink">{m.plaza_avatar_prompt_title()}</p>
             <p className="mt-2 text-sm leading-relaxed text-muted">{m.plaza_avatar_prompt()}</p>

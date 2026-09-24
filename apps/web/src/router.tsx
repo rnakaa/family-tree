@@ -143,10 +143,14 @@ const plazaLayoutRoute = createRoute({
 const plazaRoute = createRoute({
   getParentRoute: () => plazaLayoutRoute,
   path: '/',
+  // 開発用：?date=2026-04-05 で、その日の季節と誕生日の飾りを見る。
+  validateSearch: (search: Record<string, unknown>): { date?: string } =>
+    typeof search.date === 'string' ? { date: search.date } : {},
   component: function PlazaScene() {
+    const { date } = plazaRoute.useSearch();
     return (
       <Suspense fallback={<PageFallback />}>
-        <PlazaPage />
+        <PlazaPage dateOverride={date} />
       </Suspense>
     );
   },

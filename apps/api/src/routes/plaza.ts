@@ -1,11 +1,13 @@
+import { parseDecorDate } from '@family-tree/plaza';
 import { avatarInputSchema, giftInputSchema } from '@family-tree/plaza/server';
 import { Hono } from 'hono';
 import { getDb } from '../db/index.js';
-import { notFound } from '../errors.js';
+import { badRequest, notFound } from '../errors.js';
 import { parseBody } from '../http.js';
 import type { AppVariables } from '../middleware/context.js';
 import { currentUser } from '../middleware/context.js';
 import { doc } from '../openapi.js';
+import { plazaDecor } from '../services/decor.js';
 import { loadAvatar, saveAvatar } from '../services/plaza.js';
 import { publish } from '../services/plaza-events.js';
 import {
@@ -103,4 +105,19 @@ plazaRoutes.post('/plaza/gifts/:id/open', async (c) => {
   const { item, firstTime } = await openGift(getDb(), user.id, id);
   if (firstTime) await publish({ kind: 'gift-opened', id, to: user.id, item });
   return c.json({ item });
+});
+
+doc({
+  method: 'get',
+  path: '/api/v1/plaza/decor',
+  summary: '今日の広場の飾り（季節・お正月・生きている家族の誕生日）。date で別の日を見られる',
+  tags: ['plaza'],
+});
+plazaRoutes.get('/plaza/decor', async (c) => {
+  currentUser(c);
+  const date = c.req.query('date');
+  // 開発用の切り替え：date=YYYY-MM-DD（と THH）で、その日の飾りを見る。
+  const at = date ? parseDecorDate(date) : new Date();
+  if (!at) throw badRequest('date は YYYY-MM-DD の形で指定してください');
+  return c.json({ decor: await plazaDecor(getDb(), at, c.get('locale')) });
 });

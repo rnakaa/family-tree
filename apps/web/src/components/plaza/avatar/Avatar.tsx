@@ -23,6 +23,8 @@ import { clothMaterial, disposeCloth } from './wear/materials';
 import { AccessoryModel, HatModel, SkirtModel } from './wear/Wear';
 
 const PANTS = '#4d5673';
+/** 誕生日の人は、この日だけ金のかんむりをかぶる（rnakaa/family-tree#10）。 */
+const BIRTHDAY_HAT = 'crown-gold';
 
 /** 体の形（下がふくらんだ釣り鐘）。 */
 const torsoGeometry = new THREE.LatheGeometry(
@@ -127,6 +129,7 @@ export function Avatar({
   neighbors,
   preview = false,
   pointer,
+  crowned = false,
 }: {
   config: AvatarConfig;
   pose: Pose;
@@ -137,6 +140,8 @@ export function Avatar({
   preview?: boolean;
   /** カーソルの位置（-1〜1）。 */
   pointer?: { x: number; y: number };
+  /** 今日が誕生日（帽子のかわりに、かんむり）。 */
+  crowned?: boolean;
 }) {
   const dust = useDust();
   const root = useRef<THREE.Group>(null);
@@ -160,7 +165,7 @@ export function Avatar({
   const topId = outfit?.top ?? null;
   const bottomId = outfit?.bottom ?? null;
   const bottomItem = wearItem(bottomId);
-  const hatItem = wearItem(outfit?.hat);
+  const hatItem = wearItem(crowned ? BIRTHDAY_HAT : outfit?.hat);
   const accessoryItem = wearItem(outfit?.accessory);
   // スカートのときは、足はタイツの色。
   const skirted = bottomItem?.style === 'skirt' || bottomItem?.style === 'tutu';

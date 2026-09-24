@@ -1,3 +1,4 @@
+import type { Season } from '@family-tree/plaza';
 import * as THREE from 'three';
 
 /**
@@ -92,4 +93,70 @@ export function toonRamp(): THREE.DataTexture {
 
 export function toon(color: string, extra: THREE.MeshToonMaterialParameters = {}) {
   return new THREE.MeshToonMaterial({ color, gradientMap: toonRamp(), ...extra });
+}
+
+/**
+ * 季節の色（rnakaa/family-tree#10）。春は桜、夏は濃い緑、秋はもみじとイチョウ、冬は雪。
+ */
+export function seasonalPalette(base: PlazaPalette, season: Season): PlazaPalette {
+  const night = base.night;
+  switch (season) {
+    case 'spring':
+      return {
+        ...base,
+        treeLeaves: night ? ['#b98aa8', '#a97a98', '#2f6a4f'] : ['#ffc4dc', '#ffb0cd', '#ffd9e8'],
+      };
+    case 'summer':
+      return {
+        ...base,
+        skyTop: night ? base.skyTop : '#5fb0f0',
+        grass: night ? base.grass : ['#6fc255', '#7fd062', '#5fb04a'],
+        grassTip: night ? base.grassTip : '#b4ea7a',
+        flowers: ['#ffd23f', '#ff7b54', '#4dabf7', '#ffffff', '#ff5fa2', '#9b7bff'],
+        treeLeaves: night ? ['#2a6040', '#326e48', '#2f5a45'] : ['#3f9a4a', '#4fae55', '#62c060'],
+      };
+    case 'autumn':
+      return {
+        ...base,
+        skyHorizon: night ? base.skyHorizon : '#fde2c6',
+        grass: night ? ['#4a5236', '#56603c', '#44492f'] : ['#a9b957', '#bcc261', '#c9b25a'],
+        grassTip: night ? '#6f7a4c' : '#e6c97a',
+        flowers: ['#f29a3a', '#e8573a', '#ff8fb8', '#fff3c4', '#c77dff'],
+        treeLeaves: night ? ['#8a3a2a', '#9a6a2a', '#a08a2a'] : ['#e8573a', '#f29a3a', '#f3c93f'],
+      };
+    case 'winter':
+      return {
+        ...base,
+        skyTop: night ? base.skyTop : '#a9cdee',
+        skyHorizon: night ? base.skyHorizon : '#eef4fa',
+        fog: night ? base.fog : '#eef2f7',
+        hemiGround: night ? base.hemiGround : '#dde7ef',
+        grass: night ? ['#8f9cbd', '#8492b5', '#9caac8'] : ['#eef3f8', '#e3ebf3', '#f8fbfd'],
+        grassTip: night ? '#b4c0da' : '#ffffff',
+        flowers: ['#ffffff', '#e8f1ff', '#ff4d6d', '#dbe7f5'],
+        treeLeaves: night ? ['#aab6cf', '#9aa8c4', '#2f5a45'] : ['#eef4f9', '#dce8f1', '#3f7a58'],
+      };
+  }
+}
+
+/**
+ * 夕方（日本時間の17時から明け方まで）。明るいテーマでも、空を夕焼けにして街灯をともす。
+ * 暗いテーマは、もともと夜なのでそのまま。
+ */
+export function eveningPalette(base: PlazaPalette): PlazaPalette {
+  if (base.night) return base;
+  return {
+    ...base,
+    skyTop: '#5d6fbf',
+    skyHorizon: '#ffc09a',
+    sun: '#ffd0a8',
+    fog: '#e8c9bf',
+    fogNear: 45,
+    fogFar: 190,
+    hemiSky: '#e4dcef',
+    hemiGround: '#8f93a8',
+    hemiIntensity: 1.0,
+    sunIntensity: 0.85,
+    lampGlow: 0.75,
+  };
 }
