@@ -1,7 +1,14 @@
-import { checkers, type chess, defaultAvatar, type ServerMessage } from '@family-tree/plaza';
+import {
+  checkers,
+  type chess,
+  defaultAvatar,
+  type ServerMessage,
+  trolley,
+} from '@family-tree/plaza';
 import { describe, expect, it } from 'vitest';
 import { createGameSession } from '../src/realtime/games';
 import { type Peer, PlazaHub, type PlazaUser } from '../src/realtime/hub';
+import { pickQuestions, questionBank } from '../src/realtime/trolley-questions';
 
 class FakePeer implements Peer {
   inbox: ServerMessage[] = [];
@@ -113,5 +120,100 @@ describe('チェスの対局（サーバー）', () => {
     expect(state.status).toBe('over');
     expect(state.winner).toBe('black');
     expect(state.reason).toBe('checkmate');
+  });
+});
+
+describe('トロッコ（サーバー）', () => {
+  function board(locale = 'en') {
+    let now = 1_000;
+    const awarded: string[] = [];
+    const hub = new PlazaHub({
+      tickMs: 0,
+      now: () => now,
+      random: () => 0.3,
+      createSession: createGameSession,
+      award: async (id) => {
+        awarded.push(id);
+        return 'crown-gold';
+      },
+    });
+    const peers = new Map<string, FakePeer>();
+    for (const id of ['alice', 'bob']) {
+      const peer = new FakePeer();
+      peers.set(id, peer);
+      hub.connect({ ...user(id), locale: id === 'alice' ? locale : 'ja' }, peer);
+    }
+    const send = (id: string, message: object) =>
+      hub.receive(id, peers.get(id)!, JSON.stringify(message));
+    send('alice', { t: 'room-enter', game: 'trolley' });
+    const room = peers.get('alice')!.last('room')!.room.id;
+    send('bob', { t: 'room-enter', game: 'trolley', room });
+    send('alice', { t: 'room-start' });
+    const view = () => peers.get('bob')!.last('game')!.state as trolley.TrolleyState;
+    const advance = (ms: number) => {
+      now += ms;
+      hub.tick();
+    };
+    return { send, view, advance, awarded };
+  }
+
+  it('問題はホストの言語で出て、動いた位置は10分の1秒ごとにまとめて配る', () => {
+    const { send, view, advance } = board('en');
+    advance(trolley.INTRO_MS);
+    const english = questionBank('en').map((question) => question.text);
+    expect(english).toContain(view().question!.text);
+    send('alice', { t: 'game', action: { type: 'move', x: -0.7, z: 0 } });
+    expect(view().riders.find((rider) => rider.id === 'alice')!.x).not.toBe(-0.7);
+    advance(100);
+    expect(view().riders.find((rider) => rider.id === 'alice')!.x).toBe(-0.7);
+  });
+
+  it('5問とも正しい側へ寄ればゴールし、全員が景品をもらう', async () => {
+    const { send, view, advance, awarded } = board();
+    advance(trolley.INTRO_MS);
+    for (let round = 0; round < trolley.ROUNDS; round++) {
+      const x = view().answer === 'left' ? -0.8 : 0.8;
+      send('alice', { t: 'game', action: { type: 'move', x, z: 0 } });
+      send('bob', { t: 'game', action: { type: 'move', x, z: 0 } });
+      advance(trolley.ANSWER_MS);
+      expect(view().outcome).toBe('correct');
+      advance(trolley.RESOLVE_MS);
+    }
+    expect(view().result).toBe('goal');
+    await Promise.resolve();
+    await Promise.resolve();
+    advance(100);
+    expect(awarded.sort()).toEqual(['alice', 'bob']);
+    expect(view().prizes).toEqual({ alice: 'crown-gold', bob: 'crown-gold' });
+  });
+});
+
+describe('トロッコの問題', () => {
+  it('どの言語にも、分野のそろった問題が20問以上ある', () => {
+    for (const locale of ['ja', 'en', 'ru']) {
+      const bank = questionBank(locale);
+      expect(bank.length, locale).toBeGreaterThanOrEqual(20);
+      expect(new Set(bank.map((question) => question.text)).size).toBe(bank.length);
+      for (const question of bank) expect(question.correct).not.toBe(question.wrong);
+    }
+    expect(new Set(questionBank('ja').map((question) => question.category))).toEqual(
+      new Set(['words', 'kanji', 'english', 'trivia']),
+    );
+  });
+
+  it('1回に5問、同じ問題は出さず、同じ分野は続けない', () => {
+    let seed = 1;
+    const random = () => {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647;
+    };
+    for (let i = 0; i < 20; i++) {
+      const picked = pickQuestions('ja', 5, random);
+      expect(picked).toHaveLength(5);
+      expect(new Set(picked.map((question) => question.text)).size).toBe(5);
+      for (let j = 1; j < picked.length; j++) {
+        expect(picked[j]!.category).not.toBe(picked[j - 1]!.category);
+      }
+    }
   });
 });

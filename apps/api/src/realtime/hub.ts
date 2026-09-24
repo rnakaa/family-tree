@@ -40,6 +40,8 @@ export interface PlazaUser {
   id: string;
   name: string;
   avatar: AvatarConfig;
+  /** 表示の言語（クイズの問題に使う）。 */
+  locale?: string;
 }
 
 type Where = { kind: 'away' } | { kind: 'plaza' } | { kind: 'room'; roomId: string };
@@ -47,6 +49,7 @@ type Where = { kind: 'away' } | { kind: 'plaza' } | { kind: 'room'; roomId: stri
 interface Member {
   info: PlayerInfo;
   peer: Peer;
+  locale: string | undefined;
   where: Where;
   /** ひろばでの位置（ひろばを離れても覚えておく）。 */
   x: number;
@@ -100,7 +103,7 @@ export interface HubOptions {
   /** 部屋で遊ぶゲームを作る。 */
   createSession?: SessionFactory;
   /** ゲームの景品などを残す。 */
-  reward?: SessionContext['reward'];
+  award?: SessionContext['award'];
   /** まだ開けていないプレゼント（広場に来たら足元に落とす）。 */
   pendingGifts?: (userId: string) => Promise<GiftDrop[]>;
 }
@@ -126,7 +129,7 @@ export class PlazaHub {
   private readonly random: () => number;
   private readonly loadAvatar: ((userId: string) => Promise<AvatarConfig>) | null;
   private readonly createSession: SessionFactory;
-  private readonly reward: SessionContext['reward'];
+  private readonly award: SessionContext['award'];
   private readonly pendingGifts: HubOptions['pendingGifts'];
   /** 広場に落ちていて、まだ開けられていないプレゼントの箱。 */
   private readonly drops = new Map<string, GiftDrop>();
@@ -136,7 +139,7 @@ export class PlazaHub {
     this.random = options.random ?? Math.random;
     this.loadAvatar = options.loadAvatar ?? null;
     this.createSession = options.createSession ?? noGames;
-    this.reward = options.reward;
+    this.award = options.award;
     this.pendingGifts = options.pendingGifts;
     const tickMs = options.tickMs ?? TICK_MS;
     this.timer = tickMs > 0 ? setInterval(() => this.tick(), tickMs) : null;
@@ -158,6 +161,7 @@ export class PlazaHub {
       this.leaveCurrent(previous, false);
     }
     const member: Member = {
+      locale: user.locale,
       info: {
         id: user.id,
         name: user.name,
@@ -539,7 +543,8 @@ export class PlazaHub {
       players: players.map((id) => ({ id, name: this.members.get(id)?.info.name ?? '?' })),
       now: this.now,
       random: this.random,
-      reward: this.reward,
+      locale: this.members.get(room.host)?.locale,
+      award: this.award,
     });
     if (!session) {
       this.sendTo(member.peer, { t: 'error', code: 'not-ready' });

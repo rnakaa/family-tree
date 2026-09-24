@@ -1,0 +1,129 @@
+import { expect, type Page, test } from '@playwright/test';
+import { questionBank } from '../../../api/src/realtime/trolley-questions';
+import { secondAccount, secondStateFile } from './helpers';
+
+/**
+ * トロッコ（rnakaa/family-tree#9）。答えは画面に出ないので、
+ * サーバーと同じ問題集から正しい側を調べて、わざと正解・不正解・半々に分かれる。
+ */
+
+const answers = new Map(
+  ['ja', 'en', 'ru'].flatMap((locale) =>
+    questionBank(locale).map((question) => [question.text, question.correct] as const),
+  ),
+);
+
+async function enterPlaza(page: Page): Promise<void> {
+  await page.goto('/plaza');
+  await expect(page.locator('[data-plaza-status="open"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.plaza-tag--self')).toBeVisible();
+}
+
+/** 入口からトロッコの部屋に入り、相手を招待して、はじめる。 */
+async function board(host: Page, guest: Page): Promise<void> {
+  await enterPlaza(host);
+  await enterPlaza(guest);
+  await host.getByRole('button', { name: 'あそび場' }).click();
+  await host.getByRole('button', { name: 'トロッコへ歩いていく' }).click();
+  await host.getByTestId('portal-dialog').getByRole('button', { name: 'はい' }).click({
+    timeout: 30_000,
+  });
+  await host.waitForURL(/\/plaza\/trolley\/[a-z0-9]{6}$/);
+  await host
+    .getByTestId('invite-candidate')
+    .filter({ hasText: secondAccount.name })
+    .getByRole('button', { name: '招待' })
+    .click();
+  await guest.getByTestId('invitation').getByRole('button', { name: '行く' }).click();
+  await guest.waitForURL(host.url());
+  await host.getByTestId('room-start').click();
+  await expect(host.getByTestId('trolley')).toBeVisible();
+  await expect(guest.getByTestId('trolley')).toBeVisible();
+}
+
+/** その回の問題が出るのを待ち、正しい側を返す。 */
+async function correctSide(page: Page, round: number): Promise<'left' | 'right'> {
+  const trolley = page.getByTestId('trolley');
+  await expect(trolley).toHaveAttribute('data-phase', 'question', { timeout: 20_000 });
+  await expect(trolley).toHaveAttribute('data-round', String(round));
+  const text = await page.getByTestId('question-text').innerText();
+  const correct = answers.get(text);
+  expect(correct, text).toBeTruthy();
+  const left = await page.getByTestId('side-left').innerText();
+  return left.includes(correct!) ? 'left' : 'right';
+}
+
+const other = (side: 'left' | 'right') => (side === 'left' ? 'right' : 'left');
+
+test('みんなで正しい側へ寄れば5問進んでゴールし、景品のレアな服が持ち物に入る', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const context = await browser.newContext({ storageState: secondStateFile });
+  const guest = await context.newPage();
+  try {
+    await board(page, guest);
+    for (let round = 0; round < 5; round++) {
+      const side = await correctSide(page, round);
+      await page.getByTestId(`side-${side}`).click();
+      await guest.getByTestId(`side-${side}`).click();
+      // 残り5秒からは大きな数字で数える。
+      await expect(page.getByTestId('countdown')).toBeVisible({ timeout: 8_000 });
+      await expect(page.getByTestId('trolley')).toHaveAttribute('data-outcome', 'correct', {
+        timeout: 10_000,
+      });
+    }
+    await expect(page.getByTestId('trolley')).toHaveAttribute('data-result', 'goal', {
+      timeout: 10_000,
+    });
+    const prizes = page.getByTestId('prize');
+    await expect(prizes).toHaveCount(2, { timeout: 15_000 });
+    await expect(prizes.first()).toContainText('レア');
+    const prizeName = await page
+      .locator('[data-testid="prize"][data-self="true"]')
+      .getByTestId('prize-item')
+      .innerText();
+
+    // 景品は持ち物（きせかえ）に入っている。
+    await page.goto('/plaza/avatar?tab=closet');
+    await expect(page.getByRole('button', { name: new RegExp(prizeName) }).first()).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test('間違えた道はマグマへ落ち、半々に分かれると岩に激突する', async ({ page, browser }) => {
+  test.setTimeout(240_000);
+  const context = await browser.newContext({ storageState: secondStateFile });
+  const guest = await context.newPage();
+  try {
+    await board(page, guest);
+
+    // 2人とも間違えた側へ。
+    const side = await correctSide(page, 0);
+    await page.getByTestId(`side-${other(side)}`).click();
+    await guest.getByTestId(`side-${other(side)}`).click();
+    await expect(page.getByTestId('trolley')).toHaveAttribute('data-outcome', 'wrong', {
+      timeout: 12_000,
+    });
+    await expect(page.getByTestId('banner')).toContainText('マグマ');
+    await expect(guest.getByTestId('trolley')).toHaveAttribute('data-result', 'magma', {
+      timeout: 10_000,
+    });
+    await expect(page.getByTestId('game-result')).toContainText('マグマに落ちてしまった');
+
+    // もう一回。こんどは左右に分かれる。
+    await page.getByTestId('rematch').click();
+    const next = await correctSide(page, 0);
+    await page.getByTestId(`side-${next}`).click();
+    await guest.getByTestId(`side-${other(next)}`).click();
+    await expect(page.getByTestId('trolley')).toHaveAttribute('data-outcome', 'tie', {
+      timeout: 12_000,
+    });
+    await expect(page.getByTestId('banner')).toContainText('まっぷたつ');
+    await expect(guest.getByTestId('game-result')).toContainText('岩に激突', { timeout: 10_000 });
+  } finally {
+    await context.close();
+  }
+});

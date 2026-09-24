@@ -7,7 +7,7 @@ import { getDb } from '../db/index.js';
 import { logger } from '../logger.js';
 import { loadAvatar } from '../services/plaza.js';
 import { subscribe } from '../services/plaza-events.js';
-import { unopenedGifts } from '../services/wardrobe.js';
+import { awardRareItem, unopenedGifts } from '../services/wardrobe.js';
 import { createGameSession } from './games.js';
 import { PlazaHub, type PlazaUser } from './hub.js';
 
@@ -44,7 +44,8 @@ export async function authenticate(request: IncomingMessage): Promise<PlazaUser 
   if (raw.disabledAt) return null;
   const name = session.user.name?.trim() || session.user.email.split('@')[0] || '?';
   const { avatar } = await loadAvatar(getDb(), session.user.id);
-  return { id: session.user.id, name, avatar };
+  const locale = typeof raw.locale === 'string' ? raw.locale : undefined;
+  return { id: session.user.id, name, avatar, locale };
 }
 
 export interface RealtimeHandle {
@@ -59,6 +60,7 @@ export function attachRealtime(
     loadAvatar: async (userId) => (await loadAvatar(getDb(), userId)).avatar,
     createSession: createGameSession,
     pendingGifts: (userId) => unopenedGifts(getDb(), userId),
+    award: (userId) => awardRareItem(getDb(), userId),
   }),
   events: typeof subscribe | null = subscribe,
 ): RealtimeHandle {

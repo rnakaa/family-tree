@@ -1,6 +1,7 @@
 import type { GameId } from '@family-tree/plaza';
 import { createCheckers } from './checkers.js';
 import { createChess } from './chess.js';
+import { createTrolley } from './trolley.js';
 
 /**
  * 部屋の中で遊ぶゲーム1回ぶん。ルールの判定はここ（サーバー）で行い、画面には結果だけを配る。
@@ -23,10 +24,12 @@ export interface SessionContext {
   roomId: string;
   game: GameId;
   players: { id: string; name: string }[];
+  /** 部屋を作った人（ホスト）の言語。クイズはこの言語で出す。 */
+  locale?: string;
   now: () => number;
   random: () => number;
-  /** ゲームの結果（景品など）をDBへ残す。テストでは何もしない。 */
-  reward?: (userIds: string[], game: GameId) => Promise<void>;
+  /** 景品のレアな服を1つ贈り、その服を返す（DB）。テストでは渡さない。 */
+  award?: (userId: string) => Promise<string | null>;
 }
 
 export type SessionFactory = (context: SessionContext) => GameSession | null;
@@ -41,6 +44,8 @@ export const createGameSession: SessionFactory = (context) => {
       return createCheckers(context);
     case 'chess':
       return createChess(context);
+    case 'trolley':
+      return createTrolley(context);
     default:
       return null;
   }

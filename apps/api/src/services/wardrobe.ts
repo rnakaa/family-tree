@@ -3,6 +3,7 @@ import {
   giftableItems,
   giftDay,
   nextGiftAt,
+  rareItems,
   sanitizeBubble,
   starterItems,
   wearItem,
@@ -34,6 +35,20 @@ export async function grantItem(
 ): Promise<void> {
   if (!wearItem(itemId)) return;
   await db.insert(schema.plazaWardrobe).values({ userId, itemId, source }).onConflictDoNothing();
+}
+
+/** ゲームの景品：まだ持っていないレアな服を1つ贈る（全部持っていれば、どれか1つ）。 */
+export async function awardRareItem(
+  db: Database,
+  userId: string,
+  random: () => number = Math.random,
+): Promise<string> {
+  const owned = new Set(await ownedItems(db, userId));
+  const fresh = rareItems.filter((item) => !owned.has(item.id));
+  const pool = fresh.length > 0 ? fresh : rareItems;
+  const item = pool[Math.floor(random() * pool.length)]!;
+  await grantItem(db, userId, item.id, 'reward');
+  return item.id;
 }
 
 export interface GiftStatus {
