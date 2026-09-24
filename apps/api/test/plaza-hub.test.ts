@@ -1,6 +1,7 @@
 import {
   CloseCode,
   defaultAvatar,
+  type GiftDrop,
   portalExit,
   type ServerMessage,
   WALK_RADIUS,
@@ -50,7 +51,7 @@ function countingGame(): GameSession & { left: string[] } {
   };
 }
 
-function setup(options: { games?: boolean } = {}) {
+function setup(options: { games?: boolean; pending?: Record<string, GiftDrop[]> } = {}) {
   let now = 1_000_000;
   const saved = defaultAvatar('saved');
   saved.parts.hair = 7;
@@ -60,6 +61,7 @@ function setup(options: { games?: boolean } = {}) {
     tickMs: 0,
     random: () => 0.5,
     loadAvatar: async () => saved,
+    pendingGifts: options.pending ? async (id) => options.pending?.[id] ?? [] : undefined,
     createSession: options.games
       ? () => {
           const session = countingGame();
@@ -452,5 +454,58 @@ describe('部屋', () => {
     const room = c.last('room')!.room;
     expect(room.state).toBe('lobby');
     expect(room.members.find((m) => m.id === 'carol')?.role).toBe('player');
+  });
+});
+
+describe('プレゼントの箱', () => {
+  const box = (id: string, to: string): GiftDrop => ({
+    id,
+    from: { id: 'alice', name: 'ありす' },
+    to,
+    message: 'どうぞ',
+  });
+
+  it('広場にいる相手へのプレゼントは、みんなの前で足元に落ちる', () => {
+    const { hub } = setup();
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    hub.onEvent({ kind: 'gift-sent', gift: box('g1', 'bob') });
+    expect(a.last('gift-drop')).toEqual({ t: 'gift-drop', gift: box('g1', 'bob'), landed: false });
+    expect(b.last('gift-drop')?.gift.id).toBe('g1');
+
+    // あとから来た人には、もう落ちている箱として見える。
+    const c = enter(hub, carol);
+    expect(c.last('gift-drop')).toEqual({ t: 'gift-drop', gift: box('g1', 'bob'), landed: true });
+
+    hub.onEvent({ kind: 'gift-opened', id: 'g1', to: 'bob', item: 'straw-hat' });
+    expect(c.last('gift-open')).toEqual({ t: 'gift-open', id: 'g1', to: 'bob', item: 'straw-hat' });
+    // 開けた箱は、次に来た人にはもう見えない。
+    const again = enter(hub, user('dave', 'でいぶ'));
+    expect(again.last('gift-drop')).toBeUndefined();
+  });
+
+  it('広場の外にいる人には知らせだけが届き、いない人には何も送らない', () => {
+    const { hub } = setup();
+    const b = new FakePeer();
+    hub.connect(bob, b);
+    send(hub, bob, b, { t: 'where', where: 'away' });
+    const a = enter(hub, alice);
+    hub.onEvent({ kind: 'gift-sent', gift: box('g2', 'bob') });
+    expect(b.last('gift-arrived')?.from.name).toBe('ありす');
+    expect(a.last('gift-drop')).toBeUndefined();
+    hub.onEvent({ kind: 'gift-sent', gift: box('g3', 'nobody') });
+    expect(a.count('gift-drop')).toBe(0);
+  });
+
+  it('まだ開けていないプレゼントは、広場に来たときに落ちてくる。離れると箱も消える', async () => {
+    const { hub } = setup({ pending: { bob: [box('g4', 'bob')] } });
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(a.last('gift-drop')?.gift.id).toBe('g4');
+    send(hub, bob, b, { t: 'where', where: 'away' });
+    const c = enter(hub, carol);
+    expect(c.last('gift-drop')).toBeUndefined();
   });
 });

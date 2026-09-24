@@ -1,5 +1,6 @@
 import {
   type Emote,
+  type GiftDrop,
   groundHeight,
   INTERPOLATION_DELAY_MS,
   type MoveMode,
@@ -51,6 +52,15 @@ function shortestAngle(from: number, to: number): number {
   return ((((to - from + Math.PI) % turn) + turn) % turn) - Math.PI;
 }
 
+/** 広場に落ちているプレゼントの箱。 */
+export interface GiftBox {
+  gift: GiftDrop;
+  x: number;
+  z: number;
+  droppedAt: number;
+  opened: { item: string; at: number } | null;
+}
+
 /**
  * ひろばの状態。人の出入り（React が描き直す）と、位置（毎フレーム読む）を分けて持つ。
  */
@@ -69,6 +79,8 @@ export class PlazaState {
   correction: Vec2 | null = null;
   /** 最後の身ぶり（アバターが毎フレーム見て、新しければ動く）。hop は吹き出しが変わったときの小さな跳ね。 */
   readonly emotes = new Map<string, { e: Emote | 'hop'; at: number }>();
+  /** 広場に落ちているプレゼントの箱。 */
+  readonly gifts = new Map<string, GiftBox>();
 
   private readonly tracks = new Map<string, Sample[]>();
   private clockOffset: number | null = null;
@@ -121,8 +133,27 @@ export class PlazaState {
         this.players.delete(message.id);
         this.poses.delete(message.id);
         this.tracks.delete(message.id);
+        for (const [id, box] of this.gifts) {
+          if (box.gift.to === message.id) this.gifts.delete(id);
+        }
         this.changed();
         return;
+      case 'gift-drop':
+        this.dropGift(message.gift, message.landed);
+        return;
+      case 'gift-open': {
+        const box = this.gifts.get(message.id);
+        if (!box) return;
+        box.opened = { item: message.item, at: performance.now() };
+        this.playEmote(message.to, 'jump');
+        // 中身が出て、しばらくしたら箱は消える。
+        setTimeout(() => {
+          this.gifts.delete(message.id);
+          this.changed();
+        }, 4200);
+        this.changed();
+        return;
+      }
       case 'state':
         this.syncClock(message.now);
         for (const pose of message.poses) {
@@ -163,8 +194,28 @@ export class PlazaState {
     this.poses.clear();
     this.tracks.clear();
     this.emotes.clear();
+    this.gifts.clear();
     this.correction = null;
     this.stopWalking();
+    this.changed();
+  }
+
+  /** 相手の足元（少し前の右）に箱を落とす。同じ人に何個も来たら、横に並べる。 */
+  private dropGift(gift: GiftDrop, landed: boolean): void {
+    if (this.gifts.has(gift.id)) return;
+    const pose = this.poses.get(gift.to);
+    const index = [...this.gifts.values()].filter((box) => box.gift.to === gift.to).length;
+    const r = pose?.r ?? 0;
+    // 自分の後ろから見るカメラでも隠れないよう、横に落とす。
+    const forward = 0.25;
+    const side = 0.85 + index * 0.6;
+    this.gifts.set(gift.id, {
+      gift,
+      x: (pose?.x ?? 0) + Math.sin(r) * forward - Math.cos(r) * side,
+      z: (pose?.z ?? 0) + Math.cos(r) * forward + Math.sin(r) * side,
+      droppedAt: landed ? performance.now() - 10_000 : performance.now(),
+      opened: null,
+    });
     this.changed();
   }
 

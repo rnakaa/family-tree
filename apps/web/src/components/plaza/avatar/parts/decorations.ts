@@ -442,7 +442,7 @@ export const beardPresets: Beard[] = [
 
 /* メガネ（16種類）。顔全体の座標で、目の位置を基準に描く。 ---------------------- */
 
-interface GlassesAnchor {
+export interface GlassesAnchor {
   eyeY: number;
   eyeGap: number;
 }
@@ -454,7 +454,12 @@ function lenses(
   color: string,
   a: GlassesAnchor,
   path: (ctx: CanvasRenderingContext2D) => void,
-  options: { tint?: string; width?: number; bridge?: boolean; only?: 1 | -1 } = {},
+  options: {
+    tint?: string | ((ctx: CanvasRenderingContext2D) => CanvasGradient);
+    width?: number;
+    bridge?: boolean;
+    only?: 1 | -1;
+  } = {},
 ): void {
   const width = options.width ?? 4;
   for (const side of options.only ? [options.only] : ([-1, 1] as const)) {
@@ -462,7 +467,10 @@ function lenses(
     ctx.translate(128 + side * a.eyeGap, a.eyeY);
     ctx.scale(side, 1);
     path(ctx);
-    ctx.fillStyle = options.tint ?? 'rgba(255, 255, 255, 0.16)';
+    ctx.fillStyle =
+      typeof options.tint === 'function'
+        ? options.tint(ctx)
+        : (options.tint ?? 'rgba(255, 255, 255, 0.16)');
     ctx.fill();
     stroke(ctx, color, width);
     ctx.stroke();
@@ -598,3 +606,59 @@ export const glassesPresets: Glasses[] = [
     ctx.stroke();
   },
 ];
+
+/* きせかえのメガネ（rnakaa/family-tree#8）。顔のメガネのかわりに描く。 ----------- */
+
+type Eyewear = (
+  ctx: CanvasRenderingContext2D,
+  item: { color: string; accent?: string },
+  a: GlassesAnchor,
+) => void;
+
+export const eyewearPresets: Record<string, Eyewear> = {
+  'round-dark': (ctx, item, a) =>
+    lenses(ctx, item.color, a, shapes.round(23), { tint: 'rgba(22, 20, 28, 0.9)', width: 4.5 }),
+  'aviator-dark': (ctx, item, a) =>
+    lenses(ctx, item.color, a, shapes.aviator, { tint: 'rgba(35, 38, 48, 0.88)', width: 3 }),
+  goggles: (ctx, item, a) => {
+    stroke(ctx, item.accent ?? '#ff9f43', 9);
+    ctx.beginPath();
+    ctx.moveTo(128 - a.eyeGap - 44, a.eyeY - 2);
+    ctx.lineTo(128 + a.eyeGap + 44, a.eyeY - 2);
+    ctx.stroke();
+    lenses(ctx, item.color, a, shapes.oval(27, 21), {
+      tint: 'rgba(130, 200, 255, 0.55)',
+      width: 6,
+    });
+  },
+  heart: (ctx, item, a) =>
+    lenses(
+      ctx,
+      item.color,
+      a,
+      (context) => {
+        context.save();
+        context.translate(0, 3);
+        heart(context, 27);
+        context.restore();
+      },
+      { tint: 'rgba(255, 70, 130, 0.82)', width: 4 },
+    ),
+  star: (ctx, item, a) =>
+    lenses(ctx, item.color, a, (context) => star(context, 30, 0.5), {
+      tint: 'rgba(255, 196, 40, 0.82)',
+      width: 3.5,
+    }),
+  rainbow: (ctx, item, a) =>
+    lenses(ctx, item.color, a, shapes.rect(26, 17, 8), {
+      tint: (context) => {
+        const gradient = context.createLinearGradient(-26, 0, 26, 0);
+        const colors = ['#ff6b6b', '#ffd43b', '#69db7c', '#4dabf7', '#9775fa'];
+        for (let index = 0; index < colors.length; index++) {
+          gradient.addColorStop(index / (colors.length - 1), colors[index]!);
+        }
+        return gradient;
+      },
+      width: 3,
+    }),
+};

@@ -1,11 +1,21 @@
-import { avatarInputSchema } from '@family-tree/plaza/server';
+import { avatarInputSchema, giftInputSchema } from '@family-tree/plaza/server';
 import { Hono } from 'hono';
 import { getDb } from '../db/index.js';
+import { notFound } from '../errors.js';
 import { parseBody } from '../http.js';
 import type { AppVariables } from '../middleware/context.js';
 import { currentUser } from '../middleware/context.js';
 import { doc } from '../openapi.js';
 import { loadAvatar, saveAvatar } from '../services/plaza.js';
+import { publish } from '../services/plaza-events.js';
+import {
+  giftRecipients,
+  giftStatus,
+  openGift,
+  ownedItems,
+  sendGift,
+  unopenedGifts,
+} from '../services/wardrobe.js';
 
 /** ひろば（rnakaa/family-tree#1）のうち、HTTPで足りるもの。動きは WebSocket（realtime）で扱う。 */
 export const plazaRoutes = new Hono<{ Variables: AppVariables }>();
@@ -33,4 +43,64 @@ plazaRoutes.put('/plaza/avatar', async (c) => {
   const input = await parseBody(c, avatarInputSchema);
   const avatar = await saveAvatar(getDb(), user.id, input);
   return c.json({ avatar, saved: true });
+});
+
+doc({
+  method: 'get',
+  path: '/api/v1/plaza/wardrobe',
+  summary: '持っている服・今日のプレゼント・まだ開けていないプレゼント',
+  tags: ['plaza'],
+});
+plazaRoutes.get('/plaza/wardrobe', async (c) => {
+  const user = currentUser(c);
+  const db = getDb();
+  const [owned, today, inbox] = await Promise.all([
+    ownedItems(db, user.id),
+    giftStatus(db, user.id),
+    unopenedGifts(db, user.id),
+  ]);
+  return c.json({ owned, today, inbox });
+});
+
+doc({
+  method: 'get',
+  path: '/api/v1/plaza/gift-recipients',
+  summary: 'プレゼントを贈れる家族',
+  tags: ['plaza'],
+});
+plazaRoutes.get('/plaza/gift-recipients', async (c) => {
+  const user = currentUser(c);
+  return c.json({ people: await giftRecipients(getDb(), user.id) });
+});
+
+doc({
+  method: 'post',
+  path: '/api/v1/plaza/gifts',
+  summary: '1日1回のプレゼントを贈る（今日もう贈っていたら 409）',
+  tags: ['plaza'],
+  body: giftInputSchema,
+});
+plazaRoutes.post('/plaza/gifts', async (c) => {
+  const user = currentUser(c);
+  const input = await parseBody(c, giftInputSchema);
+  const name = user.name?.trim() || user.email.split('@')[0] || '?';
+  const gift = await sendGift(getDb(), { id: user.id, name }, input);
+  // 相手が広場にいれば、足元に箱が落ちる。
+  await publish({ kind: 'gift-sent', gift });
+  return c.json({ gift }, 201);
+});
+
+doc({
+  method: 'post',
+  path: '/api/v1/plaza/gifts/{id}/open',
+  summary: '届いたプレゼントを開ける（中身がクローゼットに入る）',
+  tags: ['plaza'],
+});
+plazaRoutes.post('/plaza/gifts/:id/open', async (c) => {
+  const user = currentUser(c);
+  const id = c.req.param('id');
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw notFound('プレゼントが見つかりません');
+  const { item, firstTime } = await openGift(getDb(), user.id, id);
+  if (firstTime) await publish({ kind: 'gift-opened', id, to: user.id, item });
+  return c.json({ item });
 });

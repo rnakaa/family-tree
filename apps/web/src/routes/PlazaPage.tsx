@@ -5,10 +5,11 @@ import {
   type PortalId,
   portals,
   routeToPortal,
+  wearItem,
 } from '@family-tree/plaza';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { Gamepad2, Hourglass, RefreshCw, Shirt, Users } from 'lucide-react';
+import { Gamepad2, Gift, Hourglass, RefreshCw, Shirt, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createCameraView } from '@/components/plaza/controls/CameraRig';
 import { Joystick } from '@/components/plaza/controls/Joystick';
@@ -19,6 +20,8 @@ import { plazaPalette } from '@/components/plaza/palette';
 import { detectQuality } from '@/components/plaza/quality';
 import { BubbleEditor } from '@/components/plaza/ui/BubbleEditor';
 import { EmoteBar } from '@/components/plaza/ui/EmoteBar';
+import { GiftReveal } from '@/components/plaza/ui/GiftReveal';
+import { GiftSheet } from '@/components/plaza/ui/GiftSheet';
 import { PortalDialog, portalName } from '@/components/plaza/ui/PortalDialog';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/misc';
@@ -66,7 +69,8 @@ function promptDismissed(): boolean {
  * ひろば。ログインしている家族が、アバターで集まる3Dの広場（rnakaa/family-tree#1）。
  */
 export function PlazaPage() {
-  const { state, connection, status, setLocation, cover, reveal, enterRoom } = usePlaza();
+  const { state, connection, status, setLocation, cover, reveal, enterRoom, online } = usePlaza();
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const view = useRef(createCameraView()).current;
   const dark = useDarkTheme();
@@ -80,6 +84,43 @@ export function PlazaPage() {
   useSyncExternalStore(state.subscribe, state.getVersion);
   const players = state.list();
   const avatar = useQuery({ queryKey: ['plaza-avatar'], queryFn: api.plazaAvatar });
+
+  // プレゼント：贈る画面と、自分あての箱を開ける。
+  const [giftOpen, setGiftOpen] = useState(false);
+  const [revealed, setRevealed] = useState<{ item: string; from: string; message: string } | null>(
+    null,
+  );
+  const myGifts = [...state.gifts.values()].filter(
+    (box) => box.gift.to === state.selfId && !box.opened,
+  );
+  const openGift = useMutation({
+    mutationFn: (box: (typeof myGifts)[number]) =>
+      api.openGift(box.gift.id).then(({ item }) => ({
+        item,
+        from: box.gift.from.name,
+        message: box.gift.message,
+      })),
+    onSuccess: (result) => {
+      setRevealed(result);
+      void queryClient.invalidateQueries({ queryKey: ['plaza-wardrobe'] });
+    },
+  });
+  // もらった服を、その場で着る（みんなの画面の自分も着替える）。
+  const wear = useMutation({
+    mutationFn: async (itemId: string) => {
+      const current = avatar.data?.avatar ?? (await api.plazaAvatar()).avatar;
+      const item = wearItem(itemId)!;
+      return api.savePlazaAvatar({
+        ...current,
+        outfit: { ...current.outfit, [item.slot]: itemId },
+      });
+    },
+    onSuccess: (result) => {
+      queryClient.setQueryData(['plaza-avatar'], result);
+      connection.send({ t: 'avatar' });
+      if (state.selfId) state.playEmote(state.selfId, 'spin');
+    },
+  });
   const [promptHidden, setPromptHidden] = useState(promptDismissed);
   // 一覧を開いているあいだは、はじめての案内を引っ込める（スマホでは重なるため）。
   const showPrompt = avatar.data?.saved === false && !promptHidden && panel === null;
@@ -208,6 +249,15 @@ export function PlazaPage() {
                 <Gamepad2 className="size-3.5" aria-hidden />
                 {m.plaza_places()}
               </button>
+              <button
+                type="button"
+                onClick={() => setGiftOpen(true)}
+                data-testid="gift-button"
+                className="flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-1 text-xs text-muted transition-colors hover:bg-sunken/70 hover:text-ink"
+              >
+                <Gift className="size-3.5" aria-hidden />
+                {m.gift_button()}
+              </button>
               <Link
                 to="/plaza/avatar"
                 className="flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-1 text-xs text-muted transition-colors hover:bg-sunken/70 hover:text-ink"
@@ -328,6 +378,56 @@ export function PlazaPage() {
           </div>
         </div>
       )}
+
+      {myGifts[0] && !asking && !revealed && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-[calc(10.5rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-4 md:bottom-24">
+          <div
+            role="alertdialog"
+            aria-label={m.gift_waiting()}
+            data-testid="gift-waiting"
+            className="glass pointer-events-auto flex w-full max-w-sm animate-rise-in items-center gap-3 rounded-[22px] p-3 pl-4"
+          >
+            <span className="grid size-10 shrink-0 animate-bounce-once place-items-center rounded-full bg-accent-soft text-accent">
+              <Gift className="size-5" aria-hidden />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium text-ink">{m.gift_waiting()}</p>
+              <p className="truncate text-xs text-muted">
+                {m.gift_from({ name: myGifts[0].gift.from.name })}
+                {myGifts[0].gift.message && ` 「${myGifts[0].gift.message}」`}
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={openGift.isPending}
+              onClick={() => openGift.mutate(myGifts[0]!)}
+              data-testid="gift-open"
+            >
+              {m.gift_open_here()}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {revealed && (
+        <GiftReveal
+          itemId={revealed.item}
+          from={revealed.from}
+          message={revealed.message}
+          onWear={() => {
+            wear.mutate(revealed.item);
+            setRevealed(null);
+          }}
+          onClose={() => setRevealed(null)}
+        />
+      )}
+
+      <GiftSheet
+        open={giftOpen}
+        onOpenChange={setGiftOpen}
+        online={new Set(online.filter((user) => user.where === 'plaza').map((user) => user.id))}
+      />
 
       {asking && !entering && (
         <PortalDialog

@@ -5,6 +5,7 @@ import {
   glassesColors,
   hairColors,
   skinColors,
+  wearItem,
 } from '@family-tree/plaza';
 import * as THREE from 'three';
 import { drawBrow } from './parts/brows';
@@ -12,6 +13,7 @@ import { type Expression, INK, mix, pair } from './parts/common';
 import {
   beardPresets,
   cheekPresets,
+  eyewearPresets,
   glassesPresets,
   markPresets,
   nosePresets,
@@ -114,14 +116,15 @@ export function drawFacePart(
       return;
     case 'glasses': {
       const frame = glassesColors[p.glassesColor] ?? glassesColors[0];
+      // きせかえのメガネを着ていれば、そちらを描く。
+      const worn = wearItem(config.outfit?.glasses);
       ctx.save();
       ctx.translate(128, layout.eyeY);
       ctx.scale(layout.glassesScale, layout.glassesScale);
       ctx.translate(-128, -layout.eyeY);
-      glassesPresets[p.glasses]?.(ctx, frame, {
-        eyeY: layout.eyeY,
-        eyeGap: layout.eyeGap / layout.glassesScale,
-      });
+      const anchor = { eyeY: layout.eyeY, eyeGap: layout.eyeGap / layout.glassesScale };
+      if (worn && eyewearPresets[worn.style]) eyewearPresets[worn.style]!(ctx, worn, anchor);
+      else glassesPresets[p.glasses]?.(ctx, frame, anchor);
       ctx.restore();
       return;
     }

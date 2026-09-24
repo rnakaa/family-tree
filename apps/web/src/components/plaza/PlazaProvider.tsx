@@ -24,6 +24,12 @@ export interface Invitation {
   room: { id: string; game: GameId };
 }
 
+/** 広場の外にいるときに届いたプレゼントの知らせ。 */
+export interface GiftNotice {
+  key: string;
+  from: { id: string; name: string };
+}
+
 interface PlazaContext {
   state: PlazaState;
   connection: PlazaConnection;
@@ -35,6 +41,8 @@ interface PlazaContext {
   error: { code: RoomError; at: number } | null;
   invitations: Invitation[];
   dismissInvitation: (key: string) => void;
+  giftNotices: GiftNotice[];
+  dismissGiftNotice: (key: string) => void;
   setLocation: (location: PlazaLocation) => void;
   /** 入口から入る：部屋ができたら（入れたら）その部屋を返す。 */
   enterRoom: (game: GameId) => Promise<RoomView>;
@@ -68,6 +76,7 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
   const [game, setGame] = useState<{ room: string; state: unknown } | null>(null);
   const [error, setError] = useState<{ code: RoomError; at: number } | null>(null);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
+  const [giftNotices, setGiftNotices] = useState<GiftNotice[]>([]);
   const [dark, setDark] = useState(false);
   const location = useRef<PlazaLocation>({ kind: 'away' });
   const waiting = useRef<{
@@ -117,6 +126,12 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
           { key: `${message.room.id}-${Date.now()}`, from: message.from, room: message.room },
         ]);
         return;
+      case 'gift-arrived':
+        setGiftNotices((list) => [
+          ...list,
+          { key: `${message.from.id}-${Date.now()}`, from: message.from },
+        ]);
+        return;
       default:
         return;
     }
@@ -140,6 +155,13 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [invitations]);
 
+  // プレゼントの知らせは12秒で消える。
+  useEffect(() => {
+    if (giftNotices.length === 0) return;
+    const timer = setTimeout(() => setGiftNotices((list) => list.slice(1)), 12_000);
+    return () => clearTimeout(timer);
+  }, [giftNotices]);
+
   const value = useMemo<PlazaContext>(
     () => ({
       state,
@@ -153,6 +175,9 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
       invitations,
       dismissInvitation: (key) =>
         setInvitations((list) => list.filter((entry) => entry.key !== key)),
+      giftNotices,
+      dismissGiftNotice: (key) =>
+        setGiftNotices((list) => list.filter((entry) => entry.key !== key)),
       setLocation: (next) => {
         location.current = next;
         if (next.kind !== 'room') {
@@ -179,7 +204,19 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
         }),
       reveal: () => setDark(false),
     }),
-    [state, connection, status, selfId, online, room, game, error, invitations, sendLocation],
+    [
+      state,
+      connection,
+      status,
+      selfId,
+      online,
+      room,
+      game,
+      error,
+      invitations,
+      giftNotices,
+      sendLocation,
+    ],
   );
 
   return (

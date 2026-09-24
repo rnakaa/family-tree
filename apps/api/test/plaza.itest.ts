@@ -2,11 +2,12 @@ import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { PLAZA_WS_PATH, type ServerMessage } from '@family-tree/plaza';
 import { serve } from '@hono/node-server';
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { createApp } from '../src/app.js';
 import { auth } from '../src/auth.js';
-import { closeDb } from '../src/db/index.js';
+import { closeDb, getDb } from '../src/db/index.js';
 import { env } from '../src/env.js';
 import { attachRealtime, type RealtimeHandle } from '../src/realtime/server.js';
 
@@ -27,6 +28,8 @@ async function api(path: string, cookie: string, init: RequestInit = {}): Promis
 }
 
 async function signIn(name: string): Promise<string> {
+  // 何人もログインするので、IP単位の連打よけ（rateLimit）に引っかからないよう数え直す。
+  await getDb().execute(sql`delete from "rateLimit"`);
   const email = `plaza-${randomUUID().slice(0, 8)}@example.com`;
   const password = 'familytree-plaza';
   await auth.api.signUpEmail({ body: { email, password, name, locale: 'ja' } });
@@ -190,5 +193,129 @@ describe('アバターの保存', () => {
   it('ログインしていないと読めない', async () => {
     const response = await app.request('http://localhost/api/v1/plaza/avatar');
     expect(response.status).toBe(401);
+  });
+});
+
+describe('プレゼントときせかえ', () => {
+  /** 名前で、贈れる相手のIDを探す。 */
+  async function idOf(cookie: string, name: string): Promise<string> {
+    const response = await api('/plaza/gift-recipients', cookie);
+    const { people } = (await response.json()) as { people: { id: string; name: string }[] };
+    return people.find((person) => person.name === name)!.id;
+  }
+
+  const gift = (cookie: string, body: object) =>
+    api('/plaza/gifts', cookie, { method: 'POST', body: JSON.stringify(body) });
+
+  it('1日1回だけ贈れる。同じ日の2回目は、同時に押しても断る', async () => {
+    const tag = randomUUID().slice(0, 6);
+    const [giver, receiver] = await Promise.all([signIn(`贈る人${tag}`), signIn(`もらう人${tag}`)]);
+    const to = await idOf(giver, `もらう人${tag}`);
+
+    const before = await (await api('/plaza/wardrobe', giver)).json();
+    expect(before.today.sent).toBeNull();
+
+    const first = await gift(giver, { to, item: 'straw-hat', message: 'おめでとう！' });
+    expect(first.status).toBe(201);
+    const second = await gift(giver, { to, item: 'tee-coral' });
+    expect(second.status).toBe(409);
+    expect((await second.json()).error.code).toBe('gift_limit');
+
+    const after = await (await api('/plaza/wardrobe', giver)).json();
+    expect(after.today.sent.to.id).toBe(to);
+    expect(new Date(after.today.resetAt).getTime()).toBeGreaterThan(Date.now());
+
+    // 同時に2つ送っても、通るのは1つだけ（DBの一意制約）。
+    const racer = await signIn(`急ぐ人${tag}`);
+    const results = await Promise.all([
+      gift(racer, { to, item: 'straw-hat' }),
+      gift(racer, { to, item: 'tee-coral' }),
+    ]);
+    expect(results.map((response) => response.status).sort()).toEqual([201, 409]);
+    expect((await (await api('/plaza/wardrobe', receiver)).json()).inbox).toHaveLength(2);
+  });
+
+  it('自分あて・レア・知らない品物・知らない相手には贈れない', async () => {
+    const tag = randomUUID().slice(0, 6);
+    const giver = await signIn(`試す人${tag}`);
+    await signIn(`相手${tag}`);
+    const to = await idOf(giver, `相手${tag}`);
+    const selfId = (await (await open({ origin, cookie: giver })).next('hello')).self;
+    expect((await gift(giver, { to: selfId, item: 'straw-hat' })).status).toBe(400);
+    expect((await gift(giver, { to, item: 'crown-gold' })).status).toBe(422);
+    expect((await gift(giver, { to, item: 'nope' })).status).toBe(422);
+    expect((await gift(giver, { to: 'someone-else', item: 'straw-hat' })).status).toBe(404);
+    // 断られた分は数えない。
+    expect((await gift(giver, { to, item: 'straw-hat' })).status).toBe(201);
+  });
+
+  it('開けると中身がクローゼットに入り、着られる。持っていない服は着られない', async () => {
+    const tag = randomUUID().slice(0, 6);
+    const [giver, receiver] = await Promise.all([signIn(`あげる${tag}`), signIn(`うけとる${tag}`)]);
+    await gift(giver, { to: await idOf(giver, `うけとる${tag}`), item: 'ribbon-pink' });
+
+    const wardrobe = await (await api('/plaza/wardrobe', receiver)).json();
+    expect(wardrobe.owned).not.toContain('ribbon-pink');
+    const [pending] = wardrobe.inbox;
+    expect(pending.from.name).toBe(`あげる${tag}`);
+    expect(pending).not.toHaveProperty('item');
+
+    // ほかの人は開けられない。
+    expect((await api(`/plaza/gifts/${pending.id}/open`, giver, { method: 'POST' })).status).toBe(
+      404,
+    );
+    const opened = await api(`/plaza/gifts/${pending.id}/open`, receiver, { method: 'POST' });
+    expect(await opened.json()).toEqual({ item: 'ribbon-pink' });
+
+    const after = await (await api('/plaza/wardrobe', receiver)).json();
+    expect(after.owned).toContain('ribbon-pink');
+    expect(after.inbox).toHaveLength(0);
+
+    const saved = await api('/plaza/avatar', receiver, {
+      method: 'PUT',
+      body: JSON.stringify({ parts: {}, outfit: { hat: 'ribbon-pink', accessory: 'wings-angel' } }),
+    });
+    const { avatar } = await saved.json();
+    expect(avatar.outfit.hat).toBe('ribbon-pink');
+    expect(avatar.outfit.accessory).toBeNull();
+  });
+
+  it('広場にいる相手には、その場で箱が落ち、開けると中身がみんなに見える', async () => {
+    const tag = randomUUID().slice(0, 6);
+    const [giver, receiver] = await Promise.all([signIn(`サンタ${tag}`), signIn(`こども${tag}`)]);
+    const a = await open({ origin, cookie: giver });
+    const b = await open({ origin, cookie: receiver });
+    const bId = (await b.next('hello')).self;
+    await a.next('hello');
+    a.socket.send(JSON.stringify({ t: 'where', where: 'plaza' }));
+    b.socket.send(JSON.stringify({ t: 'where', where: 'plaza' }));
+    await a.next('welcome');
+    await b.next('welcome');
+
+    const response = await gift(giver, { to: bId, item: 'party-hat', message: 'やあ' });
+    const { gift: sent } = await response.json();
+    const [dropA, dropB] = await Promise.all([a.next('gift-drop'), b.next('gift-drop')]);
+    expect(dropB.gift).toEqual({ id: sent.id, from: sent.from, to: bId, message: 'やあ' });
+    expect(dropA.gift.id).toBe(sent.id);
+    expect(dropA.landed).toBe(false);
+
+    await api(`/plaza/gifts/${sent.id}/open`, receiver, { method: 'POST' });
+    const [openA, openB] = await Promise.all([a.next('gift-open'), b.next('gift-open')]);
+    expect(openA.item).toBe('party-hat');
+    expect(openB.to).toBe(bId);
+    a.socket.close();
+    b.socket.close();
+  });
+
+  it('広場にいなかった人には、次に広場へ来たときに落ちてくる', async () => {
+    const tag = randomUUID().slice(0, 6);
+    const [giver, receiver] = await Promise.all([signIn(`るす${tag}`), signIn(`あとで${tag}`)]);
+    await gift(giver, { to: await idOf(giver, `あとで${tag}`), item: 'scarf-mustard' });
+    const b = await open({ origin, cookie: receiver });
+    await b.next('hello');
+    b.socket.send(JSON.stringify({ t: 'where', where: 'plaza' }));
+    const drop = await b.next('gift-drop');
+    expect(drop.gift.from.name).toBe(`るす${tag}`);
+    b.socket.close();
   });
 });

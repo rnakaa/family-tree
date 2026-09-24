@@ -13,6 +13,7 @@ import type { PlazaPalette } from './palette';
 import type { QualitySettings } from './quality';
 import { MAX_PUSHERS, windUniforms } from './wind';
 import { Fountain } from './world/Fountain';
+import { GiftBoxes } from './world/GiftBoxes';
 import { Ground } from './world/Ground';
 import { Meadow } from './world/Meadow';
 import { PlazaSquare } from './world/PlazaSquare';
@@ -152,6 +153,7 @@ export function PlazaScene({
       <Portals palette={palette} state={state} />
       {onNearPortal && <PortalWatcher state={state} onNear={onNearPortal} />}
       <TargetMarker state={state} />
+      <GiftBoxes state={state} />
       <DustProvider>
         <Interpolator state={state} />
         <LocalPlayer state={state} connection={connection} view={view} />

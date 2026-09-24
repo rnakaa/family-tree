@@ -7,6 +7,7 @@ import {
   RUN_SPEED,
   skinColors,
   WALK_SPEED,
+  wearItem,
 } from '@family-tree/plaza';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
@@ -18,6 +19,8 @@ import { blobShadowTexture, type Expression, FaceCanvas } from './face';
 import { hairAsset } from './hair';
 import { HEAD_RADIUS, headGeometry, headScale } from './head';
 import { damp, dampAngle, shortestAngle, spring, stepSpring } from './motion';
+import { clothMaterial, disposeCloth } from './wear/materials';
+import { AccessoryModel, HatModel, SkirtModel } from './wear/Wear';
 
 const PANTS = '#4d5673';
 
@@ -153,11 +156,25 @@ export function Avatar({
   const clothes = avatarColor(config);
   const scale = bodyScale(config);
 
-  const materials = useMemo(
-    () => ({
-      body: toon(clothes),
+  const outfit = config.outfit;
+  const topId = outfit?.top ?? null;
+  const bottomId = outfit?.bottom ?? null;
+  const bottomItem = wearItem(bottomId);
+  const hatItem = wearItem(outfit?.hat);
+  const accessoryItem = wearItem(outfit?.accessory);
+  // スカートのときは、足はタイツの色。
+  const skirted = bottomItem?.style === 'skirt' || bottomItem?.style === 'tutu';
+
+  const materials = useMemo(() => {
+    const bottom = wearItem(bottomId);
+    const legs =
+      bottom?.style === 'skirt' || bottom?.style === 'tutu'
+        ? toon(bottom.accent ?? PANTS)
+        : clothMaterial(bottom, PANTS);
+    return {
+      body: clothMaterial(wearItem(topId), clothes),
       skin: toon(skin),
-      pants: toon(PANTS),
+      pants: legs,
       hair: toon(hairColor, { side: THREE.DoubleSide }),
       shadow: new THREE.MeshBasicMaterial({
         map: blobShadowTexture(),
@@ -170,12 +187,15 @@ export function Avatar({
         opacity: 0.7,
         depthWrite: false,
       }),
-    }),
-    [clothes, skin, hairColor],
-  );
+    };
+  }, [clothes, skin, hairColor, topId, bottomId]);
   useEffect(
     () => () => {
-      for (const material of Object.values(materials)) material.dispose();
+      disposeCloth(materials.body);
+      disposeCloth(materials.pants);
+      for (const material of [materials.skin, materials.hair, materials.shadow, materials.ring]) {
+        material.dispose();
+      }
     },
     [materials],
   );
@@ -508,6 +528,8 @@ export function Avatar({
               <mesh geometry={footGeometry} material={materials.pants} />
             </group>
             <mesh geometry={torsoGeometry} material={materials.body} />
+            {bottomItem && skirted && <SkirtModel item={bottomItem} />}
+            {accessoryItem && <AccessoryModel item={accessoryItem} />}
             <group ref={armL} position={[0.235, 0.7, 0]}>
               <mesh geometry={armGeometry} material={materials.body} />
               <mesh geometry={handGeometry} material={materials.skin} />
@@ -524,6 +546,7 @@ export function Avatar({
               <group scale={hairScale}>
                 {hair.geometry && <mesh geometry={hair.geometry} material={materials.hair} />}
               </group>
+              {hatItem && <HatModel item={hatItem} scale={hairScale} />}
             </group>
           </group>
         </group>

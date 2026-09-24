@@ -6,6 +6,8 @@ import { auth, trustedOrigins } from '../auth.js';
 import { getDb } from '../db/index.js';
 import { logger } from '../logger.js';
 import { loadAvatar } from '../services/plaza.js';
+import { subscribe } from '../services/plaza-events.js';
+import { unopenedGifts } from '../services/wardrobe.js';
 import { createGameSession } from './games.js';
 import { PlazaHub, type PlazaUser } from './hub.js';
 
@@ -56,7 +58,9 @@ export function attachRealtime(
   hub = new PlazaHub({
     loadAvatar: async (userId) => (await loadAvatar(getDb(), userId)).avatar,
     createSession: createGameSession,
+    pendingGifts: (userId) => unopenedGifts(getDb(), userId),
   }),
+  events: typeof subscribe | null = subscribe,
 ): RealtimeHandle {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD });
   const alive = new WeakMap<WebSocket, boolean>();
@@ -93,6 +97,14 @@ export function attachRealtime(
     });
   });
 
+  // API からの知らせ（プレゼントなど）を受け取る。
+  const listening = events
+    ? events((event) => hub.onEvent(event)).catch((error) => {
+        logger.warn({ err: error }, 'ひろばの知らせを受け取れません');
+        return null;
+      })
+    : Promise.resolve(null);
+
   const heartbeat = setInterval(() => {
     for (const ws of wss.clients) {
       if (!alive.get(ws)) {
@@ -107,11 +119,12 @@ export function attachRealtime(
 
   return {
     hub,
-    close: () =>
-      new Promise((resolve) => {
-        clearInterval(heartbeat);
-        hub.close();
-        wss.close(() => resolve());
-      }),
+    close: async () => {
+      clearInterval(heartbeat);
+      const stop = await listening;
+      await stop?.().catch(() => undefined);
+      hub.close();
+      await new Promise<void>((resolve) => wss.close(() => resolve()));
+    },
   };
 }

@@ -1,4 +1,4 @@
-import type { AvatarConfig } from '@family-tree/plaza';
+import type { AvatarConfig, GiftDrop } from '@family-tree/plaza';
 import type {
   Answer,
   AuditEntry,
@@ -522,4 +522,18 @@ export const api = {
       method: 'PUT',
       body: json(avatar),
     }),
+  plazaWardrobe: () => request<PlazaWardrobe>('/plaza/wardrobe'),
+  giftRecipients: () =>
+    request<{ people: { id: string; name: string }[] }>('/plaza/gift-recipients'),
+  sendGift: (input: { to: string; item: string; message: string }) =>
+    request<{ gift: GiftDrop }>('/plaza/gifts', { method: 'POST', body: json(input) }),
+  openGift: (id: string) =>
+    request<{ item: string }>(`/plaza/gifts/${id}/open`, { method: 'POST' }),
 };
+
+/** 持っている服と、今日のプレゼント（rnakaa/family-tree#8）。 */
+export interface PlazaWardrobe {
+  owned: string[];
+  today: { sent: { to: { id: string; name: string }; itemId: string } | null; resetAt: string };
+  inbox: GiftDrop[];
+}

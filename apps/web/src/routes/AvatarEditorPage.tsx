@@ -10,18 +10,24 @@ import {
   type PartKey,
   partCounts,
   randomAvatar,
+  type Slot,
   skinColors,
+  slots,
+  starterItems,
+  wearItem,
 } from '@family-tree/plaza';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate } from '@tanstack/react-router';
-import { ArrowLeft, Dices, PersonStanding, RotateCcw, Scissors, Smile } from 'lucide-react';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
+import { ArrowLeft, Dices, PersonStanding, RotateCcw, Scissors, Shirt, Smile } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { EmoteSignal } from '@/components/plaza/avatar/Avatar';
 import type { FacePart } from '@/components/plaza/avatar/face';
 import { AvatarPreview, type PreviewFocus } from '@/components/plaza/editor/AvatarPreview';
 import { drawThumbnail, renderHeadThumbnails } from '@/components/plaza/editor/thumbnails';
 import { usePlaza } from '@/components/plaza/PlazaProvider';
+import { ClosetSlot, GiftInbox } from '@/components/plaza/ui/Closet';
 import { emoteLabel } from '@/components/plaza/ui/EmoteBar';
+import { GiftReveal } from '@/components/plaza/ui/GiftReveal';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/misc';
 import { api } from '@/lib/api';
@@ -33,7 +39,9 @@ type Section =
   | { kind: 'head'; key: 'hair' | 'face'; label: () => string }
   | { kind: 'swatch'; key: PartKey; colors: readonly string[]; label: () => string }
   | { kind: 'adjust'; keys: AdjustKey[] }
-  | { kind: 'body' };
+  | { kind: 'body' }
+  | { kind: 'inbox' }
+  | { kind: 'closet'; slot: Slot };
 
 interface Category {
   id: string;
@@ -140,6 +148,13 @@ const categories: Category[] = [
       { kind: 'body' },
       { kind: 'swatch', key: 'color', colors: clothesColors, label: m.avatar_color },
     ],
+  },
+  {
+    id: 'closet',
+    label: m.avatar_tab_closet,
+    focus: 'body',
+    thumb: <Shirt />,
+    sections: [{ kind: 'inbox' }, ...slots.map((slot) => ({ kind: 'closet' as const, slot }))],
   },
 ];
 
@@ -384,8 +399,26 @@ export function AvatarEditorPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const saved = useQuery({ queryKey: ['plaza-avatar'], queryFn: api.plazaAvatar });
+  const wardrobe = useQuery({ queryKey: ['plaza-wardrobe'], queryFn: api.plazaWardrobe });
+  const search = useSearch({ strict: false }) as { tab?: string };
   const [draft, setDraft] = useState<AvatarConfig | null>(null);
-  const [categoryId, setCategoryId] = useState('face');
+  const [categoryId, setCategoryId] = useState(() =>
+    categories.some((entry) => entry.id === search.tab) ? search.tab! : 'face',
+  );
+  const [revealed, setRevealed] = useState<{
+    item: string;
+    from: string;
+    message: string;
+  } | null>(null);
+  const openGift = useMutation({
+    mutationFn: (gift: { id: string; from: string; message: string }) =>
+      api.openGift(gift.id).then((result) => ({ ...gift, item: result.item })),
+    onSuccess: (result) => {
+      setRevealed(result);
+      react('jump');
+      void queryClient.invalidateQueries({ queryKey: ['plaza-wardrobe'] });
+    },
+  });
   const [emote, setEmote] = useState<EmoteSignal | undefined>(undefined);
   const category = categories.find((entry) => entry.id === categoryId) ?? categories[0]!;
   const { connection, setLocation } = usePlaza();
@@ -403,6 +436,15 @@ export function AvatarEditorPage() {
   const update = (next: AvatarConfig, reaction: Emote | null = 'nod') => {
     setDraft(next);
     if (reaction && Math.random() < 0.55) react(reaction);
+  };
+
+  /** もらった服を、その場で着てみる（保存はいつもの「保存」で）。 */
+  const wearNow = (itemId: string) => {
+    const item = wearItem(itemId);
+    if (!item || !draft) return;
+    setDraft({ ...draft, outfit: { ...draft.outfit, [item.slot]: item.id } });
+    setCategoryId('closet');
+    react('spin');
   };
 
   const save = useMutation({
@@ -498,7 +540,7 @@ export function AvatarEditorPage() {
         <div className="scroll-quiet min-h-0 flex-1 overflow-y-auto px-4 pb-40 md:pb-28">
           {category.sections.map((section) => (
             <div
-              key={`${category.id}-${section.kind}-${'key' in section ? section.key : ''}`}
+              key={`${category.id}-${section.kind}-${'key' in section ? section.key : 'slot' in section ? section.slot : ''}`}
               className="mb-6"
             >
               {'label' in section && (
@@ -543,6 +585,28 @@ export function AvatarEditorPage() {
                     />
                   ))}
                 </div>
+              )}
+              {section.kind === 'inbox' && (
+                <GiftInbox
+                  gifts={wardrobe.data?.inbox ?? []}
+                  opening={openGift.isPending ? 'opening' : null}
+                  onOpen={(id) => {
+                    const gift = wardrobe.data?.inbox.find((entry) => entry.id === id);
+                    if (gift) {
+                      openGift.mutate({ id, from: gift.from.name, message: gift.message });
+                    }
+                  }}
+                />
+              )}
+              {section.kind === 'closet' && (
+                <ClosetSlot
+                  slot={section.slot}
+                  owned={wardrobe.data?.owned ?? starterItems}
+                  worn={draft.outfit[section.slot]}
+                  onWear={(id) =>
+                    update({ ...draft, outfit: { ...draft.outfit, [section.slot]: id } }, 'spin')
+                  }
+                />
               )}
               {section.kind === 'body' && (
                 <div className="flex flex-col gap-3 rounded-[16px] bg-sunken/60 p-3.5">
@@ -592,6 +656,18 @@ export function AvatarEditorPage() {
           </Button>
         </footer>
       </section>
+      {revealed && (
+        <GiftReveal
+          itemId={revealed.item}
+          from={revealed.from}
+          message={revealed.message}
+          onWear={() => {
+            wearNow(revealed.item);
+            setRevealed(null);
+          }}
+          onClose={() => setRevealed(null)}
+        />
+      )}
     </div>
   );
 }

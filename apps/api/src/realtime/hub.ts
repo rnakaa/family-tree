@@ -5,6 +5,7 @@ import {
   CloseCode,
   defaultAvatar,
   type GameId,
+  type GiftDrop,
   gameRules,
   type MoveMode,
   newRoomId,
@@ -26,6 +27,7 @@ import {
   TICK_MS,
 } from '@family-tree/plaza';
 import { parseClientMessage } from '@family-tree/plaza/server';
+import type { PlazaEvent } from '../services/plaza-events.js';
 import { type GameSession, noGames, type SessionContext, type SessionFactory } from './games.js';
 
 /** 1本の接続。WebSocket でもテスト用の偽物でもよい。 */
@@ -99,6 +101,8 @@ export interface HubOptions {
   createSession?: SessionFactory;
   /** ゲームの景品などを残す。 */
   reward?: SessionContext['reward'];
+  /** まだ開けていないプレゼント（広場に来たら足元に落とす）。 */
+  pendingGifts?: (userId: string) => Promise<GiftDrop[]>;
 }
 
 function normalizeAngle(value: number): number {
@@ -123,6 +127,9 @@ export class PlazaHub {
   private readonly loadAvatar: ((userId: string) => Promise<AvatarConfig>) | null;
   private readonly createSession: SessionFactory;
   private readonly reward: SessionContext['reward'];
+  private readonly pendingGifts: HubOptions['pendingGifts'];
+  /** 広場に落ちていて、まだ開けられていないプレゼントの箱。 */
+  private readonly drops = new Map<string, GiftDrop>();
 
   constructor(options: HubOptions = {}) {
     this.now = options.now ?? Date.now;
@@ -130,6 +137,7 @@ export class PlazaHub {
     this.loadAvatar = options.loadAvatar ?? null;
     this.createSession = options.createSession ?? noGames;
     this.reward = options.reward;
+    this.pendingGifts = options.pendingGifts;
     const tickMs = options.tickMs ?? TICK_MS;
     this.timer = tickMs > 0 ? setInterval(() => this.tick(), tickMs) : null;
     this.timer?.unref?.();
@@ -298,6 +306,49 @@ export class PlazaHub {
       { t: 'join', player: member.info, pose: this.pose(member) },
       member.info.id,
     );
+    // 広場に落ちている箱を見せ、まだ開けていない自分あてのプレゼントを足元に落とす。
+    for (const gift of this.drops.values()) {
+      this.sendTo(member.peer, { t: 'gift-drop', gift, landed: true });
+    }
+    void this.dropPending(member);
+  }
+
+  private async dropPending(member: Member): Promise<void> {
+    if (!this.pendingGifts) return;
+    const gifts = await this.pendingGifts(member.info.id).catch(() => []);
+    // 読み込んでいるあいだに広場を離れた・入れ替わったなら落とさない。
+    if (this.members.get(member.info.id) !== member || member.where.kind !== 'plaza') return;
+    for (const gift of gifts) {
+      if (!this.drops.has(gift.id)) this.dropGift(gift, false);
+    }
+  }
+
+  private dropGift(gift: GiftDrop, landed: boolean): void {
+    this.drops.set(gift.id, gift);
+    this.broadcastPlaza({ t: 'gift-drop', gift, landed });
+  }
+
+  /** API（別のプロセスのこともある）からの知らせ。 */
+  onEvent(event: PlazaEvent): void {
+    switch (event.kind) {
+      case 'gift-sent': {
+        const target = this.members.get(event.gift.to);
+        if (!target) return;
+        if (target.where.kind === 'plaza') this.dropGift(event.gift, false);
+        else this.sendTo(target.peer, { t: 'gift-arrived', from: event.gift.from });
+        return;
+      }
+      case 'gift-opened': {
+        const dropped = this.drops.delete(event.id);
+        const target = this.members.get(event.to);
+        if (dropped || target?.where.kind === 'plaza') {
+          this.broadcastPlaza({ t: 'gift-open', id: event.id, to: event.to, item: event.item });
+        }
+        return;
+      }
+      case 'item-granted':
+        return;
+    }
   }
 
   /** いまいる場所（ひろば・部屋）から出る。 */
@@ -305,6 +356,10 @@ export class PlazaHub {
     const where = member.where;
     member.where = { kind: 'away' };
     if (where.kind === 'plaza') {
+      // その人の箱は一緒に消える（また広場に来たら落ちてくる）。
+      for (const [id, gift] of this.drops) {
+        if (gift.to === member.info.id) this.drops.delete(id);
+      }
       this.broadcastPlaza({ t: 'leave', id: member.info.id });
     } else if (where.kind === 'room') {
       const room = this.rooms.get(where.roomId);

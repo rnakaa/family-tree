@@ -1,4 +1,5 @@
 import { seededRandom } from './random.js';
+import { emptyOutfit, normalizeOutfit, type Outfit } from './wardrobe.js';
 
 /**
  * アバターの見た目。パーツは番号で持ち、形や色は画面の側が番号から描く。
@@ -61,6 +62,8 @@ export interface AvatarConfig {
   adjust: Record<AdjustKey, number>;
   /** 背の高さと体つき（0〜100）。 */
   body: { height: number; build: number };
+  /** 着ているもの（きせかえ M7）。 */
+  outfit: Outfit;
 }
 
 export const skinColors = [
@@ -171,6 +174,7 @@ export function randomAvatar(random: () => number = Math.random): AvatarConfig {
     parts,
     adjust: zeros(adjustKeys),
     body: { height: 35 + Math.floor(random() * 30), build: 35 + Math.floor(random() * 30) },
+    outfit: emptyOutfit(),
   };
 }
 
@@ -204,6 +208,7 @@ export function normalizeAvatar(input: unknown, fallback?: AvatarConfig): Avatar
     parts?: Record<string, unknown>;
     adjust?: Record<string, unknown>;
     body?: Record<string, unknown>;
+    outfit?: unknown;
   };
   const parts = zeros(partKeys);
   for (const key of partKeys) {
@@ -221,10 +226,11 @@ export function normalizeAvatar(input: unknown, fallback?: AvatarConfig): Avatar
       height: clampInt(source.body?.height, 0, 100, base.body.height),
       build: clampInt(source.body?.build, 0, 100, base.body.build),
     },
+    outfit: source.outfit === undefined ? { ...base.outfit } : normalizeOutfit(source.outfit),
   };
 }
 
 /** 見た目が同じかどうか（描き直しを省くのに使う）。 */
 export function avatarKey(config: AvatarConfig): string {
-  return JSON.stringify([config.parts, config.adjust, config.body]);
+  return JSON.stringify([config.parts, config.adjust, config.body, config.outfit]);
 }

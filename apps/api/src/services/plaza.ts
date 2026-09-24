@@ -1,6 +1,7 @@
-import { type AvatarConfig, defaultAvatar, normalizeAvatar } from '@family-tree/plaza';
+import { type AvatarConfig, defaultAvatar, keepOwned, normalizeAvatar } from '@family-tree/plaza';
 import { eq } from 'drizzle-orm';
 import { type Database, schema } from '../db/index.js';
+import { ownedItems } from './wardrobe.js';
 
 /** 保存したアバター。まだなければ、その人らしい既定の顔を返す。 */
 export async function loadAvatar(
@@ -23,7 +24,12 @@ export async function saveAvatar(
   userId: string,
   input: unknown,
 ): Promise<AvatarConfig> {
-  const avatar = normalizeAvatar(input, defaultAvatar(userId));
+  const normalized = normalizeAvatar(input, defaultAvatar(userId));
+  // 持っていない服は着られない。
+  const avatar = {
+    ...normalized,
+    outfit: keepOwned(normalized.outfit, await ownedItems(db, userId)),
+  };
   await db
     .insert(schema.plazaAvatars)
     .values({ userId, config: avatar })

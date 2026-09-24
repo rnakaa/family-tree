@@ -1,6 +1,6 @@
 import { avatarColor, type GameId } from '@family-tree/plaza';
 import { Outlet, useNavigate } from '@tanstack/react-router';
-import { Mail, X } from 'lucide-react';
+import { Gift, Mail, X } from 'lucide-react';
 import { PlazaProvider, usePlaza } from '@/components/plaza/PlazaProvider';
 import { Button } from '@/components/ui/button';
 import * as m from '@/paraglide/messages.js';
@@ -13,12 +13,39 @@ export const gameName: Record<GameId, () => string> = {
 
 /** 招待の知らせ（どの画面にいても、上に出る）。 */
 function Invitations() {
-  const { invitations, dismissInvitation, online, cover, room } = usePlaza();
+  const { invitations, dismissInvitation, online, cover, room, giftNotices, dismissGiftNotice } =
+    usePlaza();
   const navigate = useNavigate();
   const visible = invitations.filter((entry) => entry.room.id !== room?.id);
-  if (visible.length === 0) return null;
+  if (visible.length === 0 && giftNotices.length === 0) return null;
   return (
     <div className="pointer-events-none fixed inset-x-0 top-[max(0.75rem,env(safe-area-inset-top))] z-[65] flex flex-col items-center gap-2 px-3 md:top-20">
+      {giftNotices.map((notice) => (
+        <div
+          key={notice.key}
+          role="status"
+          data-testid="gift-notice"
+          className="glass pointer-events-auto flex w-full max-w-md animate-rise-in items-center gap-3 rounded-[20px] p-3 pl-4"
+        >
+          <span
+            className="grid size-9 shrink-0 place-items-center rounded-full bg-accent-soft text-accent"
+            aria-hidden
+          >
+            <Gift className="size-4" />
+          </span>
+          <p className="min-w-0 flex-1 text-sm leading-snug text-ink">
+            {m.gift_arrived({ name: notice.from.name })}
+          </p>
+          <button
+            type="button"
+            onClick={() => dismissGiftNotice(notice.key)}
+            aria-label={m.close()}
+            className="grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-sunken/70 hover:text-ink"
+          >
+            <X className="size-4" aria-hidden />
+          </button>
+        </div>
+      ))}
       {visible.map((invitation) => {
         const from = online.find((user) => user.id === invitation.from.id);
         return (

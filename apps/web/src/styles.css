@@ -74,6 +74,7 @@
   --animate-panel-in: panel-in 380ms var(--ease-out-expo) both;
   --animate-shimmer: shimmer 1.6s linear infinite;
   --animate-pulse-ring: pulse-ring 2.4s var(--ease-out-expo) infinite;
+  --animate-bounce-once: bounce-once 900ms var(--ease-spring) both;
 
   @keyframes fade-in {
     from {
@@ -516,6 +517,45 @@
 }
 :root[data-theme="dark"] .plaza-page {
   background: #2b3160;
+}
+/* プレゼントを開けたときの紙吹雪。 */
+.gift-confetti {
+  position: absolute;
+  top: -12px;
+  width: 8px;
+  height: 12px;
+  border-radius: 2px;
+  opacity: 0;
+  animation: confetti-fall 1.8s var(--ease-out-expo) forwards;
+}
+@keyframes confetti-fall {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--drift), 420px, 0) rotate(var(--spin));
+  }
+}
+@keyframes bounce-once {
+  0% {
+    transform: scale(0.3) translateY(30px);
+  }
+  55% {
+    transform: scale(1.12) translateY(-8px);
+  }
+  75% {
+    transform: scale(0.96) translateY(0);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gift-confetti {
+    display: none;
+  }
 }
 /* ゲームの部屋。ゲームごとに空気を変える。 */
 .room-page {

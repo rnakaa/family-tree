@@ -37,7 +37,7 @@ describe('アバターの番号', () => {
     expect(avatar.parts.hair).toBe(3);
     expect(avatar.parts.eyes).toBe(fallback.parts.eyes);
     expect(Object.keys(avatar.parts).sort()).toEqual([...partKeys].sort());
-    expect(Object.keys(avatar)).toEqual(['version', 'parts', 'adjust', 'body']);
+    expect(Object.keys(avatar)).toEqual(['version', 'parts', 'adjust', 'body', 'outfit']);
   });
 
   it('以前の形（体の色だけ）や壊れた値でも受け付ける', () => {

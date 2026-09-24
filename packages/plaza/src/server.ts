@@ -49,4 +49,12 @@ export const avatarInputSchema = z.object({
   parts: z.record(z.string(), z.number()),
   adjust: z.record(z.string(), z.number()).optional(),
   body: z.object({ height: z.number(), build: z.number() }).partial().optional(),
+  outfit: z.record(z.string(), z.string().max(40).nullable()).optional(),
+});
+
+/** プレゼントを贈る（HTTP）。ひとことは整えてから保存する。 */
+export const giftInputSchema = z.object({
+  to: z.string().min(1).max(64),
+  item: z.string().min(1).max(40),
+  message: z.string().max(200).optional(),
 });
