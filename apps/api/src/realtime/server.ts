@@ -6,6 +6,7 @@ import { auth, trustedOrigins } from '../auth.js';
 import { getDb } from '../db/index.js';
 import { logger } from '../logger.js';
 import { loadAvatar } from '../services/plaza.js';
+import { createGameSession } from './games.js';
 import { PlazaHub, type PlazaUser } from './hub.js';
 
 /** 接続が生きているかを確かめる間隔。スマホの回線が黙って切れたときに気づくため。 */
@@ -54,6 +55,7 @@ export function attachRealtime(
   server: Server,
   hub = new PlazaHub({
     loadAvatar: async (userId) => (await loadAvatar(getDb(), userId)).avatar,
+    createSession: createGameSession,
   }),
 ): RealtimeHandle {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD });

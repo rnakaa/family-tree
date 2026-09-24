@@ -31,16 +31,22 @@ class FakePeer implements Peer {
 /** 遊ぶたびに「動いた回数」を数えるだけのゲーム。 */
 function countingGame(): GameSession & { left: string[] } {
   let moves = 0;
+  let finished = false;
   const left: string[] = [];
   return {
     left,
     view: () => ({ moves }),
     act: (_user, action) => {
+      if (action.type === 'finish') {
+        finished = true;
+        return true;
+      }
       if (action.type !== 'move') return false;
       moves++;
       return true;
     },
     leave: (user) => left.push(user),
+    over: () => finished,
   };
 }
 
@@ -400,5 +406,51 @@ describe('部屋', () => {
     // 遊んでいる人が出ると、ゲームに伝える。
     send(hub, bob, b, { t: 'room-leave' });
     expect(sessions[0]!.left).toEqual(['bob']);
+  });
+
+  it('勝ち負けがつくまでは、もう一回も待合へ戻るもできない', () => {
+    const { hub, sessions } = setup({ games: true });
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    send(hub, alice, a, { t: 'room-enter', game: 'checkers' });
+    const id = a.last('room')!.room.id;
+    send(hub, bob, b, { t: 'room-enter', game: 'checkers', room: id });
+    send(hub, alice, a, { t: 'room-start' });
+    send(hub, alice, a, { t: 'game', action: { type: 'rematch' } });
+    expect(sessions).toHaveLength(1);
+    expect(a.last('room')!.room.state).toBe('playing');
+
+    send(hub, bob, b, { t: 'game', action: { type: 'finish' } });
+    // 主でなければ選べない。
+    send(hub, bob, b, { t: 'game', action: { type: 'rematch' } });
+    expect(sessions).toHaveLength(1);
+    send(hub, alice, a, { t: 'game', action: { type: 'rematch' } });
+    expect(sessions).toHaveLength(2);
+    expect(b.last('room')!.room.state).toBe('playing');
+
+    send(hub, alice, a, { t: 'game', action: { type: 'finish' } });
+    send(hub, alice, a, { t: 'game', action: { type: 'lobby' } });
+    expect(b.last('room')!.room.state).toBe('lobby');
+  });
+
+  it('待合へ戻ると、見ていた人が遊ぶ枠へくり上がる', () => {
+    const { hub } = setup({ games: true });
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    const c = enter(hub, carol);
+    send(hub, alice, a, { t: 'room-enter', game: 'checkers' });
+    const id = a.last('room')!.room.id;
+    send(hub, bob, b, { t: 'room-enter', game: 'checkers', room: id });
+    send(hub, alice, a, { t: 'room-start' });
+    send(hub, carol, c, { t: 'room-enter', game: 'checkers', room: id });
+    expect(c.last('room')!.room.members.find((m) => m.id === 'carol')?.role).toBe('spectator');
+    // 遊んでいた人が抜けても、見ていた人はゲームの途中には入らない。
+    send(hub, bob, b, { t: 'room-leave' });
+    expect(c.last('room')!.room.members.find((m) => m.id === 'carol')?.role).toBe('spectator');
+    send(hub, alice, a, { t: 'game', action: { type: 'finish' } });
+    send(hub, alice, a, { t: 'game', action: { type: 'lobby' } });
+    const room = c.last('room')!.room;
+    expect(room.state).toBe('lobby');
+    expect(room.members.find((m) => m.id === 'carol')?.role).toBe('player');
   });
 });

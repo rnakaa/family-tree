@@ -450,15 +450,17 @@ export class PlazaHub {
       return;
     }
     if (room.host === userId) room.host = room.members[0]!;
-    // 待合なら、あいた遊ぶ枠を見る人がくり上がって埋める。
-    if (room.state === 'lobby') {
-      for (const id of room.members) {
-        if (this.playerCount(room) >= gameRules[room.game].maxPlayers) break;
-        if (room.roles.get(id) === 'spectator') room.roles.set(id, 'player');
-      }
-    }
+    if (room.state === 'lobby') this.fillSeats(room);
     this.broadcastRoom(room);
     if (room.session) this.broadcastGame(room);
+  }
+
+  /** 待合で、あいた遊ぶ枠を見る人がくり上がって埋める。 */
+  private fillSeats(room: Room): void {
+    for (const id of room.members) {
+      if (this.playerCount(room) >= gameRules[room.game].maxPlayers) break;
+      if (room.roles.get(id) === 'spectator') room.roles.set(id, 'player');
+    }
   }
 
   private startGame(member: Member): void {
@@ -497,13 +499,19 @@ export class PlazaHub {
   private play(member: Member, action: Record<string, unknown>): void {
     const room = this.roomOf(member);
     if (!room?.session) return;
-    // もう一回：終わったゲームを片付けて、待合へ戻す。
-    if (action.type === 'rematch') {
-      if (room.host !== member.info.id) return;
+    // もう一回・待合へ戻る：勝ち負けがついたゲームを片付ける（ホストだけ）。
+    if (action.type === 'rematch' || action.type === 'lobby') {
+      if (room.host !== member.info.id || room.session.over?.() === false) return;
       room.session = null;
       room.state = 'lobby';
-      this.broadcastRoom(room);
-      this.startGame(member);
+      this.fillSeats(room);
+      if (action.type === 'rematch') {
+        this.startGame(member);
+        // 人数が足りずに始まらなかったときも、待合になったことは知らせる。
+        if (room.state === 'lobby') this.broadcastRoom(room);
+      } else {
+        this.broadcastRoom(room);
+      }
       return;
     }
     if (room.session.act(member.info.id, action)) this.broadcastGame(room);

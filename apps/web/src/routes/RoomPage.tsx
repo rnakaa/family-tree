@@ -16,6 +16,7 @@ import { usePlaza } from '@/components/plaza/PlazaProvider';
 import { detectQuality } from '@/components/plaza/quality';
 import { RoomStage } from '@/components/plaza/room/RoomStage';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/components/ui/confirm';
 import { Badge, Spinner } from '@/components/ui/misc';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
@@ -191,7 +192,19 @@ export function RoomPage({ game: gameParam, roomId }: { game: string; roomId: st
     return () => clearTimeout(timer);
   }, [notice]);
 
+  const [confirm, confirmDialog] = useConfirm();
   const leave = async () => {
+    // 対局の途中で抜けると負けになるので、ひと声かける。
+    const inGame =
+      here?.state === 'playing' &&
+      here.members.some((member) => member.id === selfId && member.role === 'player') &&
+      (game?.state as { status?: string } | undefined)?.status === 'playing';
+    if (
+      inGame &&
+      !(await confirm({ title: m.game_leave_confirm(), confirmLabel: m.room_back(), danger: true }))
+    ) {
+      return;
+    }
     await cover();
     await navigate({ to: '/plaza' });
   };
@@ -264,7 +277,13 @@ export function RoomPage({ game: gameParam, roomId }: { game: string; roomId: st
         )}
       </div>
 
-      <section className="scroll-quiet flex max-h-[52dvh] min-h-0 min-w-0 flex-col gap-5 overflow-y-auto border-line bg-surface/90 px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-4 backdrop-blur md:max-h-none md:border-l md:pb-6 md:pt-[5.5rem]">
+      <section
+        className={cn(
+          'scroll-quiet flex max-h-[52dvh] min-h-0 min-w-0 flex-col gap-5 overflow-y-auto border-line bg-surface/90 px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-4 backdrop-blur md:max-h-none md:border-l md:pb-6 md:pt-[5.5rem]',
+          // スマホで遊んでいるあいだは、盤を広く見せる。
+          playing && View && 'hidden md:flex',
+        )}
+      >
         <header>
           <p className="eyebrow">{m.room_code({ code: roomId })}</p>
           <h1 className="serif mt-1 text-3xl leading-tight text-ink" data-testid="room-title">
@@ -337,6 +356,7 @@ export function RoomPage({ game: gameParam, roomId }: { game: string; roomId: st
           </>
         )}
       </section>
+      {confirmDialog}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import type { GameId } from '@family-tree/plaza';
+import { createCheckers } from './checkers.js';
 
 /**
  * 部屋の中で遊ぶゲーム1回ぶん。ルールの判定はここ（サーバー）で行い、画面には結果だけを配る。
@@ -13,6 +14,8 @@ export interface GameSession {
   tick?(now: number): boolean;
   /** 遊んでいる人が部屋を出た。 */
   leave?(userId: string): void;
+  /** 勝ち負けがついた（もう一回・待合へ戻る、を受け付ける）。 */
+  over?(): boolean;
 }
 
 export interface SessionContext {
@@ -27,5 +30,15 @@ export interface SessionContext {
 
 export type SessionFactory = (context: SessionContext) => GameSession | null;
 
-/** まだ遊べるゲームがない（M5 以降でここに足していく）。 */
+/** 遊べるゲームがない（テスト用）。 */
 export const noGames: SessionFactory = () => null;
+
+/** ゲームごとの1局を作る。まだできていないゲームは null（「準備中」と出る）。 */
+export const createGameSession: SessionFactory = (context) => {
+  switch (context.game) {
+    case 'checkers':
+      return createCheckers(context);
+    default:
+      return null;
+  }
+};

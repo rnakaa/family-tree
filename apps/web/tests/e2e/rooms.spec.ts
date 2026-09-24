@@ -50,10 +50,6 @@ test('入口の前で「はい」を選ぶと暗転して部屋へ移り、招�
     await expect(page.getByTestId('room-readiness')).toHaveText('そろいました！');
     await expect(other.getByText('始めるのを待っています')).toBeVisible();
 
-    // ゲームの中身は次のマイルストーンで入る。いまは準備中と出る。
-    await page.getByTestId('room-start').click();
-    await expect(page.getByTestId('room-notice')).toContainText('準備中');
-
     // ひろばへ戻ると、残った相手がホストを引き継ぐ。
     await page.getByTestId('room-leave').click();
     await page.waitForURL(/\/plaza$/);

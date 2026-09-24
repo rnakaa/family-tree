@@ -1,5 +1,6 @@
 import type { GameId, RoomView } from '@family-tree/plaza';
 import type { ComponentType } from 'react';
+import { CheckersGame } from './checkers/CheckersGame';
 
 /** 部屋で遊んでいるときに、ゲームの画面へ渡すもの。 */
 export interface GameViewProps {
@@ -11,4 +12,6 @@ export interface GameViewProps {
 }
 
 /** ゲームの画面。M5 以降で1つずつ増やしていく。 */
-export const gameViews: Partial<Record<GameId, ComponentType<GameViewProps>>> = {};
+export const gameViews: Partial<Record<GameId, ComponentType<GameViewProps>>> = {
+  checkers: CheckersGame,
+};
