@@ -59,8 +59,8 @@ export class PlazaState {
   readonly input: LocalInput = { stick: { x: 0, z: 0 }, keys: new Set(), run: false, target: null };
   /** サーバーから届いた「ここにいるべき」（自分の位置のずれを直す）。 */
   correction: Vec2 | null = null;
-  /** 最後の身ぶり（アバターが毎フレーム見て、新しければ動く）。 */
-  readonly emotes = new Map<string, { e: Emote; at: number }>();
+  /** 最後の身ぶり（アバターが毎フレーム見て、新しければ動く）。hop は吹き出しが変わったときの小さな跳ね。 */
+  readonly emotes = new Map<string, { e: Emote | 'hop'; at: number }>();
 
   private readonly tracks = new Map<string, Sample[]>();
   private clockOffset: number | null = null;
@@ -128,6 +128,14 @@ export class PlazaState {
       case 'emote':
         this.playEmote(message.id, message.e);
         return;
+      case 'bubble': {
+        const player = this.players.get(message.id);
+        if (!player) return;
+        this.players.set(message.id, { ...player, bubble: message.text });
+        if (message.text) this.playEmote(message.id, 'hop');
+        this.changed();
+        return;
+      }
       case 'avatar': {
         const player = this.players.get(message.id);
         if (!player) return;
@@ -141,7 +149,7 @@ export class PlazaState {
     }
   }
 
-  playEmote(id: string, e: Emote): void {
+  playEmote(id: string, e: Emote | 'hop'): void {
     this.emotes.set(id, { e, at: performance.now() });
   }
 

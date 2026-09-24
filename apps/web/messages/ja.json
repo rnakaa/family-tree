@@ -512,5 +512,10 @@
   "plaza_avatar_prompt_title": "はじめまして！",
   "plaza_avatar_prompt": "自分だけのアバターを作ってから、ひろばを歩いてみましょう。",
   "plaza_avatar_prompt_make": "作る",
-  "plaza_avatar_prompt_later": "あとで"
+  "plaza_avatar_prompt_later": "あとで",
+  "plaza_bubble_edit": "吹き出しを変える",
+  "plaza_bubble_placeholder": "ひとこと（40字まで）",
+  "plaza_bubble_send": "吹き出しを出す",
+  "plaza_bubble_clear": "消す",
+  "plaza_bubble_presets": "こんにちは！|おはよう☀️|ありがとう！|あそぼう！|またね👋|🎉"
 }

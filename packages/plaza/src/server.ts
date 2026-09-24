@@ -16,6 +16,8 @@ const clientMessage = z.discriminatedUnion('t', [
     m: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   }),
   z.object({ t: z.literal('emote'), e: z.enum(emotes) }),
+  // 長さは受け取ってから sanitizeBubble で40字に切る。ここでは大きすぎるものだけ弾く。
+  z.object({ t: z.literal('bubble'), text: z.string().max(400) }),
   z.object({ t: z.literal('avatar') }),
   z.object({ t: z.literal('ping'), ts: z.number().finite() }),
 ]);

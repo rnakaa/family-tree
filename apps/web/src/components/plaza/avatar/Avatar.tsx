@@ -45,8 +45,9 @@ const shadowGeometry = new THREE.CircleGeometry(0.46, 24).rotateX(-Math.PI / 2);
 const ringGeometry = new THREE.RingGeometry(0.5, 0.6, 40).rotateX(-Math.PI / 2);
 
 /** 身ぶりの長さ（秒）。ひまなときの「のび」と「あくび」も同じ仕組みで動かす。 */
-type Action = Emote | 'stretch' | 'yawn';
+type Action = Emote | 'stretch' | 'yawn' | 'hop';
 const durations: Record<Action, number> = {
+  hop: 0.45,
   wave: 1.7,
   jump: 0.95,
   spin: 1.0,
@@ -56,6 +57,7 @@ const durations: Record<Action, number> = {
   yawn: 1.6,
 };
 const faces: Record<Action, Expression> = {
+  hop: 'happy',
   wave: 'happy',
   jump: 'happy',
   spin: 'happy',
@@ -67,7 +69,7 @@ const faces: Record<Action, Expression> = {
 
 /** 外から身ぶりを伝える（at が変わったら1回だけ動く）。 */
 export interface EmoteSignal {
-  e: Emote;
+  e: Emote | 'hop';
   at: number;
 }
 
@@ -245,6 +247,7 @@ export function Avatar({
       a.lastSignal = incoming.at;
       a.action = { kind: incoming.e, start: t, launched: false };
       if (incoming.e === 'jump') a.squash.velocity += 3.5;
+      if (incoming.e === 'hop') a.squash.velocity -= 2.5;
     }
 
     // 着地：落ちてきたら、ぎゅっとつぶれて、ぷるんと戻る。
@@ -358,7 +361,9 @@ export function Avatar({
         ? Math.abs(danceBeat) * 0.1 * e
         : doing === 'spin'
           ? Math.sin(k * Math.PI) * 0.16
-          : 0;
+          : doing === 'hop'
+            ? Math.sin(k * Math.PI) * 0.14
+            : 0;
     body.current.position.y = a.drop + bounce * 0.075 * walk * (1 + a.run * 0.7) + hop;
     body.current.rotation.x = damp(body.current.rotation.x, walk * 0.1 + a.run * 0.14, 8, dt);
     const sway = Math.sin(t * 1.35) * 0.035 * idle + danceBeat * 0.2 * e;

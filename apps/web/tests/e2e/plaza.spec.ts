@@ -64,3 +64,39 @@ test('2人が同じひろばにいると互いが見え、歩くと相手の画�
     await context.close().catch(() => undefined);
   }
 });
+
+test('吹き出しは右下の欄から変えられ、相手の画面の頭の上に出る', async ({ page, browser }) => {
+  test.slow();
+  const context = await browser.newContext({ storageState: secondStateFile });
+  const other = await context.newPage();
+  try {
+    await enter(page);
+    await enter(other);
+    await expect(page.getByTestId('plaza-count')).toHaveText('2人', { timeout: 20_000 });
+
+    await other.getByRole('button', { name: '吹き出しを変える' }).click();
+    const editor = other.getByTestId('bubble-editor');
+    await expect(editor).toBeVisible();
+    // 入力欄は右下（変換候補が広場のまんなかを隠さない位置）に出る。
+    const box = (await editor.boundingBox())!;
+    const viewport = other.viewportSize()!;
+    expect(box.x + box.width).toBeGreaterThan(viewport.width * 0.7);
+    expect(box.y).toBeGreaterThan(viewport.height * 0.4);
+
+    await other.getByLabel('ひとこと（40字まで）').fill('やっほー！');
+    await other.keyboard.press('Enter');
+    await expect(editor).toBeHidden();
+
+    const bubble = page
+      .locator('.plaza-label', { hasText: 'ひろばの相手' })
+      .getByTestId('plaza-bubble');
+    await expect(bubble).toHaveText('やっほー！');
+
+    // 空にすると消える。
+    await other.getByRole('button', { name: '吹き出しを変える' }).click();
+    await other.getByRole('button', { name: '消す' }).click();
+    await expect(bubble).toBeHidden();
+  } finally {
+    await context.close();
+  }
+});

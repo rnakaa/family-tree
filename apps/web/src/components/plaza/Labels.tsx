@@ -29,6 +29,11 @@ export function LabelLayer({ state, registry }: { state: PlazaState; registry: L
           data-player={player.id}
           style={{ opacity: 0 }}
         >
+          {player.bubble && (
+            <div key={player.bubble} className="plaza-bubble" data-testid="plaza-bubble">
+              {player.bubble}
+            </div>
+          )}
           <div className={player.id === state.selfId ? 'plaza-tag plaza-tag--self' : 'plaza-tag'}>
             {player.name}
           </div>

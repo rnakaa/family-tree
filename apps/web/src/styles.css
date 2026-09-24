@@ -571,3 +571,47 @@
   transform-origin: 50% 100%;
   will-change: transform, opacity;
 }
+/* 頭の上の吹き出し。変わるたびに、ぽんっと出てくる。 */
+.plaza-bubble {
+  position: relative;
+  max-width: 15rem;
+  padding: 0.45rem 0.8rem 0.5rem;
+  border-radius: 1.1rem;
+  background: #ffffff;
+  color: #2b2233;
+  font: 500 0.9375rem / 1.35 var(--font-sans);
+  text-align: center;
+  overflow-wrap: anywhere;
+  box-shadow: 0 6px 18px -6px rgb(40 30 60 / 0.35);
+  animation: bubble-pop 420ms var(--ease-spring) both;
+  transform-origin: 50% 100%;
+}
+.plaza-bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -7px;
+  width: 14px;
+  height: 14px;
+  background: inherit;
+  border-radius: 0 0 4px 0;
+  transform: translateX(-50%) rotate(45deg);
+}
+@keyframes bubble-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4) translateY(10px);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plaza-bubble {
+    animation: none;
+  }
+}

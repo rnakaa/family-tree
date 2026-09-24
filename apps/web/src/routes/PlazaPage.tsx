@@ -9,6 +9,7 @@ import { LabelLayer, LabelRegistry } from '@/components/plaza/Labels';
 import { PlazaScene } from '@/components/plaza/PlazaScene';
 import { plazaPalette } from '@/components/plaza/palette';
 import { detectQuality } from '@/components/plaza/quality';
+import { BubbleEditor } from '@/components/plaza/ui/BubbleEditor';
 import { EmoteBar } from '@/components/plaza/ui/EmoteBar';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/misc';
@@ -220,7 +221,7 @@ export function PlazaPage() {
       </p>
 
       {showPrompt && (
-        <div className="pointer-events-none absolute inset-x-0 top-1/2 z-30 flex -translate-y-1/2 justify-center px-4">
+        <div className="pointer-events-none absolute inset-x-0 top-[9.5rem] z-30 flex justify-center px-4 md:top-[5.25rem]">
           <div className="glass pointer-events-auto w-full max-w-sm animate-rise-in rounded-[24px] p-5 text-center">
             <p className="serif text-xl text-ink">{m.plaza_avatar_prompt_title()}</p>
             <p className="mt-2 text-sm leading-relaxed text-muted">{m.plaza_avatar_prompt()}</p>
@@ -246,7 +247,12 @@ export function PlazaPage() {
         </div>
       )}
 
-      <EmoteBar onEmote={emote} />
+      <EmoteBar onEmote={emote}>
+        <BubbleEditor
+          current={state.selfId ? (state.players.get(state.selfId)?.bubble ?? null) : null}
+          onSend={(text) => connection.send({ t: 'bubble', text })}
+        />
+      </EmoteBar>
       {coarse && <Joystick state={state} />}
     </div>
   );

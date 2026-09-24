@@ -512,5 +512,10 @@
   "plaza_avatar_prompt_title": "Добро пожаловать!",
   "plaza_avatar_prompt": "Создайте свой аватар и прогуляйтесь по площади.",
   "plaza_avatar_prompt_make": "Создать",
-  "plaza_avatar_prompt_later": "Позже"
+  "plaza_avatar_prompt_later": "Позже",
+  "plaza_bubble_edit": "Изменить реплику",
+  "plaza_bubble_placeholder": "Реплика (до 40 символов)",
+  "plaza_bubble_send": "Показать",
+  "plaza_bubble_clear": "Убрать",
+  "plaza_bubble_presets": "Привет!|Доброе утро ☀️|Спасибо!|Давай играть!|Пока 👋|🎉"
 }

@@ -203,3 +203,35 @@ describe('身ぶりと見た目', () => {
     expect(a.last('avatar')?.id).toBe('alice');
   });
 });
+
+describe('吹き出し', () => {
+  it('整えた文がみんなに届き、あとから来た人にも見える', () => {
+    const { hub } = setup();
+    const a = new FakePeer();
+    const b = new FakePeer();
+    hub.connect(alice, a);
+    hub.connect(bob, b);
+    hub.receive('alice', a, JSON.stringify({ t: 'bubble', text: '  やあ\nみんな  ' }));
+    expect(b.last('bubble')).toEqual({ t: 'bubble', id: 'alice', text: 'やあ みんな' });
+    expect(a.last('bubble')?.text).toBe('やあ みんな');
+
+    const c = new FakePeer();
+    hub.connect({ id: 'carol', name: 'きゃろる', avatar: defaultAvatar('carol') }, c);
+    const welcome = c.last('welcome')!;
+    expect(welcome.players.find((player) => player.id === 'alice')?.bubble).toBe('やあ みんな');
+  });
+
+  it('空にすると消える。続けて変えすぎると間引く', () => {
+    const { hub, advance } = setup();
+    const a = new FakePeer();
+    const b = new FakePeer();
+    hub.connect(alice, a);
+    hub.connect(bob, b);
+    hub.receive('alice', a, JSON.stringify({ t: 'bubble', text: 'ひとつめ' }));
+    hub.receive('alice', a, JSON.stringify({ t: 'bubble', text: 'ふたつめ' }));
+    expect(b.last('bubble')?.text).toBe('ひとつめ');
+    advance(700);
+    hub.receive('alice', a, JSON.stringify({ t: 'bubble', text: '   ' }));
+    expect(b.last('bubble')?.text).toBeNull();
+  });
+});

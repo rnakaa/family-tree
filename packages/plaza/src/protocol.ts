@@ -27,6 +27,8 @@ export type Emote = (typeof emotes)[number];
 export type ClientMessage =
   | { t: 'move'; x: number; z: number; r: number; m: MoveMode }
   | { t: 'emote'; e: Emote }
+  /** 頭の上の吹き出し。空なら消す。 */
+  | { t: 'bubble'; text: string }
   /** 見た目を保存したので、DBから読み直してみんなに配ってほしい。 */
   | { t: 'avatar' }
   | { t: 'ping'; ts: number };
@@ -37,6 +39,7 @@ export type ServerMessage =
   | { t: 'leave'; id: string }
   | { t: 'state'; now: number; poses: PoseTuple[] }
   | { t: 'emote'; id: string; e: Emote }
+  | { t: 'bubble'; id: string; text: string | null }
   | { t: 'avatar'; id: string; avatar: AvatarConfig }
   /** 行けない場所へ動こうとしたときに、正しい位置へ戻す。 */
   | { t: 'correct'; x: number; z: number }

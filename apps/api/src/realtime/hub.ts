@@ -1,5 +1,6 @@
 import {
   type AvatarConfig,
+  BUBBLE_COOLDOWN_MS,
   type ClientMessage,
   CloseCode,
   type MoveMode,
@@ -9,6 +10,7 @@ import {
   resolvePosition,
   round2,
   type ServerMessage,
+  sanitizeBubble,
   spawnPoint,
   TICK_MS,
 } from '@family-tree/plaza';
@@ -39,6 +41,7 @@ interface Player {
   tokensAt: number;
   dropped: number;
   lastEmoteAt: number;
+  lastBubbleAt: number;
 }
 
 const BUCKET_SIZE = 40;
@@ -114,6 +117,7 @@ export class PlazaHub {
       tokensAt: now,
       dropped: 0,
       lastEmoteAt: 0,
+      lastBubbleAt: 0,
     };
     this.players.set(user.id, player);
 
@@ -175,6 +179,17 @@ export class PlazaHub {
         if (now - player.lastEmoteAt < EMOTE_COOLDOWN_MS) return;
         player.lastEmoteAt = now;
         this.broadcast({ t: 'emote', id: player.info.id, e: message.e }, player.info.id);
+        return;
+      }
+      case 'bubble': {
+        const now = this.now();
+        if (now - player.lastBubbleAt < BUBBLE_COOLDOWN_MS) return;
+        player.lastBubbleAt = now;
+        const text = sanitizeBubble(message.text);
+        if (text === player.info.bubble) return;
+        player.info = { ...player.info, bubble: text };
+        // 自分にも返して、整えたあとの文を画面に出す。
+        this.broadcast({ t: 'bubble', id: player.info.id, text });
         return;
       }
       case 'avatar':

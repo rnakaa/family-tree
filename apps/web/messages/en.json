@@ -512,5 +512,10 @@
   "plaza_avatar_prompt_title": "Nice to meet you!",
   "plaza_avatar_prompt": "Make your own avatar, then take a stroll around the plaza.",
   "plaza_avatar_prompt_make": "Make one",
-  "plaza_avatar_prompt_later": "Later"
+  "plaza_avatar_prompt_later": "Later",
+  "plaza_bubble_edit": "Change speech bubble",
+  "plaza_bubble_placeholder": "Say something (up to 40)",
+  "plaza_bubble_send": "Show bubble",
+  "plaza_bubble_clear": "Clear",
+  "plaza_bubble_presets": "Hello!|Good morning ☀️|Thank you!|Let's play!|See you 👋|🎉"
 }

@@ -55,7 +55,7 @@ export function EmoteBar({
   }, [onEmote]);
 
   return (
-    <div className="pointer-events-none absolute bottom-[calc(6.25rem+env(safe-area-inset-bottom))] right-3 z-20 flex flex-col items-end gap-2 md:bottom-6 md:right-6">
+    <div className="pointer-events-none absolute bottom-[calc(6.25rem+env(safe-area-inset-bottom))] right-3 z-30 flex flex-col items-end gap-2 md:bottom-6 md:right-6">
       {open && (
         <div
           role="menu"
