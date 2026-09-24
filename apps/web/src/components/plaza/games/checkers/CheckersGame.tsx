@@ -1,40 +1,21 @@
-import { avatarColor, checkers, type Emote } from '@family-tree/plaza';
+import { checkers, type Emote } from '@family-tree/plaza';
 import { Canvas } from '@react-three/fiber';
-import { Flag, Handshake, RotateCcw, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { useConfirm } from '@/components/ui/confirm';
-import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import type { EmoteSignal } from '../../avatar/Avatar';
 import { DustProvider } from '../../avatar/Dust';
 import { detectQuality } from '../../quality';
+import { BoardPlayers, CameraFit, MarkLayer, type Marks, SquareProjector } from '../board3d';
+import { ControlBar, PlayersBar, ResultCard, SquareButton } from '../chrome';
 import type { GameViewProps } from '../registry';
 import { advance, type DisplayModel, fromState } from './pieces';
-import {
-  Board,
-  CameraFit,
-  MarkLayer,
-  type Marks,
-  PieceMesh,
-  Players,
-  SquareProjector,
-  useAssets,
-} from './scene';
+import { Board, PieceMesh, useAssets } from './scene';
 
 type Color = checkers.Color;
 
 const colorName: Record<Color, () => string> = {
   black: m.checkers_black,
   white: m.checkers_white,
-};
-
-const reasonText: Record<checkers.EndReason, () => string> = {
-  'no-moves': m.game_reason_no_moves,
-  resign: m.game_reason_resign,
-  left: m.game_reason_left,
-  agreed: m.game_reason_agreed,
-  'no-progress': m.game_reason_no_progress,
 };
 
 /** マスの呼び名（黒から見て左下が a1）。 */
@@ -67,7 +48,7 @@ function Scene({
   marks: Marks;
   lifted: { id: number; square: number } | null;
   side: 1 | -1;
-  players: Parameters<typeof Players>[0]['players'];
+  players: Parameters<typeof BoardPlayers>[0]['players'];
   buttons: React.RefObject<Map<number, HTMLElement>>;
 }) {
   const assets = useAssets();
@@ -88,7 +69,7 @@ function Scene({
         />
       ))}
       <DustProvider>
-        <Players players={players} />
+        <BoardPlayers players={players} />
       </DustProvider>
       <SquareProjector buttons={buttons} version={version} />
     </>
@@ -105,7 +86,10 @@ export function CheckersGame({ room, state: raw, selfId, send }: GameViewProps) 
   const [model, setModel] = useState<DisplayModel | null>(() => (state ? fromState(state) : null));
   const [partial, setPartial] = useState<number[]>([]);
   const buttons = useRef(new Map<number, HTMLElement>());
-  const [confirm, confirmDialog] = useConfirm();
+  const register = (square: number, element: HTMLElement | null) => {
+    if (element) buttons.current.set(square, element);
+    else buttons.current.delete(square);
+  };
   const signals = useRef(new Map<Color, EmoteSignal>());
 
   // 届いた状態を、動きのある見た目へ進める。
@@ -175,7 +159,9 @@ export function CheckersGame({ room, state: raw, selfId, send }: GameViewProps) 
     room.members.find((member) => member.id === state[color])?.avatar;
   const players = (['black', 'white'] as const).flatMap((color) => {
     const avatar = avatarOf(color);
-    return avatar ? [{ color, avatar, signal: () => signals.current.get(color) }] : [];
+    return avatar
+      ? [{ home: color === 'black', avatar, signal: () => signals.current.get(color) }]
+      : [];
   });
   const isHost = room.host === selfId;
 
@@ -264,183 +250,56 @@ export function CheckersGame({ room, state: raw, selfId, send }: GameViewProps) 
         className="absolute inset-0 m-0 min-w-0 overflow-hidden border-0 p-0"
         aria-label={m.game_checkers()}
       >
-        {darkSquares.map((square) => {
-          const selectable =
-            myTurn &&
-            (partial.length === 0
-              ? movable.includes(square)
-              : targets.includes(square) || partial[0] === square);
-          return (
-            <button
-              key={square}
-              ref={(element) => {
-                if (element) buttons.current.set(square, element);
-                else buttons.current.delete(square);
-              }}
-              type="button"
-              data-testid={`sq-${square}`}
-              data-piece={state.board.charAt(square)}
-              aria-label={`${squareName(square)} ${pieceLabel(square)}`}
-              aria-pressed={partial[0] === square}
-              disabled={!myTurn}
-              onClick={() => choose(square)}
-              className={cn(
-                'absolute left-0 top-0 rounded-[6px] outline-none transition-[box-shadow] focus-visible:shadow-[inset_0_0_0_3px_var(--color-accent)]',
-                selectable && 'cursor-pointer hover:shadow-[inset_0_0_0_2px_rgb(255_255_255/0.7)]',
-              )}
-            />
-          );
-        })}
+        {darkSquares.map((square) => (
+          <SquareButton
+            key={square}
+            square={square}
+            register={register}
+            label={`${squareName(square)} ${pieceLabel(square)}`}
+            pressed={partial[0] === square}
+            enabled={myTurn}
+            selectable={
+              myTurn &&
+              (partial.length === 0
+                ? movable.includes(square)
+                : targets.includes(square) || partial[0] === square)
+            }
+            onPress={() => choose(square)}
+            data={{ 'data-piece': state.board.charAt(square) }}
+          />
+        ))}
       </fieldset>
 
-      {/* 上：2人の名前と、どちらの番か */}
-      <div className="pointer-events-none absolute inset-x-0 top-[calc(max(0.75rem,env(safe-area-inset-top))+3.25rem)] z-10 flex justify-center px-3 md:top-[5.25rem]">
-        <div className="glass flex items-center gap-1 rounded-full p-1 text-sm text-ink">
-          {(['black', 'white'] as const).map((color) => {
-            const avatar = avatarOf(color);
-            const active = playing && state.turn === color;
-            return (
-              <span
-                key={color}
-                data-testid={`player-${color}`}
-                className={cn(
-                  'flex items-center gap-2 rounded-full py-1.5 pl-1.5 pr-3 transition-colors',
-                  active && 'bg-accent-soft',
-                )}
-              >
-                <span
-                  className={cn(
-                    'grid size-6 place-items-center rounded-full ring-2',
-                    color === 'black'
-                      ? 'bg-[#2e2a35] ring-[#2e2a35]'
-                      : 'bg-[#fbf6ec] ring-[#d9d0c0]',
-                  )}
-                  aria-hidden
-                >
-                  <span
-                    className="size-2.5 rounded-full"
-                    style={{ background: avatar ? avatarColor(avatar) : 'transparent' }}
-                  />
-                </span>
-                <span className="max-w-[7rem] truncate">{nameOf(color)}</span>
-                <span className="text-xs text-subtle">
-                  {state[color] === selfId ? m.plaza_you() : colorName[color]()}
-                </span>
-              </span>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 下：番と操作 */}
-      {playing && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-10 flex flex-col items-center gap-2 px-3 md:bottom-5">
-          {state.drawOffer && state.drawOffer !== me && me && (
-            <div
-              role="alertdialog"
-              data-testid="draw-offer"
-              className="glass pointer-events-auto flex animate-rise-in items-center gap-2 rounded-[18px] p-2 pl-4 text-sm text-ink"
-            >
-              <span>{m.game_draw_request({ name: nameOf(state.drawOffer) })}</span>
-              <Button size="sm" variant="quiet" onClick={() => send({ type: 'decline-draw' })}>
-                {m.game_decline()}
-              </Button>
-              <Button size="sm" variant="primary" onClick={() => send({ type: 'accept-draw' })}>
-                {m.game_accept()}
-              </Button>
-            </div>
-          )}
-          <div className="glass pointer-events-auto flex items-center gap-1 rounded-full p-1 pl-4 text-sm text-ink">
-            <span
-              data-testid="turn"
-              className={cn('whitespace-nowrap pr-2', myTurn && 'font-medium text-accent')}
-            >
-              {turnText}
-              {myTurn && mustCapture && (
-                <span className="ml-2 text-xs text-muted">{m.checkers_must_capture()}</span>
-              )}
-            </span>
-            {me && (
-              <>
-                <Button
-                  size="sm"
-                  variant="quiet"
-                  disabled={!!state.drawOffer}
-                  onClick={() => send({ type: 'offer-draw' })}
-                  aria-label={m.game_offer_draw()}
-                >
-                  <Handshake className="size-4" aria-hidden />
-                  <span className="hidden sm:inline">
-                    {state.drawOffer === me ? m.game_draw_offered() : m.game_offer_draw()}
-                  </span>
-                </Button>
-                <Button
-                  size="sm"
-                  variant="quiet"
-                  data-testid="resign"
-                  onClick={async () => {
-                    if (
-                      await confirm({
-                        title: m.game_resign_confirm(),
-                        confirmLabel: m.game_resign(),
-                        danger: true,
-                      })
-                    ) {
-                      send({ type: 'resign' });
-                    }
-                  }}
-                >
-                  <Flag className="size-4" aria-hidden />
-                  <span className="hidden sm:inline">{m.game_resign()}</span>
-                </Button>
-              </>
-            )}
-          </div>
-        </div>
+      <PlayersBar
+        seats={(['black', 'white'] as const).map((color) => ({
+          color,
+          name: nameOf(color),
+          avatar: avatarOf(color),
+          self: state[color] === selfId,
+          active: playing && state.turn === color,
+          label: colorName[color](),
+        }))}
+      />
+      {playing ? (
+        <ControlBar
+          turnText={turnText}
+          hint={myTurn && mustCapture ? m.checkers_must_capture() : undefined}
+          myTurn={myTurn}
+          player={!!me}
+          drawOffer={!state.drawOffer ? null : state.drawOffer === me ? 'mine' : 'theirs'}
+          offerer={state.drawOffer ? nameOf(state.drawOffer) : ''}
+          send={send}
+        />
+      ) : (
+        <ResultCard
+          winner={state.winner}
+          me={me}
+          winnerName={state.winner ? nameOf(state.winner) : ''}
+          reason={state.reason}
+          isHost={isHost}
+          send={send}
+        />
       )}
-
-      {/* 勝ち負け */}
-      {!playing && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-10 flex justify-center px-4 md:bottom-8">
-          <div
-            role="status"
-            data-testid="game-result"
-            className="glass pointer-events-auto w-full max-w-sm animate-rise-in rounded-[24px] p-5 text-center"
-          >
-            <p className="serif text-2xl text-ink">
-              {state.winner === null
-                ? m.game_draw()
-                : state.winner === me
-                  ? m.game_you_win()
-                  : me
-                    ? m.game_you_lose()
-                    : m.game_winner({ name: nameOf(state.winner) })}
-            </p>
-            {state.reason && (
-              <p className="mt-1 text-sm text-muted">{reasonText[state.reason]()}</p>
-            )}
-            {isHost ? (
-              <div className="mt-4 flex justify-center gap-2">
-                <Button variant="quiet" onClick={() => send({ type: 'lobby' })}>
-                  <Undo2 className="size-4" aria-hidden />
-                  {m.game_to_lobby()}
-                </Button>
-                <Button
-                  variant="primary"
-                  onClick={() => send({ type: 'rematch' })}
-                  data-testid="rematch"
-                >
-                  <RotateCcw className="size-4" aria-hidden />
-                  {m.game_rematch()}
-                </Button>
-              </div>
-            ) : (
-              <p className="mt-3 text-sm text-subtle">{m.game_waiting_host()}</p>
-            )}
-          </div>
-        </div>
-      )}
-      {confirmDialog}
     </div>
   );
 }

@@ -597,5 +597,22 @@
   "game_rematch": "Ещё раз",
   "game_to_lobby": "В зал ожидания",
   "game_waiting_host": "Ждём решения ведущего",
-  "game_leave_confirm": "Если выйти сейчас, партия будет проиграна. Вернуться на площадь?"
+  "game_leave_confirm": "Если выйти сейчас, партия будет проиграна. Вернуться на площадь?",
+  "game_reason_checkmate": "Мат",
+  "game_reason_stalemate": "Пат",
+  "game_reason_repetition": "Троекратное повторение",
+  "game_reason_insufficient": "Недостаточно материала",
+  "game_reason_fifty_moves": "Правило 50 ходов",
+  "chess_white": "Белые",
+  "chess_black": "Чёрные",
+  "chess_check": "Шах!",
+  "chess_pawn": "пешка",
+  "chess_knight": "конь",
+  "chess_bishop": "слон",
+  "chess_rook": "ладья",
+  "chess_queen": "ферзь",
+  "chess_king": "король",
+  "chess_piece": "{piece} ({color})",
+  "chess_promote_title": "Превратить в…",
+  "chess_moves": "Ход {count}"
 }

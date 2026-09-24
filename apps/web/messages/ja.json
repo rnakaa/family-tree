@@ -597,5 +597,22 @@
   "game_rematch": "もう一回",
   "game_to_lobby": "待合へ戻る",
   "game_waiting_host": "ホストが次を選ぶのを待っています",
-  "game_leave_confirm": "対局の途中で戻ると、負けになります。ひろばへ戻りますか？"
+  "game_leave_confirm": "対局の途中で戻ると、負けになります。ひろばへ戻りますか？",
+  "game_reason_checkmate": "チェックメイト",
+  "game_reason_stalemate": "ステイルメイト（動かせる手がない）",
+  "game_reason_repetition": "同じ局面が3回くり返されました",
+  "game_reason_insufficient": "どちらもチェックメイトできる駒が残っていません",
+  "game_reason_fifty_moves": "50手のあいだ、駒を取らずポーンも動きませんでした",
+  "chess_white": "白",
+  "chess_black": "黒",
+  "chess_check": "チェック！",
+  "chess_pawn": "ポーン",
+  "chess_knight": "ナイト",
+  "chess_bishop": "ビショップ",
+  "chess_rook": "ルーク",
+  "chess_queen": "クイーン",
+  "chess_king": "キング",
+  "chess_piece": "{color}の{piece}",
+  "chess_promote_title": "どの駒にしますか？",
+  "chess_moves": "{count}手目"
 }

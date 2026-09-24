@@ -22,7 +22,8 @@ export default defineConfig({
   sourcemap: true,
   splitting: false,
   dts: false,
-  noExternal: [/^@family-tree\//],
+  // chess.js は @family-tree/plaza だけが使うので、api の node_modules にはない。一緒に束ねる。
+  noExternal: [/^@family-tree\//, 'chess.js'],
   // 起動時にマイグレーションのSQLを探す基準を dist からにする。
   banner: {
     js: "import { createRequire as __createRequire } from 'node:module';\nconst require = __createRequire(import.meta.url);",

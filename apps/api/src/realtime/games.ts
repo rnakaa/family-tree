@@ -1,5 +1,6 @@
 import type { GameId } from '@family-tree/plaza';
 import { createCheckers } from './checkers.js';
+import { createChess } from './chess.js';
 
 /**
  * 部屋の中で遊ぶゲーム1回ぶん。ルールの判定はここ（サーバー）で行い、画面には結果だけを配る。
@@ -38,6 +39,8 @@ export const createGameSession: SessionFactory = (context) => {
   switch (context.game) {
     case 'checkers':
       return createCheckers(context);
+    case 'chess':
+      return createChess(context);
     default:
       return null;
   }

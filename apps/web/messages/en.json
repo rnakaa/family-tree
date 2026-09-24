@@ -597,5 +597,22 @@
   "game_rematch": "Play again",
   "game_to_lobby": "Back to lobby",
   "game_waiting_host": "Waiting for the host to choose",
-  "game_leave_confirm": "Leaving now forfeits the game. Go back to the plaza?"
+  "game_leave_confirm": "Leaving now forfeits the game. Go back to the plaza?",
+  "game_reason_checkmate": "Checkmate",
+  "game_reason_stalemate": "Stalemate",
+  "game_reason_repetition": "Threefold repetition",
+  "game_reason_insufficient": "Insufficient material",
+  "game_reason_fifty_moves": "Fifty-move rule",
+  "chess_white": "White",
+  "chess_black": "Black",
+  "chess_check": "Check!",
+  "chess_pawn": "pawn",
+  "chess_knight": "knight",
+  "chess_bishop": "bishop",
+  "chess_rook": "rook",
+  "chess_queen": "queen",
+  "chess_king": "king",
+  "chess_piece": "{color} {piece}",
+  "chess_promote_title": "Promote to…",
+  "chess_moves": "Move {count}"
 }
