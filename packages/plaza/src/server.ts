@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { type ClientMessage, emotes } from './protocol.js';
+import { gameIds, ROOM_ID } from './rooms.js';
 
 /**
  * 画面から届いたものを確かめる（サーバー専用。画面の束に zod を入れないよう分けてある）。
@@ -19,6 +20,16 @@ const clientMessage = z.discriminatedUnion('t', [
   // 長さは受け取ってから sanitizeBubble で40字に切る。ここでは大きすぎるものだけ弾く。
   z.object({ t: z.literal('bubble'), text: z.string().max(400) }),
   z.object({ t: z.literal('avatar') }),
+  z.object({ t: z.literal('where'), where: z.enum(['plaza', 'away']) }),
+  z.object({
+    t: z.literal('room-enter'),
+    game: z.enum(gameIds),
+    room: z.string().regex(ROOM_ID).optional(),
+  }),
+  z.object({ t: z.literal('room-leave') }),
+  z.object({ t: z.literal('room-start') }),
+  z.object({ t: z.literal('invite'), to: z.array(z.string().min(1).max(64)).min(1).max(20) }),
+  z.object({ t: z.literal('game'), action: z.record(z.string(), z.unknown()) }),
   z.object({ t: z.literal('ping'), ts: z.number().finite() }),
 ]);
 

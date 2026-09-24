@@ -1,21 +1,28 @@
-import { avatarColor, type Emote } from '@family-tree/plaza';
+import {
+  avatarColor,
+  type Emote,
+  type GameId,
+  type PortalId,
+  portals,
+  routeToPortal,
+} from '@family-tree/plaza';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
-import { RefreshCw, Shirt, Users } from 'lucide-react';
+import { Link, useNavigate } from '@tanstack/react-router';
+import { Gamepad2, Hourglass, RefreshCw, Shirt, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createCameraView } from '@/components/plaza/controls/CameraRig';
 import { Joystick } from '@/components/plaza/controls/Joystick';
 import { LabelLayer, LabelRegistry } from '@/components/plaza/Labels';
+import { usePlaza } from '@/components/plaza/PlazaProvider';
 import { PlazaScene } from '@/components/plaza/PlazaScene';
 import { plazaPalette } from '@/components/plaza/palette';
 import { detectQuality } from '@/components/plaza/quality';
 import { BubbleEditor } from '@/components/plaza/ui/BubbleEditor';
 import { EmoteBar } from '@/components/plaza/ui/EmoteBar';
+import { PortalDialog, portalName } from '@/components/plaza/ui/PortalDialog';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/misc';
 import { api } from '@/lib/api';
-import { type ConnectionStatus, PlazaConnection } from '@/lib/plaza/connection';
-import { PlazaState } from '@/lib/plaza/state';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 
@@ -59,15 +66,14 @@ function promptDismissed(): boolean {
  * ひろば。ログインしている家族が、アバターで集まる3Dの広場（rnakaa/family-tree#1）。
  */
 export function PlazaPage() {
-  const [state] = useState(() => new PlazaState());
-  const [connection] = useState(() => new PlazaConnection((message) => state.handle(message)));
-  const [status, setStatus] = useState<ConnectionStatus>(connection.status);
+  const { state, connection, status, setLocation, cover, reveal, enterRoom } = usePlaza();
+  const navigate = useNavigate();
   const view = useRef(createCameraView()).current;
   const dark = useDarkTheme();
   const palette = useMemo(() => plazaPalette(dark), [dark]);
   const [webgl] = useState(supportsWebGL);
   const [hintVisible, setHintVisible] = useState(true);
-  const [listOpen, setListOpen] = useState(false);
+  const [panel, setPanel] = useState<'people' | 'places' | null>(null);
   const [quality] = useState(detectQuality);
   const [labels] = useState(() => new LabelRegistry());
 
@@ -75,7 +81,8 @@ export function PlazaPage() {
   const players = state.list();
   const avatar = useQuery({ queryKey: ['plaza-avatar'], queryFn: api.plazaAvatar });
   const [promptHidden, setPromptHidden] = useState(promptDismissed);
-  const showPrompt = avatar.data?.saved === false && !promptHidden;
+  // 一覧を開いているあいだは、はじめての案内を引っ込める（スマホでは重なるため）。
+  const showPrompt = avatar.data?.saved === false && !promptHidden && panel === null;
 
   const emote = useCallback(
     (e: Emote) => {
@@ -87,16 +94,54 @@ export function PlazaPage() {
     [state, connection],
   );
 
+  // ひろばに立つ。離れるときは、残った人たちの姿を片付ける（戻ったら新しく受け取る）。
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 開いたときに一度だけ
   useEffect(() => {
-    const off = connection.onStatus(setStatus);
-    // 開発時の StrictMode は effect を2回走らせるので、すぐには繋がず一拍おく。
-    const timer = setTimeout(() => connection.connect(), 0);
-    return () => {
-      clearTimeout(timer);
-      off();
-      connection.close();
-    };
-  }, [connection]);
+    setLocation({ kind: 'plaza' });
+    return () => state.resetPlaza();
+  }, []);
+
+  // 自分の姿が届いたら、暗転から明ける。
+  const standing = !!state.selfId && state.poses.has(state.selfId);
+  useEffect(() => {
+    if (standing) reveal();
+  }, [standing, reveal]);
+  useEffect(() => {
+    const timer = setTimeout(reveal, 4000);
+    return () => clearTimeout(timer);
+  }, [reveal]);
+
+  // 入口に近づいたら「入りますか？」。「いいえ」なら、離れるまで聞き直さない。
+  const [near, setNear] = useState<PortalId | null>(null);
+  const [declined, setDeclined] = useState<PortalId | null>(null);
+  const [entering, setEntering] = useState(false);
+  const asking = near && near !== declined ? portals.find((spec) => spec.id === near) : undefined;
+  const onNear = useCallback((id: PortalId | null) => {
+    setNear(id);
+    if (!id) setDeclined(null);
+  }, []);
+
+  // 入口の名前を選んだら、道なりに歩いていく（着いたら「入りますか？」）。
+  const walkToPortal = (id: PortalId) => {
+    const self = state.selfId ? state.poses.get(state.selfId) : undefined;
+    if (!self) return;
+    setDeclined(null);
+    state.walkTo(routeToPortal(self, id));
+    setPanel(null);
+    setHintVisible(false);
+  };
+
+  const enter = async (game: GameId) => {
+    setEntering(true);
+    await cover();
+    try {
+      const room = await enterRoom(game);
+      await navigate({ to: '/plaza/$game/$roomId', params: { game, roomId: room.id } });
+    } catch {
+      reveal();
+      setEntering(false);
+    }
+  };
 
   useEffect(() => {
     const timer = setTimeout(() => setHintVisible(false), 9000);
@@ -121,6 +166,7 @@ export function PlazaPage() {
         quality={quality}
         labels={labels}
         onTap={() => setHintVisible(false)}
+        onNearPortal={onNear}
       />
       <LabelLayer state={state} registry={labels} />
 
@@ -137,8 +183,8 @@ export function PlazaPage() {
             <div className="flex shrink-0 flex-col items-end gap-1">
               <button
                 type="button"
-                onClick={() => setListOpen((value) => !value)}
-                aria-expanded={listOpen}
+                onClick={() => setPanel((value) => (value === 'people' ? null : 'people'))}
+                aria-expanded={panel === 'people'}
                 className="flex items-center gap-2 whitespace-nowrap rounded-full px-2 py-1 text-xs text-muted transition-colors hover:bg-sunken/70 hover:text-ink"
               >
                 <span className="flex -space-x-1.5" aria-hidden>
@@ -153,6 +199,15 @@ export function PlazaPage() {
                 <Users className="size-3.5" aria-hidden />
                 <span data-testid="plaza-count">{m.plaza_count({ count: players.length })}</span>
               </button>
+              <button
+                type="button"
+                onClick={() => setPanel((value) => (value === 'places' ? null : 'places'))}
+                aria-expanded={panel === 'places'}
+                className="flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-1 text-xs text-muted transition-colors hover:bg-sunken/70 hover:text-ink"
+              >
+                <Gamepad2 className="size-3.5" aria-hidden />
+                {m.plaza_places()}
+              </button>
               <Link
                 to="/plaza/avatar"
                 className="flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-1 text-xs text-muted transition-colors hover:bg-sunken/70 hover:text-ink"
@@ -162,7 +217,34 @@ export function PlazaPage() {
               </Link>
             </div>
           </div>
-          {listOpen && (
+          {panel === 'places' && (
+            <ul className="mt-3 flex flex-col gap-0.5 border-t border-line pt-2">
+              {portals.map((spec) => (
+                <li key={spec.id}>
+                  <button
+                    type="button"
+                    onClick={() => walkToPortal(spec.id)}
+                    aria-label={m.plaza_walk_to({ name: portalName[spec.id]() })}
+                    data-testid={`walk-${spec.id}`}
+                    className="flex w-full items-center gap-2 rounded-[12px] px-2 py-1.5 text-left text-sm text-ink transition-colors hover:bg-sunken/70"
+                  >
+                    {spec.game ? (
+                      <Gamepad2 className="size-4 shrink-0 text-accent" aria-hidden />
+                    ) : (
+                      <Hourglass className="size-4 shrink-0 text-subtle" aria-hidden />
+                    )}
+                    <span className="truncate">{portalName[spec.id]()}</span>
+                    {!spec.game && (
+                      <span className="ml-auto shrink-0 text-xs text-subtle">
+                        {m.portal_soon()}
+                      </span>
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {panel === 'people' && (
             <ul className="mt-3 flex max-h-56 flex-col gap-1 overflow-y-auto border-t border-line pt-2">
               {players.map((player) => (
                 <li key={player.id} className="flex items-center gap-2 px-1 py-1 text-sm text-ink">
@@ -220,7 +302,7 @@ export function PlazaPage() {
         {coarse ? m.plaza_hint_touch() : m.plaza_hint_desktop()}
       </p>
 
-      {showPrompt && (
+      {showPrompt && !asking && (
         <div className="pointer-events-none absolute inset-x-0 top-[9.5rem] z-30 flex justify-center px-4 md:top-[5.25rem]">
           <div className="glass pointer-events-auto w-full max-w-sm animate-rise-in rounded-[24px] p-5 text-center">
             <p className="serif text-xl text-ink">{m.plaza_avatar_prompt_title()}</p>
@@ -245,6 +327,14 @@ export function PlazaPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {asking && !entering && (
+        <PortalDialog
+          spec={asking}
+          onYes={() => asking.game && void enter(asking.game)}
+          onNo={() => setDeclined(asking.id)}
+        />
       )}
 
       <EmoteBar onEmote={emote}>

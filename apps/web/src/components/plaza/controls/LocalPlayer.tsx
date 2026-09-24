@@ -37,7 +37,7 @@ function useKeyboard(state: PlazaState) {
       if (typing(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.code in MOVE_KEYS) {
         state.input.keys.add(event.code);
-        state.input.target = null;
+        state.stopWalking();
         event.preventDefault();
       }
       if (event.key === 'Shift') state.input.run = true;
@@ -111,26 +111,42 @@ export function LocalPlayer({
     let magnitude = Math.min(1, Math.hypot(dx, dz));
     let running = state.input.run || Math.hypot(state.input.stick.x, state.input.stick.z) > 0.92;
 
-    const target = state.input.target;
+    let target = state.input.target;
     if (magnitude > 0.05) {
-      state.input.target = null;
+      state.stopWalking();
     } else if (target) {
+      // 道順の途中の点は、手前で次へ切り替えて、止まらずに歩き続ける。
+      let advanced = false;
+      while (
+        state.input.route.length > 0 &&
+        Math.hypot(target.x - pose.x, target.z - pose.z) < 0.6
+      ) {
+        target = state.input.route.shift()!;
+        state.input.target = target;
+        advanced = true;
+      }
+      // 行き先までの残りの道のり。
+      let remaining = Math.hypot(target.x - pose.x, target.z - pose.z);
+      let previous = target;
+      for (const point of state.input.route) {
+        remaining += Math.hypot(point.x - previous.x, point.z - previous.z);
+        previous = point;
+      }
       if (target !== lastTarget.current) {
+        // 遠くへ行くときは、走っていく。
+        if (!advanced) runToTarget.current = remaining > 9;
         lastTarget.current = target;
-        // 遠くをタップしたら、走っていく。
-        runToTarget.current = Math.hypot(target.x - pose.x, target.z - pose.z) > 9;
         stuck.current = 0;
       }
       dx = target.x - pose.x;
       dz = target.z - pose.z;
-      const distance = Math.hypot(dx, dz);
-      if (distance < 0.18) {
-        state.input.target = null;
+      if (remaining < 0.18) {
+        state.stopWalking();
         magnitude = 0;
       } else {
         // 着く手前でゆっくりになる。
-        magnitude = Math.min(1, distance / 0.9 + 0.15);
-        running = runToTarget.current && distance > 2;
+        magnitude = Math.min(1, remaining / 0.9 + 0.15);
+        running = runToTarget.current && remaining > 2;
       }
     }
     const length = Math.hypot(dx, dz) || 1;
@@ -159,7 +175,7 @@ export function LocalPlayer({
     // 何かに引っかかって進めないときは、タップした行き先をあきらめる。
     if (state.input.target && actual < 0.35 && speed > 0.5) {
       stuck.current += dt;
-      if (stuck.current > 0.6) state.input.target = null;
+      if (stuck.current > 0.6) state.stopWalking();
     } else {
       stuck.current = 0;
     }

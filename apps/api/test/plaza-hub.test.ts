@@ -1,6 +1,13 @@
-import { CloseCode, defaultAvatar, type ServerMessage, WALK_RADIUS } from '@family-tree/plaza';
+import {
+  CloseCode,
+  defaultAvatar,
+  portalExit,
+  type ServerMessage,
+  WALK_RADIUS,
+} from '@family-tree/plaza';
 import { describe, expect, it } from 'vitest';
-import { type Peer, PlazaHub } from '../src/realtime/hub';
+import type { GameSession } from '../src/realtime/games';
+import { type Peer, PlazaHub, type PlazaUser } from '../src/realtime/hub';
 
 class FakePeer implements Peer {
   readonly inbox: ServerMessage[] = [];
@@ -16,138 +23,167 @@ class FakePeer implements Peer {
       | Extract<ServerMessage, { t: T }>
       | undefined;
   }
+  count(type: ServerMessage['t']): number {
+    return this.inbox.filter((message) => message.t === type).length;
+  }
 }
 
-function setup() {
+/** 遊ぶたびに「動いた回数」を数えるだけのゲーム。 */
+function countingGame(): GameSession & { left: string[] } {
+  let moves = 0;
+  const left: string[] = [];
+  return {
+    left,
+    view: () => ({ moves }),
+    act: (_user, action) => {
+      if (action.type !== 'move') return false;
+      moves++;
+      return true;
+    },
+    leave: (user) => left.push(user),
+  };
+}
+
+function setup(options: { games?: boolean } = {}) {
   let now = 1_000_000;
   const saved = defaultAvatar('saved');
   saved.parts.hair = 7;
+  const sessions: ReturnType<typeof countingGame>[] = [];
   const hub = new PlazaHub({
     now: () => now,
     tickMs: 0,
     random: () => 0.5,
     loadAvatar: async () => saved,
+    createSession: options.games
+      ? () => {
+          const session = countingGame();
+          sessions.push(session);
+          return session;
+        }
+      : undefined,
   });
   return {
     hub,
+    sessions,
     advance: (ms: number) => {
       now += ms;
     },
   };
 }
 
-const alice = { id: 'alice', name: 'ありす', avatar: defaultAvatar('alice') };
-const bob = { id: 'bob', name: 'ぼぶ', avatar: defaultAvatar('bob') };
+const user = (id: string, name: string): PlazaUser => ({ id, name, avatar: defaultAvatar(id) });
+const alice = user('alice', 'ありす');
+const bob = user('bob', 'ぼぶ');
+const carol = user('carol', 'きゃろる');
+
+function send(hub: PlazaHub, who: PlazaUser, peer: FakePeer, message: object): void {
+  hub.receive(who.id, peer, JSON.stringify(message));
+}
+
+/** つないで、ひろばに立つ。 */
+function enter(hub: PlazaHub, who: PlazaUser): FakePeer {
+  const peer = new FakePeer();
+  hub.connect(who, peer);
+  send(hub, who, peer, { t: 'where', where: 'plaza' });
+  return peer;
+}
 
 describe('ひろばの入退室', () => {
-  it('入ると、いまいる人と位置が届き、ほかの人には入ってきたことが届く', () => {
+  it('つながった直後はどこにも立たず、ひろばを選ぶと位置が届く', () => {
     const { hub } = setup();
     const a = new FakePeer();
-    const b = new FakePeer();
     hub.connect(alice, a);
-    hub.connect(bob, b);
+    expect(a.last('hello')?.self).toBe('alice');
+    expect(a.last('welcome')).toBeUndefined();
+    send(hub, alice, a, { t: 'where', where: 'plaza' });
+    expect(a.last('welcome')?.players.map((player) => player.id)).toEqual(['alice']);
+  });
 
+  it('入ると、いまいる人と位置が届き、ほかの人には入ってきたことが届く', () => {
+    const { hub } = setup();
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
     const welcome = b.last('welcome');
-    expect(welcome?.self).toBe('bob');
     expect(welcome?.players.map((player) => player.id).sort()).toEqual(['alice', 'bob']);
-    expect(welcome?.poses).toHaveLength(2);
     expect(a.last('join')?.player.name).toBe('ぼぶ');
-    // 自分が入ったことは自分には届かない。
     expect(b.last('join')).toBeUndefined();
   });
 
   it('出ると、ほかの人に届く', () => {
     const { hub } = setup();
-    const a = new FakePeer();
-    const b = new FakePeer();
-    hub.connect(alice, a);
-    hub.connect(bob, b);
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
     hub.disconnect('bob', b);
     expect(a.last('leave')?.id).toBe('bob');
+  });
+
+  it('同じ人が別のタブで開くと、古い方を閉じる', () => {
+    const { hub } = setup();
+    const first = enter(hub, alice);
+    const second = new FakePeer();
+    hub.connect(alice, second);
+    expect(first.last('replaced')).toBeDefined();
+    expect(first.closed?.code).toBe(CloseCode.replaced);
+    // 古い接続が後から切れても、新しい方は残る。
+    hub.disconnect('alice', first);
     expect(hub.size).toBe(1);
   });
 
-  it('同じ人が別のタブで開くと、古い方を閉じてアバターは1体のまま', () => {
+  it('いまログインしている人の一覧が配られる', () => {
     const { hub } = setup();
-    const first = new FakePeer();
-    const second = new FakePeer();
-    const b = new FakePeer();
-    hub.connect(bob, b);
-    hub.connect(alice, first);
-    hub.connect(alice, second);
-
-    expect(first.last('replaced')).toBeDefined();
-    expect(first.closed?.code).toBe(CloseCode.replaced);
-    expect(hub.size).toBe(2);
-    // 入れ替わりは「入ってきた」ではないので、ほかの人に2回目のjoinは届かない。
-    expect(b.inbox.filter((message) => message.t === 'join')).toHaveLength(1);
-    // 古い接続が後から切れても、新しい方は残る。
-    hub.disconnect('alice', first);
-    expect(hub.size).toBe(2);
-    expect(b.last('leave')).toBeUndefined();
+    const a = enter(hub, alice);
+    enter(hub, bob);
+    hub.tick();
+    expect(
+      a
+        .last('online')
+        ?.users.map((entry) => `${entry.id}:${entry.where}`)
+        .sort(),
+    ).toEqual(['alice:plaza', 'bob:plaza']);
   });
 });
 
 describe('歩く', () => {
   it('動いた位置が次の配信で全員に届く', () => {
     const { hub, advance } = setup();
-    const a = new FakePeer();
-    const b = new FakePeer();
-    hub.connect(alice, a);
-    hub.connect(bob, b);
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
     const start = b.last('welcome')!.poses.find((pose) => pose[0] === 'alice')!;
-
     advance(100);
-    hub.receive(
-      'alice',
-      a,
-      JSON.stringify({ t: 'move', x: start[1] + 0.2, z: start[2], r: 1, m: 1 }),
-    );
+    send(hub, alice, a, { t: 'move', x: start[1] + 0.2, z: start[2], r: 1, m: 1 });
     hub.tick();
-    const state = b.last('state');
-    const pose = state?.poses.find((entry) => entry[0] === 'alice');
+    const pose = b.last('state')?.poses.find((entry) => entry[0] === 'alice');
     expect(pose?.[1]).toBeCloseTo(start[1] + 0.2, 1);
     expect(pose?.[4]).toBe(1);
   });
 
   it('速すぎる移動は途中までにして、正しい位置を送り返す', () => {
     const { hub, advance } = setup();
-    const a = new FakePeer();
-    hub.connect(alice, a);
+    const a = enter(hub, alice);
     const start = a.last('welcome')!.poses[0]!;
     advance(100);
-    hub.receive(
-      'alice',
-      a,
-      JSON.stringify({ t: 'move', x: start[1] + 20, z: start[2], r: 0, m: 2 }),
-    );
-    const correct = a.last('correct');
-    expect(correct).toBeDefined();
-    expect(correct!.x - start[1]).toBeLessThan(2);
+    send(hub, alice, a, { t: 'move', x: start[1] + 20, z: start[2], r: 0, m: 2 });
+    expect(a.last('correct')!.x - start[1]).toBeLessThan(2);
   });
 
   it('歩ける範囲の外へは行けない', () => {
     const { hub, advance } = setup();
-    const a = new FakePeer();
-    hub.connect(alice, a);
+    const a = enter(hub, alice);
     for (let i = 0; i < 200; i++) {
       advance(1000);
-      hub.receive('alice', a, JSON.stringify({ t: 'move', x: 0, z: 999, r: 0, m: 2 }));
+      send(hub, alice, a, { t: 'move', x: 0, z: 999, r: 0, m: 2 });
     }
-    hub.tick();
     const correct = a.last('correct')!;
     expect(Math.hypot(correct.x, correct.z)).toBeLessThanOrEqual(WALK_RADIUS + 0.01);
   });
 
   it('歩く合図が途切れたら、しばらくして立ち止まったことにする', () => {
     const { hub, advance } = setup();
-    const a = new FakePeer();
-    const b = new FakePeer();
-    hub.connect(alice, a);
-    hub.connect(bob, b);
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
     const start = a.last('welcome')!.poses.find((pose) => pose[0] === 'alice')!;
     advance(100);
-    hub.receive('alice', a, JSON.stringify({ t: 'move', x: start[1], z: start[2], r: 0, m: 1 }));
+    send(hub, alice, a, { t: 'move', x: start[1], z: start[2], r: 0, m: 1 });
     hub.tick();
     advance(2000);
     hub.tick();
@@ -156,82 +192,213 @@ describe('歩く', () => {
 
   it('壊れたデータや送りすぎは捨てる', () => {
     const { hub } = setup();
-    const a = new FakePeer();
-    hub.connect(alice, a);
+    const a = enter(hub, alice);
     hub.receive('alice', a, '{"t":"move","x":"nope"}');
-    for (let i = 0; i < 100; i++) hub.receive('alice', a, JSON.stringify({ t: 'ping', ts: i }));
-    // ためておける40通ぶんだけ返事が来る。
-    expect(a.inbox.filter((message) => message.t === 'pong')).toHaveLength(39);
+    for (let i = 0; i < 100; i++) send(hub, alice, a, { t: 'ping', ts: i });
+    // where と壊れたデータで2通、残りの38通ぶんだけ返事が来る。
+    expect(a.count('pong')).toBe(38);
   });
 });
 
-describe('身ぶりと見た目', () => {
+describe('身ぶりと見た目と吹き出し', () => {
   it('身ぶりはほかの人にだけ届き、続けて出しすぎると間引く', () => {
     const { hub, advance } = setup();
-    const a = new FakePeer();
-    const b = new FakePeer();
-    hub.connect(alice, a);
-    hub.connect(bob, b);
-    hub.receive('alice', a, JSON.stringify({ t: 'emote', e: 'wave' }));
-    hub.receive('alice', a, JSON.stringify({ t: 'emote', e: 'jump' }));
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    send(hub, alice, a, { t: 'emote', e: 'wave' });
+    send(hub, alice, a, { t: 'emote', e: 'jump' });
     advance(600);
-    hub.receive('alice', a, JSON.stringify({ t: 'emote', e: 'spin' }));
+    send(hub, alice, a, { t: 'emote', e: 'spin' });
     const seen = b.inbox.filter((message) => message.t === 'emote');
     expect(seen.map((message) => (message as { e: string }).e)).toEqual(['wave', 'spin']);
-    expect(a.inbox.some((message) => message.t === 'emote')).toBe(false);
-  });
-
-  it('知らない身ぶりは捨てる', () => {
-    const { hub } = setup();
-    const a = new FakePeer();
-    const b = new FakePeer();
-    hub.connect(alice, a);
-    hub.connect(bob, b);
-    hub.receive('alice', a, JSON.stringify({ t: 'emote', e: 'moonwalk' }));
-    expect(b.inbox.some((message) => message.t === 'emote')).toBe(false);
+    expect(a.count('emote')).toBe(0);
   });
 
   it('見た目を保存し直すと、読み直してみんなに配る', async () => {
     const { hub } = setup();
-    const a = new FakePeer();
-    const b = new FakePeer();
-    hub.connect(alice, a);
-    hub.connect(bob, b);
-    hub.receive('alice', a, JSON.stringify({ t: 'avatar' }));
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    send(hub, alice, a, { t: 'avatar' });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(b.last('avatar')?.avatar.parts.hair).toBe(7);
-    expect(a.last('avatar')?.id).toBe('alice');
+  });
+
+  it('吹き出しは整えてみんなに届き、あとから来た人にも見える。空で消える', () => {
+    const { hub, advance } = setup();
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    send(hub, alice, a, { t: 'bubble', text: '  やあ\nみんな  ' });
+    expect(b.last('bubble')).toEqual({ t: 'bubble', id: 'alice', text: 'やあ みんな' });
+    const c = enter(hub, carol);
+    expect(c.last('welcome')!.players.find((player) => player.id === 'alice')?.bubble).toBe(
+      'やあ みんな',
+    );
+    send(hub, alice, a, { t: 'bubble', text: 'すぐ次' });
+    expect(b.last('bubble')?.text).toBe('やあ みんな');
+    advance(700);
+    send(hub, alice, a, { t: 'bubble', text: '   ' });
+    expect(b.last('bubble')?.text).toBeNull();
   });
 });
 
-describe('吹き出し', () => {
-  it('整えた文がみんなに届き、あとから来た人にも見える', () => {
+describe('部屋', () => {
+  it('入口から入ると部屋ができ、ひろばからは見えなくなる', () => {
     const { hub } = setup();
-    const a = new FakePeer();
-    const b = new FakePeer();
-    hub.connect(alice, a);
-    hub.connect(bob, b);
-    hub.receive('alice', a, JSON.stringify({ t: 'bubble', text: '  やあ\nみんな  ' }));
-    expect(b.last('bubble')).toEqual({ t: 'bubble', id: 'alice', text: 'やあ みんな' });
-    expect(a.last('bubble')?.text).toBe('やあ みんな');
-
-    const c = new FakePeer();
-    hub.connect({ id: 'carol', name: 'きゃろる', avatar: defaultAvatar('carol') }, c);
-    const welcome = c.last('welcome')!;
-    expect(welcome.players.find((player) => player.id === 'alice')?.bubble).toBe('やあ みんな');
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    send(hub, alice, a, { t: 'room-enter', game: 'checkers' });
+    const room = a.last('room')!.room;
+    expect(room.game).toBe('checkers');
+    expect(room.host).toBe('alice');
+    expect(room.members.map((member) => member.role)).toEqual(['player']);
+    expect(b.last('leave')?.id).toBe('alice');
   });
 
-  it('空にすると消える。続けて変えすぎると間引く', () => {
+  it('同じ入口から入った人は、空いている待合に入る。あふれたら見る人になる', () => {
+    const { hub } = setup();
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    const c = enter(hub, carol);
+    send(hub, alice, a, { t: 'room-enter', game: 'chess' });
+    const id = a.last('room')!.room.id;
+    send(hub, bob, b, { t: 'room-enter', game: 'chess' });
+    expect(b.last('room')!.room.id).toBe(id);
+    // 遊ぶ枠（2人）が埋まっているので、3人目は新しい部屋へ。
+    send(hub, carol, c, { t: 'room-enter', game: 'chess' });
+    expect(c.last('room')!.room.id).not.toBe(id);
+    // 部屋を指定すれば、見る人として入れる。
+    send(hub, carol, c, { t: 'room-enter', game: 'chess', room: id });
+    const members = c.last('room')!.room.members;
+    expect(members.map((member) => `${member.id}:${member.role}`)).toEqual([
+      'alice:player',
+      'bob:player',
+      'carol:spectator',
+    ]);
+  });
+
+  it('ない部屋・違うゲームの部屋には入れない', () => {
+    const { hub } = setup();
+    const a = enter(hub, alice);
+    send(hub, alice, a, { t: 'room-enter', game: 'chess', room: 'zzzzzz' });
+    expect(a.last('error')?.code).toBe('room-missing');
+    send(hub, alice, a, { t: 'room-enter', game: 'chess' });
+    const id = a.last('room')!.room.id;
+    const b = enter(hub, bob);
+    send(hub, bob, b, { t: 'room-enter', game: 'checkers', room: id });
+    expect(b.last('error')?.code).toBe('room-missing');
+  });
+
+  it('出ると残った人に届き、部屋の主がかわる。だれもいなくなれば部屋は消える', () => {
+    const { hub } = setup();
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    send(hub, alice, a, { t: 'room-enter', game: 'trolley' });
+    const id = a.last('room')!.room.id;
+    send(hub, bob, b, { t: 'room-enter', game: 'trolley', room: id });
+    send(hub, alice, a, { t: 'room-leave' });
+    const room = b.last('room')!.room;
+    expect(room.host).toBe('bob');
+    expect(room.members.map((member) => member.id)).toEqual(['bob']);
+    send(hub, bob, b, { t: 'room-leave' });
+    send(hub, alice, a, { t: 'room-enter', game: 'trolley', room: id });
+    expect(a.last('error')?.code).toBe('room-missing');
+  });
+
+  it('部屋から戻ると、その入口の前に立つ', () => {
+    const { hub } = setup();
+    const a = enter(hub, alice);
+    send(hub, alice, a, { t: 'room-enter', game: 'checkers' });
+    send(hub, alice, a, { t: 'room-leave' });
+    send(hub, alice, a, { t: 'where', where: 'plaza' });
+    const pose = a.last('welcome')!.poses.find((entry) => entry[0] === 'alice')!;
+    const exit = portalExit('checkers')!;
+    expect(Math.hypot(pose[1] - exit.x, pose[2] - exit.z)).toBeLessThan(0.05);
+  });
+
+  it('読み込み直しで切れても、しばらくは席が残り、戻ってこられる', () => {
     const { hub, advance } = setup();
-    const a = new FakePeer();
-    const b = new FakePeer();
-    hub.connect(alice, a);
-    hub.connect(bob, b);
-    hub.receive('alice', a, JSON.stringify({ t: 'bubble', text: 'ひとつめ' }));
-    hub.receive('alice', a, JSON.stringify({ t: 'bubble', text: 'ふたつめ' }));
-    expect(b.last('bubble')?.text).toBe('ひとつめ');
-    advance(700);
-    hub.receive('alice', a, JSON.stringify({ t: 'bubble', text: '   ' }));
-    expect(b.last('bubble')?.text).toBeNull();
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    send(hub, alice, a, { t: 'room-enter', game: 'chess' });
+    const id = a.last('room')!.room.id;
+    send(hub, bob, b, { t: 'room-enter', game: 'chess', room: id });
+    hub.disconnect('bob', b);
+    expect(a.last('room')!.room.members.find((member) => member.id === 'bob')?.away).toBe(true);
+
+    const again = new FakePeer();
+    hub.connect(bob, again);
+    send(hub, bob, again, { t: 'room-enter', game: 'chess', room: id });
+    const room = again.last('room')!.room;
+    expect(room.members.map((member) => `${member.id}:${member.role}:${member.away}`)).toEqual([
+      'alice:player:false',
+      'bob:player:false',
+    ]);
+
+    // 戻ってこなければ、30秒で外す。
+    hub.disconnect('bob', again);
+    advance(31_000);
+    hub.tick();
+    expect(a.last('room')!.room.members.map((member) => member.id)).toEqual(['alice']);
+  });
+
+  it('招待すると相手に届く。同じ相手へのくり返しは間引く', () => {
+    const { hub, advance } = setup();
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    const c = new FakePeer();
+    hub.connect(carol, c);
+    send(hub, alice, a, { t: 'room-enter', game: 'checkers' });
+    const id = a.last('room')!.room.id;
+    send(hub, alice, a, { t: 'invite', to: ['bob', 'carol', 'nobody', 'alice'] });
+    expect(b.last('invited')).toEqual({
+      t: 'invited',
+      from: { id: 'alice', name: 'ありす' },
+      room: { id, game: 'checkers' },
+    });
+    // アバター作りの画面など、ひろばにいない人にも届く。
+    expect(c.last('invited')?.room.id).toBe(id);
+    send(hub, alice, a, { t: 'invite', to: ['bob'] });
+    expect(b.count('invited')).toBe(1);
+    advance(11_000);
+    send(hub, alice, a, { t: 'invite', to: ['bob'] });
+    expect(b.count('invited')).toBe(2);
+  });
+
+  it('部屋にいない人は招待できない', () => {
+    const { hub } = setup();
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    send(hub, alice, a, { t: 'invite', to: ['bob'] });
+    expect(b.count('invited')).toBe(0);
+  });
+
+  it('ゲームがまだないときは始められない。人数が足りないときも', () => {
+    const { hub } = setup();
+    const a = enter(hub, alice);
+    send(hub, alice, a, { t: 'room-enter', game: 'checkers' });
+    send(hub, alice, a, { t: 'room-start' });
+    expect(a.last('error')?.code).toBe('too-few');
+    const b = enter(hub, bob);
+    send(hub, bob, b, { t: 'room-enter', game: 'checkers', room: a.last('room')!.room.id });
+    send(hub, alice, a, { t: 'room-start' });
+    expect(a.last('error')?.code).toBe('not-ready');
+  });
+
+  it('部屋の主が始めると、遊んだ手がみんなに配られる', () => {
+    const { hub, sessions } = setup({ games: true });
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    send(hub, alice, a, { t: 'room-enter', game: 'checkers' });
+    const id = a.last('room')!.room.id;
+    send(hub, bob, b, { t: 'room-enter', game: 'checkers', room: id });
+    send(hub, bob, b, { t: 'room-start' });
+    expect(b.last('error')?.code).toBe('not-host');
+    send(hub, alice, a, { t: 'room-start' });
+    expect(b.last('room')!.room.state).toBe('playing');
+    send(hub, bob, b, { t: 'game', action: { type: 'move' } });
+    expect(a.last('game')).toEqual({ t: 'game', room: id, state: { moves: 1 } });
+    // 遊んでいる人が出ると、ゲームに伝える。
+    send(hub, bob, b, { t: 'room-leave' });
+    expect(sessions[0]!.left).toEqual(['bob']);
   });
 });

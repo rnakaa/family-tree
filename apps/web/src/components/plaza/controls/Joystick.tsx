@@ -21,7 +21,7 @@ export function Joystick({ state }: { state: PlazaState }) {
     }
     setKnob({ x: dx, y: dy, active: true });
     state.input.stick = { x: dx / RADIUS, z: -dy / RADIUS };
-    state.input.target = null;
+    state.stopWalking();
   };
 
   const release = () => {

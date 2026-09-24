@@ -3,11 +3,22 @@ import {
   BUBBLE_COOLDOWN_MS,
   type ClientMessage,
   CloseCode,
+  defaultAvatar,
+  type GameId,
+  gameRules,
   type MoveMode,
+  newRoomId,
+  type OnlineUser,
   type PlayerInfo,
   type PoseTuple,
+  portalExit,
+  type RoomError,
+  type RoomMember,
+  type RoomState,
+  type RoomView,
   RUN_SPEED,
   resolvePosition,
+  roomCapacity,
   round2,
   type ServerMessage,
   sanitizeBubble,
@@ -15,6 +26,7 @@ import {
   TICK_MS,
 } from '@family-tree/plaza';
 import { parseClientMessage } from '@family-tree/plaza/server';
+import { type GameSession, noGames, type SessionContext, type SessionFactory } from './games.js';
 
 /** 1本の接続。WebSocket でもテスト用の偽物でもよい。 */
 export interface Peer {
@@ -28,20 +40,41 @@ export interface PlazaUser {
   avatar: AvatarConfig;
 }
 
-interface Player {
+type Where = { kind: 'away' } | { kind: 'plaza' } | { kind: 'room'; roomId: string };
+
+interface Member {
   info: PlayerInfo;
   peer: Peer;
+  where: Where;
+  /** ひろばでの位置（ひろばを離れても覚えておく）。 */
   x: number;
   z: number;
   r: number;
   mode: MoveMode;
+  placed: boolean;
   lastMoveAt: number;
+  /** 部屋から戻るとき、その入口の前に立たせる。 */
+  cameFrom: GameId | null;
   /** 送りすぎを抑える（1秒に20通まで、ためておけるのは40通）。 */
   tokens: number;
   tokensAt: number;
   dropped: number;
   lastEmoteAt: number;
   lastBubbleAt: number;
+  invitedAt: Map<string, number>;
+}
+
+interface Room {
+  id: string;
+  game: GameId;
+  host: string;
+  state: RoomState;
+  /** 入った順。前から遊ぶ人の枠を埋め、あふれた人は見る人になる。 */
+  members: string[];
+  roles: Map<string, RoomMember['role']>;
+  /** 通信が切れた時刻（しばらく待ってから外す）。 */
+  awaySince: Map<string, number>;
+  session: GameSession | null;
 }
 
 const BUCKET_SIZE = 40;
@@ -50,6 +83,10 @@ const REFILL_PER_SECOND = 20;
 const IDLE_AFTER_MS = 1500;
 /** 身ぶりは続けて出しすぎない。 */
 const EMOTE_COOLDOWN_MS = 450;
+/** 部屋で通信が切れた人を待つ時間（読み込み直しても戻れるように）。 */
+const ROOM_GRACE_MS = 30_000;
+/** 同じ相手への招待は、この間はくり返さない。 */
+const INVITE_COOLDOWN_MS = 10_000;
 
 export interface HubOptions {
   now?: () => number;
@@ -58,6 +95,10 @@ export interface HubOptions {
   random?: () => number;
   /** 保存し直した見た目を読む（DB）。 */
   loadAvatar?: (userId: string) => Promise<AvatarConfig>;
+  /** 部屋で遊ぶゲームを作る。 */
+  createSession?: SessionFactory;
+  /** ゲームの景品などを残す。 */
+  reward?: SessionContext['reward'];
 }
 
 function normalizeAngle(value: number): number {
@@ -66,214 +107,557 @@ function normalizeAngle(value: number): number {
 }
 
 /**
- * ひろばの「いま」。誰がいて、どこに立っているか。
+ * ひろばと部屋の「いま」。誰がつながっていて、ひろばのどこにいるか、どの部屋にいるか。
  * 自分の移動は画面が先に動かし（すぐ反応させるため）、ここでは行けない場所や速すぎる移動を直す。
  */
 export class PlazaHub {
-  private readonly players = new Map<string, Player>();
+  private readonly members = new Map<string, Member>();
+  private readonly rooms = new Map<string, Room>();
+  /** 部屋で通信が切れた人の見た目（残した席に出すため）。 */
+  private readonly remembered = new Map<string, AvatarConfig>();
   private dirty = false;
+  private onlineDirty = false;
   private readonly timer: ReturnType<typeof setInterval> | null;
   private readonly now: () => number;
   private readonly random: () => number;
   private readonly loadAvatar: ((userId: string) => Promise<AvatarConfig>) | null;
+  private readonly createSession: SessionFactory;
+  private readonly reward: SessionContext['reward'];
 
   constructor(options: HubOptions = {}) {
     this.now = options.now ?? Date.now;
     this.random = options.random ?? Math.random;
     this.loadAvatar = options.loadAvatar ?? null;
+    this.createSession = options.createSession ?? noGames;
+    this.reward = options.reward;
     const tickMs = options.tickMs ?? TICK_MS;
     this.timer = tickMs > 0 ? setInterval(() => this.tick(), tickMs) : null;
     this.timer?.unref?.();
   }
 
   get size(): number {
-    return this.players.size;
+    return this.members.size;
   }
 
+  /** つながった。まだどこにも立っていない（画面が where / room-enter で場所を知らせる）。 */
   connect(user: PlazaUser, peer: Peer): void {
     const now = this.now();
-    const previous = this.players.get(user.id);
+    const previous = this.members.get(user.id);
     if (previous) {
-      // 同じ人が別のタブで開いた。アバターは1体のまま、新しいタブへ引き継ぐ。
+      // 同じ人が別のタブで開いた。新しいタブへ引き継ぎ、古い方は閉じる。
       this.sendTo(previous.peer, { t: 'replaced' });
       previous.peer.close(CloseCode.replaced, 'replaced');
+      this.leaveCurrent(previous, false);
     }
-    const spot = previous ?? { ...spawnPoint(this.random), r: 0 };
-    const info: PlayerInfo = {
-      id: user.id,
-      name: user.name,
-      avatar: user.avatar,
-      bubble: previous?.info.bubble ?? null,
-    };
-    const player: Player = {
-      info,
+    const member: Member = {
+      info: {
+        id: user.id,
+        name: user.name,
+        avatar: user.avatar,
+        bubble: previous?.info.bubble ?? null,
+      },
       peer,
-      x: spot.x,
-      z: spot.z,
-      r: 'rotation' in spot ? spot.rotation : spot.r,
+      where: { kind: 'away' },
+      x: previous?.x ?? 0,
+      z: previous?.z ?? 0,
+      r: previous?.r ?? 0,
       mode: 0,
+      placed: previous?.placed ?? false,
       lastMoveAt: now,
+      cameFrom: previous?.cameFrom ?? null,
       tokens: BUCKET_SIZE,
       tokensAt: now,
       dropped: 0,
       lastEmoteAt: 0,
       lastBubbleAt: 0,
+      invitedAt: new Map(),
     };
-    this.players.set(user.id, player);
-
-    this.sendTo(peer, {
-      t: 'welcome',
-      self: user.id,
-      players: [...this.players.values()].map((entry) => entry.info),
-      poses: [...this.players.values()].map((entry) => this.pose(entry)),
-      now,
-    });
-    if (!previous) {
-      this.broadcast({ t: 'join', player: info, pose: this.pose(player) }, user.id);
-    }
+    this.members.set(user.id, member);
+    this.sendTo(peer, { t: 'hello', self: user.id, online: this.onlineUsers() });
+    this.onlineDirty = true;
   }
 
   /** 接続が切れた。入れ替わった古い接続なら何もしない。 */
   disconnect(userId: string, peer: Peer): void {
-    const player = this.players.get(userId);
-    if (!player || player.peer !== peer) return;
-    this.players.delete(userId);
-    this.broadcast({ t: 'leave', id: userId });
+    const member = this.members.get(userId);
+    if (!member || member.peer !== peer) return;
+    this.leaveCurrent(member, true);
+    this.members.delete(userId);
+    this.onlineDirty = true;
   }
 
   receive(userId: string, peer: Peer, raw: string): void {
-    const player = this.players.get(userId);
-    if (!player || player.peer !== peer) return;
-    if (!this.take(player)) return;
+    const member = this.members.get(userId);
+    if (!member || member.peer !== peer) return;
+    if (!this.take(member)) return;
     const message = parseClientMessage(raw);
     if (!message) return;
-    this.handle(player, message);
+    this.handle(member, message);
   }
 
-  private take(player: Player): boolean {
+  private take(member: Member): boolean {
     const now = this.now();
-    player.tokens = Math.min(
+    member.tokens = Math.min(
       BUCKET_SIZE,
-      player.tokens + ((now - player.tokensAt) / 1000) * REFILL_PER_SECOND,
+      member.tokens + ((now - member.tokensAt) / 1000) * REFILL_PER_SECOND,
     );
-    player.tokensAt = now;
-    if (player.tokens >= 1) {
-      player.tokens -= 1;
+    member.tokensAt = now;
+    if (member.tokens >= 1) {
+      member.tokens -= 1;
       return true;
     }
-    player.dropped++;
-    if (player.dropped > 400) player.peer.close(CloseCode.misbehaving, 'too many messages');
+    member.dropped++;
+    if (member.dropped > 400) member.peer.close(CloseCode.misbehaving, 'too many messages');
     return false;
   }
 
-  private handle(player: Player, message: ClientMessage): void {
+  private handle(member: Member, message: ClientMessage): void {
+    const inPlaza = member.where.kind === 'plaza';
     switch (message.t) {
       case 'ping':
-        this.sendTo(player.peer, { t: 'pong', ts: message.ts, now: this.now() });
+        this.sendTo(member.peer, { t: 'pong', ts: message.ts, now: this.now() });
+        return;
+      case 'where':
+        if (message.where === 'plaza') this.enterPlaza(member);
+        else this.leaveCurrent(member, false);
+        this.onlineDirty = true;
         return;
       case 'move':
-        this.move(player, message);
+        if (inPlaza) this.move(member, message);
         return;
       case 'emote': {
         const now = this.now();
-        if (now - player.lastEmoteAt < EMOTE_COOLDOWN_MS) return;
-        player.lastEmoteAt = now;
-        this.broadcast({ t: 'emote', id: player.info.id, e: message.e }, player.info.id);
+        if (!inPlaza || now - member.lastEmoteAt < EMOTE_COOLDOWN_MS) return;
+        member.lastEmoteAt = now;
+        this.broadcastPlaza({ t: 'emote', id: member.info.id, e: message.e }, member.info.id);
         return;
       }
       case 'bubble': {
         const now = this.now();
-        if (now - player.lastBubbleAt < BUBBLE_COOLDOWN_MS) return;
-        player.lastBubbleAt = now;
+        if (now - member.lastBubbleAt < BUBBLE_COOLDOWN_MS) return;
+        member.lastBubbleAt = now;
         const text = sanitizeBubble(message.text);
-        if (text === player.info.bubble) return;
-        player.info = { ...player.info, bubble: text };
+        if (text === member.info.bubble) return;
+        member.info = { ...member.info, bubble: text };
         // 自分にも返して、整えたあとの文を画面に出す。
-        this.broadcast({ t: 'bubble', id: player.info.id, text });
+        if (inPlaza) this.broadcastPlaza({ t: 'bubble', id: member.info.id, text });
         return;
       }
       case 'avatar':
-        void this.refreshAvatar(player);
+        void this.refreshAvatar(member);
+        return;
+      case 'room-enter':
+        this.enterRoom(member, message.game, message.room);
+        return;
+      case 'room-leave':
+        this.leaveCurrent(member, false);
+        this.onlineDirty = true;
+        return;
+      case 'room-start':
+        this.startGame(member);
+        return;
+      case 'invite':
+        this.invite(member, message.to);
+        return;
+      case 'game':
+        this.play(member, message.action);
         return;
     }
   }
 
-  private async refreshAvatar(player: Player): Promise<void> {
-    if (!this.loadAvatar) return;
-    const avatar = await this.loadAvatar(player.info.id).catch(() => null);
-    // 読み込んでいるあいだに出ていった・入れ替わったなら配らない。
-    if (!avatar || this.players.get(player.info.id) !== player) return;
-    player.info = { ...player.info, avatar };
-    this.broadcast({ t: 'avatar', id: player.info.id, avatar });
+  /* ひろば ---------------------------------------------------------------- */
+
+  private enterPlaza(member: Member): void {
+    if (member.where.kind === 'plaza') return;
+    this.leaveCurrent(member, false);
+    const exit = member.cameFrom ? portalExit(member.cameFrom) : null;
+    if (exit) {
+      member.x = exit.x;
+      member.z = exit.z;
+      member.r = exit.rotation;
+    } else if (!member.placed) {
+      const spot = spawnPoint(this.random);
+      member.x = spot.x;
+      member.z = spot.z;
+      member.r = spot.rotation;
+    }
+    member.placed = true;
+    member.cameFrom = null;
+    member.mode = 0;
+    member.lastMoveAt = this.now();
+    member.where = { kind: 'plaza' };
+    const plaza = this.plazaMembers();
+    this.sendTo(member.peer, {
+      t: 'welcome',
+      self: member.info.id,
+      players: plaza.map((entry) => entry.info),
+      poses: plaza.map((entry) => this.pose(entry)),
+      now: this.now(),
+    });
+    this.broadcastPlaza(
+      { t: 'join', player: member.info, pose: this.pose(member) },
+      member.info.id,
+    );
   }
 
-  private move(player: Player, message: Extract<ClientMessage, { t: 'move' }>): void {
+  /** いまいる場所（ひろば・部屋）から出る。 */
+  private leaveCurrent(member: Member, disconnected: boolean): void {
+    const where = member.where;
+    member.where = { kind: 'away' };
+    if (where.kind === 'plaza') {
+      this.broadcastPlaza({ t: 'leave', id: member.info.id });
+    } else if (where.kind === 'room') {
+      const room = this.rooms.get(where.roomId);
+      if (!room) return;
+      if (disconnected) {
+        // 読み込み直しなら戻ってこられるよう、しばらく席を残す。
+        room.awaySince.set(member.info.id, this.now());
+        this.broadcastRoom(room);
+      } else {
+        member.cameFrom = room.game;
+        this.removeFromRoom(room, member.info.id);
+      }
+    }
+  }
+
+  private async refreshAvatar(member: Member): Promise<void> {
+    if (!this.loadAvatar) return;
+    const avatar = await this.loadAvatar(member.info.id).catch(() => null);
+    // 読み込んでいるあいだに出ていった・入れ替わったなら配らない。
+    if (!avatar || this.members.get(member.info.id) !== member) return;
+    member.info = { ...member.info, avatar };
+    this.onlineDirty = true;
+    if (member.where.kind === 'plaza') {
+      this.broadcastPlaza({ t: 'avatar', id: member.info.id, avatar });
+    }
+  }
+
+  private move(member: Member, message: Extract<ClientMessage, { t: 'move' }>): void {
     const now = this.now();
-    const elapsed = Math.max(16, Math.min(1000, now - player.lastMoveAt));
+    const elapsed = Math.max(16, Math.min(1000, now - member.lastMoveAt));
     // 通信の揺れを見込んで、走る速さより少し余裕を持たせる。
     const allowed = RUN_SPEED * (elapsed / 1000) * 1.4 + 0.75;
     let targetX = message.x;
     let targetZ = message.z;
-    const dx = targetX - player.x;
-    const dz = targetZ - player.z;
+    const dx = targetX - member.x;
+    const dz = targetZ - member.z;
     const distance = Math.hypot(dx, dz);
     let corrected = false;
     if (distance > allowed) {
-      targetX = player.x + (dx / distance) * allowed;
-      targetZ = player.z + (dz / distance) * allowed;
+      targetX = member.x + (dx / distance) * allowed;
+      targetZ = member.z + (dz / distance) * allowed;
       corrected = true;
     }
     const spot = resolvePosition(targetX, targetZ);
     if (Math.hypot(spot.x - message.x, spot.z - message.z) > 0.05) corrected = true;
 
-    player.x = spot.x;
-    player.z = spot.z;
-    player.r = normalizeAngle(message.r);
-    player.mode = message.m;
-    player.lastMoveAt = now;
+    member.x = spot.x;
+    member.z = spot.z;
+    member.r = normalizeAngle(message.r);
+    member.mode = message.m;
+    member.lastMoveAt = now;
     this.dirty = true;
-    if (corrected) this.sendTo(player.peer, { t: 'correct', x: round2(spot.x), z: round2(spot.z) });
+    if (corrected) {
+      this.sendTo(member.peer, { t: 'correct', x: round2(spot.x), z: round2(spot.z) });
+    }
   }
 
-  /** 動いた人がいれば、全員の位置を配る。 */
+  /* 部屋 ------------------------------------------------------------------ */
+
+  private enterRoom(member: Member, game: GameId, roomId?: string): void {
+    let room: Room | undefined;
+    if (roomId) {
+      room = this.rooms.get(roomId);
+      if (!room || room.game !== game) {
+        this.sendTo(member.peer, { t: 'error', code: 'room-missing' });
+        return;
+      }
+    }
+    // 入り直し（読み込み直し・同じ部屋）なら、席はそのまま。
+    if (room?.members.includes(member.info.id)) {
+      if (member.where.kind !== 'room' || member.where.roomId !== room.id) {
+        this.leaveCurrent(member, false);
+      }
+      room.awaySince.delete(member.info.id);
+      member.where = { kind: 'room', roomId: room.id };
+      this.broadcastRoom(room);
+      this.sendGame(room, member.peer);
+      this.onlineDirty = true;
+      return;
+    }
+    if (room) {
+      const error = this.joinError(room);
+      if (error) {
+        this.sendTo(member.peer, { t: 'error', code: error });
+        return;
+      }
+    } else {
+      room = [...this.rooms.values()].find(
+        (candidate) =>
+          candidate.game === game &&
+          candidate.state === 'lobby' &&
+          this.playerCount(candidate) < gameRules[game].maxPlayers,
+      );
+    }
+    this.leaveCurrent(member, false);
+    if (!room) {
+      // 部屋の名前は予測されないよう、いつも本物の乱数で作る。
+      let id = newRoomId();
+      while (this.rooms.has(id)) id = newRoomId();
+      room = {
+        id,
+        game,
+        host: member.info.id,
+        state: 'lobby',
+        members: [],
+        roles: new Map(),
+        awaySince: new Map(),
+        session: null,
+      };
+      this.rooms.set(id, room);
+    }
+    room.members.push(member.info.id);
+    room.roles.set(
+      member.info.id,
+      room.state === 'lobby' && this.playerCount(room) < gameRules[game].maxPlayers
+        ? 'player'
+        : 'spectator',
+    );
+    member.where = { kind: 'room', roomId: room.id };
+    this.broadcastRoom(room);
+    this.sendGame(room, member.peer);
+    this.onlineDirty = true;
+  }
+
+  private joinError(room: Room): RoomError | null {
+    if (room.members.length >= roomCapacity(room.game)) return 'room-full';
+    if (room.state === 'playing' && gameRules[room.game].spectators === 0) return 'room-busy';
+    return null;
+  }
+
+  private playerCount(room: Room): number {
+    return room.members.filter((id) => room.roles.get(id) === 'player').length;
+  }
+
+  private removeFromRoom(room: Room, userId: string): void {
+    const role = room.roles.get(userId);
+    room.members = room.members.filter((id) => id !== userId);
+    room.roles.delete(userId);
+    room.awaySince.delete(userId);
+    if (role === 'player') room.session?.leave?.(userId);
+    if (room.members.length === 0) {
+      this.rooms.delete(room.id);
+      return;
+    }
+    if (room.host === userId) room.host = room.members[0]!;
+    // 待合なら、あいた遊ぶ枠を見る人がくり上がって埋める。
+    if (room.state === 'lobby') {
+      for (const id of room.members) {
+        if (this.playerCount(room) >= gameRules[room.game].maxPlayers) break;
+        if (room.roles.get(id) === 'spectator') room.roles.set(id, 'player');
+      }
+    }
+    this.broadcastRoom(room);
+    if (room.session) this.broadcastGame(room);
+  }
+
+  private startGame(member: Member): void {
+    const room = this.roomOf(member);
+    if (!room) return;
+    if (room.host !== member.info.id) {
+      this.sendTo(member.peer, { t: 'error', code: 'not-host' });
+      return;
+    }
+    if (room.state !== 'lobby') return;
+    const players = room.members.filter(
+      (id) => room.roles.get(id) === 'player' && !room.awaySince.has(id),
+    );
+    if (players.length < gameRules[room.game].minPlayers) {
+      this.sendTo(member.peer, { t: 'error', code: 'too-few' });
+      return;
+    }
+    const session = this.createSession({
+      roomId: room.id,
+      game: room.game,
+      players: players.map((id) => ({ id, name: this.members.get(id)?.info.name ?? '?' })),
+      now: this.now,
+      random: this.random,
+      reward: this.reward,
+    });
+    if (!session) {
+      this.sendTo(member.peer, { t: 'error', code: 'not-ready' });
+      return;
+    }
+    room.session = session;
+    room.state = 'playing';
+    this.broadcastRoom(room);
+    this.broadcastGame(room);
+  }
+
+  private play(member: Member, action: Record<string, unknown>): void {
+    const room = this.roomOf(member);
+    if (!room?.session) return;
+    // もう一回：終わったゲームを片付けて、待合へ戻す。
+    if (action.type === 'rematch') {
+      if (room.host !== member.info.id) return;
+      room.session = null;
+      room.state = 'lobby';
+      this.broadcastRoom(room);
+      this.startGame(member);
+      return;
+    }
+    if (room.session.act(member.info.id, action)) this.broadcastGame(room);
+  }
+
+  private invite(member: Member, targets: string[]): void {
+    const room = this.roomOf(member);
+    if (!room) return;
+    const now = this.now();
+    for (const id of new Set(targets)) {
+      const target = this.members.get(id);
+      if (!target || id === member.info.id || room.members.includes(id)) continue;
+      const last = member.invitedAt.get(id) ?? 0;
+      if (now - last < INVITE_COOLDOWN_MS) continue;
+      member.invitedAt.set(id, now);
+      this.sendTo(target.peer, {
+        t: 'invited',
+        from: { id: member.info.id, name: member.info.name },
+        room: { id: room.id, game: room.game },
+      });
+    }
+  }
+
+  private roomOf(member: Member): Room | undefined {
+    return member.where.kind === 'room' ? this.rooms.get(member.where.roomId) : undefined;
+  }
+
+  private roomView(room: Room): RoomView {
+    return {
+      id: room.id,
+      game: room.game,
+      host: room.host,
+      state: room.state,
+      members: room.members.map((id) => {
+        const member = this.members.get(id);
+        return {
+          id,
+          name: member?.info.name ?? '?',
+          avatar: member?.info.avatar ?? this.fallbackAvatar(id),
+          role: room.roles.get(id) ?? 'spectator',
+          away: room.awaySince.has(id),
+        };
+      }),
+    };
+  }
+
+  private fallbackAvatar(id: string): AvatarConfig {
+    return this.remembered.get(id) ?? defaultAvatar(id);
+  }
+
+  private broadcastRoom(room: Room): void {
+    for (const id of room.members) {
+      const member = this.members.get(id);
+      if (member) this.remembered.set(id, member.info.avatar);
+    }
+    const data = JSON.stringify({ t: 'room', room: this.roomView(room) } satisfies ServerMessage);
+    for (const id of room.members) {
+      const member = this.members.get(id);
+      if (member?.where.kind === 'room' && member.where.roomId === room.id) member.peer.send(data);
+    }
+  }
+
+  private sendGame(room: Room, peer: Peer): void {
+    if (!room.session) return;
+    this.sendTo(peer, { t: 'game', room: room.id, state: room.session.view() });
+  }
+
+  private broadcastGame(room: Room): void {
+    if (!room.session) return;
+    const data = JSON.stringify({
+      t: 'game',
+      room: room.id,
+      state: room.session.view(),
+    } satisfies ServerMessage);
+    for (const id of room.members) {
+      const member = this.members.get(id);
+      if (member?.where.kind === 'room' && member.where.roomId === room.id) member.peer.send(data);
+    }
+  }
+
+  /* 配信 ------------------------------------------------------------------ */
+
+  /** 動いた人がいれば、全員の位置を配る。部屋の時間切れも見る。 */
   tick(): void {
     const now = this.now();
-    for (const player of this.players.values()) {
-      if (player.mode !== 0 && now - player.lastMoveAt > IDLE_AFTER_MS) {
-        player.mode = 0;
+    for (const member of this.plazaMembers()) {
+      if (member.mode !== 0 && now - member.lastMoveAt > IDLE_AFTER_MS) {
+        member.mode = 0;
         this.dirty = true;
       }
     }
-    if (!this.dirty) return;
-    this.dirty = false;
-    this.broadcast({
-      t: 'state',
-      now,
-      poses: [...this.players.values()].map((player) => this.pose(player)),
-    });
+    if (this.dirty) {
+      this.dirty = false;
+      this.broadcastPlaza({
+        t: 'state',
+        now,
+        poses: this.plazaMembers().map((member) => this.pose(member)),
+      });
+    }
+    for (const room of [...this.rooms.values()]) {
+      for (const [id, since] of room.awaySince) {
+        if (now - since > ROOM_GRACE_MS) this.removeFromRoom(room, id);
+      }
+      if (room.session?.tick?.(now) && this.rooms.has(room.id)) this.broadcastGame(room);
+    }
+    if (this.onlineDirty) {
+      this.onlineDirty = false;
+      const data = JSON.stringify({
+        t: 'online',
+        users: this.onlineUsers(),
+      } satisfies ServerMessage);
+      for (const member of this.members.values()) member.peer.send(data);
+    }
   }
 
   /** 止めるとき（再起動など）。つなぎ直してもらう。 */
   close(): void {
     if (this.timer) clearInterval(this.timer);
-    for (const player of this.players.values()) {
-      player.peer.close(CloseCode.restarting, 'restarting');
+    for (const member of this.members.values()) {
+      member.peer.close(CloseCode.restarting, 'restarting');
     }
-    this.players.clear();
+    this.members.clear();
+    this.rooms.clear();
   }
 
-  private pose(player: Player): PoseTuple {
-    return [player.info.id, round2(player.x), round2(player.z), round2(player.r), player.mode];
+  private onlineUsers(): OnlineUser[] {
+    return [...this.members.values()].map((member) => {
+      const room = this.roomOf(member);
+      return {
+        id: member.info.id,
+        name: member.info.name,
+        avatar: member.info.avatar,
+        where: member.where.kind,
+        ...(room ? { game: room.game } : {}),
+      };
+    });
+  }
+
+  private plazaMembers(): Member[] {
+    return [...this.members.values()].filter((member) => member.where.kind === 'plaza');
+  }
+
+  private pose(member: Member): PoseTuple {
+    return [member.info.id, round2(member.x), round2(member.z), round2(member.r), member.mode];
   }
 
   private sendTo(peer: Peer, message: ServerMessage): void {
     peer.send(JSON.stringify(message));
   }
 
-  private broadcast(message: ServerMessage, except?: string): void {
+  private broadcastPlaza(message: ServerMessage, except?: string): void {
     const data = JSON.stringify(message);
-    for (const [id, player] of this.players) {
-      if (id !== except) player.peer.send(data);
+    for (const member of this.plazaMembers()) {
+      if (member.info.id !== except) member.peer.send(data);
     }
   }
 }

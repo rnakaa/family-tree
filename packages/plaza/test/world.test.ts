@@ -10,6 +10,7 @@ import {
   portalExit,
   portals,
   resolvePosition,
+  routeToPortal,
   spawnPoint,
   trees,
   WALK_RADIUS,
@@ -51,6 +52,56 @@ describe('歩ける位置', () => {
       const spot = spawnPoint(random);
       expect(Math.hypot(spot.x, spot.z)).toBeLessThan(PLAZA_RADIUS);
       expect(Math.hypot(spot.x, spot.z)).toBeGreaterThan(FOUNTAIN_RADIUS);
+    }
+  });
+});
+
+/** a から b へまっすぐ歩いたとき、途中で何かにぶつかるか。 */
+function blocked(a: { x: number; z: number }, b: { x: number; z: number }): boolean {
+  const steps = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.1);
+  for (let i = 0; i <= steps; i++) {
+    const x = a.x + ((b.x - a.x) * i) / steps;
+    const z = a.z + ((b.z - a.z) * i) / steps;
+    const spot = resolvePosition(x, z);
+    // ふちをかすめる程度（押し出しがわずか）なら、滑って進める。
+    if (Math.hypot(spot.x - x, spot.z - z) > 0.05) return true;
+  }
+  return false;
+}
+
+describe('入口までの道順', () => {
+  it('広場のどこからでも、何にもぶつからずに入口の前まで行ける', () => {
+    const random = seededRandom(3);
+    for (let i = 0; i < 80; i++) {
+      const angle = random() * Math.PI * 2;
+      const r = 4.2 + random() * 7;
+      const from = resolvePosition(Math.cos(angle) * r, Math.sin(angle) * r);
+      for (const spec of portals) {
+        const route = routeToPortal(from, spec.id);
+        expect(route.at(-1)).toEqual({ x: spec.trigger.x, z: spec.trigger.z });
+        let at = from;
+        for (const point of route) {
+          expect(blocked(at, point), `${spec.id} (${from.x}, ${from.z})`).toBe(false);
+          at = point;
+        }
+      }
+    }
+  });
+
+  it('入ってきた場所からも、戻ってきた場所からも行ける', () => {
+    const random = seededRandom(9);
+    const starts = [
+      ...Array.from({ length: 20 }, () => spawnPoint(random)),
+      ...portals.map((spec) => portalExit(spec.id)!),
+    ];
+    for (const from of starts) {
+      for (const spec of portals) {
+        let at: { x: number; z: number } = from;
+        for (const point of routeToPortal(from, spec.id)) {
+          expect(blocked(at, point)).toBe(false);
+          at = point;
+        }
+      }
     }
   });
 });

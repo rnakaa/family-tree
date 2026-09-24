@@ -1,3 +1,4 @@
+import type { PortalId } from '@family-tree/plaza';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { useMemo, useRef, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
@@ -15,7 +16,7 @@ import { Fountain } from './world/Fountain';
 import { Ground } from './world/Ground';
 import { Meadow } from './world/Meadow';
 import { PlazaSquare } from './world/PlazaSquare';
-import { PortalPads } from './world/PortalPads';
+import { Portals, PortalWatcher } from './world/Portals';
 import { Butterflies, Clouds, Trees } from './world/Scenery';
 import { SkyDome } from './world/SkyDome';
 
@@ -78,7 +79,8 @@ function TargetMarker({ state }: { state: PlazaState }) {
   const born = useRef(0);
   const last = useRef<unknown>(null);
   useFrame(({ clock }) => {
-    const target = state.input.target;
+    // 道順の途中ではなく、最後の行き先に輪を出す。
+    const target = state.input.route.at(-1) ?? state.input.target;
     if (!mesh.current) return;
     if (!target) {
       mesh.current.visible = false;
@@ -111,6 +113,7 @@ export function PlazaScene({
   quality,
   labels,
   onTap,
+  onNearPortal,
 }: {
   state: PlazaState;
   connection: PlazaConnection;
@@ -119,6 +122,8 @@ export function PlazaScene({
   quality: QualitySettings;
   labels: LabelRegistry;
   onTap?: () => void;
+  /** 入口の前で立ち止まった／離れた。 */
+  onNearPortal?: (id: PortalId | null) => void;
 }) {
   return (
     <Canvas
@@ -144,7 +149,8 @@ export function PlazaScene({
       <Trees palette={palette} />
       {quality.quality !== 'low' && <Clouds night={palette.night} />}
       <Butterflies count={quality.butterflies} />
-      <PortalPads palette={palette} />
+      <Portals palette={palette} state={state} />
+      {onNearPortal && <PortalWatcher state={state} onNear={onNearPortal} />}
       <TargetMarker state={state} />
       <DustProvider>
         <Interpolator state={state} />

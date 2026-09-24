@@ -1,4 +1,6 @@
 import type { AvatarConfig } from './avatar.js';
+import type { OnlineUser, RoomError, RoomView } from './rooms.js';
+import type { GameId } from './world.js';
 
 /**
  * ひろばの WebSocket でやり取りする形。
@@ -31,10 +33,28 @@ export type ClientMessage =
   | { t: 'bubble'; text: string }
   /** 見た目を保存したので、DBから読み直してみんなに配ってほしい。 */
   | { t: 'avatar' }
+  /** いまどこにいるか。ひろばの画面なら plaza、アバター作りなどは away。 */
+  | { t: 'where'; where: 'plaza' | 'away' }
+  /** 入口から部屋へ。room を省くと、空いている部屋か新しい部屋に入る。 */
+  | { t: 'room-enter'; game: GameId; room?: string }
+  | { t: 'room-leave' }
+  | { t: 'room-start' }
+  /** 部屋へ招待する（いまログインしている人から）。 */
+  | { t: 'invite'; to: string[] }
+  /** ゲームの一手。中身はゲームごとに確かめる。 */
+  | { t: 'game'; action: Record<string, unknown> }
   | { t: 'ping'; ts: number };
 
 export type ServerMessage =
+  /** つながった直後。まだひろばには立っていない。 */
+  | { t: 'hello'; self: string; online: OnlineUser[] }
+  /** ひろばに入った（戻ってきた）ときの、ひろばのいま。 */
   | { t: 'welcome'; self: string; players: PlayerInfo[]; poses: PoseTuple[]; now: number }
+  | { t: 'online'; users: OnlineUser[] }
+  | { t: 'room'; room: RoomView }
+  | { t: 'invited'; from: { id: string; name: string }; room: { id: string; game: GameId } }
+  | { t: 'error'; code: RoomError }
+  | { t: 'game'; room: string; state: unknown }
   | { t: 'join'; player: PlayerInfo; pose: PoseTuple }
   | { t: 'leave'; id: string }
   | { t: 'state'; now: number; poses: PoseTuple[] }

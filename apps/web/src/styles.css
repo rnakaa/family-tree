@@ -517,6 +517,25 @@
 :root[data-theme="dark"] .plaza-page {
   background: #2b3160;
 }
+/* ゲームの部屋。ゲームごとに空気を変える。 */
+.room-page {
+  background: radial-gradient(120% 80% at 30% 0%, #fff8ec 0%, #efe4d3 55%, #e2d5c1 100%);
+}
+.room-page[data-game="chess"] {
+  background: radial-gradient(120% 80% at 30% 0%, #f4efe2 0%, #cfe0cf 55%, #a9c2ad 100%);
+}
+.room-page[data-game="trolley"] {
+  background: radial-gradient(
+    120% 90% at 40% 100%,
+    #ff9a4a 0%,
+    #8a2f16 32%,
+    #2a1712 70%,
+    #1a100d 100%
+  );
+}
+:root[data-theme="dark"] .room-page:not([data-game="trolley"]) {
+  background: radial-gradient(120% 80% at 30% 0%, #3b3f6e 0%, #2b3160 55%, #1f2447 100%);
+}
 /* 指で見回す・寄るので、ブラウザのスクロールや拡大はさせない。 */
 .plaza-canvas,
 .plaza-canvas canvas {

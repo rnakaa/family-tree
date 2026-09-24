@@ -37,6 +37,12 @@ const PlazaPage = lazy(() =>
 const AvatarEditorPage = lazy(() =>
   import('@/routes/AvatarEditorPage').then((module) => ({ default: module.AvatarEditorPage })),
 );
+const PlazaLayout = lazy(() =>
+  import('@/routes/PlazaLayout').then((module) => ({ default: module.PlazaLayout })),
+);
+const RoomPage = lazy(() =>
+  import('@/routes/RoomPage').then((module) => ({ default: module.RoomPage })),
+);
 
 export interface RouterContext {
   queryClient: QueryClient;
@@ -118,10 +124,26 @@ const mapRoute = createRoute({
   },
 });
 
-const plazaRoute = createRoute({
+/**
+ * ひろば・アバター作り・ゲームの部屋は、同じ枠（1本の接続）の中で移る。
+ * 部屋から戻っても接続が切れず、招待はどこにいても届く。
+ */
+const plazaLayoutRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/plaza',
   component: function Plaza() {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <PlazaLayout />
+      </Suspense>
+    );
+  },
+});
+
+const plazaRoute = createRoute({
+  getParentRoute: () => plazaLayoutRoute,
+  path: '/',
+  component: function PlazaScene() {
     return (
       <Suspense fallback={<PageFallback />}>
         <PlazaPage />
@@ -131,12 +153,25 @@ const plazaRoute = createRoute({
 });
 
 const avatarRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: '/plaza/avatar',
+  getParentRoute: () => plazaLayoutRoute,
+  path: 'avatar',
   component: function AvatarEditor() {
     return (
       <Suspense fallback={<PageFallback />}>
         <AvatarEditorPage />
+      </Suspense>
+    );
+  },
+});
+
+const roomRoute = createRoute({
+  getParentRoute: () => plazaLayoutRoute,
+  path: '$game/$roomId',
+  component: function Room() {
+    const { game, roomId } = roomRoute.useParams();
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <RoomPage game={game} roomId={roomId} />
       </Suspense>
     );
   },
@@ -181,8 +216,7 @@ const routeTree = rootRoute.addChildren([
     treeRoute,
     timelineRoute,
     mapRoute,
-    plazaRoute,
-    avatarRoute,
+    plazaLayoutRoute.addChildren([plazaRoute, avatarRoute, roomRoute]),
     settingsRoute,
   ]),
   loginRoute,

@@ -20,6 +20,7 @@ import type { EmoteSignal } from '@/components/plaza/avatar/Avatar';
 import type { FacePart } from '@/components/plaza/avatar/face';
 import { AvatarPreview, type PreviewFocus } from '@/components/plaza/editor/AvatarPreview';
 import { drawThumbnail, renderHeadThumbnails } from '@/components/plaza/editor/thumbnails';
+import { usePlaza } from '@/components/plaza/PlazaProvider';
 import { emoteLabel } from '@/components/plaza/ui/EmoteBar';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/misc';
@@ -387,6 +388,11 @@ export function AvatarEditorPage() {
   const [categoryId, setCategoryId] = useState('face');
   const [emote, setEmote] = useState<EmoteSignal | undefined>(undefined);
   const category = categories.find((entry) => entry.id === categoryId) ?? categories[0]!;
+  const { connection, setLocation } = usePlaza();
+
+  // 着替えているあいだは、ひろばから少し離れる（招待は届く）。
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 開いたときに一度だけ
+  useEffect(() => setLocation({ kind: 'away' }), []);
 
   useEffect(() => {
     if (saved.data && !draft) setDraft(saved.data.avatar);
@@ -403,6 +409,8 @@ export function AvatarEditorPage() {
     mutationFn: (avatar: AvatarConfig) => api.savePlazaAvatar(avatar),
     onSuccess: (result) => {
       queryClient.setQueryData(['plaza-avatar'], result);
+      // みんなの画面の自分も、新しい見た目に着替える。
+      connection.send({ t: 'avatar' });
       react('wave');
       setTimeout(() => void navigate({ to: '/plaza' }), 900);
     },
@@ -573,6 +581,7 @@ export function AvatarEditorPage() {
             {m.avatar_reset()}
           </Button>
           <Button
+            variant="primary"
             className="ml-auto"
             onClick={() => save.mutate(draft)}
             disabled={save.isPending || save.isSuccess}

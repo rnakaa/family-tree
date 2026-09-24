@@ -40,8 +40,10 @@ export interface LocalInput {
   keys: Set<string>;
   /** 走るキー（Shift）。 */
   run: boolean;
-  /** タップした行き先。 */
+  /** いま向かっている点（タップした行き先や、道順の途中の点）。 */
   target: Vec2 | null;
+  /** target のあとに続けて向かう点。最後が行き先。 */
+  route: Vec2[];
 }
 
 function shortestAngle(from: number, to: number): number {
@@ -56,7 +58,13 @@ export class PlazaState {
   selfId: string | null = null;
   readonly players = new Map<string, PlayerInfo>();
   readonly poses = new Map<string, Pose>();
-  readonly input: LocalInput = { stick: { x: 0, z: 0 }, keys: new Set(), run: false, target: null };
+  readonly input: LocalInput = {
+    stick: { x: 0, z: 0 },
+    keys: new Set(),
+    run: false,
+    target: null,
+    route: [],
+  };
   /** サーバーから届いた「ここにいるべき」（自分の位置のずれを直す）。 */
   correction: Vec2 | null = null;
   /** 最後の身ぶり（アバターが毎フレーム見て、新しければ動く）。hop は吹き出しが変わったときの小さな跳ね。 */
@@ -147,6 +155,28 @@ export class PlazaState {
       case 'pong':
         return;
     }
+  }
+
+  /** ひろばを離れた。次に入ったときの welcome で、いまの様子を受け取り直す。 */
+  resetPlaza(): void {
+    this.players.clear();
+    this.poses.clear();
+    this.tracks.clear();
+    this.emotes.clear();
+    this.correction = null;
+    this.stopWalking();
+    this.changed();
+  }
+
+  /** 道順に沿って歩く（最後の点が行き先）。 */
+  walkTo(points: Vec2[]): void {
+    this.input.target = points[0] ?? null;
+    this.input.route = points.slice(1);
+  }
+
+  stopWalking(): void {
+    this.input.target = null;
+    this.input.route = [];
   }
 
   playEmote(id: string, e: Emote | 'hop'): void {

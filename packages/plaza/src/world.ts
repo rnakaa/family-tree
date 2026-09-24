@@ -143,9 +143,9 @@ export interface BenchSpec extends Vec2 {
   rotation: number;
 }
 
-/** 広場のふちのベンチ。小道とかぶらない角度に置く。 */
-export const benches: BenchSpec[] = [0.25, 0.75, 1.25, 1.75].map((turn) => {
-  const angle = turn * Math.PI + Math.PI / 4;
+/** 広場のふちのベンチ。入口へ向かう道とかぶらない角度に置く。 */
+export const benches: BenchSpec[] = [60, 120, 195, 345].map((degrees) => {
+  const angle = (degrees / 180) * Math.PI;
   const x = Math.cos(angle) * 9.4;
   const z = Math.sin(angle) * 9.4;
   return { x, z, rotation: facingCenter(x, z) };
@@ -237,4 +237,89 @@ export function portalExit(id: PortalId): (Vec2 & { rotation: number }) | null {
     spec.z - (spec.z / length) * (spec.body.r + back),
   );
   return { ...spot, rotation: facingCenter(spot.x, spot.z) };
+}
+
+/** 噴水から、これだけ離れて回り込む。 */
+const FOUNTAIN_CLEARANCE = FOUNTAIN_RADIUS + AVATAR_RADIUS + 0.6;
+/** 入口へ向かうときに、いったん立ち寄る場所（噴水と入口の間）の半径。 */
+const ENTRY_RADIUS = 6.2;
+
+/** from から to へまっすぐ歩くと噴水にぶつかるなら、噴水のまわりを回る点を返す。 */
+function aroundFountain(from: Vec2, to: Vec2): Vec2[] {
+  const dx = to.x - from.x;
+  const dz = to.z - from.z;
+  const length2 = dx * dx + dz * dz;
+  const t = length2 > 0 ? Math.min(1, Math.max(0, -(from.x * dx + from.z * dz) / length2)) : 0;
+  if (Math.hypot(from.x + dx * t, from.z + dz * t) >= FOUNTAIN_CLEARANCE) return [];
+  const start = Math.atan2(from.z, from.x);
+  let turn = Math.atan2(to.z, to.x) - start;
+  turn = ((((turn + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
+  // 60度ずつ区切れば、区切りの間の弦も噴水に近づきすぎない。
+  const steps = Math.max(1, Math.ceil(Math.abs(turn) / (Math.PI / 3)));
+  const radius = FOUNTAIN_CLEARANCE / Math.cos(Math.PI / 6) + 0.2;
+  const points: Vec2[] = [];
+  for (let i = 1; i <= steps; i++) {
+    const angle = start + (turn * i) / steps;
+    points.push({ x: Math.cos(angle) * radius, z: Math.sin(angle) * radius });
+  }
+  return points;
+}
+
+/** a から b へまっすぐ歩くと、ベンチや街灯などにぶつかるなら、その横を通る点を足す。 */
+function aroundObstacles(a: Vec2, b: Vec2, depth = 0): Vec2[] {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const length2 = dx * dx + dz * dz;
+  if (length2 < 1e-6 || depth > 3) return [b];
+  for (const obstacle of obstacles.slice(1)) {
+    const t = Math.min(
+      1,
+      Math.max(0, ((obstacle.x - a.x) * dx + (obstacle.z - a.z) * dz) / length2),
+    );
+    const px = a.x + dx * t - obstacle.x;
+    const pz = a.z + dz * t - obstacle.z;
+    const gap = Math.hypot(px, pz);
+    const minimum = obstacle.r + AVATAR_RADIUS;
+    if (gap >= minimum || t <= 0 || t >= 1) continue;
+    // 線がかすめる側へよける（真ん中を通るなら、進む向きの右へ）。
+    const length = Math.sqrt(length2);
+    const [nx, nz] = gap > 1e-3 ? [px / gap, pz / gap] : [dz / length, -dx / length];
+    const aside = { x: obstacle.x + nx * (minimum + 0.45), z: obstacle.z + nz * (minimum + 0.45) };
+    return [...aroundObstacles(a, aside, depth + 1), ...aroundObstacles(aside, b, depth + 1)];
+  }
+  return [b];
+}
+
+/**
+ * 入口の前（立つ場所）までの道順。噴水をよけて、入口へ続く道に乗ってから進む。
+ * 最後の点が入口の前。
+ */
+export function routeToPortal(from: Vec2, id: PortalId): Vec2[] {
+  const spec = portals.find((candidate) => candidate.id === id);
+  if (!spec) return [];
+  const length = Math.hypot(spec.x, spec.z);
+  const ux = spec.x / length;
+  const uz = spec.z / length;
+  const along = from.x * ux + from.z * uz;
+  const aside = Math.abs(from.x * uz - from.z * ux);
+  const goal = { x: spec.trigger.x, z: spec.trigger.z };
+  // もう道の上を入口へ向かっているなら、そのまま進む。
+  if (along > ENTRY_RADIUS && aside < 1.5) return [goal];
+  const entry = { x: ux * ENTRY_RADIUS, z: uz * ENTRY_RADIUS };
+  const points: Vec2[] = [];
+  let at = from;
+  const r = Math.hypot(from.x, from.z);
+  // 野原にいるなら、まず広場へ戻ってくる。
+  if (r > ENTRY_RADIUS + 1) {
+    at = { x: (from.x / r) * ENTRY_RADIUS, z: (from.z / r) * ENTRY_RADIUS };
+    points.push(at);
+  }
+  points.push(...aroundFountain(at, entry), entry, goal);
+  const route: Vec2[] = [];
+  let previous = from;
+  for (const point of points) {
+    route.push(...aroundObstacles(previous, point));
+    previous = point;
+  }
+  return route;
 }

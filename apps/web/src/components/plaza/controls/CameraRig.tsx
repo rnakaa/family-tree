@@ -1,4 +1,4 @@
-import { resolvePosition } from '@family-tree/plaza';
+import { type PortalId, portals, resolvePosition, routeToPortal } from '@family-tree/plaza';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
@@ -22,6 +22,31 @@ export function createCameraView(): CameraView {
 const MIN_DISTANCE = 5;
 const MAX_DISTANCE = 28;
 const TAP_SLOP = 7;
+const PORTAL_HEIGHT = 5;
+
+/** 入口の建物を押したか。 */
+function portalAt(ray: THREE.Ray): PortalId | null {
+  const { origin, direction } = ray;
+  const flat = direction.x * direction.x + direction.z * direction.z;
+  if (flat < 1e-6) return null;
+  let best: PortalId | null = null;
+  let bestT = Number.POSITIVE_INFINITY;
+  for (const spec of portals) {
+    // 光線が、建物の縦の軸にいちばん近づくところ。
+    const t =
+      -((origin.x - spec.body.x) * direction.x + (origin.z - spec.body.z) * direction.z) / flat;
+    if (t <= 0 || t >= bestT) continue;
+    const y = origin.y + direction.y * t;
+    const gap = Math.hypot(
+      origin.x + direction.x * t - spec.body.x,
+      origin.z + direction.z * t - spec.body.z,
+    );
+    if (y < 0 || y > PORTAL_HEIGHT || gap > spec.body.r + 0.6) continue;
+    bestT = t;
+    best = spec.id;
+  }
+  return best;
+}
 
 /**
  * 自分のアバターを追うカメラ。ドラッグで見回し、ホイールやピンチで寄る。
@@ -56,9 +81,17 @@ export function CameraRig({
         -((clientY - rect.top) / rect.height) * 2 + 1,
       );
       raycaster.setFromCamera(ndc, camera);
+      const portal = portalAt(raycaster.ray);
+      const self = state.selfId ? state.poses.get(state.selfId) : undefined;
       const hit = new THREE.Vector3();
-      if (!raycaster.ray.intersectPlane(ground, hit)) return;
-      state.input.target = resolvePosition(hit.x, hit.z);
+      if (portal && self) {
+        // 入口を押したら、道なりに入口の前まで歩いていく。
+        state.walkTo(routeToPortal(self, portal));
+      } else if (raycaster.ray.intersectPlane(ground, hit)) {
+        state.walkTo([resolvePosition(hit.x, hit.z)]);
+      } else {
+        return;
+      }
       onTap?.();
     };
 

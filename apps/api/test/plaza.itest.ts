@@ -105,8 +105,12 @@ describe('ひろばの WebSocket', () => {
   it('2人が入ると互いが見え、歩いた位置が届く', async () => {
     const [first, second] = await Promise.all([signIn('いちろう'), signIn('はなこ')]);
     const a = await open({ origin, cookie: first });
+    await a.next('hello');
+    a.socket.send(JSON.stringify({ t: 'where', where: 'plaza' }));
     const welcomeA = await a.next('welcome');
     const b = await open({ origin, cookie: second });
+    await b.next('hello');
+    b.socket.send(JSON.stringify({ t: 'where', where: 'plaza' }));
     const welcomeB = await b.next('welcome');
 
     expect(welcomeB.players.map((player) => player.name)).toEqual(
@@ -166,6 +170,8 @@ describe('アバターの保存', () => {
 
     // ひろばに入ると、保存した見た目で現れる。
     const client = await open({ origin, cookie });
+    await client.next('hello');
+    client.socket.send(JSON.stringify({ t: 'where', where: 'plaza' }));
     const welcome = await client.next('welcome');
     const me = welcome.players.find((player) => player.id === welcome.self);
     expect(me?.avatar.parts.hair).toBe(5);
