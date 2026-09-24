@@ -1,63 +1,188 @@
 import type { SessionUser } from '@family-tree/shared';
 import { roleAtLeast } from '@family-tree/shared/pure';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
-import { ArrowLeft, Copy, Download, Upload } from 'lucide-react';
-import { useState } from 'react';
+import {
+  Check,
+  Copy,
+  Database,
+  Download,
+  KeyRound,
+  Laptop,
+  LogOut,
+  Monitor,
+  Moon,
+  Palette,
+  Share2,
+  Smartphone,
+  Sun,
+  Upload,
+  UserRound,
+  Users,
+} from 'lucide-react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { LanguagePicker } from '@/components/LanguagePicker';
+import { PersonPicker } from '@/components/PersonPicker';
+import { PageShell } from '@/components/shell/PageShell';
 import { Button } from '@/components/ui/button';
-import { Card, CardBody, CardHeader, CardTitle, EmptyNote } from '@/components/ui/card';
-import { SegmentedControl, Toggle } from '@/components/ui/misc';
-import { api } from '@/lib/api';
+import { Field, Input, Select } from '@/components/ui/field';
+import { Badge, SegmentedControl, Skeleton, Spinner, Toggle } from '@/components/ui/misc';
+import { type AdminUser, ApiError, api } from '@/lib/api';
 import { signOut } from '@/lib/auth-client';
 import { relativeTime } from '@/lib/display';
-import { useDisplaySettings } from '@/lib/display-settings';
+import { applyAccentColor, useDisplaySettings } from '@/lib/display-settings';
+import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
+
+type Role = AdminUser['role'];
+
+function roleLabel(role: string): string {
+  switch (role) {
+    case 'owner':
+      return m.role_owner();
+    case 'admin':
+      return m.role_admin();
+    case 'editor':
+      return m.role_editor();
+    default:
+      return m.role_viewer();
+  }
+}
+
+/** 設定のまとまり。PCでは左の目次から飛べる。 */
+function Section({
+  id,
+  title,
+  icon,
+  lead,
+  children,
+}: {
+  id: string;
+  title: string;
+  icon: ReactNode;
+  lead?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      id={id}
+      className="scroll-mt-24 animate-rise-in rounded-card border border-hairline bg-surface shadow-soft dark:border-line"
+    >
+      <header className="flex items-start gap-3 border-b border-line px-5 py-4">
+        <span className="grid size-9 shrink-0 place-items-center rounded-[11px] bg-sunken text-muted [&_svg]:size-[18px]">
+          {icon}
+        </span>
+        <div>
+          <h2 className="serif text-lg leading-snug text-ink">{title}</h2>
+          {lead && <p className="mt-0.5 text-xs leading-relaxed text-muted">{lead}</p>}
+        </div>
+      </header>
+      <div className="flex flex-col divide-y divide-line">{children}</div>
+    </section>
+  );
+}
+
+function Row({
+  label,
+  description,
+  children,
+  stack,
+}: {
+  label: string;
+  description?: string;
+  children: ReactNode;
+  stack?: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        'flex gap-3 px-5 py-4',
+        stack ? 'flex-col' : 'flex-wrap items-center justify-between',
+      )}
+    >
+      <div className="min-w-0">
+        <p className="text-[0.95rem] text-ink">{label}</p>
+        {description && <p className="text-xs leading-relaxed text-muted">{description}</p>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** 端末の名前を、人が読んで分かる言葉にする（ブラウザの識別文字列のままだと分からない）。 */
+function deviceName(userAgent: string | null): { label: string; mobile: boolean } {
+  if (!userAgent) return { label: '—', mobile: false };
+  const os = /iPhone/.test(userAgent)
+    ? 'iPhone'
+    : /iPad/.test(userAgent)
+      ? 'iPad'
+      : /Android/.test(userAgent)
+        ? 'Android'
+        : /Mac OS X/.test(userAgent)
+          ? 'Mac'
+          : /Windows/.test(userAgent)
+            ? 'Windows'
+            : /Linux/.test(userAgent)
+              ? 'Linux'
+              : '';
+  const browser = /Edg\//.test(userAgent)
+    ? 'Edge'
+    : /Firefox\//.test(userAgent)
+      ? 'Firefox'
+      : /Chrome\//.test(userAgent)
+        ? 'Chrome'
+        : /Safari\//.test(userAgent)
+          ? 'Safari'
+          : '';
+  return {
+    label: [browser, os].filter(Boolean).join(' · ') || userAgent.slice(0, 40),
+    mobile: /iPhone|Android|Mobile/.test(userAgent),
+  };
+}
+
+const accentPresets = ['#0e7a5a', '#3f5b4a', '#1f5f8b', '#6a4c93', '#a2462e', '#8c6d1f', '#34495e'];
 
 export function SettingsPage({ me }: { me: SessionUser }) {
   const queryClient = useQueryClient();
   const [settings, update] = useDisplaySettings();
   const locale = getLocale();
   const isAdmin = roleAtLeast(me.role, 'admin');
-
-  const sessions = useQuery({ queryKey: ['sessions'], queryFn: api.sessions });
-  const status = useQuery({
-    queryKey: ['status'],
-    queryFn: api.status,
-    enabled: isAdmin,
-    retry: false,
-  });
+  const isOwner = me.role === 'owner';
 
   const savePreferences = useMutation({
     mutationFn: (patch: Parameters<typeof api.updateMe>[0]) => api.updateMe(patch),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['me'] }),
   });
 
-  const [inviteUrl, setInviteUrl] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  const createInvite = useMutation({
-    mutationFn: (role: string) => api.createInvitation({ role, sendEmail: false }),
-    onSuccess: (result) => setInviteUrl(result.url),
-  });
+  const sections = [
+    { id: 'display', label: m.settings_display() },
+    { id: 'account', label: m.settings_account() },
+    ...(isOwner ? [{ id: 'family', label: m.settings_family() }] : []),
+    ...(isAdmin ? [{ id: 'members', label: m.settings_members() }] : []),
+    { id: 'data', label: m.settings_data() },
+    { id: 'devices', label: m.settings_devices() },
+  ];
 
   return (
-    <main className="mx-auto w-full max-w-2xl px-5 py-6 pb-24">
-      <header className="mb-6 flex items-center gap-3">
-        <Button variant="ghost" size="icon" asChild aria-label={m.back()}>
-          <Link to="/" search={{ person: undefined }}>
-            <ArrowLeft className="size-5" aria-hidden />
-          </Link>
-        </Button>
-        <h1 className="serif text-2xl text-ink">{m.settings()}</h1>
-      </header>
+    <PageShell title={m.settings()} eyebrow={me.email} width="default">
+      <div className="grid gap-8 lg:grid-cols-[12rem_1fr]">
+        <nav aria-label={m.settings()} className="hidden lg:block">
+          <ul className="sticky top-24 flex flex-col gap-0.5">
+            {sections.map((section) => (
+              <li key={section.id}>
+                <a
+                  href={`#${section.id}`}
+                  className="block rounded-[10px] px-3 py-2 text-sm text-muted transition-colors hover:bg-sunken/70 hover:text-ink"
+                >
+                  {section.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
 
-      <div className="flex flex-col gap-4">
-        <Card>
-          <CardHeader>
-            <CardTitle>{m.settings_display()}</CardTitle>
-          </CardHeader>
-          <CardBody className="flex flex-col gap-5">
+        <div className="flex min-w-0 flex-col gap-6">
+          <Section id="display" title={m.settings_display()} icon={<Monitor />}>
             <Row label={m.settings_theme()}>
               <SegmentedControl
                 label={m.settings_theme()}
@@ -67,13 +192,13 @@ export function SettingsPage({ me }: { me: SessionUser }) {
                   savePreferences.mutate({ theme });
                 }}
                 options={[
-                  { value: 'system', label: m.settings_theme_system() },
-                  { value: 'light', label: m.settings_theme_light() },
-                  { value: 'dark', label: m.settings_theme_dark() },
+                  { value: 'system', label: m.settings_theme_system(), icon: <Monitor /> },
+                  { value: 'light', label: m.settings_theme_light(), icon: <Sun /> },
+                  { value: 'dark', label: m.settings_theme_dark(), icon: <Moon /> },
                 ]}
               />
             </Row>
-            <Row label={m.settings_text_size()}>
+            <Row label={m.settings_text_size()} description={m.settings_text_size_hint()}>
               <SegmentedControl
                 label={m.settings_text_size()}
                 value={settings.textSize}
@@ -107,98 +232,29 @@ export function SettingsPage({ me }: { me: SessionUser }) {
             <Row label={m.settings_language()}>
               <LanguagePicker />
             </Row>
-            <Toggle
-              label={m.settings_notifications()}
-              checked={me.notifyAnniversaries ?? false}
-              onCheckedChange={(checked) =>
-                savePreferences.mutate({ notifyAnniversaries: checked } as never)
-              }
-            />
-          </CardBody>
-        </Card>
+            <div className="px-5 py-3">
+              <Toggle
+                label={m.settings_notifications()}
+                description={m.settings_notifications_hint()}
+                checked={me.notifyAnniversaries ?? false}
+                onCheckedChange={(checked) =>
+                  savePreferences.mutate({ notifyAnniversaries: checked } as never)
+                }
+              />
+            </div>
+          </Section>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>{m.settings_devices()}</CardTitle>
-          </CardHeader>
-          <CardBody>
-            <ul className="flex flex-col gap-3">
-              {sessions.data?.map((session) => (
-                <li key={session.id} className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm text-ink">
-                      {session.userAgent ?? '—'}
-                      {session.current && (
-                        <span className="ml-2 rounded-full bg-accent-soft px-2 py-0.5 text-xs">
-                          {m.settings_device_current()}
-                        </span>
-                      )}
-                    </p>
-                    <p className="text-xs text-muted">{relativeTime(session.updatedAt, locale)}</p>
-                  </div>
-                  {!session.current && (
-                    <Button
-                      variant="quiet"
-                      size="sm"
-                      onClick={async () => {
-                        await api.revokeSession(session.id);
-                        await sessions.refetch();
-                      }}
-                    >
-                      {m.settings_device_sign_out()}
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </CardBody>
-        </Card>
+          <AccountSection me={me} />
+          {isOwner && <FamilySection />}
+          {isAdmin && <MembersSection me={me} />}
 
-        {isAdmin && (
-          <Card>
-            <CardHeader>
-              <CardTitle>{m.settings_members()}</CardTitle>
-            </CardHeader>
-            <CardBody className="flex flex-col gap-3">
-              <EmptyNote>{m.invite_link_note()}</EmptyNote>
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" onClick={() => createInvite.mutate('viewer')}>
-                  {m.role_viewer()}
-                </Button>
-                <Button size="sm" onClick={() => createInvite.mutate('editor')}>
-                  {m.role_editor()}
-                </Button>
-                <Button size="sm" onClick={() => createInvite.mutate('admin')}>
-                  {m.role_admin()}
-                </Button>
-              </div>
-              {inviteUrl && (
-                <div className="flex items-center gap-2 rounded-[--radius-button] border border-line bg-paper p-2">
-                  <code className="min-w-0 flex-1 truncate text-xs text-muted">{inviteUrl}</code>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={async () => {
-                      await navigator.clipboard.writeText(inviteUrl);
-                      setCopied(true);
-                      window.setTimeout(() => setCopied(false), 1800);
-                    }}
-                  >
-                    <Copy className="size-4" aria-hidden />
-                    {copied ? m.invite_copied() : m.invite_copy()}
-                  </Button>
-                </div>
-              )}
-            </CardBody>
-          </Card>
-        )}
-
-        <Card>
-          <CardHeader>
-            <CardTitle>{m.settings_data()}</CardTitle>
-          </CardHeader>
-          <CardBody className="flex flex-col gap-3">
-            <div className="flex flex-wrap gap-2">
+          <Section
+            id="data"
+            title={m.settings_data()}
+            icon={<Database />}
+            lead={m.settings_data_lead()}
+          >
+            <div className="flex flex-wrap gap-2 px-5 py-4">
               <Button size="sm" asChild>
                 <a href={api.exportGedcomUrl(false)} download>
                   <Download className="size-4" aria-hidden />
@@ -220,60 +276,498 @@ export function SettingsPage({ me }: { me: SessionUser }) {
                 </Button>
               )}
             </div>
-            {isAdmin && (
-              <EmptyNote>
-                {status.data?.lastBackupAt
-                  ? m.settings_backup_last({ when: relativeTime(status.data.lastBackupAt, locale) })
-                  : m.settings_backup_never()}
-              </EmptyNote>
-            )}
-          </CardBody>
-        </Card>
+            {isAdmin && <BackupStatus />}
+          </Section>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>{m.settings_account()}</CardTitle>
-          </CardHeader>
-          <CardBody className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-sm text-ink">{me.email}</p>
-              <p className="text-xs text-muted">{roleLabel(me.role)}</p>
-            </div>
-            <Button
-              variant="danger"
-              size="sm"
-              onClick={async () => {
-                await signOut();
-                window.location.href = '/login';
-              }}
-            >
-              {m.sign_out()}
-            </Button>
-          </CardBody>
-        </Card>
+          <DevicesSection />
+        </div>
       </div>
-    </main>
+    </PageShell>
   );
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function BackupStatus() {
+  const locale = getLocale();
+  const status = useQuery({ queryKey: ['status'], queryFn: api.status, retry: false });
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <span className="text-[0.95rem] text-ink">{label}</span>
-      {children}
-    </div>
+    <p className="px-5 py-3 text-xs text-muted">
+      {status.data?.lastBackupAt
+        ? m.settings_backup_last({ when: relativeTime(status.data.lastBackupAt, locale) })
+        : m.settings_backup_never()}
+    </p>
   );
 }
 
-function roleLabel(role: string): string {
-  switch (role) {
-    case 'owner':
-      return m.role_owner();
-    case 'admin':
-      return m.role_admin();
-    case 'editor':
-      return m.role_editor();
-    default:
-      return m.role_viewer();
+function AccountSection({ me }: { me: SessionUser }) {
+  const queryClient = useQueryClient();
+  const [name, setName] = useState(me.name ?? '');
+  const [saved, setSaved] = useState(false);
+  const save = useMutation({
+    mutationFn: () => api.updateMe({ name: name.trim() }),
+    onSuccess: async () => {
+      setSaved(true);
+      window.setTimeout(() => setSaved(false), 1800);
+      await queryClient.invalidateQueries({ queryKey: ['me'] });
+    },
+  });
+  const tree = useQuery({ queryKey: ['tree'], queryFn: api.tree, staleTime: 60_000 });
+  const self = me.personId ? tree.data?.persons.find((person) => person.id === me.personId) : null;
+
+  return (
+    <Section id="account" title={m.settings_account()} icon={<UserRound />}>
+      <form
+        className="flex flex-wrap items-end gap-3 px-5 py-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (name.trim()) save.mutate();
+        }}
+      >
+        <Field
+          className="min-w-[14rem] flex-1"
+          label={m.settings_display_name()}
+          hint={m.settings_display_name_hint()}
+        >
+          {(id) => (
+            <Input
+              id={id}
+              value={name}
+              maxLength={80}
+              onChange={(event) => setName(event.target.value)}
+            />
+          )}
+        </Field>
+        <Button
+          type="submit"
+          variant="outline"
+          disabled={!name.trim() || save.isPending}
+          className="mb-6"
+        >
+          {save.isPending ? (
+            <Spinner className="size-4" />
+          ) : saved ? (
+            <Check className="size-4" />
+          ) : (
+            m.save()
+          )}
+        </Button>
+      </form>
+      <Row label={m.email()}>
+        <span className="text-sm text-muted">{me.email}</span>
+      </Row>
+      <Row label={m.invite_role()}>
+        <Badge tone="accent">{roleLabel(me.role)}</Badge>
+      </Row>
+      <Row
+        label={m.settings_self_person()}
+        description={self ? undefined : m.settings_self_person_none()}
+      >
+        {self && (
+          <span className="serif text-[0.95rem] text-ink">
+            {[self.family, self.given].filter(Boolean).join(' ') || self.givenRomaji || m.unnamed()}
+          </span>
+        )}
+      </Row>
+      <div className="px-5 py-4">
+        <Button
+          variant="danger"
+          size="sm"
+          onClick={async () => {
+            await signOut();
+            window.location.href = '/login';
+          }}
+        >
+          <LogOut className="size-4" aria-hidden />
+          {m.sign_out()}
+        </Button>
+      </div>
+    </Section>
+  );
+}
+
+/** 一族の設定（オーナー）：家系図の名前、アクセント色、家系図の起点（要件 9章・8章）。 */
+function FamilySection() {
+  const queryClient = useQueryClient();
+  const settings = useQuery({ queryKey: ['settings'], queryFn: api.settings, staleTime: 300_000 });
+  const [familyName, setFamilyName] = useState('');
+  const [accent, setAccent] = useState('#0e7a5a');
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    if (!settings.data) return;
+    setFamilyName(settings.data.familyName);
+    setAccent(settings.data.accentColor);
+  }, [settings.data]);
+
+  const save = useMutation({
+    mutationFn: (input: Parameters<typeof api.updateSettings>[0]) => api.updateSettings(input),
+    onSuccess: async () => {
+      setSaved(true);
+      window.setTimeout(() => setSaved(false), 1800);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['settings'] }),
+        queryClient.invalidateQueries({ queryKey: ['tree'] }),
+      ]);
+    },
+  });
+
+  if (!settings.data) {
+    return <Skeleton className="h-48 rounded-card" />;
   }
+
+  return (
+    <Section
+      id="family"
+      title={m.settings_family()}
+      icon={<Palette />}
+      lead={m.settings_family_lead()}
+    >
+      <form
+        className="flex flex-col gap-5 px-5 py-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save.mutate({ familyName: familyName.trim(), accentColor: accent });
+        }}
+      >
+        <Field label={m.settings_family_name()}>
+          {(id) => (
+            <Input
+              id={id}
+              value={familyName}
+              maxLength={80}
+              onChange={(event) => setFamilyName(event.target.value)}
+            />
+          )}
+        </Field>
+        <fieldset>
+          <legend className="mb-2 text-sm font-medium text-muted">{m.settings_accent()}</legend>
+          <div className="flex flex-wrap items-center gap-2">
+            {accentPresets.map((color) => (
+              <button
+                key={color}
+                type="button"
+                aria-label={color}
+                aria-pressed={accent.toLowerCase() === color}
+                onClick={() => {
+                  setAccent(color);
+                  applyAccentColor(color);
+                }}
+                className={cn(
+                  'grid size-9 place-items-center rounded-full ring-offset-2 ring-offset-surface transition-transform hover:scale-110',
+                  accent.toLowerCase() === color && 'ring-2 ring-ink',
+                )}
+                style={{ background: color }}
+              >
+                {accent.toLowerCase() === color && (
+                  <Check className="size-4 text-white" aria-hidden />
+                )}
+              </button>
+            ))}
+            <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-full border border-line px-3 text-xs text-muted">
+              <input
+                type="color"
+                value={accent}
+                onChange={(event) => {
+                  setAccent(event.target.value);
+                  applyAccentColor(event.target.value);
+                }}
+                className="size-5 cursor-pointer rounded-full border-0 bg-transparent p-0"
+              />
+              {m.settings_accent_custom()}
+            </label>
+          </div>
+        </fieldset>
+        <div className="flex items-center justify-end gap-3">
+          {saved && <span className="text-xs text-muted">{m.edit_saved_quietly()}</span>}
+          <Button
+            type="submit"
+            variant="primary"
+            size="sm"
+            disabled={!familyName.trim() || save.isPending}
+          >
+            {save.isPending ? <Spinner className="size-4" /> : m.save()}
+          </Button>
+        </div>
+      </form>
+      <Row label={m.settings_root()} description={m.settings_root_hint()} stack>
+        <PersonPicker
+          label={m.settings_root()}
+          value={settings.data.rootPersonId}
+          allowClear={false}
+          onChange={(personId) => save.mutate({ rootPersonId: personId })}
+        />
+      </Row>
+    </Section>
+  );
+}
+
+/** 招待と、メンバーの権限・家系図上の紐づけ・再設定リンク（要件 5章「権限」「パスワードを忘れたとき」）。 */
+function MembersSection({ me }: { me: SessionUser }) {
+  const queryClient = useQueryClient();
+  const locale = getLocale();
+  const users = useQuery({ queryKey: ['admin-users'], queryFn: api.users });
+  const [inviteRole, setInviteRole] = useState<Role>('viewer');
+  const [invitePerson, setInvitePerson] = useState<string | null>(null);
+  const [link, setLink] = useState<{ url: string; label: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const createInvite = useMutation({
+    mutationFn: () =>
+      api.createInvitation({
+        role: inviteRole,
+        personId: invitePerson ?? undefined,
+        locale,
+        sendEmail: false,
+      }),
+    onSuccess: (result) => {
+      setLink({ url: result.url, label: m.invite_link_ready() });
+      setInvitePerson(null);
+    },
+    onError: (cause) => setError(cause instanceof ApiError ? cause.message : m.error_generic()),
+  });
+
+  const updateUser = useMutation({
+    mutationFn: (input: { id: string; patch: Parameters<typeof api.updateUser>[1] }) =>
+      api.updateUser(input.id, input.patch),
+    onSuccess: async () => {
+      setError(null);
+      await queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+      await queryClient.invalidateQueries({ queryKey: ['me'] });
+    },
+    onError: (cause) => setError(cause instanceof ApiError ? cause.message : m.error_generic()),
+  });
+
+  const resetLink = useMutation({
+    mutationFn: (user: AdminUser) => api.resetLink(user.id),
+    onSuccess: (result, user) =>
+      setLink({ url: result.url, label: m.members_reset_ready({ name: user.name ?? user.email }) }),
+    onError: (cause) => setError(cause instanceof ApiError ? cause.message : m.error_generic()),
+  });
+
+  const share = async () => {
+    if (!link) return;
+    if (navigator.share) {
+      await navigator.share({ url: link.url }).catch(() => undefined);
+      return;
+    }
+    await navigator.clipboard.writeText(link.url);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1800);
+  };
+
+  const roles: Role[] =
+    me.role === 'owner' ? ['viewer', 'editor', 'admin', 'owner'] : ['viewer', 'editor', 'admin'];
+
+  return (
+    <Section id="members" title={m.settings_members()} icon={<Users />} lead={m.invite_link_note()}>
+      <div className="flex flex-col gap-4 px-5 py-4">
+        <p className="text-sm font-medium text-ink">{m.invite_create()}</p>
+        <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
+          <Field label={m.invite_role()}>
+            {(id) => (
+              <Select
+                id={id}
+                value={inviteRole}
+                onChange={(event) => setInviteRole(event.target.value as Role)}
+              >
+                {roles
+                  .filter((role) => role !== 'owner')
+                  .map((role) => (
+                    <option key={role} value={role}>
+                      {roleLabel(role)}
+                    </option>
+                  ))}
+              </Select>
+            )}
+          </Field>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium text-muted">{m.invite_person()}</span>
+            <PersonPicker
+              label={m.invite_person()}
+              value={invitePerson}
+              onChange={setInvitePerson}
+            />
+          </div>
+        </div>
+        <Button
+          variant="primary"
+          size="sm"
+          className="self-start"
+          disabled={createInvite.isPending}
+          onClick={() => createInvite.mutate()}
+        >
+          {createInvite.isPending ? <Spinner className="size-4" /> : m.invite_create()}
+        </Button>
+
+        {link && (
+          <div className="animate-pop-in rounded-[14px] border border-accent/30 bg-accent-soft p-3">
+            <p className="mb-2 text-xs text-muted">{link.label}</p>
+            <div className="flex items-center gap-2">
+              <code className="min-w-0 flex-1 truncate rounded-[8px] bg-surface px-2.5 py-2 text-xs text-ink">
+                {link.url}
+              </code>
+              <Button size="sm" variant="outline" onClick={share}>
+                {'share' in navigator ? (
+                  <Share2 className="size-4" aria-hidden />
+                ) : (
+                  <Copy className="size-4" aria-hidden />
+                )}
+                {copied
+                  ? m.invite_copied()
+                  : 'share' in navigator
+                    ? m.invite_share()
+                    : m.invite_copy()}
+              </Button>
+            </div>
+          </div>
+        )}
+        {error && (
+          <p role="alert" className="text-xs text-danger">
+            {error}
+          </p>
+        )}
+      </div>
+
+      <div className="px-5 py-4">
+        <p className="mb-3 text-sm font-medium text-ink">
+          {m.members_list()}
+          <span className="year ml-2 text-xs text-subtle">{users.data?.length ?? ''}</span>
+        </p>
+        {users.isLoading && <Skeleton className="h-20" />}
+        <ul className="flex flex-col gap-3">
+          {users.data?.map((user) => {
+            const isSelf = user.id === me.id;
+            const locked = isSelf || (user.role === 'owner' && me.role !== 'owner');
+            return (
+              <li
+                key={user.id}
+                className={cn(
+                  'rounded-[16px] border border-line p-3',
+                  user.disabledAt && 'opacity-60',
+                )}
+              >
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-sunken text-sm text-muted">
+                    {[...(user.name || user.email)][0]?.toUpperCase()}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[0.95rem] text-ink">
+                      {user.name || user.email}
+                      {isSelf && (
+                        <span className="ml-2 text-xs text-subtle">{m.members_you()}</span>
+                      )}
+                    </p>
+                    <p className="truncate text-xs text-muted">
+                      {user.email} · {relativeTime(user.createdAt, locale)}
+                    </p>
+                  </div>
+                  <select
+                    aria-label={m.members_role_of({ name: user.name || user.email })}
+                    value={user.role}
+                    disabled={locked || updateUser.isPending}
+                    onChange={(event) =>
+                      updateUser.mutate({
+                        id: user.id,
+                        patch: { role: event.target.value as Role },
+                      })
+                    }
+                    className="min-h-9 rounded-[10px] border border-line bg-surface px-2 text-sm text-ink disabled:opacity-60"
+                  >
+                    {(user.role === 'owner' && !roles.includes('owner')
+                      ? [...roles, 'owner' as Role]
+                      : roles
+                    ).map((role) => (
+                      <option key={role} value={role}>
+                        {roleLabel(role)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="mt-3 border-t border-hairline pt-3 dark:border-line">
+                  <p className="mb-1.5 text-xs text-muted">{m.members_person()}</p>
+                  <PersonPicker
+                    label={m.members_person_of({ name: user.name || user.email })}
+                    value={user.personId}
+                    onChange={(personId) => updateUser.mutate({ id: user.id, patch: { personId } })}
+                  />
+                </div>
+                {!isSelf && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      disabled={resetLink.isPending}
+                      onClick={() => resetLink.mutate(user)}
+                    >
+                      <KeyRound className="size-3.5" aria-hidden />
+                      {m.members_reset_link()}
+                    </Button>
+                    {!(user.role === 'owner' && me.role !== 'owner') && (
+                      <Button
+                        size="xs"
+                        variant={user.disabledAt ? 'outline' : 'danger'}
+                        disabled={updateUser.isPending}
+                        onClick={() =>
+                          updateUser.mutate({ id: user.id, patch: { disabled: !user.disabledAt } })
+                        }
+                      >
+                        {user.disabledAt ? m.members_enable() : m.members_disable()}
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </Section>
+  );
+}
+
+function DevicesSection() {
+  const locale = getLocale();
+  const sessions = useQuery({ queryKey: ['sessions'], queryFn: api.sessions });
+  return (
+    <Section id="devices" title={m.settings_devices()} icon={<Laptop />}>
+      {sessions.isLoading && (
+        <div className="px-5 py-4">
+          <Skeleton className="h-10" />
+        </div>
+      )}
+      {sessions.data?.map((session) => {
+        const device = deviceName(session.userAgent);
+        return (
+          <div key={session.id} className="flex items-center gap-3 px-5 py-3.5">
+            <span className="grid size-9 shrink-0 place-items-center rounded-[11px] bg-sunken text-muted">
+              {device.mobile ? (
+                <Smartphone className="size-4" aria-hidden />
+              ) : (
+                <Laptop className="size-4" aria-hidden />
+              )}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="flex items-center gap-2 truncate text-sm text-ink">
+                {device.label}
+                {session.current && <Badge tone="accent">{m.settings_device_current()}</Badge>}
+              </p>
+              <p className="text-xs text-muted">{relativeTime(session.updatedAt, locale)}</p>
+            </div>
+            {!session.current && (
+              <Button
+                variant="quiet"
+                size="sm"
+                onClick={async () => {
+                  await api.revokeSession(session.id);
+                  await sessions.refetch();
+                }}
+              >
+                {m.settings_device_sign_out()}
+              </Button>
+            )}
+          </div>
+        );
+      })}
+    </Section>
+  );
 }

@@ -18,14 +18,17 @@ export function Sheet({ open, onOpenChange, title, children, compact, className 
     return (
       <Drawer.Root open={open} onOpenChange={onOpenChange} shouldScaleBackground={false}>
         <Drawer.Portal>
-          <Drawer.Overlay className="fixed inset-0 z-40 bg-black/25" />
+          <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[1px]" />
           <Drawer.Content
             className={cn(
-              'fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-t-[--radius-sheet] border-t border-line bg-surface shadow-[--shadow-panel] outline-none',
+              'fixed inset-x-0 bottom-0 z-50 flex max-h-[94dvh] flex-col overflow-hidden rounded-t-sheet bg-surface shadow-panel outline-none',
               className,
             )}
           >
-            <div className="mx-auto mt-3 h-1 w-10 shrink-0 rounded-full bg-line" aria-hidden />
+            <div
+              className="absolute left-1/2 top-2 z-20 h-1.5 w-11 -translate-x-1/2 rounded-full bg-white/80 shadow-[0_0_0_1px_rgb(0_0_0/0.06)] mix-blend-luminosity"
+              aria-hidden
+            />
             <Drawer.Title className="sr-only">{title}</Drawer.Title>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
           </Drawer.Content>
@@ -39,14 +42,13 @@ export function Sheet({ open, onOpenChange, title, children, compact, className 
       <Dialog.Portal>
         <Dialog.Content
           className={cn(
-            'fixed inset-y-3 right-3 z-40 flex w-[min(420px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-[--radius-card] border border-line bg-surface shadow-[--shadow-panel] outline-none',
-            'data-[state=open]:animate-in data-[state=open]:slide-in-from-right-4 data-[state=open]:fade-in',
+            'fixed inset-y-3 right-3 z-40 flex w-[min(440px,calc(100vw-1.5rem))] animate-panel-in flex-col overflow-hidden rounded-[22px] border border-hairline bg-surface shadow-panel outline-none dark:border-line',
             className,
           )}
           onInteractOutside={(event) => event.preventDefault()}
         >
           <Dialog.Title className="sr-only">{title}</Dialog.Title>
-          <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+          <div className="scroll-quiet min-h-0 flex-1 overflow-y-auto">{children}</div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
@@ -58,14 +60,14 @@ export const Modal = Dialog;
 export function ModalContent({ className, children }: { className?: string; children: ReactNode }) {
   return (
     <Dialog.Portal>
-      <Dialog.Overlay className="fixed inset-0 z-40 bg-black/25 backdrop-blur-[2px]" />
+      <Dialog.Overlay className="fixed inset-0 z-40 animate-fade-in bg-black/30 backdrop-blur-[3px]" />
       <Dialog.Content
         className={cn(
-          'fixed left-1/2 top-1/2 z-50 w-[min(520px,calc(100vw-2rem))] max-h-[90dvh] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[--radius-card] border border-line bg-surface p-6 shadow-[--shadow-panel] outline-none',
+          'fixed left-1/2 top-1/2 z-50 max-h-[90dvh] w-[min(520px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[22px] border border-hairline bg-surface p-6 shadow-panel outline-none dark:border-line',
           className,
         )}
       >
-        {children}
+        <div className="animate-pop-in">{children}</div>
       </Dialog.Content>
     </Dialog.Portal>
   );

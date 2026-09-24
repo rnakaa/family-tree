@@ -61,7 +61,8 @@ test('日付は年だけ・「頃」でも保存できる', async ({ page }) => 
     await page.getByRole('button', { name: '保存' }).click();
 
     await expect(page.getByRole('tab', { name: '基本' })).toBeVisible();
-    await expect(page.getByText('1888年頃')).toBeVisible();
+    // 上部の見出しにも生没年が出るので、基本タブの中で確かめる。
+    await expect(page.getByRole('tabpanel', { name: '基本' }).getByText('1888年頃')).toBeVisible();
   } finally {
     await removeTestPerson(page, id);
   }

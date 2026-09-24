@@ -63,9 +63,9 @@ test('パネル上部の写真も差し替えられる', async ({ page }) => {
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: 'これでよい' }).click();
 
-    // 上部が写真に置き換わる（頭文字の代わりに img が出る）。
+    // 上部が写真に置き換わる（頭文字の代わりに img が出る。背景のぼかしは飾りなので除く）。
     await expect(
-      page.locator('[style*="view-transition-name"] img, .aspect-\\[5\\/3\\] img'),
+      page.locator('[style*="view-transition-name"] img:not([aria-hidden="true"])'),
     ).toBeVisible();
   } finally {
     await page.request.delete(`/api/v1/persons/${id}`);

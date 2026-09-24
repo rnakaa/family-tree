@@ -21,19 +21,24 @@ async function addTestPerson(page: Page, given: string): Promise<string> {
 test('プロフィールの細かい項目まで保存できる', async ({ page }) => {
   const id = await addTestPerson(page, '項目');
   try {
-    await page.getByLabel('旧姓').fill('旧姓テスト');
+    // 並べて入れる欄は、読点で区切ると札になる。書きかけの言葉も保存で拾われる。
+    await page.getByLabel('旧姓', { exact: true }).fill('旧姓テスト');
     await page.getByLabel('別名・あだ名').fill('あだ名1、あだ名2');
-    await page.getByLabel('血液型').fill('A');
+    await page.getByLabel('血液型').selectOption('A');
     await page.getByLabel('身長（cm）').fill('170');
     await page.getByLabel('趣味').fill('釣り、将棋');
     await page.getByLabel('出身地の方言').fill('信州弁');
     await page.getByRole('button', { name: '保存' }).first().click();
 
     await expect(page.getByRole('tab', { name: '基本' })).toBeVisible();
+    await expect(page.getByText('将棋', { exact: true })).toBeVisible();
+    await expect(page.getByText('信州弁')).toBeVisible();
     // 戻して開き直しても残っている。
     await page.getByRole('button', { name: 'プロフィールを編集' }).click();
-    await expect(page.getByLabel('旧姓')).toHaveValue('旧姓テスト');
-    await expect(page.getByLabel('趣味')).toHaveValue('釣り、将棋');
+    await expect(page.getByRole('button', { name: '旧姓テスト ×' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '釣り ×' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '将棋 ×' })).toBeVisible();
+    await expect(page.getByLabel('血液型')).toHaveValue('A');
     await expect(page.getByLabel('身長（cm）')).toHaveValue('170');
   } finally {
     await page.request.delete(`/api/v1/persons/${id}`);
@@ -96,8 +101,8 @@ test('好きな質問に答えると、エピソードに出る', async ({ page 
   }
 });
 
-test('出生地は名前だけでも登録できる', async ({ page }) => {
-  const id = await addTestPerson(page, '出生地');
+test('出身地は名前だけでも登録できる', async ({ page }) => {
+  const id = await addTestPerson(page, '出身地');
   try {
     await page.getByRole('button', { name: '地名や住所で探す' }).first().click();
     await page.getByPlaceholder('地名や住所で探す').fill('テスト村');

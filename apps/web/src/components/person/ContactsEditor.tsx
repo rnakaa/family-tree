@@ -1,34 +1,15 @@
 import type { ContactKind, Visibility } from '@family-tree/shared/pure';
 import { contactKinds, detectContactKind, visibilities } from '@family-tree/shared/pure';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { EmptyNote } from '@/components/ui/card';
-import { Field, Input } from '@/components/ui/field';
-import { Spinner } from '@/components/ui/misc';
+import { Field, Input, Select } from '@/components/ui/field';
+import { Badge, Spinner } from '@/components/ui/misc';
 import { api, type PersonDetail } from '@/lib/api';
 import * as m from '@/paraglide/messages.js';
-
-const kindLabels: Record<ContactKind, string> = {
-  phone: '電話',
-  email: 'メール',
-  address: '住所',
-  line: 'LINE',
-  instagram: 'Instagram',
-  x: 'X',
-  facebook: 'Facebook',
-  linkedin: 'LinkedIn',
-  youtube: 'YouTube',
-  website: 'Web',
-  other: '—',
-};
-
-const visibilityLabel: Record<Visibility, () => string> = {
-  family: m.visibility_family,
-  editors: m.visibility_editors,
-  private: m.visibility_private,
-};
+import { contactKindLabel, visibilityLabel } from './labels';
 
 interface Draft {
   id: string | null;
@@ -39,6 +20,12 @@ interface Draft {
 }
 
 const blank: Draft = { id: null, kind: 'phone', value: '', label: '', visibility: 'family' };
+
+/**
+ * 新しく足せる種類。登録する住所は出身地と墓地だけにしたので、「住所」は選べない。
+ * 以前に書いた住所は一覧に残り、直したり消したりはできる。
+ */
+const selectableKinds = contactKinds.filter((kind) => kind !== 'address');
 
 /** 連絡先とSNS（要件 7章）。項目ごとに見せる範囲を選べる。 */
 export function ContactsEditor({ data, personId }: { data: PersonDetail; personId: string }) {
@@ -69,51 +56,63 @@ export function ContactsEditor({ data, personId }: { data: PersonDetail; personI
     onSuccess: refresh,
   });
 
+  const kindsFor = (current: ContactKind) =>
+    current === 'address' ? [...selectableKinds, 'address' as const] : selectableKinds;
+
   return (
     <div className="flex flex-col gap-3">
       {data.contacts.length === 0 && !draft && <EmptyNote>{m.fact_empty()}</EmptyNote>}
 
-      <ul className="flex flex-col gap-1">
-        {data.contacts.map((contact) => (
-          <li
-            key={contact.id}
-            className="flex items-start justify-between gap-2 rounded-[--radius-button] border border-line px-3 py-2"
-          >
-            <button
-              type="button"
-              onClick={() =>
-                setDraft({
-                  id: contact.id,
-                  kind: contact.kind as ContactKind,
-                  value: contact.value,
-                  label: contact.label ?? '',
-                  visibility: contact.visibility as Visibility,
-                })
-              }
-              className="min-w-0 flex-1 text-left"
+      {data.contacts.length > 0 && (
+        <ul className="overflow-hidden rounded-[16px] border border-line bg-surface">
+          {data.contacts.map((contact) => (
+            <li
+              key={contact.id}
+              className="flex items-center gap-2 border-b border-hairline px-3 py-2.5 last:border-0 dark:border-line"
             >
-              <span className="block break-all text-[0.95rem] text-ink">{contact.value}</span>
-              <span className="block text-xs text-muted">
-                {kindLabels[contact.kind as ContactKind] ?? contact.kind} ·{' '}
-                {visibilityLabel[contact.visibility as Visibility]?.() ?? contact.visibility}
-              </span>
-            </button>
-            <button
-              type="button"
-              aria-label={m.delete()}
-              onClick={() => remove.mutate(contact.id)}
-              disabled={remove.isPending}
-              className="-m-1 p-1 text-muted hover:text-red-700"
-            >
-              <Trash2 className="size-4" aria-hidden />
-            </button>
-          </li>
-        ))}
-      </ul>
+              <button
+                type="button"
+                onClick={() =>
+                  setDraft({
+                    id: contact.id,
+                    kind: contact.kind as ContactKind,
+                    value: contact.value,
+                    label: contact.label ?? '',
+                    visibility: contact.visibility as Visibility,
+                  })
+                }
+                className="min-w-0 flex-1 text-left"
+              >
+                <span className="block break-all text-[0.95rem] text-ink">{contact.value}</span>
+                <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                  {contact.label ||
+                    contactKindLabel[contact.kind as ContactKind]?.() ||
+                    contact.kind}
+                  <Badge tone="outline">
+                    {visibilityLabel[contact.visibility as Visibility]?.() ?? contact.visibility}
+                  </Badge>
+                </span>
+              </button>
+              <Pencil className="size-3.5 shrink-0 text-subtle" aria-hidden />
+              <Button
+                type="button"
+                variant="quiet"
+                size="icon-sm"
+                aria-label={m.delete()}
+                onClick={() => remove.mutate(contact.id)}
+                disabled={remove.isPending}
+                className="hover:text-danger"
+              >
+                <Trash2 className="size-4" aria-hidden />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {draft ? (
         <form
-          className="flex flex-col gap-3 rounded-[--radius-card] border border-accent/40 bg-accent-soft/40 p-3"
+          className="flex animate-pop-in flex-col gap-3 rounded-card border border-accent/30 bg-accent-soft p-4"
           onSubmit={(event) => {
             event.preventDefault();
             if (draft.value.trim()) save.mutate(draft);
@@ -141,41 +140,50 @@ export function ContactsEditor({ data, personId }: { data: PersonDetail; personI
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={m.contact_kind()}>
               {(id) => (
-                <select
+                <Select
                   id={id}
                   value={draft.kind}
                   onChange={(event) =>
                     setDraft({ ...draft, kind: event.target.value as ContactKind })
                   }
-                  className="w-full rounded-[--radius-button] border border-line bg-surface px-3 py-3 text-[1rem] text-ink"
                 >
-                  {contactKinds.map((kind) => (
+                  {kindsFor(draft.kind).map((kind) => (
                     <option key={kind} value={kind}>
-                      {kindLabels[kind]}
+                      {contactKindLabel[kind]()}
                     </option>
                   ))}
-                </select>
+                </Select>
               )}
             </Field>
             <Field label={m.contact_visibility()}>
               {(id) => (
-                <select
+                <Select
                   id={id}
                   value={draft.visibility}
                   onChange={(event) =>
                     setDraft({ ...draft, visibility: event.target.value as Visibility })
                   }
-                  className="w-full rounded-[--radius-button] border border-line bg-surface px-3 py-3 text-[1rem] text-ink"
                 >
                   {visibilities.map((visibility) => (
                     <option key={visibility} value={visibility}>
                       {visibilityLabel[visibility]()}
                     </option>
                   ))}
-                </select>
+                </Select>
               )}
             </Field>
           </div>
+
+          <Field label={m.contact_label()} hint={m.contact_label_hint()}>
+            {(id) => (
+              <Input
+                id={id}
+                value={draft.label}
+                maxLength={60}
+                onChange={(event) => setDraft({ ...draft, label: event.target.value })}
+              />
+            )}
+          </Field>
 
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(null)}>
@@ -192,7 +200,13 @@ export function ContactsEditor({ data, personId }: { data: PersonDetail; personI
           </div>
         </form>
       ) : (
-        <Button type="button" variant="outline" size="sm" onClick={() => setDraft(blank)}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="self-start"
+          onClick={() => setDraft(blank)}
+        >
           <Plus className="size-4" aria-hidden />
           {m.contact_add()}
         </Button>

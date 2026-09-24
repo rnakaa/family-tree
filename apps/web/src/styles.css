@@ -6,27 +6,53 @@
 /*
  * デザイントークン（要件 9章）。方向性は「静かな紙とインク」。
  * 主役は家族の写真で、UIはその背景に徹する。
+ * 白を基調に、面の重なり（紙が何枚か重なっている感じ）だけで奥行きを出す。
  */
 @theme {
-  --color-paper: #ffffff;
+  --color-paper: #f6f6f3;
   --color-surface: #ffffff;
-  --color-ink: #16181c;
-  --color-muted: #5b6470;
-  --color-line: #e2e6ea;
+  --color-raised: #fbfbf9;
+  --color-sunken: #efefeb;
+  --color-ink: #15171a;
+  --color-muted: #5d646e;
+  --color-subtle: #8b919a;
+  --color-line: #e3e5e8;
+  --color-hairline: rgb(21 23 26 / 0.08);
+  /* 家系図の線。背景に沈みすぎないよう、境界線より一段濃くする。 */
+  --color-branch: #bfc5cc;
   --color-accent: var(--accent, #0e7a5a);
   --color-accent-soft: color-mix(in oklab, var(--color-accent) 10%, transparent);
+  --color-accent-strong: color-mix(in oklab, var(--color-accent) 82%, black);
+  --color-on-accent: #ffffff;
+  --color-danger: #b42318;
+
+  /* 出来事や場所の種類ごとの色。彩度を抑え、隣り合っても騒がしくならないようにする。 */
+  --color-kind-birth: var(--color-accent);
+  --color-kind-death: #6b7280;
+  --color-kind-marriage: oklch(0.62 0.12 25);
+  --color-kind-separation: oklch(0.6 0.04 25);
+  --color-kind-education: oklch(0.58 0.11 255);
+  --color-kind-occupation: oklch(0.68 0.12 70);
+  --color-kind-residence: oklch(0.6 0.08 195);
+  --color-kind-certification: oklch(0.56 0.11 300);
+  --color-kind-other: #9aa0a8;
+  --color-kind-grave: #394150;
 
   --font-sans: "Inter", "Noto Sans JP", system-ui, sans-serif;
   /* 明朝は和文用。キリル文字は Noto Serif が受け持つ（要件6章）。 */
   --font-serif: "Shippori Mincho", "Noto Serif JP", "Noto Serif", serif;
 
-  --radius-card: 12px;
-  --radius-button: 8px;
-  --radius-sheet: 20px;
+  --radius-card: 18px;
+  --radius-button: 12px;
+  --radius-sheet: 26px;
 
+  --shadow-xs: 0 1px 2px rgb(16 18 22 / 0.06);
+  --shadow-soft: 0 1px 2px rgb(16 18 22 / 0.04), 0 4px 14px -6px rgb(16 18 22 / 0.12);
   /* 浮いているものだけに、大きく柔らかい影を付ける。 */
-  --shadow-float: 0 18px 48px -18px rgb(22 24 28 / 0.22), 0 2px 8px -2px rgb(22 24 28 / 0.08);
-  --shadow-panel: 0 24px 64px -24px rgb(22 24 28 / 0.3);
+  --shadow-float:
+    0 1px 1px rgb(16 18 22 / 0.04), 0 10px 28px -10px rgb(16 18 22 / 0.2),
+    0 28px 60px -28px rgb(16 18 22 / 0.22);
+  --shadow-panel: 0 2px 8px rgb(16 18 22 / 0.05), 0 36px 90px -30px rgb(16 18 22 / 0.34);
 
   /* ばねの動き（stiffness 300 / damping 30 相当）。 */
   --ease-spring: linear(
@@ -40,6 +66,55 @@
     0.993 66.7%,
     1
   );
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --animate-fade-in: fade-in 220ms var(--ease-out-expo) both;
+  --animate-rise-in: rise-in 420ms var(--ease-out-expo) both;
+  --animate-pop-in: pop-in 260ms var(--ease-out-expo) both;
+  --animate-panel-in: panel-in 380ms var(--ease-out-expo) both;
+  --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-pulse-ring: pulse-ring 2.4s var(--ease-out-expo) infinite;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96) translateY(4px);
+    }
+  }
+  @keyframes panel-in {
+    from {
+      opacity: 0;
+      transform: translateX(24px) scale(0.985);
+    }
+  }
+  @keyframes shimmer {
+    from {
+      background-position: 200% 0;
+    }
+    to {
+      background-position: -200% 0;
+    }
+  }
+  @keyframes pulse-ring {
+    0% {
+      box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-accent) 45%, transparent);
+    }
+    70%,
+    100% {
+      box-shadow: 0 0 0 14px color-mix(in oklab, var(--color-accent) 0%, transparent);
+    }
+  }
 }
 
 :root {
@@ -51,11 +126,28 @@
   --accent: #46cf9e;
   color-scheme: dark;
 
-  --color-paper: #14161a;
-  --color-surface: #1c1f25;
-  --color-ink: #e9edf2;
-  --color-muted: #99a3b0;
-  --color-line: #2e333b;
+  --color-paper: #0d0f12;
+  --color-surface: #16191e;
+  --color-raised: #1b1f25;
+  --color-sunken: #0a0c0f;
+  --color-ink: #eceef1;
+  --color-muted: #9ba4b0;
+  --color-subtle: #717a86;
+  --color-line: #2a2f37;
+  --color-hairline: rgb(255 255 255 / 0.08);
+  --color-branch: #3d444e;
+  --color-on-accent: #07120d;
+  --color-danger: #f97066;
+  --color-kind-death: #8b93a0;
+  --color-kind-grave: #c3cad4;
+  --color-kind-other: #6e7682;
+
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.3), 0 6px 18px -8px rgb(0 0 0 / 0.5);
+  --shadow-float:
+    0 1px 1px rgb(0 0 0 / 0.3), 0 12px 32px -10px rgb(0 0 0 / 0.55),
+    0 30px 70px -30px rgb(0 0 0 / 0.6);
+  --shadow-panel: 0 2px 8px rgb(0 0 0 / 0.3), 0 40px 100px -30px rgb(0 0 0 / 0.7);
 }
 
 @layer base {
@@ -63,6 +155,7 @@
     /* 高齢者向けの「大きい文字」モード（要件 9章）。 */
     font-size: 16px;
     -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
   }
 
   html[data-text-size="large"] {
@@ -76,7 +169,13 @@
     font-family: var(--font-sans);
     font-feature-settings: "palt";
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     overscroll-behavior: none;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--color-accent) 22%, transparent);
   }
 
   /* 年齢や年は等幅数字でそろえる。 */
@@ -94,10 +193,20 @@
     letter-spacing: 0.01em;
   }
 
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
   :focus-visible {
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
-    border-radius: 4px;
+    border-radius: 6px;
   }
 
   /* OSの「視差効果を減らす」設定では動きを止める（要件 9章）。 */
@@ -114,26 +223,150 @@
 }
 
 @layer components {
-  /* 家系図の背景：薄い点のグリッド。拡大すると点が増える。 */
+  /* 家系図の背景：薄い点のグリッド。 */
   .dot-grid {
     background-image: radial-gradient(
       circle at 1px 1px,
-      color-mix(in oklab, var(--color-ink) 12%, transparent) 1px,
+      color-mix(in oklab, var(--color-ink) 11%, transparent) 1px,
       transparent 0
     );
+    background-size: 22px 22px;
   }
 
-  /* 操作バーや詳細パネルのすりガラス。 */
+  /*
+   * 浮いている面（操作バー・案内・パネル）のすりガラス。
+   * 上辺にだけ細い光を入れて、紙が一枚浮いているように見せる。
+   */
+  .glass {
+    background: color-mix(in oklab, var(--color-surface) 76%, transparent);
+    backdrop-filter: blur(22px) saturate(170%);
+    -webkit-backdrop-filter: blur(22px) saturate(170%);
+    border: 1px solid var(--color-hairline);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.55),
+      var(--shadow-float);
+  }
+
+  :root[data-theme="dark"] .glass {
+    background: color-mix(in oklab, var(--color-surface) 70%, transparent);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.06),
+      var(--shadow-float);
+  }
+
+  /* 以前の名前。中身は .glass と同じ。 */
   .frosted {
-    background: color-mix(in oklab, var(--color-surface) 82%, transparent);
-    backdrop-filter: blur(16px) saturate(140%);
-    -webkit-backdrop-filter: blur(16px) saturate(140%);
+    background: color-mix(in oklab, var(--color-surface) 78%, transparent);
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
   }
 
   /* タップ領域は44px以上（WCAG 2.2 AA、要件 12章）。 */
   .tap {
     min-block-size: 44px;
     min-inline-size: 44px;
+  }
+
+  /* 読み込み中の骨組み。点滅ではなく、光がゆっくり横切る。 */
+  .skeleton {
+    background:
+      linear-gradient(
+        90deg,
+        var(--color-sunken) 0%,
+        color-mix(in oklab, var(--color-sunken) 40%, var(--color-surface)) 50%,
+        var(--color-sunken) 100%
+      )
+      0 0 / 200% 100%;
+    animation: var(--animate-shimmer);
+    border-radius: 8px;
+  }
+
+  /* 見出しの上に置く小さなラベル。 */
+  .eyebrow {
+    font-size: 0.6875rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-subtle);
+    font-weight: 500;
+  }
+
+  /* 横スクロールの帯。スクロールバーは目立たせない。 */
+  .scroll-quiet {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--color-ink) 18%, transparent) transparent;
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* スクロールに合わせて、ふわっと現れる（対応ブラウザだけ）。 */
+  @supports (animation-timeline: view()) {
+    .reveal {
+      animation: rise-in linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+    }
+  }
+}
+
+/* ログイン画面の家系図の絵。線が伸び、丸がふわっと現れる。 */
+.lineage-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: lineage-draw 1.1s var(--ease-out-expo) forwards;
+  animation-delay: var(--delay, 0s);
+}
+.lineage-node {
+  opacity: 0;
+  animation: lineage-pop 700ms var(--ease-spring) forwards;
+  animation-delay: var(--delay, 0s);
+}
+@keyframes lineage-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes lineage-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* ページの切り替え（View Transitions）。ナビゲーションは動かさず、中身だけを入れ替える。 */
+::view-transition-old(root) {
+  animation: 180ms var(--ease-out-expo) both vt-out;
+}
+::view-transition-new(root) {
+  animation: 360ms var(--ease-out-expo) both vt-in;
+}
+@keyframes vt-out {
+  to {
+    opacity: 0;
+    transform: scale(0.992);
+  }
+}
+@keyframes vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+::view-transition-group(app-nav) {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }
 
@@ -152,6 +385,10 @@
     transition: none;
   }
 }
+/* 自作の線はアイコンの下に敷く。白い縁が線の端を隠すので、つなぎ目がきれいに見える。 */
+.react-flow__viewport-portal {
+  z-index: -1;
+}
 .react-flow__pane {
   cursor: grab;
 }
@@ -160,15 +397,115 @@
 }
 .react-flow__minimap {
   border-radius: var(--radius-card);
-  border: 1px solid var(--color-line);
-  background: color-mix(in oklab, var(--color-surface) 90%, transparent) !important;
+  overflow: hidden;
+  background: color-mix(in oklab, var(--color-surface) 82%, transparent) !important;
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--color-hairline);
+  box-shadow: var(--shadow-float);
+}
+.react-flow__minimap-mask {
+  fill: color-mix(in oklab, var(--color-paper) 72%, transparent);
+}
+.react-flow__minimap-node {
+  fill: var(--color-branch);
 }
 
-/* 地図のタイルは明るいので、暗いテーマでは少しだけ落とす。 */
-:root[data-theme="dark"] .maplibregl-canvas {
-  filter: brightness(0.82) saturate(0.85);
+/*
+ * 地図のピン。丸の中の色の割合が、出身地（アクセント色）と墓地（墨色）の人数の割合を表す。
+ * 位置は地図が transform で動かすので、拡大の動きは内側の丸に付ける。
+ */
+.family-marker {
+  --size: 30px;
+  --share: 100%;
+  width: var(--size);
+  height: var(--size);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.family-marker__dot {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 9999px;
+  background: conic-gradient(
+    var(--color-accent) 0 var(--share),
+    var(--color-kind-grave) var(--share) 100%
+  );
+  box-shadow:
+    0 0 0 2.5px var(--color-surface),
+    0 8px 20px -6px rgb(0 0 0 / 0.45);
+  color: #fff;
+  font: 600 0.6875rem / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.45);
+  transition: transform 260ms var(--ease-spring);
+}
+.family-marker--cluster .family-marker__dot {
+  box-shadow:
+    0 0 0 2.5px var(--color-surface),
+    0 0 0 7px color-mix(in oklab, var(--color-surface) 55%, transparent),
+    0 10px 24px -6px rgb(0 0 0 / 0.45);
+}
+.family-marker:hover .family-marker__dot,
+.family-marker:focus-visible .family-marker__dot {
+  transform: scale(1.14);
+}
+.family-marker[data-selected="true"] .family-marker__dot {
+  transform: scale(1.22);
+  animation: var(--animate-pulse-ring);
+}
+/* 立体の地図では柱をたたいて選ぶので、丸いピンは隠す。 */
+.map-relief .family-marker {
+  display: none !important;
+}
+/* まとめた丸の右上に、何か所をまとめたかを小さく出す。 */
+.family-marker__badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9999px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: 600 0.625rem / 18px var(--font-sans);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+}
+.family-marker:focus-visible {
+  outline: none;
+}
+.family-marker:focus-visible .family-marker__dot {
+  box-shadow:
+    0 0 0 2.5px var(--color-surface),
+    0 0 0 5px var(--color-accent);
 }
 
+/* 地図の操作部品を、アプリの面の見た目にそろえる。 */
 .maplibregl-ctrl-attrib {
   font-size: 0.6875rem;
+}
+.maplibregl-ctrl-group {
+  border-radius: 12px !important;
+  overflow: hidden;
+  box-shadow: var(--shadow-float) !important;
+}
+.maplibregl-ctrl-attrib.maplibregl-compact {
+  background: color-mix(in oklab, var(--color-surface) 80%, transparent) !important;
+  color: var(--color-muted);
+}
+:root[data-theme="dark"] .maplibregl-ctrl-attrib a {
+  color: var(--color-muted);
+}
+/* スマホでは下のタブと年のつまみに重ならないよう、地図の出典と操作を上へ逃がす。拡大縮小は指で行う。 */
+@media (max-width: 767px) {
+  .maplibregl-ctrl-bottom-right {
+    bottom: calc(10.25rem + env(safe-area-inset-bottom));
+  }
+  .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group {
+    display: none;
+  }
 }

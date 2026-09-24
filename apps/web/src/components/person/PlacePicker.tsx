@@ -23,11 +23,13 @@ export interface PlaceOption {
  */
 export function PlacePicker({
   label,
+  hint,
   value,
   known,
   onChange,
 }: {
   label: string;
+  hint?: string;
   value: PlaceOption | null;
   /** すでにこの人のプロフィールに出てきている場所。 */
   known: PlaceOption[];
@@ -108,12 +110,21 @@ export function PlacePicker({
       <span className="text-sm font-medium text-muted">{label}</span>
 
       {value ? (
-        <div className="flex items-center gap-2 rounded-[--radius-button] border border-line bg-surface px-3 py-2.5">
-          <MapPin
-            className={cn('size-4 shrink-0', value.lat === null ? 'text-muted' : 'text-accent')}
-            aria-hidden
-          />
-          <span className="min-w-0 flex-1 truncate text-[0.95rem] text-ink">{value.name}</span>
+        <div className="flex items-center gap-3 rounded-button border border-line bg-surface px-3 py-2.5 shadow-xs">
+          <span
+            className={cn(
+              'grid size-8 shrink-0 place-items-center rounded-full',
+              value.lat === null ? 'bg-sunken text-muted' : 'bg-accent-soft text-accent',
+            )}
+          >
+            <MapPin className="size-4" aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[0.95rem] text-ink">{value.name}</span>
+            {value.address && value.address !== value.name && (
+              <span className="block truncate text-xs text-subtle">{value.address}</span>
+            )}
+          </span>
           <button
             type="button"
             aria-label={m.place_clear()}
@@ -127,20 +138,21 @@ export function PlacePicker({
         <Button
           type="button"
           variant="outline"
-          size="sm"
+          className="justify-start text-muted"
           onClick={() => setOpen((previous) => !previous)}
         >
           <Search className="size-4" aria-hidden />
           {m.place_search()}
         </Button>
       )}
+      {hint && !value && !open && <p className="text-xs leading-relaxed text-subtle">{hint}</p>}
 
       {value && value.lat === null && (
         <p className="text-xs text-muted">{m.place_needs_coords()}</p>
       )}
 
       {open && !value && (
-        <div className="rounded-[--radius-card] border border-line bg-surface p-3">
+        <div className="animate-pop-in rounded-card border border-line bg-raised p-3 shadow-soft">
           <Input
             autoFocus
             value={query}
@@ -158,7 +170,7 @@ export function PlacePicker({
                     <button
                       type="button"
                       onClick={() => choose(place)}
-                      className="tap flex w-full items-center gap-2 rounded-[--radius-button] px-2 text-left text-sm text-ink hover:bg-accent-soft"
+                      className="tap flex w-full items-center gap-2 rounded-button px-2 text-left text-sm text-ink hover:bg-accent-soft"
                     >
                       <MapPin
                         className={cn(
@@ -191,7 +203,7 @@ export function PlacePicker({
                       type="button"
                       onClick={() => chooseFound(result)}
                       disabled={create.isPending}
-                      className="tap flex w-full flex-col items-start rounded-[--radius-button] px-2 py-1 text-left hover:bg-accent-soft"
+                      className="tap flex w-full flex-col items-start rounded-button px-2 py-1 text-left hover:bg-accent-soft"
                     >
                       <span className="text-sm text-ink">{result.name}</span>
                       <span className="truncate text-xs text-muted">{result.address}</span>

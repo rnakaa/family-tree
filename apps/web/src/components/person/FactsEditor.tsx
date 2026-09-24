@@ -1,24 +1,16 @@
 import type { AmbiguousDate, FactKind } from '@family-tree/shared/pure';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { EmptyNote } from '@/components/ui/card';
-import { Field, Input, Textarea } from '@/components/ui/field';
+import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { Spinner } from '@/components/ui/misc';
 import { api, type PersonDetail } from '@/lib/api';
+import { type DisplayContext, formatDate } from '@/lib/display';
 import * as m from '@/paraglide/messages.js';
 import { AmbiguousDateField } from './AmbiguousDateField';
-import { type PlaceOption, PlacePicker } from './PlacePicker';
-
-export const factKindLabel: Record<FactKind, () => string> = {
-  education: m.fact_kind_education,
-  occupation: m.fact_kind_occupation,
-  residence: m.fact_kind_residence,
-  certification: m.fact_kind_certification,
-  milestone: m.fact_kind_milestone,
-  other: m.fact_kind_other,
-};
+import { factKindLabel } from './labels';
 
 const kindOrder: FactKind[] = [
   'education',
@@ -36,21 +28,16 @@ interface Draft {
   kind: FactKind;
   title: string;
   detail: string;
-  place: PlaceOption | null;
   from: AmbiguousDate | null;
   to: AmbiguousDate | null;
 }
 
-function toDraft(fact: Fact, places: PersonDetail['places']): Draft {
-  const place = fact.placeId
-    ? (places.find((candidate) => candidate.id === fact.placeId) ?? null)
-    : null;
+function toDraft(fact: Fact): Draft {
   return {
     id: fact.id,
     kind: (fact.kind as FactKind) ?? 'other',
     title: fact.title,
     detail: fact.detail ?? '',
-    place,
     from: (fact.fromDate as AmbiguousDate | null) ?? null,
     to: (fact.toDate as AmbiguousDate | null) ?? null,
   };
@@ -61,7 +48,6 @@ const blank = (kind: FactKind): Draft => ({
   kind,
   title: '',
   detail: '',
-  place: null,
   from: null,
   to: null,
 });
@@ -69,8 +55,17 @@ const blank = (kind: FactKind): Draft => ({
 /**
  * 経歴の編集（要件 7章「学歴・職歴・住まい・資格」）。
  * 「できごと」を選べば、結婚記念日や受賞など日付のあることは何でも残せる。
+ * 場所として登録するのは出身地と墓地だけなので、ここでは地名を文字で書いてもらう。
  */
-export function FactsEditor({ data, personId }: { data: PersonDetail; personId: string }) {
+export function FactsEditor({
+  data,
+  personId,
+  context,
+}: {
+  data: PersonDetail;
+  personId: string;
+  context: DisplayContext;
+}) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<Draft | null>(null);
 
@@ -83,11 +78,11 @@ export function FactsEditor({ data, personId }: { data: PersonDetail; personId: 
 
   const save = useMutation({
     mutationFn: async (value: Draft) => {
+      // 以前に登録した場所（placeId）は送らずにそのまま残す。
       const payload = {
         kind: value.kind,
         title: value.title.trim(),
         detail: value.detail.trim() || null,
-        placeId: value.place?.id ?? null,
         from: value.from,
         to: value.to,
       };
@@ -105,8 +100,13 @@ export function FactsEditor({ data, personId }: { data: PersonDetail; personId: 
     onSuccess: refresh,
   });
 
-  const placeName = (id: string | null) =>
-    id ? (data.places.find((place) => place.id === id)?.name ?? null) : null;
+  const period = (fact: Fact) =>
+    [
+      fact.fromDate ? formatDate(fact.fromDate as AmbiguousDate, context) : null,
+      fact.toDate ? formatDate(fact.toDate as AmbiguousDate, context) : null,
+    ]
+      .filter(Boolean)
+      .join(' – ');
 
   return (
     <div className="flex flex-col gap-4">
@@ -117,40 +117,37 @@ export function FactsEditor({ data, personId }: { data: PersonDetail; personId: 
         if (facts.length === 0) return null;
         return (
           <section key={kind}>
-            <h4 className="mb-1.5 text-sm text-muted">{factKindLabel[kind]()}</h4>
-            <ul className="flex flex-col gap-1">
+            <h4 className="mb-1.5 text-xs font-medium text-muted">{factKindLabel[kind]()}</h4>
+            <ul className="overflow-hidden rounded-[16px] border border-line bg-surface">
               {facts.map((fact) => (
                 <li
                   key={fact.id}
-                  className="flex items-start justify-between gap-2 rounded-[--radius-button] border border-line px-3 py-2"
+                  className="group flex items-center gap-2 border-b border-hairline px-3 py-2.5 last:border-0 dark:border-line"
                 >
                   <button
                     type="button"
-                    onClick={() => setDraft(toDraft(fact, data.places))}
+                    onClick={() => setDraft(toDraft(fact))}
                     className="min-w-0 flex-1 text-left"
                   >
                     <span className="block text-[0.95rem] text-ink">{fact.title}</span>
-                    <span className="year block text-xs text-muted">
-                      {[
-                        fact.fromDate?.year,
-                        fact.toDate?.year && fact.toDate.year !== fact.fromDate?.year
-                          ? fact.toDate.year
-                          : null,
-                      ]
-                        .filter(Boolean)
-                        .join('–')}
-                      {placeName(fact.placeId) ? ` · ${placeName(fact.placeId)}` : ''}
-                    </span>
+                    {(period(fact) || fact.detail) && (
+                      <span className="year block truncate text-xs text-muted">
+                        {[period(fact), fact.detail].filter(Boolean).join(' · ')}
+                      </span>
+                    )}
                   </button>
-                  <button
+                  <Pencil className="size-3.5 shrink-0 text-subtle" aria-hidden />
+                  <Button
                     type="button"
+                    variant="quiet"
+                    size="icon-sm"
                     aria-label={m.delete()}
                     onClick={() => remove.mutate(fact.id)}
                     disabled={remove.isPending}
-                    className="-m-1 p-1 text-muted hover:text-red-700"
+                    className="hover:text-danger"
                   >
                     <Trash2 className="size-4" aria-hidden />
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -160,7 +157,7 @@ export function FactsEditor({ data, personId }: { data: PersonDetail; personId: 
 
       {draft ? (
         <form
-          className="flex flex-col gap-3 rounded-[--radius-card] border border-accent/40 bg-accent-soft/40 p-3"
+          className="flex animate-pop-in flex-col gap-3 rounded-card border border-accent/30 bg-accent-soft p-4"
           onSubmit={(event) => {
             event.preventDefault();
             if (draft.title.trim()) save.mutate(draft);
@@ -168,18 +165,17 @@ export function FactsEditor({ data, personId }: { data: PersonDetail; personId: 
         >
           <Field label={m.fact_kind()}>
             {(id) => (
-              <select
+              <Select
                 id={id}
                 value={draft.kind}
                 onChange={(event) => setDraft({ ...draft, kind: event.target.value as FactKind })}
-                className="w-full rounded-[--radius-button] border border-line bg-surface px-3 py-3 text-[1rem] text-ink"
               >
                 {kindOrder.map((kind) => (
                   <option key={kind} value={kind}>
                     {factKindLabel[kind]()}
                   </option>
                 ))}
-              </select>
+              </Select>
             )}
           </Field>
           {draft.kind === 'milestone' && (
@@ -208,22 +204,17 @@ export function FactsEditor({ data, personId }: { data: PersonDetail; personId: 
             )}
           </Field>
 
-          <PlacePicker
-            label={m.place_label()}
-            value={draft.place}
-            known={data.places}
-            onChange={(place) => setDraft({ ...draft, place })}
-          />
-
           <AmbiguousDateField
             label={m.fact_from()}
             value={draft.from}
             onChange={(from) => setDraft({ ...draft, from })}
+            compact
           />
           <AmbiguousDateField
             label={m.fact_to()}
             value={draft.to}
             onChange={(to) => setDraft({ ...draft, to })}
+            compact
           />
 
           <div className="flex justify-end gap-2">

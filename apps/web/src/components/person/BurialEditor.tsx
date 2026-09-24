@@ -7,7 +7,10 @@ import { api, type PersonDetail } from '@/lib/api';
 import * as m from '@/paraglide/messages.js';
 import { type PlaceOption, PlacePicker } from './PlacePicker';
 
-/** 墓所（要件 7章「墓の場所（寺社名・区画番号・地図・行き方）」）。 */
+/**
+ * 墓所（要件 7章「墓の場所（寺社名・区画番号・地図・行き方）」）。
+ * 出身地と並んで、地図に出す2つの場所のうちの1つ。
+ */
 export function BurialEditor({ data, personId }: { data: PersonDetail; personId: string }) {
   const queryClient = useQueryClient();
   const burial = data.burial;
@@ -47,7 +50,13 @@ export function BurialEditor({ data, personId }: { data: PersonDetail; personId:
         save.mutate();
       }}
     >
-      <PlacePicker label={m.place_label()} value={place} known={data.places} onChange={setPlace} />
+      <PlacePicker
+        label={m.grave_place()}
+        hint={m.grave_place_hint()}
+        value={place}
+        known={data.places}
+        onChange={setPlace}
+      />
 
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={m.grave_temple()}>

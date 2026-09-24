@@ -101,6 +101,13 @@ export interface PersonDetail {
     birthDate: { year: number; month?: number; day?: number; qualifier: string } | null;
     deathDate: { year: number; month?: number; day?: number; qualifier: string } | null;
     isLiving: boolean;
+    birthTime: string | null;
+    birthOrder: number | null;
+    birthPlaceId: string | null;
+    deathPlaceId: string | null;
+    bloodType: string | null;
+    heightCm: number | null;
+    handedness: string | null;
     note: string | null;
     hobbies: string[];
     skills: string[];
@@ -113,8 +120,8 @@ export interface PersonDetail {
     kind: string;
     title: string;
     detail: string | null;
-    fromDate: { year: number } | null;
-    toDate: { year: number } | null;
+    fromDate: { year: number; month?: number; day?: number; qualifier: string } | null;
+    toDate: { year: number; month?: number; day?: number; qualifier: string } | null;
     placeId: string | null;
   }[];
   burial: {
@@ -153,6 +160,7 @@ export interface PersonDetail {
     endReason: string | null;
     startDate: { year: number; month?: number; day?: number; qualifier: string } | null;
     endDate: { year: number; month?: number; day?: number; qualifier: string } | null;
+    version: number;
   }[];
   children: { unionId: string; personId: string; relation: string; position: number }[];
   answerCount: number;
@@ -246,7 +254,8 @@ export interface TimelineEvent {
   reason?: string | null;
 }
 
-export type MarkerKind = 'birth' | 'death' | 'residence' | 'grave' | 'ceremony';
+/** 地図に出すのは出身地と墓地だけ。 */
+export type MarkerKind = 'birth' | 'grave';
 
 export interface MappedPlace {
   id: string;
@@ -258,10 +267,27 @@ export interface MappedPlace {
     kind: MarkerKind;
     personIds: string[];
     detail?: string | null;
-    fromYear?: number | null;
-    toYear?: number | null;
   }[];
 }
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  name: string | null;
+  role: 'owner' | 'admin' | 'editor' | 'viewer';
+  personId: string | null;
+  locale: string;
+  createdAt: string;
+  disabledAt: string | null;
+}
+
+type DateInput = {
+  year: number;
+  month?: number;
+  day?: number;
+  qualifier: string;
+  calendar?: string;
+} | null;
 
 export const api = {
   me: () => request<SessionUser>('/me'),
@@ -291,6 +317,47 @@ export const api = {
       body: json(input),
     }),
   deletePerson: (id: string) => request<{ ok: true }>(`/persons/${id}`, { method: 'DELETE' }),
+  restorePerson: (id: string) =>
+    request<{ ok: true }>(`/persons/${id}/restore`, { method: 'POST' }),
+
+  // 関係（夫婦・親子）
+  linkRelation: (
+    personId: string,
+    anchor:
+      | { kind: 'parent' | 'child' | 'sibling'; personId: string; relation?: string }
+      | { kind: 'spouse'; personId: string; unionType?: string },
+  ) =>
+    request<{ ok: true }>(`/persons/${personId}/relations`, {
+      method: 'POST',
+      body: json(anchor),
+    }),
+  updateUnion: (
+    id: string,
+    input: {
+      version: number;
+      type?: string;
+      startDate?: DateInput;
+      endDate?: DateInput;
+      endReason?: string | null;
+    },
+  ) =>
+    request<{ id: string; version: number }>(`/unions/${id}`, {
+      method: 'PATCH',
+      body: json(input),
+    }),
+  deleteUnion: (id: string) => request<{ ok: true }>(`/unions/${id}`, { method: 'DELETE' }),
+  updateChildRelation: (unionId: string, childId: string, relation: string) =>
+    request<{ ok: true }>(`/unions/${unionId}/children/${childId}`, {
+      method: 'PATCH',
+      body: json({ relation }),
+    }),
+  removeChild: (unionId: string, childId: string) =>
+    request<{ ok: true }>(`/unions/${unionId}/children/${childId}`, { method: 'DELETE' }),
+  reorderChildren: (unionId: string, childIds: string[]) =>
+    request<{ ok: true }>(`/unions/${unionId}/children`, {
+      method: 'PATCH',
+      body: json({ childIds }),
+    }),
 
   search: (q: string) => request<SearchResult[]>(`/search?q=${encodeURIComponent(q)}`),
   kinship: (to: string) =>
@@ -324,6 +391,7 @@ export const api = {
     role: string;
     email?: string;
     personId?: string;
+    locale?: string;
     sendEmail: boolean;
   }) =>
     request<{ url: string; expiresAt: string }>('/invitations', {
@@ -366,6 +434,10 @@ export const api = {
         body: json(input),
       },
     ),
+  updatePhoto: (id: string, input: { caption?: string | null; takenYear?: number | null }) =>
+    request<{ id: string }>(`/photos/${id}`, { method: 'PATCH', body: json(input) }),
+  removePersonPhoto: (personId: string, photoId: string) =>
+    request<{ ok: true }>(`/persons/${personId}/photos/${photoId}`, { method: 'DELETE' }),
   completePhoto: (
     photoId: string,
     input: { personId?: string; caption?: string; setAsAvatar?: boolean },
@@ -425,6 +497,16 @@ export const api = {
       `/audit?entityType=${encodeURIComponent(entityType)}&entityId=${encodeURIComponent(entityId)}&limit=50`,
     ),
   revertAudit: (id: string) => request<{ ok: true }>(`/audit/${id}/revert`, { method: 'POST' }),
+
+  users: () => request<AdminUser[]>('/admin/users'),
+  updateUser: (
+    id: string,
+    input: { role?: AdminUser['role']; personId?: string | null; disabled?: boolean },
+  ) => request<{ ok: true }>(`/admin/users/${id}`, { method: 'PATCH', body: json(input) }),
+  resetLink: (id: string) =>
+    request<{ url: string; expiresInMinutes: number }>(`/admin/users/${id}/reset-link`, {
+      method: 'POST',
+    }),
 
   status: () =>
     request<{

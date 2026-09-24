@@ -8,6 +8,8 @@ import {
   redirect,
 } from '@tanstack/react-router';
 import { lazy, Suspense } from 'react';
+import { AppShell } from '@/components/shell/AppShell';
+import { PageFallback } from '@/components/shell/PageShell';
 import { HintProvider } from '@/components/ui/misc';
 import { api } from '@/lib/api';
 import { applyAccentColor } from '@/lib/display-settings';
@@ -55,41 +57,54 @@ async function requireSession(context: RouterContext): Promise<SessionUser> {
   return me;
 }
 
-const treeRoute = createRoute({
+/** ログイン後の画面の共通の枠（ナビゲーションと検索）。 */
+const appRoute = createRoute({
   getParentRoute: () => rootRoute,
+  id: 'app',
+  beforeLoad: async ({ context }) => ({ me: await requireSession(context) }),
+  component: function AppLayout() {
+    const { me } = appRoute.useRouteContext();
+    return (
+      <AppShell me={me}>
+        <Outlet />
+      </AppShell>
+    );
+  },
+});
+
+const treeRoute = createRoute({
+  getParentRoute: () => appRoute,
   path: '/',
   // 年表や地図から「この人」を開けるようにする。
   validateSearch: (search: Record<string, unknown>) => ({
     person: typeof search.person === 'string' ? search.person : undefined,
   }),
-  beforeLoad: ({ context }) => requireSession(context),
   component: function Tree() {
-    const me = treeRoute.useRouteContext();
+    const { me } = treeRoute.useRouteContext();
     const { person } = treeRoute.useSearch();
     return <TreePage me={me} focusPersonId={person ?? null} />;
   },
 });
 
 const timelineRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => appRoute,
   path: '/timeline',
-  beforeLoad: ({ context }) => requireSession(context),
   component: function Timeline() {
+    const { me } = timelineRoute.useRouteContext();
     return (
-      <Suspense fallback={null}>
-        <TimelinePage />
+      <Suspense fallback={<PageFallback />}>
+        <TimelinePage me={me} />
       </Suspense>
     );
   },
 });
 
 const mapRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => appRoute,
   path: '/map',
-  beforeLoad: ({ context }) => requireSession(context),
   component: function MapView() {
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={<PageFallback />}>
         <MapPage />
       </Suspense>
     );
@@ -97,13 +112,12 @@ const mapRoute = createRoute({
 });
 
 const settingsRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => appRoute,
   path: '/settings',
-  beforeLoad: ({ context }) => requireSession(context),
   component: function Settings() {
-    const me = settingsRoute.useRouteContext();
+    const { me } = settingsRoute.useRouteContext();
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={<PageFallback />}>
         <SettingsPage me={me} />
       </Suspense>
     );
@@ -132,10 +146,7 @@ const inviteRoute = createRoute({
 });
 
 const routeTree = rootRoute.addChildren([
-  treeRoute,
-  timelineRoute,
-  mapRoute,
-  settingsRoute,
+  appRoute.addChildren([treeRoute, timelineRoute, mapRoute, settingsRoute]),
   loginRoute,
   resetRoute,
   inviteRoute,
@@ -147,6 +158,8 @@ export function buildRouter(queryClient: QueryClient) {
     context: { queryClient },
     defaultPreload: 'intent',
     defaultPendingMs: 200,
+    // ページを移るとき、中身だけがふわっと入れ替わる（対応ブラウザだけ）。
+    defaultViewTransition: true,
   });
 }
 

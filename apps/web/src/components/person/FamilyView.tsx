@@ -1,0 +1,189 @@
+import type {
+  AmbiguousDate,
+  ChildRelation,
+  TreePayload,
+  UnionEndReason,
+  UnionType,
+} from '@family-tree/shared/pure';
+import { Baby, ChevronRight, HeartHandshake, UserPlus, Users } from 'lucide-react';
+import { type ReactNode, useMemo } from 'react';
+import { PersonAvatar } from '@/components/PersonAvatar';
+import { Badge } from '@/components/ui/misc';
+import type { PersonDetail } from '@/lib/api';
+import { type DisplayContext, formatDate, lifeSpan, nameOf } from '@/lib/display';
+import * as m from '@/paraglide/messages.js';
+import { childRelationLabel, endReasonLabel, parentRelationLabel, unionTypeLabel } from './labels';
+
+export type RelativeKind = 'parent' | 'spouse' | 'child' | 'sibling';
+
+/** 婚姻の説明（「婚姻 1970年 — 離婚 1990年頃」）。 */
+export function unionSummary(
+  spouse: PersonDetail['spouses'][number],
+  context: DisplayContext,
+): string {
+  const parts: string[] = [];
+  const type = unionTypeLabel[spouse.type as UnionType]?.();
+  const start = spouse.startDate ? formatDate(spouse.startDate as AmbiguousDate, context) : '';
+  if (spouse.type !== 'unknown' || start) parts.push([type, start].filter(Boolean).join(' '));
+  if (spouse.endReason) {
+    const end = spouse.endDate ? formatDate(spouse.endDate as AmbiguousDate, context) : '';
+    parts.push(
+      [endReasonLabel[spouse.endReason as UnionEndReason]?.(), end].filter(Boolean).join(' '),
+    );
+  }
+  return parts.join(' — ');
+}
+
+/** 家族タブ。顔を並べ、たたくとその人へ移る。 */
+export function FamilyView({
+  data,
+  payload,
+  context,
+  canEdit,
+  onSelectPerson,
+  onAddRelative,
+}: {
+  data: PersonDetail;
+  payload: TreePayload;
+  context: DisplayContext;
+  canEdit: boolean;
+  onSelectPerson: (personId: string) => void;
+  onAddRelative: (kind: RelativeKind) => void;
+}) {
+  const personById = useMemo(
+    () => new Map(payload.persons.map((person) => [person.id, person])),
+    [payload],
+  );
+
+  const siblings = useMemo(() => {
+    const parentUnionIds = new Set(data.parents.map((parent) => parent.unionId));
+    const out = new Map<string, ChildRelation>();
+    for (const union of payload.unions) {
+      if (!parentUnionIds.has(union.id)) continue;
+      for (const child of union.children)
+        if (child.personId !== data.person.id) out.set(child.personId, child.relation);
+    }
+    return [...out.keys()].sort(
+      (a, b) =>
+        (personById.get(a)?.birthSort ?? 99999999) - (personById.get(b)?.birthSort ?? 99999999),
+    );
+  }, [data, payload, personById]);
+
+  const row = (personId: string, badge?: ReactNode, secondary?: string) => {
+    const person = personById.get(personId);
+    return (
+      <li key={personId}>
+        <button
+          type="button"
+          onClick={() => onSelectPerson(personId)}
+          className="tap group flex w-full items-center gap-3 rounded-[14px] px-2 py-1.5 text-left transition-colors hover:bg-sunken/70"
+        >
+          {person ? (
+            <PersonAvatar person={person} locale={context.locale} size={40} />
+          ) : (
+            <span className="size-10 rounded-full bg-sunken" />
+          )}
+          <span className="min-w-0 flex-1">
+            <span className="serif block truncate text-[0.975rem] text-ink">
+              {person ? nameOf(person, context) || m.unnamed() : m.unnamed()}
+            </span>
+            <span className="year block truncate text-xs text-subtle">
+              {secondary ??
+                (person ? lifeSpan(person.birthYear, person.deathYear, person.isLiving) : '')}
+            </span>
+          </span>
+          {badge}
+          <ChevronRight
+            className="size-4 shrink-0 text-subtle transition-transform group-hover:translate-x-0.5"
+            aria-hidden
+          />
+        </button>
+      </li>
+    );
+  };
+
+  const group = (title: string, icon: ReactNode, items: ReactNode[]) =>
+    items.length === 0 ? null : (
+      <section key={title}>
+        <h3 className="mb-1.5 flex items-center gap-2 px-2 text-xs font-medium text-muted [&_svg]:size-3.5">
+          {icon}
+          {title}
+          <span className="year text-subtle">{items.length}</span>
+        </h3>
+        <ul className="flex flex-col">{items}</ul>
+      </section>
+    );
+
+  const relationBadge = (relation: string, labels: Record<ChildRelation, () => string>) =>
+    relation !== 'biological' ? (
+      <Badge tone="outline">{labels[relation as ChildRelation]?.() ?? relation}</Badge>
+    ) : undefined;
+
+  const empty =
+    data.parents.length === 0 &&
+    data.spouses.length === 0 &&
+    data.children.length === 0 &&
+    siblings.length === 0;
+
+  return (
+    <div className="flex flex-col gap-5">
+      {empty && <p className="px-2 text-sm text-muted">{m.family_empty()}</p>}
+      {group(
+        m.profile_parents(),
+        <Users />,
+        data.parents.map((parent) =>
+          row(parent.personId, relationBadge(parent.relation, parentRelationLabel)),
+        ),
+      )}
+      {group(
+        m.profile_spouse(),
+        <HeartHandshake />,
+        data.spouses
+          .filter((spouse) => !!spouse.personId)
+          .map((spouse) =>
+            row(spouse.personId!, undefined, unionSummary(spouse, context) || undefined),
+          ),
+      )}
+      {group(
+        m.profile_siblings(),
+        <Users />,
+        siblings.map((id) => row(id)),
+      )}
+      {group(
+        m.profile_children(),
+        <Baby />,
+        data.children.map((child) =>
+          row(child.personId, relationBadge(child.relation, childRelationLabel)),
+        ),
+      )}
+
+      {canEdit && (
+        <section>
+          <h3 className="mb-2 flex items-center gap-2 px-2 text-xs font-medium text-muted">
+            <UserPlus className="size-3.5" aria-hidden />
+            {m.family_add_title()}
+          </h3>
+          <div className="grid grid-cols-2 gap-2">
+            {(
+              [
+                ['parent', m.add_parent()],
+                ['spouse', m.add_spouse()],
+                ['child', m.add_child()],
+                ['sibling', m.add_sibling()],
+              ] as const
+            ).map(([kind, label]) => (
+              <button
+                key={kind}
+                type="button"
+                onClick={() => onAddRelative(kind)}
+                className="flex min-h-11 items-center justify-center gap-2 rounded-[14px] border border-dashed border-line text-sm text-ink transition-colors hover:border-accent hover:bg-accent-soft"
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

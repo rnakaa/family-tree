@@ -3,8 +3,8 @@ import { useStore, ViewportPortal } from '@xyflow/react';
 import { memo, useMemo } from 'react';
 import { divorceMarks, familyPaths, marriagePath } from './lines';
 
-// アイコンの外周（細い境界線を含む）。婚姻線をここまで伸ばすと隙間なくつながる。
-const ICON_RADIUS = 33;
+// 婚姻線はアイコンの白い縁の下にもぐらせる（線はアイコンの下に敷いている）。
+const ICON_RADIUS = 30;
 const MARGIN = 600;
 
 export interface TreeLinesProps {
@@ -59,7 +59,10 @@ export const TreeLines = memo(function TreeLines({ layout, highlighted }: TreeLi
   );
 
   const dim = (ids: (string | null | undefined)[]) =>
-    highlighted ? (ids.some((id) => id && highlighted.has(id)) ? 1 : 0.18) : 1;
+    highlighted ? (ids.some((id) => id && highlighted.has(id)) ? 1 : 0.16) : 1;
+  // 強調しているときは、つながっている線だけをアクセント色にする。
+  const tint = (opacity: number) =>
+    highlighted && opacity === 1 ? { stroke: 'var(--color-accent)', strokeWidth: 2 } : {};
 
   return (
     <ViewportPortal>
@@ -71,7 +74,7 @@ export const TreeLines = memo(function TreeLines({ layout, highlighted }: TreeLi
       >
         <g
           fill="none"
-          stroke="var(--color-line)"
+          stroke="var(--color-branch)"
           strokeWidth={1.5}
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -80,7 +83,7 @@ export const TreeLines = memo(function TreeLines({ layout, highlighted }: TreeLi
             const paths = familyPaths(edge);
             const opacity = dim(edge.links.map((link) => link.childNodeId));
             return (
-              <g key={edge.id} opacity={opacity}>
+              <g key={edge.id} opacity={opacity} {...tint(opacity)}>
                 <path d={paths.spine} />
                 {paths.branches.map((branch) => (
                   <path
@@ -96,8 +99,9 @@ export const TreeLines = memo(function TreeLines({ layout, highlighted }: TreeLi
           {marriages.map((edge) => {
             const a = nodeById.get(edge.aNodeId);
             const b = nodeById.get(edge.bNodeId);
+            const opacity = dim([a?.id, b?.id]);
             return (
-              <g key={edge.id} opacity={dim([a?.id, b?.id])}>
+              <g key={edge.id} opacity={opacity} {...tint(opacity)}>
                 <path
                   d={marriagePath(edge, ICON_RADIUS)}
                   strokeDasharray={edge.type === 'partnership' ? '5 4' : undefined}

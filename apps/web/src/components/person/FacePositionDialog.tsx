@@ -96,7 +96,7 @@ export function FacePositionDialog({
 
         <div
           ref={frameRef}
-          className="relative mx-auto mt-4 touch-none overflow-hidden rounded-[--radius-card] bg-paper"
+          className="relative mx-auto mt-4 touch-none overflow-hidden rounded-card bg-paper"
           style={{ width: FRAME, height: displayHeight }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}

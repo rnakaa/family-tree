@@ -59,7 +59,7 @@ function AskForLink({ onToken }: { onToken: (token: string) => void }) {
 
       {sent && (
         <>
-          <p className="mt-4 rounded-[--radius-button] bg-accent-soft p-3 text-sm leading-relaxed text-ink">
+          <p className="mt-4 rounded-button bg-accent-soft p-3 text-sm leading-relaxed text-ink">
             {m.reset_sent()}
           </p>
           <form

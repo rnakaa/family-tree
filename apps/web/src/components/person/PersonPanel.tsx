@@ -1,11 +1,13 @@
-import type { Locale, TreePayload } from '@family-tree/shared/pure';
+import type { AmbiguousDate, Locale, TreePayload } from '@family-tree/shared/pure';
 import * as Tabs from '@radix-ui/react-tabs';
-import { useQuery } from '@tanstack/react-query';
-import { Camera, ChevronRight, Pencil, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Camera, Check, MapPin, MessageSquareQuote, Pencil, Trash2, X } from 'lucide-react';
+import { motion } from 'motion/react';
+import { type ReactNode, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { EmptyNote } from '@/components/ui/card';
-import { Spinner } from '@/components/ui/misc';
+import { useConfirm } from '@/components/ui/confirm';
+import { Badge, Skeleton } from '@/components/ui/misc';
 import { Sheet } from '@/components/ui/sheet';
 import { api, type PersonDetail } from '@/lib/api';
 import {
@@ -24,10 +26,13 @@ import { BurialEditor } from './BurialEditor';
 import { ContactsEditor } from './ContactsEditor';
 import { FacePositionDialog } from './FacePositionDialog';
 import { FactsEditor } from './FactsEditor';
+import { FamilyEditor } from './FamilyEditor';
+import { FamilyView, type RelativeKind } from './FamilyView';
 import { HistoryList } from './HistoryList';
 import { LifeRecord } from './LifeRecord';
-import { PersonEditForm } from './PersonEditForm';
+import { FormSection, PersonEditForm } from './PersonEditForm';
 import { PhotosTab } from './PhotosTab';
+import { ProfileView } from './ProfileView';
 import { QuestionsEditor } from './QuestionsEditor';
 import { usePhotoManager } from './usePhotoManager';
 
@@ -42,7 +47,9 @@ export interface PersonPanelProps {
   selfPersonId: string | null;
   onClose: () => void;
   onSelectPerson: (personId: string) => void;
-  onAddRelative: (personId: string, kind: 'parent' | 'spouse' | 'child' | 'sibling') => void;
+  onAddRelative: (personId: string, kind: RelativeKind) => void;
+  /** 人物を消したあと（元に戻す案内を出すため）。 */
+  onDeleted?: (personId: string, name: string) => void;
 }
 
 export function PersonPanel(props: PersonPanelProps) {
@@ -59,6 +66,9 @@ export function PersonPanel(props: PersonPanelProps) {
   );
 }
 
+const tabs = ['basic', 'family', 'history', 'stories', 'photos'] as const;
+type Tab = (typeof tabs)[number];
+
 function PanelBody({
   personId,
   payload,
@@ -68,8 +78,10 @@ function PanelBody({
   onClose,
   onSelectPerson,
   onAddRelative,
+  onDeleted,
 }: PersonPanelProps & { personId: string }) {
   const [editing, setEditing] = useState(false);
+  const [tab, setTab] = useState<Tab>('basic');
   const photos = usePhotoManager(personId);
   const detail = useQuery({
     queryKey: ['person', personId],
@@ -83,13 +95,7 @@ function PanelBody({
     retry: false,
   });
 
-  if (detail.isLoading) {
-    return (
-      <div className="grid min-h-40 place-items-center py-16">
-        <Spinner />
-      </div>
-    );
-  }
+  if (detail.isLoading) return <PanelSkeleton />;
   if (detail.isError || !detail.data) {
     return (
       <div className="p-6">
@@ -117,102 +123,95 @@ function PanelBody({
     variants: person.nameVariants,
   };
   const display = nameOf(names, context) || m.unnamed();
-  const reading = [person.familyKana, person.givenKana].filter(Boolean).join(' ');
-  const age = ageLabel(
-    person.birthDate as never,
-    person.deathDate as never,
-    person.isLiving,
-    context,
-  );
-  const relation = kinship.data?.kinship?.label;
-  // 編集者以上は誰でも、閲覧者は自分のプロフィールだけ直せる。
+  // 閲覧者は自分のプロフィールだけ直せる（要件 5章）。編集者以上は誰でも。
   const canEditThisPerson = canEdit || selfPersonId === person.id;
 
   return (
-    <div className="flex flex-col">
-      <Header
+    <div className="flex min-h-full flex-col">
+      <Hero
+        data={data}
         display={display}
-        reading={reading}
-        photo={data.avatar?.url ?? data.photos[0]?.url ?? null}
-        personId={person.id}
-        localeCode={context.locale}
         names={names}
-        years={lifeSpan(
-          person.birthDate?.year ?? null,
-          person.deathDate?.year ?? null,
-          person.isLiving,
-        )}
-        age={age}
-        relation={relation}
-        isLiving={person.isLiving}
+        context={context}
+        relation={kinship.data?.kinship?.label}
         onClose={onClose}
         onEdit={canEditThisPerson && !editing ? () => setEditing(true) : undefined}
         onChangePhoto={canEditThisPerson ? photos.pick : undefined}
         changingPhoto={photos.uploading}
+        onAnswers={() => setTab('stories')}
       />
 
       {editing ? (
-        <div className="flex flex-col gap-8 px-5 py-4">
-          <PersonEditForm
-            data={data}
-            onDone={() => setEditing(false)}
-            onCancel={() => setEditing(false)}
-          />
-
-          <EditSection title={m.edit_section_history()}>
-            <FactsEditor data={data} personId={personId} />
-          </EditSection>
-
-          <EditSection title={m.edit_section_contacts()}>
-            <ContactsEditor data={data} personId={personId} />
-          </EditSection>
-
-          {!person.isLiving && (
-            <EditSection title={m.edit_section_grave()}>
-              <BurialEditor data={data} personId={personId} />
-            </EditSection>
-          )}
-
-          <EditSection title={m.edit_section_questions()}>
-            <QuestionsEditor personId={personId} context={context} />
-          </EditSection>
-
-          <EditSection title={m.settings_history()}>
-            <HistoryList personId={personId} context={context} canRevert={canEdit} />
-          </EditSection>
-        </div>
+        <EditView
+          data={data}
+          payload={payload}
+          context={context}
+          canEdit={canEdit}
+          display={display}
+          onDone={() => setEditing(false)}
+          onDeleted={() => {
+            onDeleted?.(person.id, display);
+            onClose();
+          }}
+        />
       ) : (
-        <Tabs.Root defaultValue="basic" className="flex min-h-0 flex-1 flex-col">
+        <Tabs.Root
+          value={tab}
+          onValueChange={(value) => setTab(value as Tab)}
+          className="flex min-h-0 flex-1 flex-col"
+        >
           <Tabs.List
-            className="sticky top-0 z-10 flex gap-1 overflow-x-auto border-b border-line bg-surface px-4"
+            className="no-scrollbar sticky top-0 z-10 flex gap-1 overflow-x-auto border-b border-line bg-surface/90 px-3 backdrop-blur-md"
             aria-label={display}
           >
-            {[
-              ['basic', m.profile_basic()],
-              ['family', m.profile_family()],
-              ['history', m.profile_history()],
-              ['stories', m.profile_stories()],
-              ['photos', m.profile_photos()],
-            ].map(([value, label]) => (
-              <Tabs.Trigger
-                key={value}
-                value={value!}
-                className="tap shrink-0 border-b-2 border-transparent px-3 text-sm text-muted transition-colors data-[state=active]:border-accent data-[state=active]:text-ink"
-              >
-                {label}
-              </Tabs.Trigger>
-            ))}
+            {tabs.map((value) => {
+              const label = {
+                basic: m.profile_basic(),
+                family: m.profile_family(),
+                history: m.profile_history(),
+                stories: m.profile_stories(),
+                photos: m.profile_photos(),
+              }[value];
+              const count =
+                value === 'stories'
+                  ? data.answerCount
+                  : value === 'photos'
+                    ? data.photos.length
+                    : 0;
+              return (
+                <Tabs.Trigger
+                  key={value}
+                  value={value}
+                  className="tap relative shrink-0 px-3 text-sm text-muted transition-colors hover:text-ink data-[state=active]:font-medium data-[state=active]:text-ink"
+                >
+                  {label}
+                  {count > 0 && (
+                    <span className="year ml-1 text-xs text-subtle" aria-hidden>
+                      {count}
+                    </span>
+                  )}
+                  {tab === value && (
+                    <motion.span
+                      layoutId={`panel-tab-${personId}`}
+                      className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-accent"
+                      transition={{ type: 'spring', stiffness: 420, damping: 36 }}
+                      aria-hidden
+                    />
+                  )}
+                </Tabs.Trigger>
+              );
+            })}
           </Tabs.List>
 
-          <Tabs.Content value="basic" className="flex flex-col gap-6 px-5 py-4">
-            <BasicTab data={data} context={context} />
+          <Tabs.Content value="basic" className="flex flex-col gap-8 px-5 py-5 outline-none">
+            <ProfileView data={data} context={context} onAnswer={() => setTab('stories')} />
             <section>
-              <h2 className="mb-2 text-sm text-muted">{m.settings_history()}</h2>
+              <h2 className="mb-2 text-xs font-medium text-muted">{m.settings_history()}</h2>
               <HistoryList personId={personId} context={context} canRevert={canEdit} />
             </section>
           </Tabs.Content>
-          <Tabs.Content value="family" className="px-5 py-4">
-            <FamilyTab
+          <Tabs.Content value="family" className="px-3 py-4 outline-none">
+            <FamilyView
               data={data}
               payload={payload}
               context={context}
@@ -221,13 +220,13 @@ function PanelBody({
               onAddRelative={(kind) => onAddRelative(personId, kind)}
             />
           </Tabs.Content>
-          <Tabs.Content value="history" className="px-5 py-4">
+          <Tabs.Content value="history" className="px-5 py-5 outline-none">
             <LifeRecord data={data} payload={payload} context={context} />
           </Tabs.Content>
-          <Tabs.Content value="stories" className="px-5 py-4">
+          <Tabs.Content value="stories" className="px-5 py-5 outline-none">
             <AnswersTab personId={personId} context={context} />
           </Tabs.Content>
-          <Tabs.Content value="photos" className="px-5 py-4">
+          <Tabs.Content value="photos" className="px-5 py-5 outline-none">
             <PhotosTab data={data} canEdit={canEditThisPerson} photos={photos} />
           </Tabs.Content>
         </Tabs.Root>
@@ -251,261 +250,385 @@ function PanelBody({
   );
 }
 
-function Header({
+function PanelSkeleton() {
+  return (
+    <div className="flex flex-col">
+      <Skeleton className="h-56 rounded-none" />
+      <div className="flex flex-col gap-3 px-5 py-5">
+        <Skeleton className="h-7 w-40" />
+        <Skeleton className="h-4 w-28" />
+        <div className="mt-4 grid grid-cols-3 gap-2">
+          <Skeleton className="h-14" />
+          <Skeleton className="h-14" />
+          <Skeleton className="h-14" />
+        </div>
+        <Skeleton className="mt-4 h-32" />
+      </div>
+    </div>
+  );
+}
+
+function RoundButton({
+  label,
+  onClick,
+  children,
+  disabled,
+}: {
+  label: string;
+  onClick: () => void;
+  children: ReactNode;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      disabled={disabled}
+      className="glass grid size-10 place-items-center rounded-full text-ink transition-transform duration-150 hover:scale-105 active:scale-95 disabled:opacity-50 [&_svg]:size-[18px]"
+    >
+      {children}
+    </button>
+  );
+}
+
+/**
+ * パネルの上部。タップしたアイコンが拡大してこの写真になる（要件 9章）。
+ * 写真が横長でも顔が切れないよう、顔の位置を中心にして見せる。
+ */
+function Hero({
+  data,
   display,
-  reading,
-  photo,
-  personId,
   names,
-  localeCode,
-  years,
-  age,
+  context,
   relation,
-  isLiving,
   onClose,
   onEdit,
   onChangePhoto,
   changingPhoto,
+  onAnswers,
 }: {
+  data: PersonDetail;
   display: string;
-  reading: string;
-  photo: string | null;
-  personId: string;
   names: Parameters<typeof initialOf>[0];
-  localeCode: Locale;
-  years: string;
-  age: string | null;
+  context: DisplayContext;
   relation?: string;
-  isLiving: boolean;
   onClose: () => void;
   onEdit?: () => void;
   onChangePhoto?: () => void;
   changingPhoto: boolean;
+  onAnswers: () => void;
 }) {
-  const tone = avatarTone(personId, 'panel');
+  const person = data.person;
+  const tone = avatarTone(person.id, 'panel');
+  const iconTone = avatarTone(person.id);
+  const photo = data.avatar?.url ?? data.photos[0]?.url ?? null;
+  const face = data.avatar?.face;
+  const focus = face
+    ? `${(face.x + face.size / 2) * 100}% ${(face.y + face.size / 2) * 100}%`
+    : '50% 35%';
+  const reading = [person.familyKana, person.givenKana].filter(Boolean).join(' ');
+  const years = lifeSpan(
+    person.birthDate?.year ?? null,
+    person.deathDate?.year ?? null,
+    person.isLiving,
+  );
+  const age = ageLabel(
+    person.birthDate as AmbiguousDate | null,
+    person.deathDate as AmbiguousDate | null,
+    person.isLiving,
+    context,
+  );
+  const hometown = person.birthPlaceId
+    ? (data.places.find((place) => place.id === person.birthPlaceId)?.name ?? null)
+    : null;
+
+  const stats: {
+    key: string;
+    label: string;
+    value: string;
+    icon: ReactNode;
+    onClick?: () => void;
+  }[] = [];
+  if (person.birthDate)
+    stats.push({
+      key: 'born',
+      label: m.profile_born(),
+      value: formatDate(person.birthDate as AmbiguousDate, context),
+      icon: null,
+    });
+  if (hometown)
+    stats.push({ key: 'home', label: m.profile_hometown(), value: hometown, icon: <MapPin /> });
+  stats.push({
+    key: 'stories',
+    label: m.profile_stories(),
+    value: m.profile_answers_count({ count: data.answerCount }),
+    icon: <MessageSquareQuote />,
+    onClick: onAnswers,
+  });
+
   return (
     <div className="relative">
-      {/* タップしたアイコンが、そのままパネル上部の大きな写真になる（要件 9章）。 */}
       <div
-        className="relative aspect-[5/3] w-full overflow-hidden bg-paper"
-        style={{ viewTransitionName: `person-photo-${personId}` }}
+        className="relative h-56 w-full overflow-hidden md:h-60"
+        style={{ viewTransitionName: `person-photo-${person.id}` }}
       >
         {photo ? (
-          <img
-            src={photo}
-            alt=""
-            className={cn('size-full object-cover', !isLiving && 'saturate-[0.7]')}
-          />
+          <>
+            <img
+              src={photo}
+              alt=""
+              aria-hidden
+              className="absolute inset-0 size-full scale-125 object-cover opacity-60 blur-2xl"
+            />
+            <img
+              src={photo}
+              alt=""
+              className={cn(
+                'relative size-full object-cover',
+                !person.isLiving && 'saturate-[0.7]',
+              )}
+              style={{ objectPosition: focus }}
+            />
+          </>
         ) : (
           <div
-            className="serif grid size-full place-items-center text-[4rem]"
-            style={{ background: tone.background, color: tone.color }}
-            aria-hidden
+            className="dot-grid grid size-full place-items-center"
+            style={{ backgroundColor: tone.background }}
           >
-            {initialOf(names, localeCode)}
+            <span
+              className="serif grid size-28 place-items-center rounded-full text-[3.25rem] shadow-float"
+              style={{ background: iconTone.background, color: iconTone.color }}
+              aria-hidden
+            >
+              {initialOf(names, context.locale as Locale)}
+            </span>
           </div>
         )}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-surface to-transparent" />
-        <div className="absolute right-3 top-3 flex gap-2">
-          {onChangePhoto && (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={m.photo_change_top()}
-              title={m.photo_change_top()}
-              onClick={onChangePhoto}
-              disabled={changingPhoto}
-              className="frosted rounded-full"
-            >
-              {changingPhoto ? (
-                <Spinner className="size-4" />
-              ) : (
-                <Camera className="size-5" aria-hidden />
-              )}
-            </Button>
-          )}
-          {onEdit && (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={m.edit_profile()}
-              title={m.edit_profile()}
-              onClick={onEdit}
-              className="frosted rounded-full"
-            >
-              <Pencil className="size-5" aria-hidden />
-            </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={m.close()}
-            onClick={onClose}
-            className="frosted rounded-full"
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-surface via-surface/70 to-transparent" />
+      </div>
+
+      <div className="absolute right-3 top-3 flex gap-2 max-md:top-5">
+        {onChangePhoto && (
+          <RoundButton
+            label={m.photo_change_top()}
+            onClick={onChangePhoto}
+            disabled={changingPhoto}
           >
-            <X className="size-5" aria-hidden />
-          </Button>
+            <Camera />
+          </RoundButton>
+        )}
+        {onEdit && (
+          <RoundButton label={m.edit_profile()} onClick={onEdit}>
+            <Pencil />
+          </RoundButton>
+        )}
+        <RoundButton label={m.close()} onClick={onClose}>
+          <X />
+        </RoundButton>
+      </div>
+
+      <div className="relative -mt-12 px-5 pb-4">
+        {person.calledBy && (
+          <p className="mb-1 text-sm text-accent-strong dark:text-accent">「{person.calledBy}」</p>
+        )}
+        <h1 className="serif text-[1.75rem] leading-tight text-ink">{display}</h1>
+        {reading && <p className="mt-1 text-sm text-muted">{reading}</p>}
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+          {(years || age) && (
+            <span className="year text-sm text-muted">
+              {[years, age].filter(Boolean).join(' · ')}
+            </span>
+          )}
+          {relation && (
+            <Badge tone="accent">{m.profile_relation_to_you({ label: relation })}</Badge>
+          )}
+        </div>
+
+        <div className="mt-4 grid grid-cols-3 gap-2">
+          {stats.slice(0, 3).map((stat) => {
+            const content = (
+              <>
+                <span className="flex items-center gap-1 text-[0.6875rem] text-muted [&_svg]:size-3">
+                  {stat.icon}
+                  {stat.label}
+                </span>
+                <span className="mt-0.5 block truncate text-[0.8125rem] font-medium text-ink">
+                  {stat.value}
+                </span>
+              </>
+            );
+            return stat.onClick ? (
+              <button
+                key={stat.key}
+                type="button"
+                onClick={stat.onClick}
+                className="min-w-0 rounded-[14px] border border-hairline bg-raised px-3 py-2 text-left transition-colors hover:border-accent/40 dark:border-line"
+              >
+                {content}
+              </button>
+            ) : (
+              <div
+                key={stat.key}
+                className="min-w-0 rounded-[14px] border border-hairline bg-raised px-3 py-2 dark:border-line"
+              >
+                {content}
+              </div>
+            );
+          })}
         </div>
       </div>
-
-      <div className="px-5 pb-4 pt-1">
-        <h1 className="serif text-2xl leading-tight text-ink">{display}</h1>
-        {reading && <p className="mt-1 text-sm text-muted">{reading}</p>}
-        <p className="year mt-2 text-sm text-muted">{[years, age].filter(Boolean).join(' · ')}</p>
-        {relation && (
-          <p className="mt-2 inline-flex rounded-full bg-accent-soft px-3 py-1 text-xs text-ink">
-            {m.profile_relation_to_you({ label: relation })}
-          </p>
-        )}
-      </div>
     </div>
   );
 }
 
-/** 編集画面の中の区切り。それぞれが独立して保存される。 */
-function EditSection({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="border-t border-line pt-6">
-      <h3 className="mb-3 text-sm font-medium text-muted">{title}</h3>
-      {children}
-    </section>
-  );
-}
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  if (children === null || children === undefined || children === '') return null;
-  return (
-    <div className="grid grid-cols-[6.5rem_1fr] gap-3 border-b border-line/60 py-2.5 last:border-0">
-      <dt className="text-sm text-muted">{label}</dt>
-      <dd className="text-[0.95rem] leading-relaxed text-ink">{children}</dd>
-    </div>
-  );
-}
-
-function BasicTab({ data, context }: { data: PersonDetail; context: DisplayContext }) {
-  const { person, contacts, places, burial } = data;
-  const placeName = (id: string | null | undefined) =>
-    id ? (places.find((place) => place.id === id)?.name ?? null) : null;
-  const birthPlace = placeName(person.birthPlaceId as string | null);
-  const anything =
-    person.birthDate || person.deathDate || contacts.length > 0 || person.note || birthPlace;
-
-  if (!anything) return <EmptyNote>{m.profile_empty()}</EmptyNote>;
-
-  return (
-    <dl>
-      <Row label={m.profile_born()}>{formatDate(person.birthDate as never, context)}</Row>
-      <Row label={m.profile_birthplace()}>{birthPlace}</Row>
-      {!person.isLiving && (
-        <Row label={m.profile_died()}>{formatDate(person.deathDate as never, context)}</Row>
-      )}
-      {burial && (
-        <Row label={m.profile_grave()}>
-          {[burial.templeName, burial.section, placeName(burial.placeId)].filter(Boolean).join(' ')}
-        </Row>
-      )}
-      <Row label={m.field_called_by()}>{person.calledBy}</Row>
-      <Row label={m.field_gender()}>{person.gender}</Row>
-      {contacts.length > 0 && (
-        <Row label={m.profile_contacts()}>
-          <ul className="flex flex-col gap-1">
-            {contacts.map((contact) => (
-              <li key={contact.id} className="break-all">
-                {contact.value}
-              </li>
-            ))}
-          </ul>
-        </Row>
-      )}
-      <Row label={m.field_note()}>{person.note}</Row>
-    </dl>
-  );
-}
-
-function FamilyTab({
+/**
+ * 編集画面。上の目次から、書きたいところへすぐ飛べる。
+ * それぞれのまとまりは独立して保存される。
+ */
+function EditView({
   data,
   payload,
   context,
   canEdit,
-  onSelectPerson,
-  onAddRelative,
+  display,
+  onDone,
+  onDeleted,
 }: {
   data: PersonDetail;
   payload: TreePayload;
   context: DisplayContext;
   canEdit: boolean;
-  onSelectPerson: (personId: string) => void;
-  onAddRelative: (kind: 'parent' | 'spouse' | 'child' | 'sibling') => void;
+  display: string;
+  onDone: () => void;
+  onDeleted: () => void;
 }) {
-  const nameFor = (id: string) => {
-    const person = payload.persons.find((candidate) => candidate.id === id);
-    return person ? nameOf(person, context) || m.unnamed() : m.unnamed();
-  };
+  const queryClient = useQueryClient();
+  const [confirm, confirmDialog] = useConfirm();
+  const person = data.person;
+  const personId = person.id;
 
-  const siblings = useMemo(() => {
-    const parentUnionIds = new Set(data.parents.map((parent) => parent.unionId));
-    const out = new Set<string>();
-    for (const union of payload.unions) {
-      if (!parentUnionIds.has(union.id)) continue;
-      for (const child of union.children)
-        if (child.personId !== data.person.id) out.add(child.personId);
-    }
-    return [...out];
-  }, [data, payload]);
+  const remove = useMutation({
+    mutationFn: () => api.deletePerson(personId),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['tree'] }),
+        queryClient.invalidateQueries({ queryKey: ['timeline'] }),
+        queryClient.invalidateQueries({ queryKey: ['place-map'] }),
+      ]);
+      onDeleted();
+    },
+  });
 
-  const group = (label: string, ids: string[]) =>
-    ids.length === 0 ? null : (
-      <section key={label} className="py-2">
-        <h3 className="mb-1.5 text-sm text-muted">{label}</h3>
-        <ul className="flex flex-col">
-          {ids.map((id) => (
-            <li key={id}>
-              <button
-                type="button"
-                onClick={() => onSelectPerson(id)}
-                className="tap flex w-full items-center justify-between rounded-[--radius-button] px-2 text-left text-[0.95rem] text-ink transition-colors hover:bg-accent-soft"
-              >
-                <span className="serif">{nameFor(id)}</span>
-                <ChevronRight className="size-4 text-muted" aria-hidden />
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
-    );
+  const sections = [
+    { id: 'edit-names', label: m.edit_section_names() },
+    { id: 'edit-basic', label: m.edit_section_basic() },
+    { id: 'edit-life', label: m.edit_section_life() },
+    ...(canEdit ? [{ id: 'edit-family', label: m.profile_family() }] : []),
+    { id: 'edit-history', label: m.edit_section_history() },
+    { id: 'edit-contacts', label: m.edit_section_contacts() },
+    ...(!person.isLiving ? [{ id: 'edit-grave', label: m.edit_section_grave() }] : []),
+    { id: 'edit-questions', label: m.edit_section_questions() },
+    { id: 'edit-log', label: m.settings_history() },
+  ];
 
   return (
-    <div>
-      {group(
-        m.profile_parents(),
-        data.parents.map((parent) => parent.personId),
-      )}
-      {group(
-        m.profile_spouse(),
-        data.spouses.map((spouse) => spouse.personId).filter((id): id is string => !!id),
-      )}
-      {group(m.profile_siblings(), siblings)}
-      {group(
-        m.profile_children(),
-        data.children.map((child) => child.personId),
-      )}
+    <div className="flex flex-col">
+      <nav
+        aria-label={m.edit_profile()}
+        className="no-scrollbar sticky top-0 z-20 flex items-center gap-1.5 overflow-x-auto border-b border-line bg-surface/90 px-4 py-2.5 backdrop-blur-md"
+      >
+        <span className="mr-1 flex shrink-0 items-center gap-1.5 text-xs font-medium text-accent-strong dark:text-accent">
+          <Pencil className="size-3.5" aria-hidden />
+          {m.edit_mode()}
+        </span>
+        {sections.map((section) => (
+          <button
+            key={section.id}
+            type="button"
+            onClick={() =>
+              document
+                .getElementById(section.id)
+                ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            }
+            className="shrink-0 rounded-full border border-line px-3 py-1 text-xs text-muted transition-colors hover:border-accent/50 hover:text-ink"
+          >
+            {section.label}
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={onDone}
+          className="ml-auto flex shrink-0 items-center gap-1 rounded-full bg-ink px-3 py-1 text-xs text-paper"
+        >
+          <Check className="size-3.5" aria-hidden />
+          {m.edit_finish()}
+        </button>
+      </nav>
 
-      {canEdit && (
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <Button size="sm" onClick={() => onAddRelative('parent')}>
-            {m.add_parent()}
-          </Button>
-          <Button size="sm" onClick={() => onAddRelative('spouse')}>
-            {m.add_spouse()}
-          </Button>
-          <Button size="sm" onClick={() => onAddRelative('child')}>
-            {m.add_child()}
-          </Button>
-          <Button size="sm" onClick={() => onAddRelative('sibling')}>
-            {m.add_sibling()}
-          </Button>
-        </div>
-      )}
+      <div className="flex flex-col gap-12 px-5 py-6">
+        <PersonEditForm data={data} onDone={onDone} onCancel={onDone} />
+
+        {canEdit && (
+          <FormSection
+            id="edit-family"
+            title={m.profile_family()}
+            description={m.family_edit_lead()}
+          >
+            <FamilyEditor data={data} payload={payload} context={context} />
+          </FormSection>
+        )}
+
+        <FormSection id="edit-history" title={m.edit_section_history()} description={m.fact_lead()}>
+          <FactsEditor data={data} personId={personId} context={context} />
+        </FormSection>
+
+        <FormSection id="edit-contacts" title={m.edit_section_contacts()}>
+          <ContactsEditor data={data} personId={personId} />
+        </FormSection>
+
+        {!person.isLiving && (
+          <FormSection id="edit-grave" title={m.edit_section_grave()}>
+            <BurialEditor data={data} personId={personId} />
+          </FormSection>
+        )}
+
+        <FormSection id="edit-questions" title={m.edit_section_questions()}>
+          <QuestionsEditor personId={personId} context={context} />
+        </FormSection>
+
+        <FormSection id="edit-log" title={m.settings_history()}>
+          <HistoryList personId={personId} context={context} canRevert={canEdit} />
+        </FormSection>
+
+        {canEdit && (
+          <section className="rounded-card border border-danger/25 bg-danger/5 p-4">
+            <h3 className="text-sm font-medium text-danger">{m.person_delete_title()}</h3>
+            <p className="mt-1 text-xs leading-relaxed text-muted">{m.person_delete_lead()}</p>
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              className="mt-3"
+              disabled={remove.isPending}
+              onClick={async () => {
+                const ok = await confirm({
+                  title: m.person_delete_confirm({ name: display }),
+                  body: m.person_delete_lead(),
+                  confirmLabel: m.person_delete(),
+                  danger: true,
+                });
+                if (ok) remove.mutate();
+              }}
+            >
+              <Trash2 className="size-4" aria-hidden />
+              {m.person_delete()}
+            </Button>
+          </section>
+        )}
+      </div>
+      {confirmDialog}
     </div>
   );
 }

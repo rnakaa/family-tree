@@ -31,7 +31,8 @@ test.describe('家系図', () => {
     await page.getByRole('button', { name: 'さがす' }).click();
     const box = page.getByPlaceholder('名前でさがす');
     await box.fill('やまだ');
-    const first = page.locator('[role="dialog"] li button').first();
+    // ページや操作の候補も並ぶので、人の候補だけを選ぶ。
+    const first = page.locator('[role="dialog"] button[data-group="people"]').first();
     await first.waitFor({ state: 'visible' });
     await first.click();
     await expect(page.getByRole('tab', { name: '基本' })).toBeVisible();
@@ -51,14 +52,14 @@ test.describe('見た目', () => {
 
   test('家系図の画面', async ({ page }) => {
     // 質問カードは内容が日によって変わるので隠す。
-    await page.addStyleTag({ content: 'aside { visibility: hidden !important; }' });
+    await page.addStyleTag({ content: '[data-question-card] { visibility: hidden !important; }' });
     await page.getByRole('button', { name: '全体', exact: true }).click();
     await page.waitForTimeout(600);
     await expect(page).toHaveScreenshot('tree.png', { fullPage: false });
   });
 
   test('詳細パネル', async ({ page }) => {
-    await page.addStyleTag({ content: 'aside { visibility: hidden !important; }' });
+    await page.addStyleTag({ content: '[data-question-card] { visibility: hidden !important; }' });
     await page.locator('.react-flow__node').first().click();
     await page.getByRole('tab', { name: '基本' }).waitFor();
     // スマホの下から出るシートは動きながら出てくるので、パネルそのものを比べる。
@@ -71,7 +72,7 @@ test.describe('設定', () => {
   test('文字サイズとテーマを変えられる', async ({ page }) => {
     await openTree(page);
     await page.getByRole('link', { name: '設定' }).click();
-    await expect(page.getByRole('heading', { name: '設定' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '設定', exact: true })).toBeVisible();
 
     await page.getByRole('radio', { name: '大きい' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-text-size', 'large');

@@ -86,6 +86,12 @@ export default defineConfig({
               expiration: { maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 365 },
             },
           },
+          {
+            // 地球儀の国境データ。地図を一度開けば、電波がなくても陸地は描ける。
+            urlPattern: /\/assets\/countries-[\w-]+\.json$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'atlas', expiration: { maxEntries: 2 } },
+          },
         ],
       },
     }),
@@ -107,6 +113,8 @@ export default defineConfig({
       '/img': { target: apiTarget, changeOrigin: true },
     },
   },
+  // 地図の worker（MapLibre）は ES モジュールのまま束ねる。
+  worker: { format: 'es' },
   build: {
     target: 'es2022',
     sourcemap: true,

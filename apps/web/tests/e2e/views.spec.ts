@@ -1,6 +1,24 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
+import { settle } from './helpers';
 
 /** 年表と地図（要件 6章「表示」）。 */
+
+/** 見方を切り替える。ページの切り替えの最中は押しても届かないので、終わってから押す。 */
+async function choose(page: Page, label: string): Promise<void> {
+  const radio = page.getByRole('radio', { name: label, exact: true });
+  await settle(page);
+  await radio.click({ force: true });
+  await expect(radio).toBeChecked();
+}
+
+async function years(page: Page, selector: string): Promise<number[]> {
+  return (await page
+    .locator(selector)
+    .evaluateAll((items) =>
+      items.map((item) => Number(item.getAttribute('data-year'))),
+    )) as number[];
+}
+
 test.describe('年表', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/timeline');
@@ -8,33 +26,60 @@ test.describe('年表', () => {
   });
 
   test('出来事が古い順に並ぶ（横）', async ({ page }) => {
-    // 既定は横並び。年の列が左から右へ、古い順に並ぶ。
-    const columns = page.locator('section[aria-label="一族の年表"] > ol > li');
-    const texts = await columns.allInnerTexts();
-    expect(texts.length).toBeGreaterThan(5);
-    const years = texts.map((text) => Number(text.split('\n')[0]));
-    expect(years).toEqual([...years].sort((a, b) => a - b));
-    await expect(page.getByText('生まれる').first()).toBeVisible();
+    // 既定は横。年が左から右へ、古い順に並ぶ（見えている範囲だけを描く）。
+    const horizontal = '[data-timeline="horizontal"] li[data-year]';
+    await page.locator(horizontal).first().waitFor();
+    const list = await years(page, horizontal);
+    expect(list.length).toBeGreaterThan(3);
+    expect(list).toEqual([...list].sort((a, b) => a - b));
+    await expect(page.getByRole('button', { name: /^生まれる/ })).toBeVisible();
   });
 
   test('出来事が古い順に並ぶ（縦）', async ({ page }) => {
-    await page.getByRole('radio', { name: '縦に並べる' }).click();
-    const years = (await page.locator('ol > li > h2').allInnerTexts()).map(Number);
-    expect(years.length).toBeGreaterThan(5);
-    expect(years).toEqual([...years].sort((a, b) => a - b));
+    await choose(page, '縦');
+    const vertical = '[data-timeline="vertical"] > li[data-year]';
+    await page.locator(vertical).first().waitFor();
+    const list = await years(page, vertical);
+    expect(list.length).toBeGreaterThan(5);
+    expect(list).toEqual([...list].sort((a, b) => a - b));
   });
 
   test('種類で絞り込める', async ({ page }) => {
-    const before = await page.locator('time').count();
-    await page.getByRole('button', { name: '結婚', exact: true }).click();
-    await expect(page.locator('time')).not.toHaveCount(before);
-    await expect(page.getByText('結婚').first()).toBeVisible();
+    await choose(page, '縦');
+    const cards = page.locator('[data-timeline="vertical"] article');
+    await cards.first().waitFor();
+    const before = await page.locator('[data-timeline="vertical"] > li[data-year]').count();
+    await page.getByRole('button', { name: /^結婚/ }).click();
+    await expect(page.locator('[data-timeline="vertical"] > li[data-year]')).not.toHaveCount(
+      before,
+    );
+    // 残るのは結婚だけ。
+    const kinds = await cards
+      .locator(':scope > div:first-of-type > span:first-child')
+      .allInnerTexts();
+    expect(new Set(kinds)).toEqual(new Set(['結婚']));
   });
 
   test('人物から家系図へ戻れる', async ({ page }) => {
-    await page.locator('section[aria-label="一族の年表"] a').first().click();
+    await choose(page, '縦');
+    await page.locator('[data-timeline="vertical"] article a').first().click();
     await page.waitForURL(/\/\?person=/);
     await expect(page.getByRole('tab', { name: '基本' })).toBeVisible();
+  });
+
+  test('4つの見方を切り替えられ、選んだ見方を覚えている', async ({ page }) => {
+    for (const [label, name] of [
+      ['人生', 'lifelines'],
+      ['3D', 'corridor'],
+      ['縦', 'vertical'],
+      ['横', 'horizontal'],
+    ] as const) {
+      await choose(page, label);
+      await expect(page.locator(`[data-timeline="${name}"]`)).toBeVisible();
+    }
+    await choose(page, '人生');
+    await page.reload();
+    await expect(page.locator('[data-timeline="lifelines"]')).toBeVisible();
   });
 });
 
@@ -42,37 +87,47 @@ test.describe('地図', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/map');
     await expect(page.getByRole('heading', { name: '一族の地図' })).toBeVisible();
+    // スマホでは操作の欄がたたまれているので開いておく。
+    const expand = page.getByRole('button', { name: '操作を開く' });
+    if (await expand.isVisible()) await expand.click();
   });
 
   test('場所のピンが出る', async ({ page }) => {
-    await page.locator('.maplibregl-marker').first().waitFor({ timeout: 25_000 });
-    expect(await page.locator('.maplibregl-marker').count()).toBeGreaterThan(3);
-    // 出典の表示は消さない（OpenStreetMapの条件）。
-    await expect(page.getByText('OpenStreetMap')).toBeVisible();
+    await page.locator('.maplibregl-marker:visible').first().waitFor({ timeout: 25_000 });
+    expect(await page.locator('.maplibregl-marker:visible').count()).toBeGreaterThan(0);
   });
 
-  test('墓所のピンを開くと、誰が眠っているか分かる', async ({ page }) => {
-    await page.locator('.maplibregl-marker').first().waitFor({ timeout: 25_000 });
-    // 重なりを避けるため、名前で選んでから開く。
-    await page.getByRole('button', { name: /法泉寺/ }).click({ force: true });
+  test('墓地を開くと、誰が眠っているか分かる', async ({ page }) => {
+    await page.locator('.maplibregl-marker:visible').first().waitFor({ timeout: 25_000 });
+    // ピンは重なるとまとまるので、一覧から名前で選ぶ。
+    const list = page.getByRole('button', { name: /場所の一覧/ });
+    if ((await list.getAttribute('aria-expanded')) !== 'true') await list.click();
+    await page
+      .getByRole('button', { name: /法泉寺/ })
+      .first()
+      .click();
     await expect(page.getByRole('heading', { name: /法泉寺/ })).toBeVisible();
-    await expect(page.getByRole('heading', { name: '墓所', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^墓地/ })).toBeVisible();
+    // 寄っていくと細かい地図に切り替わり、出典（OpenStreetMapの条件）が出る。
+    await expect(page.locator('.maplibregl-ctrl-attrib')).toContainText('OpenStreetMap', {
+      timeout: 15_000,
+    });
   });
 
   test('種類で絞り込める', async ({ page }) => {
-    await page.locator('.maplibregl-marker').first().waitFor({ timeout: 25_000 });
-    const before = await page.locator('.maplibregl-marker').count();
-    await page.getByRole('button', { name: '墓所', exact: true }).click();
-    await expect(page.locator('.maplibregl-marker')).not.toHaveCount(before);
+    await page.locator('.maplibregl-marker:visible').first().waitFor({ timeout: 25_000 });
+    const graves = page.getByRole('button', { name: '墓地', exact: true });
+    await expect(graves).toHaveAttribute('aria-pressed', 'true');
+    await graves.click();
+    await expect(graves).toHaveAttribute('aria-pressed', 'false');
+    // 出身地も消すと、ピンがなくなる。
+    await page.getByRole('button', { name: '出身地', exact: true }).click();
+    await expect(page.locator('.maplibregl-marker:visible')).toHaveCount(0);
   });
-});
 
-test('年表は横にも縦にも並べられる', async ({ page }) => {
-  await page.goto('/timeline');
-  // 既定は横。年が列になって並ぶ。
-  await expect(page.getByText('横にスクロールすると、年が進みます。')).toBeVisible();
-  await page.getByRole('radio', { name: '縦に並べる' }).click();
-  await expect(page.getByText('横にスクロールすると、年が進みます。')).toBeHidden();
-  await page.getByRole('radio', { name: '横に流す' }).click();
-  await expect(page.getByText('横にスクロールすると、年が進みます。')).toBeVisible();
+  test('地球儀・平面・立体を切り替えられる', async ({ page }) => {
+    for (const label of ['平面', '立体', '地球儀']) {
+      await choose(page, label);
+    }
+  });
 });

@@ -193,8 +193,9 @@ const avatarHues = [18, 48, 82, 145, 185, 225, 268, 328];
 
 /**
  * 写真がない人のアイコンの色。
- * 小さな丸ははっきりした色にし、詳細パネルの大きな面は薄く敷く
+ * 小さな丸は少しだけ色を付け、詳細パネルの大きな面はもっと薄く敷く
  * （同じ濃さで広げると、写真より色が主張してしまうため）。
+ * 暗いテーマでは light-dark() で沈んだ色に切り替わる。
  */
 export function avatarTone(
   id: string,
@@ -204,7 +205,16 @@ export function avatarTone(
   for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
   const hue = avatarHues[hash % avatarHues.length]!;
   return {
-    background: size === 'panel' ? `oklch(0.965 0.022 ${hue})` : `oklch(0.88 0.085 ${hue})`,
-    color: `oklch(0.37 0.15 ${hue})`,
+    background:
+      size === 'panel'
+        ? `light-dark(oklch(0.955 0.02 ${hue}), oklch(0.26 0.03 ${hue}))`
+        : `light-dark(oklch(0.915 0.04 ${hue}), oklch(0.34 0.045 ${hue}))`,
+    color: `light-dark(oklch(0.43 0.09 ${hue}), oklch(0.86 0.06 ${hue}))`,
   };
+}
+
+/** その人が今いくつか（存命なら今年、故人なら没年で数える）。年だけの概算。 */
+export function ageInYear(birthYear: number | null | undefined, year: number): number | null {
+  if (!birthYear || year < birthYear) return null;
+  return year - birthYear;
 }

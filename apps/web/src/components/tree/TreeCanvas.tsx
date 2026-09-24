@@ -28,11 +28,15 @@ export interface TreeCanvasProps {
   layout: LayoutResult;
   context: DisplayContext;
   selectedPersonId: string | null;
+  /** ログインしている本人（アイコンに小さな印を付ける）。 */
+  selfPersonId?: string | null;
   highlightedPersonIds: Set<string> | null;
   showMinimap: boolean;
   /** 最初に画面の真ん中に置く人物。ログイン直後に自分の位置が出るようにする（要件 5章）。 */
   initialFocusPersonId?: string | null;
   onSelect: (personId: string) => void;
+  /** 何もないところをたたいたとき（選択を外す）。 */
+  onPaneClick?: () => void;
   onExpandParents: (personId: string) => void;
   onReady?: (api: TreeCanvasApi) => void;
 }
@@ -42,6 +46,7 @@ export interface TreeCanvasApi {
   focusPerson: (personId: string) => void;
   fit: () => void;
   zoomBy: (factor: number) => void;
+  resetZoom: () => void;
 }
 
 export function TreeCanvas({
@@ -49,10 +54,12 @@ export function TreeCanvas({
   layout,
   context,
   selectedPersonId,
+  selfPersonId,
   highlightedPersonIds,
   showMinimap,
   initialFocusPersonId,
   onSelect,
+  onPaneClick,
   onExpandParents,
   onReady,
 }: TreeCanvasProps) {
@@ -89,13 +96,22 @@ export function TreeCanvas({
             isGhost: node.isGhost,
             hasHiddenParents: node.hasHiddenParents,
             selected: selectedPersonId === node.personId,
+            isSelf: !!selfPersonId && selfPersonId === node.personId,
             dimmed: highlightedNodeIds ? !highlightedNodeIds.has(node.id) : false,
             onExpandParents,
           },
         },
       ];
     });
-  }, [layout, personById, context, selectedPersonId, highlightedNodeIds, onExpandParents]);
+  }, [
+    layout,
+    personById,
+    context,
+    selectedPersonId,
+    selfPersonId,
+    highlightedNodeIds,
+    onExpandParents,
+  ]);
 
   const focusPerson = useCallback(
     (personId: string) => {
@@ -120,6 +136,7 @@ export function TreeCanvas({
       fit: () => flow.fitView({ duration: prefersReducedMotion() ? 0 : 420, padding: 0.18 }),
       zoomBy: (factor: number) =>
         flow.zoomTo(Math.min(4, Math.max(0.05, flow.getZoom() * factor)), { duration: 180 }),
+      resetZoom: () => flow.zoomTo(1, { duration: prefersReducedMotion() ? 0 : 240 }),
     }),
     [flow, focusPerson],
   );
@@ -166,6 +183,7 @@ export function TreeCanvas({
         const data = node.data as PersonNodeData;
         onSelect(data.person.id);
       }}
+      onPaneClick={onPaneClick}
       onlyRenderVisibleElements
       minZoom={0.05}
       maxZoom={4}
@@ -182,21 +200,20 @@ export function TreeCanvas({
     >
       <Background
         variant={BackgroundVariant.Dots}
-        gap={28}
-        size={1.2}
-        color="color-mix(in oklab, var(--color-ink) 14%, transparent)"
+        gap={26}
+        size={1.3}
+        color="color-mix(in oklab, var(--color-ink) 16%, transparent)"
       />
       <TreeLines layout={layout} highlighted={highlightedNodeIds} />
       {showMinimap && (
         <MiniMap
           pannable
           zoomable
-          position="bottom-right"
-          className="!bottom-24 !right-4 hidden md:block"
-          maskColor="color-mix(in oklab, var(--color-paper) 70%, transparent)"
-          nodeColor="#b9b2a7"
+          position="bottom-left"
+          className="!bottom-3 !left-3 hidden md:block"
           nodeStrokeWidth={0}
-          nodeBorderRadius={12}
+          nodeBorderRadius={20}
+          ariaLabel={null}
         />
       )}
     </ReactFlow>

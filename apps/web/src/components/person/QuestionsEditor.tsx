@@ -108,7 +108,7 @@ export function QuestionsEditor({
               const text = question.text[context.locale] ?? question.text.ja ?? '';
               const isOpen = open === question.id;
               return (
-                <li key={question.id} className="rounded-[--radius-button] border border-line">
+                <li key={question.id} className="rounded-button border border-line">
                   <button
                     type="button"
                     onClick={() => {
