@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import type { Pose } from '@/lib/plaza/state';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
+import { getLocale } from '@/paraglide/runtime.js';
 import type { EmoteSignal } from '../../avatar/Avatar';
 import { DustProvider } from '../../avatar/Dust';
 import { detectQuality } from '../../quality';
@@ -430,6 +431,7 @@ export function TrolleyGame({ room, state: raw, selfId, send }: GameViewProps) {
           <div className="glass animate-rise-in rounded-[22px] px-5 py-3 text-center text-ink">
             <p className="serif text-xl">{m.trolley_intro_title()}</p>
             <p className="mt-1 text-sm text-muted">{m.trolley_intro()}</p>
+            <LanguageNotice language={state.language} />
           </div>
         ) : state.question && state.phase !== 'goal' && state.result !== 'left' ? (
           <div
@@ -446,6 +448,7 @@ export function TrolleyGame({ room, state: raw, selfId, send }: GameViewProps) {
             >
               {state.question.text}
             </p>
+            <LanguageNotice language={state.language} />
           </div>
         ) : null}
       </div>
@@ -668,4 +671,19 @@ function TrolleyResult({
       </div>
     </div>
   );
+}
+
+/**
+ * 問題は部屋を作った人の言語で出る。自分の画面の言語と違うときだけ、そのことを小さく知らせる。
+ */
+function LanguageNotice({ language }: { language: string | null | undefined }) {
+  const mine = getLocale();
+  if (!language || language === mine) return null;
+  let name = language;
+  try {
+    name = new Intl.DisplayNames([mine], { type: 'language' }).of(language) ?? language;
+  } catch {
+    // 言語の名前が引けない環境では、言語の記号のまま出す。
+  }
+  return <p className="mt-1 text-xs text-muted">{m.trolley_language_notice({ language: name })}</p>;
 }

@@ -156,7 +156,9 @@ export function GiftInbox({
                 {m.gift_from({ name: gift.from.name })}
               </span>
               {gift.message && (
-                <span className="block truncate text-xs text-muted">「{gift.message}」</span>
+                <span className="block truncate text-xs text-muted">
+                  {m.quoted({ text: gift.message })}
+                </span>
               )}
             </span>
             <Button

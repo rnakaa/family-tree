@@ -55,6 +55,10 @@ export interface TrolleyState {
   result: 'goal' | 'magma' | 'crash' | 'left' | null;
   /** ゴールでもらったレアな服（人ごと）。 */
   prizes: Record<string, string>;
+  /**
+   * 問題の言語（部屋を作った人の言語）。自分の画面の言語と違えば、画面がそのことを知らせる。
+   */
+  language: string | null;
 }
 
 export const ROUNDS = 5;
@@ -110,6 +114,8 @@ export class TrolleyRun {
     questions: TrolleyQuestion[];
     now: () => number;
     random: () => number;
+    /** 問題の言語。 */
+    language?: string;
   }) {
     this.questions = options.questions.slice(0, ROUNDS);
     this.now = options.now;
@@ -136,6 +142,7 @@ export class TrolleyRun {
       outcome: null,
       result: null,
       prizes: {},
+      language: options.language ?? null,
     };
   }
 

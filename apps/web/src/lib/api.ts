@@ -10,6 +10,7 @@ import type {
   UpdateMeInput,
   UpdatePersonInput,
 } from '@family-tree/shared';
+import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 
 const base = '/api/v1';
@@ -59,7 +60,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       },
     });
   } catch {
-    throw new ApiError(0, 'offline', '通信できませんでした');
+    throw new ApiError(0, 'offline', m.error_offline());
   }
   if (response.status === 204 || response.status === 304) return undefined as T;
   const text = await response.text();
@@ -74,7 +75,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiError(
       response.status,
       error?.code ?? 'error',
-      error?.message ?? 'うまくいきませんでした',
+      error?.message ?? m.error_generic(),
       error?.issues,
     );
   }

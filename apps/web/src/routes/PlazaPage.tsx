@@ -560,7 +560,7 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
               <p className="text-sm font-medium text-ink">{m.gift_waiting()}</p>
               <p className="truncate text-xs text-muted">
                 {m.gift_from({ name: myGifts[0].gift.from.name })}
-                {myGifts[0].gift.message && ` 「${myGifts[0].gift.message}」`}
+                {myGifts[0].gift.message && ` ${m.quoted({ text: myGifts[0].gift.message })}`}
               </p>
             </div>
             <Button

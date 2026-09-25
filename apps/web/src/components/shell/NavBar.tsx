@@ -1,3 +1,4 @@
+import { familyNameFor } from '@family-tree/shared/pure';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useRouterState } from '@tanstack/react-router';
 import { CalendarRange, Flower2, Globe2, Network, Search, Settings } from 'lucide-react';
@@ -7,6 +8,7 @@ import { Hint, Kbd } from '@/components/ui/misc';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
+import { getLocale } from '@/paraglide/runtime.js';
 import { BrandMark } from './BrandMark';
 import { useCommandPalette } from './CommandPalette';
 
@@ -33,7 +35,10 @@ export function NavBar() {
   const path = useCurrentPath();
   const palette = useCommandPalette();
   const settings = useQuery({ queryKey: ['settings'], queryFn: api.settings, staleTime: 300_000 });
-  const familyName = settings.data?.familyName ?? m.app_name();
+  // 一族の名前をまだ決めていなければ、その言語の既定の名前にする。
+  const familyName = settings.data
+    ? familyNameFor(settings.data.familyName, getLocale())
+    : m.app_name();
 
   return (
     <>

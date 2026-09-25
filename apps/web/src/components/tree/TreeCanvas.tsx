@@ -14,6 +14,7 @@ import '@xyflow/react/dist/style.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DisplayContext } from '@/lib/display';
 import { prefersReducedMotion } from '@/lib/utils';
+import * as m from '@/paraglide/messages.js';
 import { PersonNode, type PersonNodeData } from './PersonNode';
 import { TreeLines } from './TreeLines';
 
@@ -196,7 +197,7 @@ export function TreeCanvas({
       elementsSelectable
       proOptions={{ hideAttribution: true }}
       className="bg-paper"
-      aria-label="家系図"
+      aria-label={m.nav_tree()}
     >
       <Background
         variant={BackgroundVariant.Dots}

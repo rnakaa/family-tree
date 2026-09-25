@@ -5,11 +5,13 @@ import { pickQuestions } from './trolley-questions.js';
 /** トロッコ1回ぶん（rnakaa/family-tree#9）。問題は部屋を作った人の言語で出す。 */
 export function createTrolley(context: SessionContext): GameSession | null {
   if (context.players.length === 0) return null;
+  const language = context.locale ?? 'ja';
   const run = new trolley.TrolleyRun({
     players: context.players.map((player) => player.id),
-    questions: pickQuestions(context.locale ?? 'ja', trolley.ROUNDS, context.random),
+    questions: pickQuestions(language, trolley.ROUNDS, context.random),
     now: context.now,
     random: context.random,
+    language,
   });
   // ゴールしたら、全員にレアな服を1つずつ。届いたものから画面に出す。
   run.onGoal = (riders) => {

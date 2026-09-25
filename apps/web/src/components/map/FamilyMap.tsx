@@ -241,6 +241,16 @@ export const FamilyMap = forwardRef<
         center: [137.5, 36.5],
         zoom: 1.6,
         attributionControl: { compact: true },
+        // 地図のボタンの文言も、画面の言語にそろえる（MapLibre の既定は英語）。
+        locale: {
+          'NavigationControl.ZoomIn': m.map_zoom_in(),
+          'NavigationControl.ZoomOut': m.map_zoom_out(),
+          'NavigationControl.ResetBearing': m.map_reset_north(),
+          'AttributionControl.ToggleAttribution': m.map_toggle_attribution(),
+          'AttributionControl.MapFeedback': m.map_feedback(),
+          'Map.Title': m.map_canvas_label(),
+          'Marker.Title': m.map_marker_default(),
+        },
         maxPitch: 70,
         renderWorldCopies: false,
       });
@@ -502,7 +512,7 @@ export const FamilyMap = forwardRef<
       entry.element.replaceChildren(dot);
       entry.element.setAttribute(
         'aria-label',
-        `${place.name}（${m.map_people_count({ count: total })}）`,
+        m.map_marker_label({ place: place.name, people: m.map_people_count({ count: total }) }),
       );
       entry.element.title = place.name;
     }

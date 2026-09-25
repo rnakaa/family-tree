@@ -13,6 +13,7 @@ import { PageFallback } from '@/components/shell/PageShell';
 import { HintProvider } from '@/components/ui/misc';
 import { api } from '@/lib/api';
 import { applyAccentColor } from '@/lib/display-settings';
+import { syncLocale } from '@/lib/locale-sync';
 import { InvitePage } from '@/routes/InvitePage';
 import { LoginPage } from '@/routes/LoginPage';
 import { ResetPasswordPage } from '@/routes/ResetPasswordPage';
@@ -62,6 +63,8 @@ async function requireSession(context: RouterContext): Promise<SessionUser> {
     .ensureQueryData({ queryKey: ['me'], queryFn: api.me, staleTime: 60_000 })
     .catch(() => null);
   if (!me) throw redirect({ to: '/login' });
+  // 画面の言語とアカウントの言語をそろえる（まだ選んでいない端末では、アカウントの言語で開き直す）。
+  syncLocale(me, context.queryClient);
   // 一族ごとのアクセント色を当てる。
   void context.queryClient
     .ensureQueryData({ queryKey: ['settings'], queryFn: api.settings, staleTime: 5 * 60_000 })
