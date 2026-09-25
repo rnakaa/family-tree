@@ -50,6 +50,8 @@ export default defineConfig({
     react(),
     tailwindcss(),
     // 画面の文言はParaglideで型付きに（要件 6章）。使う文言だけがバンドルされる。
+    // strategy は package.json の `paraglide`（型チェックやテストの前に作り直すもの）とそろえる。
+    // そろっていないと、開発中に型チェックを走らせたとき、画面が選んだ言語を読まなくなる。
     paraglideVitePlugin({
       project: './project.inlang',
       outdir: './src/paraglide',
