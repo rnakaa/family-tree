@@ -32,7 +32,16 @@ make demo       # PostgreSQLだけDockerで立て、架空の家系図200人を�
 make demo-down  # 片付ける
 ```
 
-`http://localhost:4173` に `demo@example.com` / `familytree1` で入れます。
+`http://localhost:4173` に次の2つのアカウントで入れます。どちらも家系図の中の、生きている人につながっています。
+
+| アカウント | パスワード | 役割 |
+| --- | --- | --- |
+| `demo@example.com` | `familytree1` | オーナー |
+| `demo2@example.com` | `familytree2` | 編集者（アカウントの言語は英語） |
+
+ひろばのプレゼントやゲームを2人で試すときは、片方を別のブラウザかシークレットウィンドウで開いてください。
+同じブラウザの2つのタブでは、ログインが入れ替わってしまいます。
+アカウントを増やすときは `pnpm --filter @family-tree/api create-user`（使い方は `apps/api/src/scripts/create-user.ts` の先頭）を使います。
 
 写真の保存先（`S3_ACCESS_KEY_ID`）を設定していないときに限り、APIが写真を
 自分のディスク（`LOCAL_MEDIA_DIR`、既定は `apps/api/.media`）に置き、

@@ -55,7 +55,7 @@ DEMO_ENV = DATABASE_URL=postgres://family:family@localhost:$(DEMO_DB_PORT)/famil
            NODE_ENV=development LOG_LEVEL=warn \
            APP_URL=http://localhost:$(DEMO_WEB_PORT)
 
-demo-setup: ## デモ用のDBを立てて、架空の家系図200人とデモアカウントを入れる
+demo-setup: ## デモ用のDBを立てて、架空の家系図200人とデモアカウント2人を入れる
 	@docker rm -f $(DEMO_DB) >/dev/null 2>&1 || true
 	@docker run -d --name $(DEMO_DB) \
 	  -e POSTGRES_USER=family -e POSTGRES_PASSWORD=family -e POSTGRES_DB=family_tree \
@@ -64,12 +64,15 @@ demo-setup: ## デモ用のDBを立てて、架空の家系図200人とデモア
 	@until docker exec $(DEMO_DB) pg_isready -U family >/dev/null 2>&1; do printf '.'; sleep 1; done; echo ' できました'
 	@$(DEMO_ENV) $(PNPM) --filter @family-tree/api db:migrate >/dev/null
 	@$(DEMO_ENV) $(PNPM) --filter @family-tree/api seed
-	@$(DEMO_ENV) ADMIN_EMAIL=demo@example.com ADMIN_PASSWORD=familytree1 ADMIN_NAME=デモ \
-	  $(PNPM) --filter @family-tree/api init-admin
-	@docker exec $(DEMO_DB) psql -U family -d family_tree -q -c \
-	  'update "user" set "personId" = (select root_person_id from app_settings limit 1)' >/dev/null
+	@# 2人とも、家系図のまだ誰にもつながっていない生きている人につなぐ（プレゼントや対決を2人で試せる）。
+	@$(DEMO_ENV) USER_EMAIL=demo@example.com USER_PASSWORD=familytree1 USER_NAME=デモ \
+	  USER_ROLE=owner USER_LOCALE=ja $(PNPM) --silent --filter @family-tree/api create-user
+	@$(DEMO_ENV) USER_EMAIL=demo2@example.com USER_PASSWORD=familytree2 USER_NAME=Test \
+	  USER_ROLE=editor USER_LOCALE=en $(PNPM) --silent --filter @family-tree/api create-user
 	@echo
-	@echo '  http://localhost:$(DEMO_WEB_PORT)  demo@example.com / familytree1'
+	@echo '  http://localhost:$(DEMO_WEB_PORT)'
+	@echo '    demo@example.com  / familytree1  オーナー'
+	@echo '    demo2@example.com / familytree2  編集者（2人で試すときは、別のブラウザかシークレットウィンドウで）'
 	@echo
 
 demo: demo-setup ## デモデータで手元に立ち上げる（Ctrl-Cで止める）
