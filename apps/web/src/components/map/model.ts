@@ -11,15 +11,18 @@ export interface VisiblePlace {
 
 export interface FamilyGeography {
   places: VisiblePlace[];
-  /** 親の出身地 → 子の出身地（世代をまたいだ移り住み）。 */
-  lineage: FeatureCollection<LineString>;
+  /**
+   * いま生きている家族どうしのつながり。生きている人の出身地を、全員が全員と結ぶ。
+   * 「いま」の線なので、年を「すべての年」（今年）にしているときだけ入る。
+   */
+  living: FeatureCollection<LineString>;
   /** 出身地 → 墓地（ひとりの一生の移動）。 */
   life: FeatureCollection<LineString>;
   columns: FeatureCollection<Polygon>;
   /** 年表の端（生まれた年の最小と今年）。 */
   yearRange: [number, number];
-  /** 最も遠くまで移った距離（km）。 */
-  farthestKm: number;
+  /** いま生きている家族のうち、いちばん離れている2人の出身地の距離（km）。 */
+  farthestLivingKm: number;
 }
 
 const EARTH_KM_PER_DEGREE = 111.2;
@@ -73,39 +76,35 @@ export function buildGeography(
   }
 
   const at = (place: MappedPlace): LngLat => [place.lng, place.lat];
-  let farthest = 0;
 
-  // 親 → 子。同じ道筋はまとめて太くする。
-  const lineageRoutes = new Map<
-    string,
-    { from: MappedPlace; to: MappedPlace; count: number; year: number }
-  >();
-  for (const union of payload?.unions ?? []) {
-    const parents = [union.partnerAId, union.partnerBId].filter((id): id is string => !!id);
-    for (const child of union.children) {
-      const to = birthPlaceOf.get(child.personId);
-      const childYear = personById.get(child.personId)?.birthYear ?? now;
-      if (!to || !bornBy(child.personId)) continue;
-      for (const parent of parents) {
-        const from = birthPlaceOf.get(parent);
-        if (!from || from.id === to.id) continue;
-        const key = `${from.id}>${to.id}`;
-        const route = lineageRoutes.get(key);
-        if (route) {
-          route.count += 1;
-          route.year = Math.min(route.year, childYear);
-        } else lineageRoutes.set(key, { from, to, count: 1, year: childYear });
-      }
+  // いま生きている家族どうしを、出身地で全員つなぐ。
+  // 同じ2か所を結ぶ組は1本にまとめ、組の数（人数のかけ算）で太くする。同じ場所どうしは線にしない。
+  const livingAt = new Map<string, { place: MappedPlace; count: number }>();
+  if (atEnd) {
+    for (const person of payload?.persons ?? []) {
+      if (!person.isLiving || person.deathYear) continue;
+      const place = birthPlaceOf.get(person.id);
+      if (!place) continue;
+      const entry = livingAt.get(place.id);
+      if (entry) entry.count += 1;
+      else livingAt.set(place.id, { place, count: 1 });
     }
   }
-  const lineage: Feature<LineString>[] = [...lineageRoutes.values()].map((route) => {
-    farthest = Math.max(farthest, angularDistance(at(route.from), at(route.to)));
-    return {
-      type: 'Feature',
-      properties: { count: route.count, year: route.year, kind: 'lineage' },
-      geometry: { type: 'LineString', coordinates: arcBetween(at(route.from), at(route.to)) },
-    };
-  });
+  const livingPlaces = [...livingAt.values()].sort((a, b) => (a.place.id < b.place.id ? -1 : 1));
+  const living: Feature<LineString>[] = [];
+  let farthestLiving = 0;
+  for (let i = 0; i < livingPlaces.length; i++) {
+    for (let j = i + 1; j < livingPlaces.length; j++) {
+      const a = livingPlaces[i]!;
+      const b = livingPlaces[j]!;
+      farthestLiving = Math.max(farthestLiving, angularDistance(at(a.place), at(b.place)));
+      living.push({
+        type: 'Feature',
+        properties: { count: a.count * b.count, kind: 'living' },
+        geometry: { type: 'LineString', coordinates: arcBetween(at(a.place), at(b.place)) },
+      });
+    }
+  }
 
   const lifeRoutes = new Map<string, { from: MappedPlace; to: MappedPlace; count: number }>();
   for (const [personId, to] of gravePlaceOf) {
@@ -116,14 +115,11 @@ export function buildGeography(
     if (route) route.count += 1;
     else lifeRoutes.set(key, { from, to, count: 1 });
   }
-  const life: Feature<LineString>[] = [...lifeRoutes.values()].map((route) => {
-    farthest = Math.max(farthest, angularDistance(at(route.from), at(route.to)));
-    return {
-      type: 'Feature',
-      properties: { count: route.count, kind: 'life' },
-      geometry: { type: 'LineString', coordinates: arcBetween(at(route.from), at(route.to)) },
-    };
-  });
+  const life: Feature<LineString>[] = [...lifeRoutes.values()].map((route) => ({
+    type: 'Feature',
+    properties: { count: route.count, kind: 'life' },
+    geometry: { type: 'LineString', coordinates: arcBetween(at(route.from), at(route.to)) },
+  }));
 
   // 立体表示の柱。下に出身地（アクセント色）、その上に墓地（墨色）を積む。
   const PER_PERSON = 22_000;
@@ -157,11 +153,11 @@ export function buildGeography(
 
   return {
     places: visible,
-    lineage: { type: 'FeatureCollection', features: lineage },
+    living: { type: 'FeatureCollection', features: living },
     life: { type: 'FeatureCollection', features: life },
     columns: { type: 'FeatureCollection', features: columns },
     yearRange: [birthYears.length > 0 ? Math.min(...birthYears) : now - 100, now],
-    farthestKm: Math.round(farthest * EARTH_KM_PER_DEGREE),
+    farthestLivingKm: Math.round(farthestLiving * EARTH_KM_PER_DEGREE),
   };
 }
 

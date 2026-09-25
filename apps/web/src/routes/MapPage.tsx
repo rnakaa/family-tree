@@ -11,7 +11,7 @@ import {
   Pause,
   Play,
   Route,
-  Spline,
+  Waypoints,
   X,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -64,7 +64,7 @@ export function MapPage() {
   const [layers, setLayers] = useState<MapLayers>({
     birth: true,
     grave: true,
-    lineage: true,
+    living: true,
     life: false,
   });
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -205,7 +205,9 @@ export function MapPage() {
                 <Stat
                   label={m.map_farthest()}
                   value={
-                    geography.farthestKm > 0 ? `${geography.farthestKm.toLocaleString()} km` : '—'
+                    geography.farthestLivingKm > 0
+                      ? `${geography.farthestLivingKm.toLocaleString()} km`
+                      : '—'
                   }
                 />
               </div>
@@ -234,11 +236,11 @@ export function MapPage() {
                   {m.map_kind_grave()}
                 </FilterChip>
                 <FilterChip
-                  active={layers.lineage}
-                  onClick={() => setLayers((value) => ({ ...value, lineage: !value.lineage }))}
+                  active={layers.living}
+                  onClick={() => setLayers((value) => ({ ...value, living: !value.living }))}
                 >
-                  <Spline className="size-3.5" aria-hidden />
-                  {m.map_layer_lineage()}
+                  <Waypoints className="size-3.5" aria-hidden />
+                  {m.map_layer_living()}
                 </FilterChip>
                 <FilterChip
                   active={layers.life}
@@ -255,6 +257,9 @@ export function MapPage() {
                     ? m.map_lead_relief()
                     : m.map_lead()}
               </p>
+              {layers.living && year < now && (
+                <p className="text-xs leading-relaxed text-muted">{m.map_living_now_only()}</p>
+              )}
             </div>
           )}
         </section>

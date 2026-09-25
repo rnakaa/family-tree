@@ -118,6 +118,19 @@ test.describe('地図', () => {
     await expect(page.locator('.maplibregl-marker:visible')).toHaveCount(0);
   });
 
+  test('いまの家族のつながりの線は、今年を見ているときだけ出る', async ({ page }) => {
+    const living = page.getByRole('button', { name: 'いまの家族のつながり', exact: true });
+    await expect(living).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: '移り住み' })).toHaveCount(0);
+    const hint = page.getByText(/年を「すべての年」にしているときだけ/);
+    await expect(hint).toHaveCount(0);
+    await page.getByRole('slider', { name: '年' }).fill('1950');
+    await expect(hint).toBeVisible();
+    await living.click();
+    await expect(living).toHaveAttribute('aria-pressed', 'false');
+    await expect(hint).toHaveCount(0);
+  });
+
   test('地球儀・平面・立体を切り替えられる', async ({ page }) => {
     for (const label of ['平面', '立体', '地球儀']) {
       await choose(page, label);
