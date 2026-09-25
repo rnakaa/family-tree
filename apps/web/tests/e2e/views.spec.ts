@@ -33,19 +33,35 @@ test.describe('年表', () => {
     expect(list).toEqual([...list].sort((a, b) => a - b));
   });
 
-  test('種類で絞り込める', async ({ page }) => {
-    const cards = page.locator('[data-timeline="vertical"] article');
-    await cards.first().waitFor();
-    const before = await page.locator('[data-timeline="vertical"] > li[data-year]').count();
-    await page.getByRole('button', { name: /^結婚/ }).click();
-    await expect(page.locator('[data-timeline="vertical"] > li[data-year]')).not.toHaveCount(
-      before,
-    );
-    // 残るのは結婚だけ。
-    const kinds = await cards
-      .locator(':scope > div:first-of-type > span:first-child')
-      .allInnerTexts();
-    expect(new Set(kinds)).toEqual(new Set(['結婚']));
+  test('種類では絞れず、自分の家系とそれ以外に分けられる', async ({ page }) => {
+    await page.locator('[data-timeline="vertical"] article').first().waitFor();
+    await expect(page.getByRole('button', { name: /^結婚/ })).toHaveCount(0);
+
+    const mine = page.getByRole('button', { name: /^自分の家系/ });
+    const others = page.getByRole('button', { name: /^それ以外/ });
+    // アカウントが家系図の人物につながっていないと、分ける基準がないのでボタンを出さない。
+    test.skip((await mine.count()) === 0, 'このアカウントは家系図の人物につながっていない');
+
+    const number = async (text: Promise<string>) => Number((await text).match(/\d+/)?.[0]);
+    const shown = () => number(page.getByText(/^\d+件の出来事$/).innerText());
+    const total = await shown();
+    const mineCount = await number(mine.innerText());
+    const othersCount = await number(others.innerText());
+    expect(mineCount + othersCount).toBe(total);
+
+    await mine.click();
+    await expect(mine).toHaveAttribute('aria-pressed', 'true');
+    expect(await shown()).toBe(mineCount);
+
+    // もう片方を押すと、こちらは外れる。
+    await others.click();
+    await expect(mine).toHaveAttribute('aria-pressed', 'false');
+    expect(await shown()).toBe(othersCount);
+
+    // もう一度押すと外れて、全部に戻る。
+    await others.click();
+    await expect(others).toHaveAttribute('aria-pressed', 'false');
+    expect(await shown()).toBe(total);
   });
 
   test('人物から家系図へ戻れる', async ({ page }) => {

@@ -30,17 +30,26 @@ export const kindColor: Record<TimelineKind, string> = {
   other: 'var(--color-kind-other)',
 };
 
-export const kindOrder: TimelineKind[] = [
-  'birth',
-  'marriage',
-  'education',
-  'occupation',
-  'residence',
-  'certification',
-  'other',
-  'separation',
-  'death',
-];
+/** 自分の家系の出来事か、それ以外の出来事か。 */
+export type LineFilter = 'mine' | 'others';
+
+/** 家系の人が1人でも関わっていれば、その家系の出来事。 */
+export function inLine(event: TimelineEvent, line: ReadonlySet<string>): boolean {
+  return event.personIds.some((id) => line.has(id));
+}
+
+/**
+ * 「自分の家系」か「それ以外」に絞る。どちらも選んでいない（または家系が分からない）なら全部。
+ * 2つを合わせると、もれなく重なりなく全部になる。
+ */
+export function filterByLine(
+  events: TimelineEvent[],
+  line: ReadonlySet<string> | null,
+  filter: LineFilter | null,
+): TimelineEvent[] {
+  if (!line || !filter) return events;
+  return events.filter((event) => inLine(event, line) === (filter === 'mine'));
+}
 
 export interface Era {
   key: string;
