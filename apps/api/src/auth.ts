@@ -10,6 +10,7 @@ import { getDb, schema } from './db/index.js';
 import { env, isProduction } from './env.js';
 import { logger } from './logger.js';
 import { mailTemplates, sendMail } from './services/mail.js';
+import { siteFamilyName } from './services/site.js';
 
 /**
  * Argon2id（要件 5章）。OWASPの推奨に沿った控えめな設定で、
@@ -174,7 +175,7 @@ export const auth = betterAuth({
         return;
       }
       const locale = ((user as { locale?: Locale }).locale ?? defaultLocale) as Locale;
-      const template = mailTemplates(locale).reset(env().FAMILY_NAME, url, code);
+      const template = mailTemplates(locale).reset(await siteFamilyName(locale), url, code);
       await sendMail({ to: user.email, ...template });
     },
   },

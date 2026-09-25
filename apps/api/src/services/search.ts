@@ -6,6 +6,7 @@ import {
 } from '@family-tree/shared';
 import { and, desc, isNull, sql } from 'drizzle-orm';
 import { type Database, schema } from '../db/index.js';
+import { unnamed } from '../i18n/text.js';
 import { mediaUrl } from './storage.js';
 
 /**
@@ -72,7 +73,7 @@ export async function searchPersons(
       years[0] || years[1] ? `${years[0] ?? ''}–${row.isLiving ? '' : (years[1] ?? '')}` : null;
     return {
       personId: row.id,
-      display: displayName(names, { locale }) || '（名前未設定）',
+      display: displayName(names, { locale }) || unnamed(locale),
       secondary,
       avatarUrl: row.storageKey ? mediaUrl(row.storageKey, { width: 96, fill: true }) : null,
       score: Number(row.score ?? 0),

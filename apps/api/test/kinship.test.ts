@@ -89,9 +89,35 @@ describe('続柄の計算', () => {
     expect(result?.label).toBe('おじ・おばの配偶者');
   });
 
-  it('英語でも表記できる', () => {
-    expect(kinship(payload, 'me', 'gf', 'en')?.label).toBe('1st great-grandparent');
+  it('英語でも表記できる（祖父母は grandparent、孫は grandchild）', () => {
+    expect(kinship(payload, 'me', 'father', 'en')?.label).toBe('parent');
+    expect(kinship(payload, 'me', 'gf', 'en')?.label).toBe('grandparent');
+    expect(kinship(payload, 'me', 'grandchild', 'en')?.label).toBe('grandchild');
+    expect(kinship(payload, 'grandchild', 'gf', 'en')?.label).toBe('2nd great-grandparent');
+    expect(kinship(payload, 'gf', 'grandchild', 'en')?.label).toBe('2nd great-grandchild');
+    expect(kinship(payload, 'me', 'aunt', 'en')?.label).toBe('aunt/uncle');
+    expect(kinship(payload, 'child', 'aunt', 'en')?.label).toBe('great-aunt/uncle');
+    expect(kinship(payload, 'aunt', 'child', 'en')?.label).toBe('great-niece/nephew');
     expect(kinship(payload, 'me', 'cousin', 'en')?.label).toBe('1st cousin');
+    expect(kinship(payload, 'child', 'cousin', 'en')?.label).toBe('1st cousin once removed');
+    expect(kinship(payload, 'grandchild', 'cousin', 'en')?.label).toBe('1st cousin twice removed');
+    expect(kinship(payload, 'me', 'uncleByMarriage', 'en')?.label).toBe("aunt/uncle's spouse");
+    expect(kinship(payload, 'me', 'me', 'en')?.label).toBe('self');
+  });
+
+  it('ロシア語でも表記できる（英語にならない）', () => {
+    expect(kinship(payload, 'me', 'gf', 'ru')?.label).toBe('дедушка/бабушка');
+    expect(kinship(payload, 'grandchild', 'gf', 'ru')?.label).toBe('прапрадедушка/прапрабабушка');
+    expect(kinship(payload, 'me', 'grandchild', 'ru')?.label).toBe('внук/внучка');
+    expect(kinship(payload, 'me', 'sister', 'ru')?.label).toBe('брат/сестра');
+    expect(kinship(payload, 'me', 'aunt', 'ru')?.label).toBe('дядя/тётя');
+    expect(kinship(payload, 'aunt', 'me', 'ru')?.label).toBe('племянник/племянница');
+    expect(kinship(payload, 'me', 'cousin', 'ru')?.label).toBe('двоюродный брат/сестра');
+    expect(kinship(payload, 'child', 'cousin', 'ru')?.label).toBe(
+      'двоюродный брат/сестра (разница в 1 поколение)',
+    );
+    expect(kinship(payload, 'me', 'uncleByMarriage', 'ru')?.label).toBe('дядя/тётя (по браку)');
+    expect(kinship(payload, 'me', 'me', 'ru')?.label).toBe('это вы');
   });
 
   it('つながりがなければ null', () => {

@@ -1,0 +1,206 @@
+import type { Locale } from '@family-tree/shared';
+
+/** 3つの言語の文。画面が送ってくる言語（x-locale）に合わせて、どれか1つを返す。 */
+export type LocalizedText = Readonly<Record<Locale, string>>;
+
+/**
+ * 画面に出るエラーの文（rnakaa/family-tree#16）。
+ * 日本語だけで返すと、英語やロシア語の画面にも日本語が出てしまうので、ここに3つの言語で置く。
+ * 役割の名前は画面の翻訳（apps/web/messages の role_*）にそろえる。
+ */
+export const errorText = {
+  unauthorized: {
+    ja: 'ログインが必要です',
+    en: 'Please sign in to continue.',
+    ru: 'Войдите, чтобы продолжить.',
+  },
+  forbidden: {
+    ja: 'この操作の権限がありません',
+    en: "You don't have permission to do this.",
+    ru: 'У вас нет прав на это действие.',
+  },
+  notFound: { ja: '見つかりません', en: 'Not found.', ru: 'Не найдено.' },
+  conflict: {
+    ja: '他の人が先に更新しました。読み込み直してください',
+    en: 'Someone else updated this first. Please reload.',
+    ru: 'Кто-то уже изменил эти данные. Обновите страницу.',
+  },
+  validation: {
+    ja: '入力内容を確認してください',
+    en: 'Please check what you entered.',
+    ru: 'Проверьте введённые данные.',
+  },
+  internal: {
+    ja: 'サーバー側で問題が起きました',
+    en: 'Something went wrong on the server.',
+    ru: 'На сервере произошла ошибка.',
+  },
+  signupDisabled: {
+    ja: '登録は招待リンクからのみ行えます',
+    en: 'You can only join through an invitation link.',
+    ru: 'Зарегистрироваться можно только по ссылке-приглашению.',
+  },
+  gedcomEmpty: {
+    ja: 'GEDCOMの中身が空です',
+    en: 'The GEDCOM file is empty.',
+    ru: 'Файл GEDCOM пуст.',
+  },
+  gedcomInvalid: {
+    ja: 'GEDCOMとして読めません（HEADが見つかりません）',
+    en: "This doesn't look like a GEDCOM file (no HEAD record).",
+    ru: 'Не удалось прочитать файл как GEDCOM (нет записи HEAD).',
+  },
+  ownerOnlyAddsOwner: {
+    ja: 'オーナーを増やせるのはオーナーだけです',
+    en: 'Only an owner can make someone else an owner.',
+    ru: 'Назначать владельцев может только владелец.',
+  },
+  ownRole: {
+    ja: '自分の権限は変えられません',
+    en: "You can't change your own role.",
+    ru: 'Нельзя изменить собственную роль.',
+  },
+  resetLinkFailed: {
+    ja: '再設定リンクを作れませんでした',
+    en: "Couldn't create a password reset link.",
+    ru: 'Не удалось создать ссылку для сброса пароля.',
+  },
+  historyNotFound: {
+    ja: 'その履歴は見つかりません',
+    en: 'That history entry was not found.',
+    ru: 'Эта запись истории не найдена.',
+  },
+  alreadyReverted: {
+    ja: 'この変更はすでに元に戻されています',
+    en: 'This change has already been undone.',
+    ru: 'Это изменение уже отменено.',
+  },
+  notRevertible: {
+    ja: 'この種類の変更は元に戻せません',
+    en: "This kind of change can't be undone.",
+    ru: 'Такое изменение нельзя отменить.',
+  },
+  revertMissing: {
+    ja: '元に戻すための記録がありません',
+    en: "There's no record to undo this change with.",
+    ru: 'Нет данных, чтобы отменить это изменение.',
+  },
+  unionNotFound: {
+    ja: 'その夫婦の記録は見つかりません',
+    en: "That couple's record was not found.",
+    ru: 'Запись об этой паре не найдена.',
+  },
+  personCreateFailed: {
+    ja: '人物を作成できませんでした',
+    en: "Couldn't add the person.",
+    ru: 'Не удалось добавить человека.',
+  },
+  unionCreateFailed: {
+    ja: '夫婦の関係を作成できませんでした',
+    en: "Couldn't create the couple.",
+    ru: 'Не удалось создать пару.',
+  },
+  lineageCycle: {
+    ja: 'その人を子にすると家系が循環してしまいます',
+    en: 'Making them a child would create a loop in the family tree.',
+    ru: 'Если сделать этого человека ребёнком, в древе появится замкнутый круг.',
+  },
+  personNotFound: {
+    ja: 'その人物は見つかりません',
+    en: 'That person was not found.',
+    ru: 'Этот человек не найден.',
+  },
+  samePerson: {
+    ja: '同じ人物同士はつなげません',
+    en: "You can't connect a person to themselves.",
+    ru: 'Нельзя связать человека с самим собой.',
+  },
+  parentLinkNotFound: {
+    ja: 'その親子関係は登録されていません',
+    en: "That parent–child link isn't recorded.",
+    ru: 'Такая связь «родитель — ребёнок» не записана.',
+  },
+  editorInvitesViewers: {
+    ja: '編集者が招待できるのは閲覧者だけです',
+    en: 'Editors can only invite viewers.',
+    ru: 'Редакторы могут приглашать только читателей.',
+  },
+  inviteInvalid: {
+    ja: 'この招待リンクは使えません。もう一度送ってもらってください',
+    en: "This invitation link can't be used. Please ask for a new one.",
+    ru: 'Эта ссылка-приглашение недействительна. Попросите прислать новую.',
+  },
+  inviteEmailMismatch: {
+    ja: '招待されたメールアドレスと違います',
+    en: "This isn't the email address that was invited.",
+    ru: 'Это не тот адрес, на который пришло приглашение.',
+  },
+  kinshipNoSelf: {
+    ja: '自分が家系図のどこにいるか分からないため、続柄を計算できません',
+    en: "We can't work out the relationship because your place in the tree isn't set.",
+    ru: 'Невозможно определить родство: ваше место в древе не указано.',
+  },
+  questionNotFound: {
+    ja: 'その質問は見つかりません',
+    en: 'That question was not found.',
+    ru: 'Вопрос не найден.',
+  },
+  decorDate: {
+    ja: 'date は YYYY-MM-DD の形で指定してください',
+    en: 'Give the date as YYYY-MM-DD.',
+    ru: 'Укажите date в формате ГГГГ-ММ-ДД.',
+  },
+  giftNotFound: {
+    ja: 'プレゼントが見つかりません',
+    en: 'That gift was not found.',
+    ru: 'Подарок не найден.',
+  },
+  giftSelf: {
+    ja: '自分には贈れません',
+    en: "You can't send a gift to yourself.",
+    ru: 'Нельзя отправить подарок самому себе.',
+  },
+  giftItem: {
+    ja: 'この品物は贈れません',
+    en: "This item can't be given as a gift.",
+    ru: 'Этот предмет нельзя подарить.',
+  },
+  giftRecipientNotFound: {
+    ja: '贈る相手が見つかりません',
+    en: "We couldn't find who you're sending this to.",
+    ru: 'Получатель не найден.',
+  },
+  giftLimit: {
+    ja: '今日はもうプレゼントを贈りました',
+    en: "You've already sent today's gift.",
+    ru: 'Вы уже отправили подарок сегодня.',
+  },
+  photoNotFound: {
+    ja: 'その写真は見つかりません',
+    en: 'That photo was not found.',
+    ru: 'Фотография не найдена.',
+  },
+  photoSlotNotFound: {
+    ja: 'その写真の枠が見つかりません',
+    en: 'The photo upload slot was not found.',
+    ru: 'Место для загрузки фото не найдено.',
+  },
+  photoNotLinked: {
+    ja: 'その写真はこの人に登録されていません',
+    en: "That photo isn't linked to this person.",
+    ru: 'Эта фотография не привязана к этому человеку.',
+  },
+  imageEmpty: { ja: '画像が空です', en: 'The image is empty.', ru: 'Изображение пустое.' },
+  imageTooLarge: {
+    ja: '画像が大きすぎます',
+    en: 'The image is too large.',
+    ru: 'Изображение слишком большое.',
+  },
+  imageUnreadable: {
+    ja: '画像として読めませんでした',
+    en: "Couldn't read this as an image.",
+    ru: 'Не удалось прочитать изображение.',
+  },
+} as const satisfies Record<string, LocalizedText>;
+
+export type ErrorTextKey = keyof typeof errorText;

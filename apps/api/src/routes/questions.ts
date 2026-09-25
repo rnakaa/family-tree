@@ -15,6 +15,8 @@ import { z } from 'zod';
 import { getDb, schema } from '../db/index.js';
 import { notFound } from '../errors.js';
 import { parseBody, parseParams, parseQuery } from '../http.js';
+import { errorText } from '../i18n/errors.js';
+import { unnamed } from '../i18n/text.js';
 import type { AppVariables } from '../middleware/context.js';
 import { currentLocale, currentUser, requireRole } from '../middleware/context.js';
 import { doc } from '../openapi.js';
@@ -139,7 +141,7 @@ async function loadCard(
             variants: person.nameVariants,
           },
           { locale },
-        ) || '（名前未設定）',
+        ) || unnamed(locale),
       isLiving: person.isLiving,
     },
     answeredCount: counted?.count ?? 0,
@@ -287,7 +289,7 @@ questionRoutes.patch('/questions/:id', requireRole('admin'), async (c) => {
     .set(input)
     .where(eq(schema.questions.id, id))
     .returning();
-  if (!updated) throw notFound('その質問は見つかりません');
+  if (!updated) throw notFound(errorText.questionNotFound);
   await recordAudit(getDb(), user, {
     action: 'update',
     entityType: 'question',

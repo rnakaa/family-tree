@@ -11,6 +11,7 @@ import {
 import { and, asc, desc, eq, isNull, ne } from 'drizzle-orm';
 import { type Database, schema } from '../db/index.js';
 import { ApiError, notFound } from '../errors.js';
+import { errorText } from '../i18n/errors.js';
 
 /**
  * きせかえとプレゼント（rnakaa/family-tree#8）。
@@ -124,16 +125,16 @@ export async function sendGift(
   input: { to: string; item: string; message?: string },
   now = new Date(),
 ): Promise<GiftDrop> {
-  if (input.to === from.id) throw new GiftError(400, 'gift_self', '自分には贈れません');
+  if (input.to === from.id) throw new GiftError(400, 'gift_self', errorText.giftSelf);
   if (!giftableItems.some((item) => item.id === input.item)) {
-    throw new GiftError(422, 'gift_item', 'この品物は贈れません');
+    throw new GiftError(422, 'gift_item', errorText.giftItem);
   }
   const [recipient] = await db
     .select({ id: schema.user.id })
     .from(schema.user)
     .where(and(eq(schema.user.id, input.to), isNull(schema.user.disabledAt)))
     .limit(1);
-  if (!recipient) throw notFound('贈る相手が見つかりません');
+  if (!recipient) throw notFound(errorText.giftRecipientNotFound);
 
   const message = sanitizeBubble(input.message ?? '') ?? '';
   try {
@@ -154,7 +155,7 @@ export async function sendGift(
       (error as { code?: string; cause?: { code?: string } }).code ??
       (error as { cause?: { code?: string } }).cause?.code;
     if (code === '23505') {
-      throw new GiftError(409, 'gift_limit', '今日はもうプレゼントを贈りました');
+      throw new GiftError(409, 'gift_limit', errorText.giftLimit);
     }
     throw error;
   }
@@ -172,7 +173,7 @@ export async function openGift(
     .from(schema.plazaGifts)
     .where(and(eq(schema.plazaGifts.id, giftId), eq(schema.plazaGifts.toUserId, userId)))
     .limit(1);
-  if (!gift) throw notFound('プレゼントが見つかりません');
+  if (!gift) throw notFound(errorText.giftNotFound);
   if (gift.openedAt) return { item: gift.itemId, firstTime: false };
   const opened = await db
     .update(schema.plazaGifts)

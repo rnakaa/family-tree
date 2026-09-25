@@ -3,8 +3,9 @@ import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import { auth } from './auth.js';
 import { env } from './env.js';
+import { errorText } from './i18n/errors.js';
 import { type AppVariables, requireAuth, withSession } from './middleware/context.js';
-import { errorHandler, requestLogger } from './middleware/error.js';
+import { errorHandler, errorLocale, requestLogger } from './middleware/error.js';
 import { buildOpenApiDocument } from './openapi.js';
 import { adminRoutes } from './routes/admin.js';
 import { answerRoutes } from './routes/answers.js';
@@ -39,7 +40,7 @@ export function createApp() {
   // 自由登録は閉じる。アカウントを作れるのは招待経路と `make init-admin` だけ（要件 5章）。
   app.all('/api/auth/sign-up/*', (c) =>
     c.json(
-      { error: { code: 'signup_disabled', message: '登録は招待リンクからのみ行えます' } },
+      { error: { code: 'signup_disabled', message: errorText.signupDisabled[errorLocale(c)] } },
       403,
     ),
   );
@@ -88,6 +89,8 @@ export function createApp() {
   guarded.route('/', plazaRoutes);
   app.route('/api/v1', guarded);
 
-  app.notFound((c) => c.json({ error: { code: 'not_found', message: '見つかりません' } }, 404));
+  app.notFound((c) =>
+    c.json({ error: { code: 'not_found', message: errorText.notFound[errorLocale(c)] } }, 404),
+  );
   return app;
 }

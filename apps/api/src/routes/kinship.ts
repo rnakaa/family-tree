@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { getDb } from '../db/index.js';
 import { badRequest } from '../errors.js';
 import { parseQuery } from '../http.js';
+import { errorText } from '../i18n/errors.js';
 import type { AppVariables } from '../middleware/context.js';
 import { currentLocale, currentUser } from '../middleware/context.js';
 import { doc } from '../openapi.js';
@@ -29,7 +30,7 @@ kinshipRoutes.get('/kinship', async (c) => {
   const user = currentUser(c);
   const { from, to, locale } = parseQuery(c, query);
   const origin = from ?? user.personId;
-  if (!origin) throw badRequest('自分が家系図のどこにいるか分からないため、続柄を計算できません');
+  if (!origin) throw badRequest(errorText.kinshipNoSelf);
   const payload = await buildTreePayload(getDb());
   return c.json({
     from: origin,

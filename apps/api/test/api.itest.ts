@@ -73,6 +73,21 @@ describe('ログインの壁', () => {
     });
     expect(response.status).toBe(403);
   });
+
+  it('エラーの文は画面の言語（x-locale）で返る', async () => {
+    const message = async (locale?: string) => {
+      const response = await app.request('http://localhost/api/v1/tree', {
+        headers: locale ? { 'x-locale': locale } : {},
+      });
+      expect(response.status).toBe(401);
+      return ((await response.json()) as { error: { message: string } }).error.message;
+    };
+    expect(await message()).toBe('ログインが必要です');
+    expect(await message('en')).toBe('Please sign in to continue.');
+    expect(await message('ru')).toBe('Войдите, чтобы продолжить.');
+    // 知らない言語なら既定の日本語。
+    expect(await message('fr')).toBe('ログインが必要です');
+  });
 });
 
 describe('人物と関係', () => {

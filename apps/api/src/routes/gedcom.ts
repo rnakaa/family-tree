@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { getDb } from '../db/index.js';
 import { badRequest } from '../errors.js';
 import { parseQuery } from '../http.js';
+import { errorText } from '../i18n/errors.js';
 import type { AppVariables } from '../middleware/context.js';
 import { currentUser, requireRole } from '../middleware/context.js';
 import { doc } from '../openapi.js';
@@ -44,8 +45,8 @@ gedcomRoutes.post('/import/gedcom', requireRole('admin'), async (c) => {
   const user = currentUser(c);
   const { dryRun } = parseQuery(c, z.object({ dryRun: z.coerce.boolean().default(false) }));
   const text = await c.req.text();
-  if (!text.trim()) throw badRequest('GEDCOMの中身が空です');
-  if (!/0\s+HEAD/i.test(text)) throw badRequest('GEDCOMとして読めません（HEADが見つかりません）');
+  if (!text.trim()) throw badRequest(errorText.gedcomEmpty);
+  if (!/0\s+HEAD/i.test(text)) throw badRequest(errorText.gedcomInvalid);
   if (dryRun) return c.json(previewGedcom(text));
   const result = await importGedcom(getDb(), user, text);
   publishChange({ type: 'tree', actorUserId: user.id });

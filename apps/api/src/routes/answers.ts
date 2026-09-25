@@ -6,6 +6,8 @@ import { z } from 'zod';
 import { getDb, schema } from '../db/index.js';
 import { forbidden, notFound } from '../errors.js';
 import { parseBody, parseParams } from '../http.js';
+import { errorText } from '../i18n/errors.js';
+import { unnamed } from '../i18n/text.js';
 import type { AppVariables } from '../middleware/context.js';
 import { currentLocale, currentUser } from '../middleware/context.js';
 import { doc } from '../openapi.js';
@@ -79,7 +81,7 @@ answerRoutes.post('/persons/:id/answers', async (c) => {
   const input = await parseBody(c, createAnswerSchema);
   const db = getDb();
   const [person] = await db.select().from(schema.persons).where(eq(schema.persons.id, id)).limit(1);
-  if (!person) throw notFound('その人物は見つかりません');
+  if (!person) throw notFound(errorText.personNotFound);
 
   const [created] = await db
     .insert(schema.answers)
@@ -218,7 +220,7 @@ answerRoutes.get('/questions/:id/answers', async (c) => {
               variants: person.nameVariants,
             },
             { locale },
-          ) || '（名前未設定）',
+          ) || unnamed(locale),
       },
     })),
   );

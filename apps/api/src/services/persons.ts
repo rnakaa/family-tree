@@ -15,6 +15,7 @@ import { uuidv7 } from 'uuidv7';
 import type { AuthUser } from '../auth.js';
 import { type Database, schema } from '../db/index.js';
 import { badRequest, conflict, notFound } from '../errors.js';
+import { errorText } from '../i18n/errors.js';
 import { recordAudit } from './audit.js';
 import { mediaUrl } from './storage.js';
 
@@ -104,7 +105,7 @@ export async function createPerson(
   const id = uuidv7();
   const values = { ...columns, id, searchText: searchTextFor(columns) };
   const [person] = await db.insert(schema.persons).values(values).returning();
-  if (!person) throw badRequest('人物を作成できませんでした');
+  if (!person) throw badRequest(errorText.personCreateFailed);
   await recordAudit(db, user, {
     action: 'create',
     entityType: 'person',
@@ -211,7 +212,7 @@ export async function createUnionRow(
     endSort: sortValue(input.endDate ?? null),
   };
   const [union] = await db.insert(schema.unions).values(values).returning();
-  if (!union) throw badRequest('夫婦の関係を作成できませんでした');
+  if (!union) throw badRequest(errorText.unionCreateFailed);
   await recordAudit(db, user, {
     action: 'create',
     entityType: 'union',
@@ -230,7 +231,7 @@ export async function addChild(
   position?: number,
 ): Promise<void> {
   if (await isDescendantOrSelf(db, childId, unionId)) {
-    throw badRequest('その人を子にすると家系が循環してしまいます');
+    throw badRequest(errorText.lineageCycle);
   }
   const [maxRow] = await db
     .select({ max: sql<number | null>`max(${schema.unionChildren.position})` })
@@ -285,7 +286,7 @@ export async function loadPerson(db: Database, id: string): Promise<PersonRow> {
     .from(schema.persons)
     .where(and(eq(schema.persons.id, id), isNull(schema.persons.deletedAt)))
     .limit(1);
-  if (!person) throw notFound('その人物は見つかりません');
+  if (!person) throw notFound(errorText.personNotFound);
   return person;
 }
 

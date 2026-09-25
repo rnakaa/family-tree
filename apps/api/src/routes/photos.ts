@@ -9,6 +9,7 @@ import { getDb, schema } from '../db/index.js';
 import { useLocalMedia } from '../env.js';
 import { badRequest, forbidden, notFound } from '../errors.js';
 import { parseBody, parseParams } from '../http.js';
+import { errorText } from '../i18n/errors.js';
 import type { AppVariables } from '../middleware/context.js';
 import { currentUser, requireRole } from '../middleware/context.js';
 import { doc } from '../openapi.js';
@@ -86,7 +87,7 @@ photoRoutes.post('/photos/:id/complete', requireRole('viewer'), async (c) => {
     .from(schema.photos)
     .where(and(eq(schema.photos.id, id), isNull(schema.photos.deletedAt)))
     .limit(1);
-  if (!photo) throw notFound('その写真は見つかりません');
+  if (!photo) throw notFound(errorText.photoNotFound);
 
   await db
     .update(schema.photos)
@@ -130,11 +131,11 @@ photoRoutes.put('/photos/:id/raw', requireRole('viewer'), async (c) => {
   const { id } = parseParams(c, z.object({ id: uuidSchema }));
   const db = getDb();
   const [photo] = await db.select().from(schema.photos).where(eq(schema.photos.id, id)).limit(1);
-  if (!photo) throw notFound('その写真の枠が見つかりません');
+  if (!photo) throw notFound(errorText.photoSlotNotFound);
 
   const body = Buffer.from(await c.req.arrayBuffer());
-  if (body.byteLength === 0) throw badRequest('画像が空です');
-  if (body.byteLength > MAX_UPLOAD_BYTES) throw badRequest('画像が大きすぎます');
+  if (body.byteLength === 0) throw badRequest(errorText.imageEmpty);
+  if (body.byteLength > MAX_UPLOAD_BYTES) throw badRequest(errorText.imageTooLarge);
 
   // 位置情報（EXIF）はここで落とす。ワーカーを待たずに済むので、
   // 手元では「上げた瞬間から安全」になる（要件 5章）。
@@ -143,7 +144,7 @@ photoRoutes.put('/photos/:id/raw', requireRole('viewer'), async (c) => {
     .withMetadata({ exif: {} })
     .toBuffer({ resolveWithObject: true })
     .catch(() => null);
-  if (!cleaned) throw badRequest('画像として読めませんでした');
+  if (!cleaned) throw badRequest(errorText.imageUnreadable);
 
   const small = await sharp(cleaned.data)
     .raw()
@@ -211,7 +212,7 @@ photoRoutes.get('/media', async (c) => {
     desaturate: params.get('sat') === '1',
     crop,
   });
-  if (!image) throw notFound('その写真は見つかりません');
+  if (!image) throw notFound(errorText.photoNotFound);
 
   c.header('Content-Type', 'image/webp');
   c.header('Cache-Control', 'private, max-age=3600');
@@ -263,7 +264,7 @@ photoRoutes.patch('/photos/:id', requireRole('viewer'), async (c) => {
     .from(schema.photos)
     .where(and(eq(schema.photos.id, id), isNull(schema.photos.deletedAt)))
     .limit(1);
-  if (!before) throw notFound('その写真は見つかりません');
+  if (!before) throw notFound(errorText.photoNotFound);
   await assertCanEditPhoto(user, id);
 
   const patch: Partial<typeof schema.photos.$inferInsert> = {};
@@ -300,7 +301,7 @@ photoRoutes.delete('/persons/:id/photos/:photoId', requireRole('viewer'), async 
     .delete(schema.personPhotos)
     .where(and(eq(schema.personPhotos.personId, id), eq(schema.personPhotos.photoId, photoId)))
     .returning();
-  if (removed.length === 0) throw notFound('その写真はこの人に登録されていません');
+  if (removed.length === 0) throw notFound(errorText.photoNotLinked);
   // 代表写真だったなら外す。外さないと、一覧にない写真がアイコンに残る。
   await db
     .update(schema.persons)
@@ -349,7 +350,7 @@ photoRoutes.put('/persons/:id/avatar', requireRole('viewer'), async (c) => {
     .from(schema.photos)
     .where(and(eq(schema.photos.id, input.photoId), isNull(schema.photos.deletedAt)))
     .limit(1);
-  if (!photo) throw notFound('その写真は見つかりません');
+  if (!photo) throw notFound(errorText.photoNotFound);
 
   // 画面では正方形で選んでもらうが、保存は「幅に対する割合」と
   // 「高さに対する割合」に分かれる。写真の縦横比で高さ側を換算しないと、

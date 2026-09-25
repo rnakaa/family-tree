@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 import { getDb } from '../db/index.js';
 import { badRequest, notFound } from '../errors.js';
 import { parseBody } from '../http.js';
+import { errorText } from '../i18n/errors.js';
 import type { AppVariables } from '../middleware/context.js';
 import { currentUser } from '../middleware/context.js';
 import { doc } from '../openapi.js';
@@ -101,7 +102,7 @@ doc({
 plazaRoutes.post('/plaza/gifts/:id/open', async (c) => {
   const user = currentUser(c);
   const id = c.req.param('id');
-  if (!/^[0-9a-f-]{36}$/i.test(id)) throw notFound('プレゼントが見つかりません');
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw notFound(errorText.giftNotFound);
   const { item, firstTime } = await openGift(getDb(), user.id, id);
   if (firstTime) await publish({ kind: 'gift-opened', id, to: user.id, item });
   return c.json({ item });
@@ -118,6 +119,6 @@ plazaRoutes.get('/plaza/decor', async (c) => {
   const date = c.req.query('date');
   // 開発用の切り替え：date=YYYY-MM-DD（と THH）で、その日の飾りを見る。
   const at = date ? parseDecorDate(date) : new Date();
-  if (!at) throw badRequest('date は YYYY-MM-DD の形で指定してください');
+  if (!at) throw badRequest(errorText.decorDate);
   return c.json({ decor: await plazaDecor(getDb(), at, c.get('locale')) });
 });

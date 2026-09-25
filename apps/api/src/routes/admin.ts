@@ -6,6 +6,7 @@ import { createResetLink } from '../auth.js';
 import { getDb, schema } from '../db/index.js';
 import { badRequest, notFound } from '../errors.js';
 import { parseBody, parseParams, parseQuery } from '../http.js';
+import { errorText } from '../i18n/errors.js';
 import type { AppVariables } from '../middleware/context.js';
 import { currentUser, requireRole } from '../middleware/context.js';
 import { doc } from '../openapi.js';
@@ -98,9 +99,9 @@ adminRoutes.patch('/admin/users/:id', requireRole('admin'), async (c) => {
   const input = await parseBody(c, userPatch);
   // オーナーを作れるのはオーナーだけ。自分の権限は下げられない。
   if (input.role === 'owner' && actor.role !== 'owner')
-    throw badRequest('オーナーを増やせるのはオーナーだけです');
+    throw badRequest(errorText.ownerOnlyAddsOwner);
   if (id === actor.id && input.role && input.role !== actor.role) {
-    throw badRequest('自分の権限は変えられません');
+    throw badRequest(errorText.ownRole);
   }
   const patch: Record<string, unknown> = {};
   if (input.role) patch.role = input.role;
@@ -135,7 +136,7 @@ adminRoutes.post('/admin/users/:id/reset-link', requireRole('admin'), async (c) 
   const [target] = await getDb().select().from(schema.user).where(eq(schema.user.id, id)).limit(1);
   if (!target) throw notFound();
   const url = await createResetLink(target.email);
-  if (!url) throw badRequest('再設定リンクを作れませんでした');
+  if (!url) throw badRequest(errorText.resetLinkFailed);
   await recordAudit(getDb(), actor, {
     action: 'update',
     entityType: 'user_reset_link',
@@ -179,13 +180,13 @@ adminRoutes.post('/audit/:id/revert', requireRole('editor'), async (c) => {
     .from(schema.auditLog)
     .where(eq(schema.auditLog.id, id))
     .limit(1);
-  if (!entry) throw notFound('その履歴は見つかりません');
-  if (entry.revertedAt) throw badRequest('この変更はすでに元に戻されています');
+  if (!entry) throw notFound(errorText.historyNotFound);
+  if (entry.revertedAt) throw badRequest(errorText.alreadyReverted);
   if (entry.entityType !== 'person' && entry.entityType !== 'union') {
-    throw badRequest('この種類の変更は元に戻せません');
+    throw badRequest(errorText.notRevertible);
   }
   const before = entry.before as Record<string, unknown> | null;
-  if (!before) throw badRequest('元に戻すための記録がありません');
+  if (!before) throw badRequest(errorText.revertMissing);
 
   const table = entry.entityType === 'person' ? schema.persons : schema.unions;
   const {

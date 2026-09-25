@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { getDb, schema } from '../db/index.js';
 import { conflict, notFound } from '../errors.js';
 import { parseBody, parseParams } from '../http.js';
+import { errorText } from '../i18n/errors.js';
 import type { AppVariables } from '../middleware/context.js';
 import { currentUser, requireRole } from '../middleware/context.js';
 import { doc } from '../openapi.js';
@@ -56,7 +57,7 @@ unionRoutes.patch('/unions/:id', requireRole('editor'), async (c) => {
     .from(schema.unions)
     .where(and(eq(schema.unions.id, id), isNull(schema.unions.deletedAt)))
     .limit(1);
-  if (!before) throw notFound('その夫婦の記録は見つかりません');
+  if (!before) throw notFound(errorText.unionNotFound);
   if (before.version !== input.version) throw conflict();
   const { version, ...patch } = input;
   const [updated] = await db
