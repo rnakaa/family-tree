@@ -10,7 +10,7 @@ DATE := $(shell date +%Y%m%d-%H%M)
 
 .DEFAULT_GOAL := help
 .PHONY: help setup setup-storage dev demo demo-setup demo-down up down restart scale migrate \
-        init-admin seed test lint typecheck e2e build backup restore update logs ps clean
+        init-admin seed place-names test lint typecheck e2e build backup restore update logs ps clean
 
 help: ## このヘルプを表示する
 	@grep -hE '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -107,6 +107,9 @@ init-admin: ## 最初の管理者（オーナー）を作る
 
 seed: ## デモ用の架空の家系図（約200人）を入れる
 	$(PROD) run --rm api node dist/scripts/seed.js
+
+place-names: ## 登録済みの場所に、言語ごとの名前を入れる（OpenStreetMapに1か所ずつ問い合わせる）
+	$(PROD) run --rm api node dist/scripts/backfill-place-names.js
 
 test: ## 単体テストを走らせる
 	$(PNPM) -r test

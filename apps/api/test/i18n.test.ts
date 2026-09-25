@@ -4,6 +4,8 @@ import { ApiError, badRequest, notFound } from '../src/errors.js';
 import { errorText } from '../src/i18n/errors.js';
 import { ruYears, unnamedText } from '../src/i18n/text.js';
 import { type Anniversary, anniversaryLine } from '../src/services/anniversaries.js';
+import { namesFrom } from '../src/services/geocode.js';
+import { localizePlace, placeName } from '../src/services/places.js';
 
 const japanese = /[぀-ヿ一-鿿]/;
 
@@ -87,5 +89,34 @@ describe('ロシア語の「年」の形', () => {
     [111, 'лет'],
   ])('%i → %s', (count, form) => {
     expect(ruYears(count)).toBe(form);
+  });
+});
+
+describe('地名（言語ごとの名前）', () => {
+  it('画面の言語の名前があればそれ、なければ登録したときの名前', () => {
+    const place = { name: '世田谷区', names: { ja: '世田谷区', en: 'Setagaya' } };
+    expect(placeName(place, 'en')).toBe('Setagaya');
+    expect(placeName(place, 'ru')).toBe('世田谷区');
+    expect(placeName({ name: '世田谷区', names: null }, 'en')).toBe('世田谷区');
+    expect(localizePlace({ id: 'x', ...place }, 'en')).toEqual({
+      id: 'x',
+      ...place,
+      name: 'Setagaya',
+    });
+  });
+
+  it('OpenStreetMap の name:xx を拾い、検索した言語の名前は足りなければ補う', () => {
+    const details = {
+      name: '世田谷区',
+      'name:en': 'Setagaya',
+      'name:ru': 'Сэтагая',
+      'name:fr': 'x',
+    };
+    expect(namesFrom(details, { locale: 'ja', name: '世田谷区' })).toEqual({
+      ja: '世田谷区',
+      en: 'Setagaya',
+      ru: 'Сэтагая',
+    });
+    expect(namesFrom(undefined, { locale: 'en', name: 'Setagaya' })).toEqual({ en: 'Setagaya' });
   });
 });

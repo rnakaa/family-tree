@@ -2,6 +2,7 @@ import type {
   AmbiguousDate,
   ChildRelation,
   NameVariant,
+  PlaceNames,
   UnionEndReason,
   UnionType,
   Visibility,
@@ -35,7 +36,10 @@ const deleted = () => timestamp('deleted_at', { withTimezone: true });
 
 export const places = pgTable('places', {
   id: id(),
+  /** 登録したときの名前（検索した言語のもの）。 */
   name: text('name').notNull(),
+  /** 言語ごとの名前（rnakaa/family-tree#16）。表示は画面の言語 → name の順。 */
+  names: jsonb('names').$type<PlaceNames>(),
   address: text('address'),
   lat: doublePrecision('lat'),
   lng: doublePrecision('lng'),

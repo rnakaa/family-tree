@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { getDb } from '../db/index.js';
 import type { AppVariables } from '../middleware/context.js';
-import { currentUser } from '../middleware/context.js';
+import { currentLocale, currentUser } from '../middleware/context.js';
 import { doc } from '../openapi.js';
 import { buildPlaceMap } from '../services/places.js';
 import { buildTimeline, timelineRange } from '../services/timeline.js';
@@ -18,7 +18,10 @@ doc({
 viewRoutes.get('/timeline', async (c) => {
   currentUser(c);
   const db = getDb();
-  const [events, range] = await Promise.all([buildTimeline(db), timelineRange(db)]);
+  const [events, range] = await Promise.all([
+    buildTimeline(db, currentLocale(c)),
+    timelineRange(db),
+  ]);
   return c.json({ events, range });
 });
 
@@ -30,5 +33,5 @@ doc({
 });
 viewRoutes.get('/places/map', async (c) => {
   currentUser(c);
-  return c.json({ places: await buildPlaceMap(getDb()) });
+  return c.json({ places: await buildPlaceMap(getDb(), currentLocale(c)) });
 });

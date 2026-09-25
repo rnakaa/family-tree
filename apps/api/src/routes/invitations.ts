@@ -153,13 +153,16 @@ invitationRoutes.post('/invitations/accept', async (c) => {
     throw badRequest(errorText.inviteEmailMismatch);
   }
 
+  // アカウントの言語は、招待を受けたときに見ていた画面の言語にする（招待した人が選んだ言語より、
+  // 本人がいま読んでいる言語を優先する）。
+  const locale = currentLocale(c);
   // HTTPの /sign-up は塞いであるので、招待を確認したこのサーバー側の経路だけがユーザーを作れる。
   const result = await auth.api.signUpEmail({
     body: {
       email: input.email,
       password: input.password,
       name: input.name,
-      locale: invitation.locale,
+      locale,
     },
   });
 
@@ -169,7 +172,7 @@ invitationRoutes.post('/invitations/accept', async (c) => {
     .where(eq(schema.invitations.id, invitation.id));
   await getDb()
     .update(schema.user)
-    .set({ role: invitation.role, personId: invitation.personId, locale: invitation.locale })
+    .set({ role: invitation.role, personId: invitation.personId, locale })
     .where(eq(schema.user.id, result.user.id));
 
   return c.json({ ok: true, email: input.email }, 201);

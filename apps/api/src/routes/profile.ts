@@ -8,7 +8,7 @@ import {
   placeInputSchema,
   uuidSchema,
 } from '@family-tree/shared';
-import { and, asc, eq, ilike } from 'drizzle-orm';
+import { and, asc, eq, ilike, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { uuidv7 } from 'uuidv7';
 import { z } from 'zod';
@@ -21,6 +21,7 @@ import { doc } from '../openapi.js';
 import { recordAudit } from '../services/audit.js';
 import { publishChange } from '../services/events.js';
 import { geocode, geocodingEnabled } from '../services/geocode.js';
+import { localizePlace } from '../services/places.js';
 
 export const profileRoutes = new Hono<{ Variables: AppVariables }>();
 const personParams = z.object({ id: uuidSchema });
@@ -284,10 +285,11 @@ doc({
 // 場所は名前と座標だけの共有データで、誰かの記録を書き換えるものではない。
 profileRoutes.post('/places', requireRole('viewer'), async (c) => {
   const input = await parseBody(c, placeInputSchema);
+  const locale = currentLocale(c);
   const db = getDb();
 
   // 同じ場所を何度も作らない。名前が同じものがあればそれを使い回す。
-  // 座標が後から分かったときだけ、その1回で埋める。
+  // 座標や言語ごとの名前が後から分かったときだけ、その1回で埋める。
   const [existing] = await db
     .select()
     .from(schema.places)
@@ -295,17 +297,23 @@ profileRoutes.post('/places', requireRole('viewer'), async (c) => {
     .limit(1);
   if (existing) {
     const needsCoords = existing.lat === null && input.lat != null && input.lng != null;
-    if (!needsCoords) return c.json(existing, 200);
+    const needsNames = !existing.names && !!input.names;
+    if (!needsCoords && !needsNames) return c.json(localizePlace(existing, locale), 200);
     const [filled] = await db
       .update(schema.places)
       .set({
-        lat: input.lat ?? null,
-        lng: input.lng ?? null,
-        address: input.address ?? existing.address,
+        ...(needsCoords
+          ? {
+              lat: input.lat ?? null,
+              lng: input.lng ?? null,
+              address: input.address ?? existing.address,
+            }
+          : {}),
+        ...(needsNames ? { names: input.names } : {}),
       })
       .where(eq(schema.places.id, existing.id))
       .returning();
-    return c.json(filled, 200);
+    return c.json(localizePlace(filled!, locale), 200);
   }
 
   const [created] = await db
@@ -313,12 +321,13 @@ profileRoutes.post('/places', requireRole('viewer'), async (c) => {
     .values({
       id: input.id ?? uuidv7(),
       name: input.name.trim(),
+      names: input.names ?? null,
       address: input.address ?? null,
       lat: input.lat ?? null,
       lng: input.lng ?? null,
     })
     .returning();
-  return c.json(created, 201);
+  return c.json(localizePlace(created!, locale), 201);
 });
 
 doc({
@@ -330,13 +339,23 @@ doc({
 });
 profileRoutes.get('/places', async (c) => {
   const { q } = parseQuery(c, z.object({ q: z.string().max(80).default('') }));
+  const locale = currentLocale(c);
+  // どの言語の名前でも見つかるようにする（英語の画面で「Tokyo」と打っても東京が出る）。
+  const pattern = `%${q}%`;
   const rows = await getDb()
     .select()
     .from(schema.places)
-    .where(q ? ilike(schema.places.name, `%${q}%`) : undefined)
+    .where(
+      q
+        ? or(
+            ilike(schema.places.name, pattern),
+            sql`concat_ws(' ', ${schema.places.names}->>'ja', ${schema.places.names}->>'en', ${schema.places.names}->>'ru') ilike ${pattern}`,
+          )
+        : undefined,
+    )
     .orderBy(asc(schema.places.name))
     .limit(30);
-  return c.json(rows);
+  return c.json(rows.map((row) => localizePlace(row, locale)));
 });
 
 const geocodeQuery = z.object({ q: z.string().min(2).max(120) });

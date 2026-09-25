@@ -647,7 +647,10 @@ function MembersSection({ me }: { me: SessionUser }) {
                 )}
               >
                 <div className="flex flex-wrap items-center gap-3">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-sunken text-sm text-muted">
+                  <span
+                    className="grid size-9 shrink-0 place-items-center rounded-full bg-sunken text-sm text-muted"
+                    translate="no"
+                  >
                     {[...(user.name || user.email)][0]?.toUpperCase()}
                   </span>
                   <div className="min-w-0 flex-1">

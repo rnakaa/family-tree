@@ -140,36 +140,148 @@ const femaleRomaji = [
   'Riko',
 ];
 
-/** デモ用の地名。年表と地図で使う。緯度経度は各市の中心あたり。 */
+/**
+ * デモ用の地名。年表と地図で使う。緯度経度は各市の中心あたり。
+ * 英語とロシア語の画面でも地名が出るよう、言語ごとの名前も入れる（#16）。
+ */
 const demoPlaces = [
-  { name: '長野県 諏訪市', address: '長野県諏訪市', lat: 36.0392, lng: 138.1146 },
-  { name: '東京都 世田谷区', address: '東京都世田谷区', lat: 35.6464, lng: 139.6533 },
-  { name: '大阪府 大阪市', address: '大阪府大阪市北区', lat: 34.6937, lng: 135.5023 },
-  { name: '北海道 札幌市', address: '北海道札幌市中央区', lat: 43.0618, lng: 141.3545 },
-  { name: '福岡県 福岡市', address: '福岡県福岡市博多区', lat: 33.5904, lng: 130.4017 },
-  { name: '愛知県 名古屋市', address: '愛知県名古屋市中区', lat: 35.1815, lng: 136.9066 },
-  { name: '京都府 京都市', address: '京都府京都市中京区', lat: 35.0116, lng: 135.7681 },
-  { name: '宮城県 仙台市', address: '宮城県仙台市青葉区', lat: 38.2682, lng: 140.8694 },
-  { name: '広島県 広島市', address: '広島県広島市中区', lat: 34.3853, lng: 132.4553 },
-  { name: '沖縄県 那覇市', address: '沖縄県那覇市', lat: 26.2124, lng: 127.6809 },
-  { name: '新潟県 長岡市', address: '新潟県長岡市', lat: 37.4461, lng: 138.8512 },
-  { name: '静岡県 浜松市', address: '静岡県浜松市中央区', lat: 34.7108, lng: 137.7261 },
+  {
+    name: '長野県 諏訪市',
+    names: { ja: '長野県 諏訪市', en: 'Suwa, Nagano', ru: 'Сува, Нагано' },
+    address: '長野県諏訪市',
+    lat: 36.0392,
+    lng: 138.1146,
+  },
+  {
+    name: '東京都 世田谷区',
+    names: { ja: '東京都 世田谷区', en: 'Setagaya, Tokyo', ru: 'Сэтагая, Токио' },
+    address: '東京都世田谷区',
+    lat: 35.6464,
+    lng: 139.6533,
+  },
+  {
+    name: '大阪府 大阪市',
+    names: { ja: '大阪府 大阪市', en: 'Osaka', ru: 'Осака' },
+    address: '大阪府大阪市北区',
+    lat: 34.6937,
+    lng: 135.5023,
+  },
+  {
+    name: '北海道 札幌市',
+    names: { ja: '北海道 札幌市', en: 'Sapporo, Hokkaido', ru: 'Саппоро, Хоккайдо' },
+    address: '北海道札幌市中央区',
+    lat: 43.0618,
+    lng: 141.3545,
+  },
+  {
+    name: '福岡県 福岡市',
+    names: { ja: '福岡県 福岡市', en: 'Fukuoka', ru: 'Фукуока' },
+    address: '福岡県福岡市博多区',
+    lat: 33.5904,
+    lng: 130.4017,
+  },
+  {
+    name: '愛知県 名古屋市',
+    names: { ja: '愛知県 名古屋市', en: 'Nagoya, Aichi', ru: 'Нагоя, Айти' },
+    address: '愛知県名古屋市中区',
+    lat: 35.1815,
+    lng: 136.9066,
+  },
+  {
+    name: '京都府 京都市',
+    names: { ja: '京都府 京都市', en: 'Kyoto', ru: 'Киото' },
+    address: '京都府京都市中京区',
+    lat: 35.0116,
+    lng: 135.7681,
+  },
+  {
+    name: '宮城県 仙台市',
+    names: { ja: '宮城県 仙台市', en: 'Sendai, Miyagi', ru: 'Сендай, Мияги' },
+    address: '宮城県仙台市青葉区',
+    lat: 38.2682,
+    lng: 140.8694,
+  },
+  {
+    name: '広島県 広島市',
+    names: { ja: '広島県 広島市', en: 'Hiroshima', ru: 'Хиросима' },
+    address: '広島県広島市中区',
+    lat: 34.3853,
+    lng: 132.4553,
+  },
+  {
+    name: '沖縄県 那覇市',
+    names: { ja: '沖縄県 那覇市', en: 'Naha, Okinawa', ru: 'Наха, Окинава' },
+    address: '沖縄県那覇市',
+    lat: 26.2124,
+    lng: 127.6809,
+  },
+  {
+    name: '新潟県 長岡市',
+    names: { ja: '新潟県 長岡市', en: 'Nagaoka, Niigata', ru: 'Нагаока, Ниигата' },
+    address: '新潟県長岡市',
+    lat: 37.4461,
+    lng: 138.8512,
+  },
+  {
+    name: '静岡県 浜松市',
+    names: { ja: '静岡県 浜松市', en: 'Hamamatsu, Shizuoka', ru: 'Хамамацу, Сидзуока' },
+    address: '静岡県浜松市中央区',
+    lat: 34.7108,
+    lng: 137.7261,
+  },
 ] as const;
 
 /** 海外で生まれた家族もいる。地球儀で一族の広がりが見えるように。 */
 const overseasPlaces = [
-  { name: 'ハワイ州 ホノルル', address: 'Honolulu, Hawaii, USA', lat: 21.3069, lng: -157.8583 },
-  { name: 'サンパウロ', address: 'São Paulo, Brazil', lat: -23.5505, lng: -46.6333 },
-  { name: 'ロサンゼルス', address: 'Los Angeles, California, USA', lat: 34.0522, lng: -118.2437 },
-  { name: 'ロンドン', address: 'London, United Kingdom', lat: 51.5074, lng: -0.1278 },
-  { name: 'シドニー', address: 'Sydney, Australia', lat: -33.8688, lng: 151.2093 },
-  { name: 'バンクーバー', address: 'Vancouver, Canada', lat: 49.2827, lng: -123.1207 },
+  {
+    name: 'ハワイ州 ホノルル',
+    names: { ja: 'ハワイ州 ホノルル', en: 'Honolulu, Hawaii', ru: 'Гонолулу, Гавайи' },
+    address: 'Honolulu, Hawaii, USA',
+    lat: 21.3069,
+    lng: -157.8583,
+  },
+  {
+    name: 'サンパウロ',
+    names: { ja: 'サンパウロ', en: 'São Paulo', ru: 'Сан-Паулу' },
+    address: 'São Paulo, Brazil',
+    lat: -23.5505,
+    lng: -46.6333,
+  },
+  {
+    name: 'ロサンゼルス',
+    names: { ja: 'ロサンゼルス', en: 'Los Angeles', ru: 'Лос-Анджелес' },
+    address: 'Los Angeles, California, USA',
+    lat: 34.0522,
+    lng: -118.2437,
+  },
+  {
+    name: 'ロンドン',
+    names: { ja: 'ロンドン', en: 'London', ru: 'Лондон' },
+    address: 'London, United Kingdom',
+    lat: 51.5074,
+    lng: -0.1278,
+  },
+  {
+    name: 'シドニー',
+    names: { ja: 'シドニー', en: 'Sydney', ru: 'Сидней' },
+    address: 'Sydney, Australia',
+    lat: -33.8688,
+    lng: 151.2093,
+  },
+  {
+    name: 'バンクーバー',
+    names: { ja: 'バンクーバー', en: 'Vancouver', ru: 'Ванкувер' },
+    address: 'Vancouver, Canada',
+    lat: 49.2827,
+    lng: -123.1207,
+  },
 ] as const;
 
 /** 墓所。寺社名と区画も入れて、地図のピンから行き方が分かるようにする。 */
 const demoGraves = [
   {
     name: '法泉寺（諏訪）',
+    names: { ja: '法泉寺（諏訪）', en: 'Hōsen-ji Temple (Suwa)', ru: 'Храм Хосэн-дзи (Сува)' },
     address: '長野県諏訪市湖南',
     lat: 36.047,
     lng: 138.103,
@@ -178,6 +290,11 @@ const demoGraves = [
   },
   {
     name: '豪徳寺（世田谷）',
+    names: {
+      ja: '豪徳寺（世田谷）',
+      en: 'Gōtoku-ji Temple (Setagaya)',
+      ru: 'Храм Готоку-дзи (Сэтагая)',
+    },
     address: '東京都世田谷区豪徳寺',
     lat: 35.6486,
     lng: 139.648,
@@ -186,6 +303,11 @@ const demoGraves = [
   },
   {
     name: '大徳寺（京都）',
+    names: {
+      ja: '大徳寺（京都）',
+      en: 'Daitoku-ji Temple (Kyoto)',
+      ru: 'Храм Дайтоку-дзи (Киото)',
+    },
     address: '京都府京都市北区紫野',
     lat: 35.044,
     lng: 135.746,
@@ -509,6 +631,7 @@ async function main(): Promise<void> {
   const graveRows = demoGraves.map((grave) => ({
     id: uuidv7(),
     name: grave.name,
+    names: grave.names,
     address: grave.address,
     lat: grave.lat,
     lng: grave.lng,

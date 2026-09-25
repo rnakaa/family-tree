@@ -63,7 +63,7 @@ async function requireSession(context: RouterContext): Promise<SessionUser> {
     .ensureQueryData({ queryKey: ['me'], queryFn: api.me, staleTime: 60_000 })
     .catch(() => null);
   if (!me) throw redirect({ to: '/login' });
-  // 画面の言語とアカウントの言語をそろえる（まだ選んでいない端末では、アカウントの言語で開き直す）。
+  // アカウントの言語を、いま見ている画面の言語にそろえる（メールやクイズの言語に使う）。
   syncLocale(me, context.queryClient);
   // 一族ごとのアクセント色を当てる。
   void context.queryClient

@@ -358,6 +358,41 @@ describe('年表と地図（要件6章）', () => {
   });
 });
 
+describe('地名の言語（#16）', () => {
+  it('言語ごとの名前を登録すると、画面の言語で返り、どの言語の名前でも探せる', async () => {
+    const tag = randomUUID().slice(0, 6);
+    const names = { ja: `桜ヶ丘 ${tag}`, en: `Sakuragaoka ${tag}`, ru: `Сакурагаока ${tag}` };
+    const created = await request('/api/v1/places', {
+      method: 'POST',
+      headers: { 'x-locale': 'en' },
+      body: JSON.stringify({ name: names.ja, names, lat: 35.6, lng: 139.4 }),
+    });
+    expect(created.status).toBe(201);
+    expect(((await created.json()) as { name: string }).name).toBe(names.en);
+
+    const search = async (q: string, locale: string) =>
+      (await (
+        await request(`/api/v1/places?q=${encodeURIComponent(q)}`, {
+          headers: { 'x-locale': locale },
+        })
+      ).json()) as { name: string }[];
+    expect((await search(names.en, 'ru')).map((place) => place.name)).toContain(names.ru);
+    expect((await search(names.ja, 'ja')).map((place) => place.name)).toContain(names.ja);
+    // キーの名前（en など）では当たらない。
+    expect(await search('"en"', 'ja')).toHaveLength(0);
+  });
+
+  it('言語ごとの名前がない場所は、登録したときの名前のまま', async () => {
+    const name = `名もなき丘 ${randomUUID().slice(0, 6)}`;
+    const created = await request('/api/v1/places', {
+      method: 'POST',
+      headers: { 'x-locale': 'ru' },
+      body: JSON.stringify({ name }),
+    });
+    expect(((await created.json()) as { name: string }).name).toBe(name);
+  });
+});
+
 describe('消した人の扱い', () => {
   it('削除した人の出来事は年表にも地図にも残らない', async () => {
     const created = await request('/api/v1/persons', {

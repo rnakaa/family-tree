@@ -472,6 +472,8 @@ export const api = {
     >(`/places?q=${encodeURIComponent(q)}`),
   createPlace: (input: {
     name: string;
+    /** 言語ごとの名前（地名の検索で分かったもの）。ほかの言語の画面で使う。 */
+    names?: Partial<Record<'ja' | 'en' | 'ru', string>>;
     address?: string | null;
     lat?: number | null;
     lng?: number | null;
@@ -479,7 +481,13 @@ export const api = {
   geocode: (q: string) =>
     request<{
       enabled: boolean;
-      results: { name: string; address: string; lat: number; lng: number }[];
+      results: {
+        name: string;
+        names?: Partial<Record<'ja' | 'en' | 'ru', string>>;
+        address: string;
+        lat: number;
+        lng: number;
+      }[];
     }>(`/places/search?q=${encodeURIComponent(q)}`),
 
   // 質問と回答

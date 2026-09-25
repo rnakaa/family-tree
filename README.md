@@ -37,9 +37,10 @@ make demo-down  # 片付ける
 | アカウント | パスワード | 役割 |
 | --- | --- | --- |
 | `demo@example.com` | `familytree1` | オーナー |
-| `demo2@example.com` | `familytree2` | 編集者（アカウントの言語は英語） |
+| `demo2@example.com` | `familytree2` | 編集者 |
 
 ひろばのプレゼントやゲームを2人で試すときは、片方を別のブラウザかシークレットウィンドウで開いてください。
+英語やロシア語の画面は、ログイン画面の下の言語の切り替えで試せます（アカウントの言語も、見ている画面の言語にそろいます）。
 同じブラウザの2つのタブでは、ログインが入れ替わってしまいます。
 アカウントを増やすときは `pnpm --filter @family-tree/api create-user`（使い方は `apps/api/src/scripts/create-user.ts` の先頭）を使います。
 

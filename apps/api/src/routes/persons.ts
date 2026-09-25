@@ -15,7 +15,7 @@ import { badRequest, notFound } from '../errors.js';
 import { parseBody, parseParams } from '../http.js';
 import { errorText } from '../i18n/errors.js';
 import type { AppVariables } from '../middleware/context.js';
-import { currentUser, requireRole } from '../middleware/context.js';
+import { currentLocale, currentUser, requireRole } from '../middleware/context.js';
 import { doc } from '../openapi.js';
 import { recordAudit } from '../services/audit.js';
 import { publishChange } from '../services/events.js';
@@ -29,6 +29,7 @@ import {
   softDeletePerson,
   updatePerson,
 } from '../services/persons.js';
+import { localizePlace } from '../services/places.js';
 
 const idParams = z.object({ id: uuidSchema });
 
@@ -45,7 +46,8 @@ personRoutes.get('/persons/:id', async (c) => {
   const user = currentUser(c);
   const { id } = parseParams(c, idParams);
   const detail = await loadPersonDetail(getDb(), user, id);
-  return c.json(detail);
+  const locale = currentLocale(c);
+  return c.json({ ...detail, places: detail.places.map((place) => localizePlace(place, locale)) });
 });
 
 doc({

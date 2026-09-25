@@ -40,6 +40,8 @@ export function PersonAvatar({
         person.avatarUrl ? style : { ...style, background: tone.background, color: tone.color }
       }
       aria-hidden
+      // 名前の頭文字はデータなので、ブラウザの自動翻訳にかけない。
+      translate="no"
     >
       {person.avatarUrl ? (
         <img
