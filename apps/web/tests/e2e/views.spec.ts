@@ -25,18 +25,7 @@ test.describe('年表', () => {
     await expect(page.getByRole('heading', { name: '一族の年表' })).toBeVisible();
   });
 
-  test('出来事が古い順に並ぶ（横）', async ({ page }) => {
-    // 既定は横。年が左から右へ、古い順に並ぶ（見えている範囲だけを描く）。
-    const horizontal = '[data-timeline="horizontal"] li[data-year]';
-    await page.locator(horizontal).first().waitFor();
-    const list = await years(page, horizontal);
-    expect(list.length).toBeGreaterThan(3);
-    expect(list).toEqual([...list].sort((a, b) => a - b));
-    await expect(page.getByRole('button', { name: /^生まれる/ })).toBeVisible();
-  });
-
-  test('出来事が古い順に並ぶ（縦）', async ({ page }) => {
-    await choose(page, '縦');
+  test('出来事が古い順に並ぶ', async ({ page }) => {
     const vertical = '[data-timeline="vertical"] > li[data-year]';
     await page.locator(vertical).first().waitFor();
     const list = await years(page, vertical);
@@ -45,7 +34,6 @@ test.describe('年表', () => {
   });
 
   test('種類で絞り込める', async ({ page }) => {
-    await choose(page, '縦');
     const cards = page.locator('[data-timeline="vertical"] article');
     await cards.first().waitFor();
     const before = await page.locator('[data-timeline="vertical"] > li[data-year]').count();
@@ -61,25 +49,14 @@ test.describe('年表', () => {
   });
 
   test('人物から家系図へ戻れる', async ({ page }) => {
-    await choose(page, '縦');
     await page.locator('[data-timeline="vertical"] article a').first().click();
     await page.waitForURL(/\/\?person=/);
     await expect(page.getByRole('tab', { name: '基本' })).toBeVisible();
   });
 
-  test('4つの見方を切り替えられ、選んだ見方を覚えている', async ({ page }) => {
-    for (const [label, name] of [
-      ['人生', 'lifelines'],
-      ['3D', 'corridor'],
-      ['縦', 'vertical'],
-      ['横', 'horizontal'],
-    ] as const) {
-      await choose(page, label);
-      await expect(page.locator(`[data-timeline="${name}"]`)).toBeVisible();
-    }
-    await choose(page, '人生');
-    await page.reload();
-    await expect(page.locator('[data-timeline="lifelines"]')).toBeVisible();
+  test('見方は縦の年表だけ（切り替えはない）', async ({ page }) => {
+    await expect(page.locator('[data-timeline="vertical"]')).toBeVisible();
+    await expect(page.locator('[data-timeline]')).toHaveCount(1);
   });
 });
 
