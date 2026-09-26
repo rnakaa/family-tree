@@ -766,5 +766,7 @@
   "stamp_already": "きょうのスタンプは、もう押してあります",
   "stamp_hint": "毎日ひろばに来ると、スタンプとコインがもらえます。休んでも、やり直しにはなりません。",
   "stamp_slot": "{count}つ目",
-  "stamp_slot_done": "{count}つ目（押してある）"
+  "stamp_slot_done": "{count}つ目（押してある）",
+  "wear_rarity_epic": "エピック",
+  "item_limited": "期間限定"
 }

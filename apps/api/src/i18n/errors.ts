@@ -155,6 +155,21 @@ export const errorText = {
     en: 'That gift was not found.',
     ru: 'Подарок не найден.',
   },
+  itemsShort: {
+    ja: 'その品物が足りません',
+    en: 'You don’t have enough of that item.',
+    ru: 'Этого предмета не хватает.',
+  },
+  itemNotOwned: {
+    ja: 'その品物を持っていません',
+    en: 'You don’t own that item.',
+    ru: 'У вас нет этого предмета.',
+  },
+  loadoutItem: {
+    ja: 'その品物は、そこには使えません',
+    en: 'That item can’t go in that slot.',
+    ru: 'Этот предмет нельзя поставить сюда.',
+  },
   coinsShort: {
     ja: 'コインが足りません',
     en: 'You don’t have enough coins.',

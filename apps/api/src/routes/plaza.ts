@@ -1,4 +1,4 @@
-import { parseDecorDate } from '@family-tree/plaza';
+import { loadoutSlots, parseDecorDate, wearItem } from '@family-tree/plaza';
 import { avatarInputSchema, giftInputSchema } from '@family-tree/plaza/server';
 import { uuidSchema } from '@family-tree/shared';
 import { Hono } from 'hono';
@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { getDb } from '../db/index.js';
 import { isProduction } from '../env.js';
 import { badRequest, notFound } from '../errors.js';
-import { parseBody, parseQuery } from '../http.js';
+import { parseBody, parseParams, parseQuery } from '../http.js';
 import { errorText } from '../i18n/errors.js';
 import type { AppContext, AppVariables } from '../middleware/context.js';
 import { currentUser } from '../middleware/context.js';
@@ -14,13 +14,13 @@ import { doc } from '../openapi.js';
 import { coinHistory, walletSummary } from '../services/coins.js';
 import { claimDaily, dailyStatus } from '../services/daily.js';
 import { plazaDecor } from '../services/decor.js';
+import { inventory, loadout, ownedItems, setLoadout } from '../services/inventory.js';
 import { loadAvatar, saveAvatar } from '../services/plaza.js';
 import { publish } from '../services/plaza-events.js';
 import {
   giftRecipients,
   giftStatus,
   openGift,
-  ownedItems,
   sendGift,
   unopenedGifts,
 } from '../services/wardrobe.js';
@@ -67,7 +67,8 @@ plazaRoutes.get('/plaza/wardrobe', async (c) => {
     giftStatus(db, user.id),
     unopenedGifts(db, user.id),
   ]);
-  return c.json({ owned, today, inbox });
+  // きせかえの画面なので、服だけを返す（エサなどの持ち物は /plaza/inventory）。
+  return c.json({ owned: owned.filter((id) => wearItem(id)), today, inbox });
 });
 
 doc({
@@ -189,4 +190,34 @@ doc({
 plazaRoutes.post('/plaza/daily/claim', async (c) => {
   const user = currentUser(c);
   return c.json(await claimDaily(getDb(), user.id, dailyNow(c)));
+});
+
+doc({
+  method: 'get',
+  path: '/api/v1/plaza/inventory',
+  summary: '持ち物（数・期限つき）と、身につけている物・使う物の組み合わせ（#24）',
+  tags: ['plaza'],
+});
+plazaRoutes.get('/plaza/inventory', async (c) => {
+  const user = currentUser(c);
+  const db = getDb();
+  const [items, current] = await Promise.all([inventory(db, user.id), loadout(db, user.id)]);
+  return c.json({ items, loadout: current });
+});
+
+const loadoutParams = z.object({ slot: z.enum(loadoutSlots) });
+const loadoutInput = z.object({ itemId: z.string().min(1).max(64).nullable() });
+
+doc({
+  method: 'put',
+  path: '/api/v1/plaza/loadout/{slot}',
+  summary: 'その場所（竿・エサ・ペットなど）に持っている品を置く。null で外す',
+  tags: ['plaza'],
+  body: loadoutInput,
+});
+plazaRoutes.put('/plaza/loadout/:slot', async (c) => {
+  const user = currentUser(c);
+  const { slot } = parseParams(c, loadoutParams);
+  const input = await parseBody(c, loadoutInput);
+  return c.json({ loadout: await setLoadout(getDb(), user.id, slot, input.itemId) });
 });

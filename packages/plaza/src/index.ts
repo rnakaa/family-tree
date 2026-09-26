@@ -1,5 +1,6 @@
 export * from './avatar.js';
 export * from './bubble.js';
+export * from './catalog/index.js';
 export * from './decor.js';
 export * from './economy.js';
 export * as checkers from './games/checkers.js';

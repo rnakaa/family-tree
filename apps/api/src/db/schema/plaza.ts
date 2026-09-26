@@ -37,21 +37,44 @@ export const plazaAvatars = pgTable('plaza_avatars', {
 });
 
 /**
- * 持っている服（rnakaa/family-tree#8）。最初から持っている服はここには入れない（starterItems）。
- * 同じ服は1着だけ持つ。
+ * 持ち物（rnakaa/family-tree#24）。服・エサ・釣り道具・特別な品など、品物の表（catalog）の品を持つ。
+ * 最初からみんなが持っている服（starterItems）は、ここには入れない。
+ * 数を持てる品（エサなど）は quantity で数え、使うと減る。期限のある品は expires_at を過ぎると消える。
  */
-export const plazaWardrobe = pgTable(
-  'plaza_wardrobe',
+export const plazaInventory = pgTable(
+  'plaza_inventory',
   {
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     itemId: text('item_id').notNull(),
-    /** どうやって手に入れたか（gift: プレゼント、reward: ゲームの景品）。 */
+    quantity: integer('quantity').notNull().default(1),
+    /** どうやって手に入れたか（gift: プレゼント、reward: 景品、purchase: お店、admin: オーナー）。 */
     source: text('source').notNull(),
-    createdAt: created(),
+    acquiredAt: timestamp('acquired_at', { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
   },
-  (table) => [primaryKey({ columns: [table.userId, table.itemId] })],
+  (table) => [
+    primaryKey({ columns: [table.userId, table.itemId] }),
+    check('plaza_inventory_quantity', sql`${table.quantity} >= 0`),
+  ],
+);
+
+/**
+ * 身につける物・使う物の組み合わせ（#24）。釣りの竿・リール・糸・おもり・エサ、ペットなど、
+ * 場所（slot）ごとに1つ。
+ */
+export const plazaLoadout = pgTable(
+  'plaza_loadout',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    slot: text('slot').notNull(),
+    itemId: text('item_id').notNull(),
+    updatedAt: updated(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.slot] })],
 );
 
 /**

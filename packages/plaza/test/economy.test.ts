@@ -45,6 +45,8 @@ describe('コインの決めごと（#21）', () => {
 
   it('服の値段は範囲の中で、いつも同じ。エピックは売らない', () => {
     for (const item of wearItems) {
+      // エピックは売らないので、値段の範囲もない。
+      if (item.rarity === 'epic') continue;
       const price = wearPrice(item.rarity, item.id);
       const [low, high] = wearPriceRange[item.rarity];
       expect(price).toBeGreaterThanOrEqual(low);

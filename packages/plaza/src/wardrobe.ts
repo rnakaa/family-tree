@@ -1,16 +1,18 @@
+import type { ItemRarity } from './economy.js';
+
 /**
  * きせかえ（rnakaa/family-tree#8）。帽子・上着・ズボン（スカート）・メガネ・飾りの5か所に、
- * 持っている服を1つずつ着られる。
+ * 持っている服を1つずつ着られる。お店の値段などは catalog/（#24）が持つ。
  *
  * - common（ふつう）：最初から持っているものと、プレゼントで贈れるもの
  * - uncommon（めずらしい）：プレゼントで贈れる
- * - rare（レア）：ゲームの景品でしか手に入らない（トロッコ M8）
+ * - rare（レア）・epic（エピック）：ゲームの景品などでしか手に入らない
  */
 
 export const slots = ['hat', 'top', 'bottom', 'glasses', 'accessory'] as const;
 export type Slot = (typeof slots)[number];
 
-export type Rarity = 'common' | 'uncommon' | 'rare';
+export type Rarity = ItemRarity;
 
 export interface ItemName {
   ja: string;
@@ -380,8 +382,10 @@ export const starterItems: string[] = wearItems
   .filter((entry) => entry.starter)
   .map((entry) => entry.id);
 
-/** プレゼントで贈れるもの（レアはゲームの景品だけ）。 */
-export const giftableItems: WearItem[] = wearItems.filter((entry) => entry.rarity !== 'rare');
+/** プレゼントで贈れるもの（レア以上はゲームの景品だけ）。 */
+export const giftableItems: WearItem[] = wearItems.filter(
+  (entry) => entry.rarity === 'common' || entry.rarity === 'uncommon',
+);
 
 /** ゲームの景品になるもの。 */
 export const rareItems: WearItem[] = wearItems.filter((entry) => entry.rarity === 'rare');

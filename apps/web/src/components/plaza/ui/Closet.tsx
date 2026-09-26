@@ -1,5 +1,5 @@
 import { type Rarity, type Slot, type WearItem, wearItem, wearItems } from '@family-tree/plaza';
-import { Check, Gift, Sparkles } from 'lucide-react';
+import { Check, Clock, Gem, Gift, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
@@ -23,8 +23,10 @@ const rarityLabel: Record<Rarity, () => string> = {
   common: m.wear_rarity_common,
   uncommon: m.wear_rarity_uncommon,
   rare: m.wear_rarity_rare,
+  epic: m.wear_rarity_epic,
 };
 
+/** レア度の印（#24 でエピックを足した）。 */
 export function RarityBadge({ rarity, className }: { rarity: Rarity; className?: string }) {
   return (
     <span
@@ -34,11 +36,29 @@ export function RarityBadge({ rarity, className }: { rarity: Rarity; className?:
         rarity === 'uncommon' && 'bg-sky-100 text-sky-700 dark:bg-sky-900/50 dark:text-sky-200',
         rarity === 'rare' &&
           'bg-gradient-to-r from-amber-200 via-pink-200 to-violet-200 text-violet-800 dark:text-violet-900',
+        rarity === 'epic' &&
+          'bg-gradient-to-r from-violet-600 via-fuchsia-500 to-amber-400 text-white shadow-xs',
         className,
       )}
     >
       {rarity === 'rare' && <Sparkles className="size-2.5" aria-hidden />}
+      {rarity === 'epic' && <Gem className="size-2.5" aria-hidden />}
       {rarityLabel[rarity]()}
+    </span>
+  );
+}
+
+/** 期間限定の印（その期間だけお店に並ぶ品）。 */
+export function LimitedBadge({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-0.5 rounded-full bg-rose-100 px-1.5 py-px text-[0.625rem] font-medium leading-4 text-rose-700 dark:bg-rose-900/50 dark:text-rose-200',
+        className,
+      )}
+    >
+      <Clock className="size-2.5" aria-hidden />
+      {m.item_limited()}
     </span>
   );
 }

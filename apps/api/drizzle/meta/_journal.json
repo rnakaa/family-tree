@@ -50,6 +50,20 @@
       "when": 1790396965928,
       "tag": "0006_fine_kingpin",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1790409266023,
+      "tag": "0007_sloppy_catseye",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1790409274352,
+      "tag": "0008_wise_mole_man",
+      "breakpoints": true
     }
   ]
 }

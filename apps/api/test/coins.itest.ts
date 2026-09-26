@@ -7,6 +7,13 @@ import { auth } from '../src/auth.js';
 import { closeDb, getDb, schema } from '../src/db/index.js';
 import { env } from '../src/env.js';
 import { CoinError, grantCoins, spendCoins, walletSummary } from '../src/services/coins.js';
+import {
+  consumeItem,
+  grantItem,
+  ItemError,
+  inventory,
+  ownedItems,
+} from '../src/services/inventory.js';
 
 /**
  * コインの財布と台帳（rnakaa/family-tree#22）を、本物の PostgreSQL で確かめる。
@@ -306,5 +313,84 @@ describe('毎日のスタンプカード（#23）', () => {
   it('形のおかしい日付は断る', async () => {
     const who = await account('viewer');
     expect((await api('/plaza/daily?date=2031-02-30', who)).status).toBe(400);
+  });
+});
+
+describe('持ち物（#24）', () => {
+  const quantityOf = async (userId: string, itemId: string) =>
+    (await inventory(getDb(), userId)).find((item) => item.itemId === itemId)?.quantity ?? 0;
+
+  it('数を持てる品は、増やしたり減らしたりでき、足りなければ使えない', async () => {
+    const who = await account('viewer');
+    const db = getDb();
+    await grantItem(db, who.id, 'bait-worm', 'purchase', { quantity: 10 });
+    await grantItem(db, who.id, 'bait-worm', 'gift', { quantity: 5 });
+    expect(await quantityOf(who.id, 'bait-worm')).toBe(15);
+    expect(await consumeItem(db, who.id, 'bait-worm', 3)).toBe(12);
+    await expect(consumeItem(db, who.id, 'bait-worm', 20)).rejects.toBeInstanceOf(ItemError);
+    await expect(consumeItem(db, who.id, 'bait-shrimp')).rejects.toMatchObject({
+      status: 409,
+      code: 'items_short',
+    });
+    expect(await quantityOf(who.id, 'bait-worm')).toBe(12);
+
+    // 同時に使っても、数はマイナスにならない。
+    const results = await Promise.allSettled([
+      consumeItem(db, who.id, 'bait-worm', 7),
+      consumeItem(db, who.id, 'bait-worm', 7),
+    ]);
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(await quantityOf(who.id, 'bait-worm')).toBe(5);
+    // 使い切ると、持ち物からは消える。
+    await consumeItem(db, who.id, 'bait-worm', 5);
+    expect(await ownedItems(db, who.id)).not.toContain('bait-worm');
+  });
+
+  it('服は1着だけ持つ。表にない品は増えない', async () => {
+    const who = await account('viewer');
+    const db = getDb();
+    await grantItem(db, who.id, 'straw-hat', 'gift');
+    await grantItem(db, who.id, 'straw-hat', 'reward');
+    expect(await quantityOf(who.id, 'straw-hat')).toBe(1);
+    expect(await grantItem(db, who.id, 'no-such-item', 'gift')).toBe(false);
+    const wardrobe = (await (await api('/plaza/wardrobe', who)).json()) as { owned: string[] };
+    expect(wardrobe.owned).toContain('straw-hat');
+  });
+
+  it('期限の切れた品は持っていないことになり、もう一度もらうと持ち直す', async () => {
+    const who = await account('viewer');
+    const db = getDb();
+    await grantItem(db, who.id, 'beret-wine', 'reward', {
+      expiresAt: new Date(Date.now() - 60_000),
+    });
+    expect(await ownedItems(db, who.id)).not.toContain('beret-wine');
+    await grantItem(db, who.id, 'beret-wine', 'gift');
+    expect(await ownedItems(db, who.id)).toContain('beret-wine');
+  });
+
+  it('持っている品を、場所に合わせて身につけられる（API）', async () => {
+    const who = await account('viewer');
+    await grantItem(getDb(), who.id, 'bait-worm', 'purchase', { quantity: 10 });
+    const put = (slot: string, itemId: string | null) =>
+      api(`/plaza/loadout/${slot}`, who, { method: 'PUT', body: JSON.stringify({ itemId }) });
+
+    const set = await put('bait', 'bait-worm');
+    expect(set.status).toBe(200);
+    expect(await set.json()).toEqual({ loadout: { bait: 'bait-worm' } });
+    // 持っていない品・場所に合わない品・知らない場所は断る。
+    expect((await put('bait', 'bait-squid')).status).toBe(409);
+    expect((await put('bait', 'straw-hat')).status).toBe(422);
+    expect((await put('hat', 'bait-worm')).status).toBe(422);
+
+    const listed = (await (await api('/plaza/inventory', who)).json()) as {
+      items: { itemId: string; quantity: number }[];
+      loadout: Record<string, string>;
+    };
+    expect(listed.items).toContainEqual(
+      expect.objectContaining({ itemId: 'bait-worm', quantity: 10 }),
+    );
+    expect(listed.loadout).toEqual({ bait: 'bait-worm' });
+
+    expect(await (await put('bait', null)).json()).toEqual({ loadout: {} });
   });
 });

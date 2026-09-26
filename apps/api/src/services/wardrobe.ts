@@ -5,38 +5,16 @@ import {
   nextGiftAt,
   rareItems,
   sanitizeBubble,
-  starterItems,
-  wearItem,
 } from '@family-tree/plaza';
 import { and, asc, desc, eq, isNull, ne } from 'drizzle-orm';
 import { type Database, schema } from '../db/index.js';
 import { ApiError, notFound } from '../errors.js';
 import { errorText } from '../i18n/errors.js';
+import { grantItem, ownedItems } from './inventory.js';
 
 /**
- * きせかえとプレゼント（rnakaa/family-tree#8）。
+ * きせかえとプレゼント（rnakaa/family-tree#8）。持ち物そのものは inventory.ts（#24）。
  */
-
-/** 持っている服（最初から持っているものも含む）。 */
-export async function ownedItems(db: Database, userId: string): Promise<string[]> {
-  const rows = await db
-    .select({ itemId: schema.plazaWardrobe.itemId })
-    .from(schema.plazaWardrobe)
-    .where(eq(schema.plazaWardrobe.userId, userId))
-    .orderBy(asc(schema.plazaWardrobe.createdAt));
-  return [...new Set([...starterItems, ...rows.map((row) => row.itemId)])];
-}
-
-/** 服を1着ふやす（プレゼントを開けた・ゲームの景品）。もう持っていれば何もしない。 */
-export async function grantItem(
-  db: Database,
-  userId: string,
-  itemId: string,
-  source: 'gift' | 'reward',
-): Promise<void> {
-  if (!wearItem(itemId)) return;
-  await db.insert(schema.plazaWardrobe).values({ userId, itemId, source }).onConflictDoNothing();
-}
 
 /** ゲームの景品：まだ持っていないレアな服を1つ贈る（全部持っていれば、どれか1つ）。 */
 export async function awardRareItem(

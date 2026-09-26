@@ -766,5 +766,7 @@
   "stamp_already": "You’ve already got today’s stamp.",
   "stamp_hint": "Visit the plaza each day for a stamp and coins. Missing a day won’t reset your card.",
   "stamp_slot": "Stamp {count}",
-  "stamp_slot_done": "Stamp {count} (collected)"
+  "stamp_slot_done": "Stamp {count} (collected)",
+  "wear_rarity_epic": "Epic",
+  "item_limited": "Limited"
 }
