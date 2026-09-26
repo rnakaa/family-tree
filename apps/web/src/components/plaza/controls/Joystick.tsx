@@ -34,6 +34,7 @@ export function Joystick({ state }: { state: PlazaState }) {
     <div
       role="presentation"
       aria-label={m.plaza_joystick()}
+      data-tour="plaza-joystick"
       className="plaza-joystick pointer-events-auto absolute bottom-[calc(6.25rem+env(safe-area-inset-bottom))] left-5 z-20 grid size-[7.5rem] touch-none place-items-center rounded-full"
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId);

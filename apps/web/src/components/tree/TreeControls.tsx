@@ -28,6 +28,7 @@ function ControlButton({
   pressed,
   className,
   shortcut,
+  tour,
 }: {
   label: string;
   onClick: () => void;
@@ -36,6 +37,8 @@ function ControlButton({
   pressed?: boolean;
   className?: string;
   shortcut?: string;
+  /** 案内ツアーの目印。 */
+  tour?: string;
 }) {
   return (
     <Hint label={label} side="left" shortcut={shortcut}>
@@ -45,6 +48,7 @@ function ControlButton({
         disabled={disabled}
         aria-label={label}
         aria-pressed={pressed}
+        data-tour={tour}
         className={cn(
           'grid size-11 place-items-center rounded-[12px] text-ink transition-[background-color,color,transform] duration-150 hover:bg-sunken/80 active:scale-95 disabled:opacity-35 [&_svg]:size-[19px]',
           pressed && 'bg-accent-soft text-accent-strong dark:text-accent',
@@ -105,6 +109,7 @@ export function TreeControls(props: TreeControlsProps) {
         </ControlButton>
         <ControlButton
           label={m.tree_me()}
+          tour="tree-me"
           onClick={props.onLocateSelf}
           disabled={!props.canLocateSelf}
         >

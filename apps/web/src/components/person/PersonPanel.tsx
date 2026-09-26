@@ -3,7 +3,8 @@ import * as Tabs from '@radix-ui/react-tabs';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Camera, Check, MapPin, MessageSquareQuote, Pencil, Trash2, X } from 'lucide-react';
 import { motion } from 'motion/react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useTour } from '@/components/tour/TourProvider';
 import { Button } from '@/components/ui/button';
 import { EmptyNote } from '@/components/ui/card';
 import { useConfirm } from '@/components/ui/confirm';
@@ -54,12 +55,22 @@ export interface PersonPanelProps {
 
 export function PersonPanel(props: PersonPanelProps) {
   const { personId, compact, onClose } = props;
+  // 案内の最中に開いたときは、スマホのシートで画面をふさがない（案内のカードを押せるように）。
+  // ふさぐかどうかは開くときに決め、閉じるまで変えない（開いたまま変えると、シートが壊れる）。
+  const tour = useTour();
+  const modal = useRef(true);
+  if (!personId) modal.current = !tour.active;
+  // 案内がナビを指したら閉じる（スマホでは、このページが下のナビを隠すため）。
+  useEffect(() => {
+    if (tour.closePerson && personId) onClose();
+  }, [tour.closePerson, personId, onClose]);
   return (
     <Sheet
       open={!!personId}
       onOpenChange={(open) => !open && onClose()}
       title={m.profile_basic()}
       compact={compact}
+      modal={modal.current}
     >
       {personId && <PanelBody key={personId} {...props} personId={personId} />}
     </Sheet>
@@ -161,6 +172,7 @@ function PanelBody({
           className="flex min-h-0 flex-1 flex-col"
         >
           <Tabs.List
+            data-tour="person-tabs"
             className="no-scrollbar sticky top-0 z-10 flex gap-1 overflow-x-auto border-b border-line bg-surface/90 px-3 backdrop-blur-md"
             aria-label={display}
           >

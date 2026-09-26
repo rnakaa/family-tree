@@ -11,12 +11,30 @@ export interface SheetProps {
   /** スマホでは下から出るシート、PCでは右側のパネル（要件 6章）。 */
   compact: boolean;
   className?: string;
+  /**
+   * スマホのシートで、うしろの画面を暗くしてふさぐか（既定はふさぐ）。
+   * ふさがないときは暗くせず、うしろを押しても閉じない（案内のカードを押すときなど）。
+   */
+  modal?: boolean;
 }
 
-export function Sheet({ open, onOpenChange, title, children, compact, className }: SheetProps) {
+export function Sheet({
+  open,
+  onOpenChange,
+  title,
+  children,
+  compact,
+  className,
+  modal = true,
+}: SheetProps) {
   if (compact) {
     return (
-      <Drawer.Root open={open} onOpenChange={onOpenChange} shouldScaleBackground={false}>
+      <Drawer.Root
+        open={open}
+        onOpenChange={onOpenChange}
+        shouldScaleBackground={false}
+        modal={modal}
+      >
         <Drawer.Portal>
           <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[1px]" />
           <Drawer.Content

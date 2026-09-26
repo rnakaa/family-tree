@@ -169,7 +169,10 @@ export function MapPage() {
 
       {/* 左上：見出し・見え方・重ねるもの */}
       <div className="pointer-events-none absolute inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 flex max-h-[calc(100dvh-12rem)] flex-col gap-2 md:right-auto md:top-[5.25rem] md:max-h-[calc(100dvh-7rem)] md:w-[23rem]">
-        <section className="glass pointer-events-auto animate-rise-in rounded-[22px] p-4">
+        <section
+          className="glass pointer-events-auto animate-rise-in rounded-[22px] p-4"
+          data-tour="map-panel"
+        >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="eyebrow">{m.map_eyebrow()}</p>

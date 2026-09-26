@@ -89,7 +89,10 @@ export function VerticalTimeline({
           return (
             <li key={year} id={`year-${year}`} data-year={year} className="relative scroll-mt-28">
               {chapter && (
-                <div className="reveal relative mb-4 mt-10 flex items-end gap-4 first:mt-0 sm:pl-[8.5rem]">
+                <div
+                  className="reveal relative mb-4 mt-10 flex items-end gap-4 first:mt-0 sm:pl-[8.5rem]"
+                  data-tour="timeline-era"
+                >
                   <p className="serif text-[2.75rem] leading-none text-ink md:text-[3.5rem]">
                     {chapter.label}
                   </p>

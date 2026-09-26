@@ -15,6 +15,7 @@ import { healthRoutes } from './routes/health.js';
 import { invitationRoutes } from './routes/invitations.js';
 import { kinshipRoutes } from './routes/kinship.js';
 import { meRoutes } from './routes/me.js';
+import { onboardingRoutes } from './routes/onboarding.js';
 import { personRoutes } from './routes/persons.js';
 import { photoRoutes } from './routes/photos.js';
 import { plazaRoutes } from './routes/plaza.js';
@@ -87,6 +88,7 @@ export function createApp() {
   guarded.route('/', adminRoutes);
   guarded.route('/', eventRoutes);
   guarded.route('/', plazaRoutes);
+  guarded.route('/', onboardingRoutes);
   app.route('/api/v1', guarded);
 
   app.notFound((c) =>

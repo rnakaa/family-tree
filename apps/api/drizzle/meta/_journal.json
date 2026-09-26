@@ -36,6 +36,13 @@
       "when": 1790355698638,
       "tag": "0004_youthful_ronan",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1790391764206,
+      "tag": "0005_nifty_thor",
+      "breakpoints": true
     }
   ]
 }

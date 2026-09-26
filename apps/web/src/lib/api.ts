@@ -245,6 +245,14 @@ export type TimelineKind =
   | 'certification'
   | 'other';
 
+/** 案内ツアーの進み具合（rnakaa/family-tree#18）。 */
+export interface TourProgress {
+  version: number;
+  step: string | null;
+  completedAt: string | null;
+  dismissedAt: string | null;
+}
+
 export interface TimelineEvent {
   id: string;
   kind: TimelineKind;
@@ -293,6 +301,19 @@ type DateInput = {
 
 export const api = {
   me: () => request<SessionUser>('/me'),
+  onboarding: () => request<{ tours: Record<string, TourProgress> }>('/me/onboarding'),
+  updateOnboarding: (
+    tourId: string,
+    input: {
+      version: number;
+      step?: string | null;
+      status: 'active' | 'completed' | 'dismissed' | 'reset';
+    },
+  ) =>
+    request<TourProgress & { tourId: string }>(`/me/onboarding/${tourId}`, {
+      method: 'PUT',
+      body: json(input),
+    }),
   updateMe: (input: UpdateMeInput) =>
     request<SessionUser>('/me', { method: 'PATCH', body: json(input) }),
   sessions: () =>

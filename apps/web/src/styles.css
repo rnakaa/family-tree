@@ -788,3 +788,29 @@
     display: none;
   }
 }
+
+/* 案内ツアー（#18）：目印のまわりの光る縁。ゆっくり息をするように明るくなる。 */
+.tour-hole {
+  box-shadow:
+    0 0 0 2px var(--color-surface),
+    0 0 0 5px color-mix(in oklab, var(--color-accent) 70%, transparent);
+  animation: tour-breathe 2.2s ease-in-out infinite;
+}
+@keyframes tour-breathe {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 2px var(--color-surface),
+      0 0 0 5px color-mix(in oklab, var(--color-accent) 70%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px var(--color-surface),
+      0 0 0 9px color-mix(in oklab, var(--color-accent) 35%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-hole {
+    animation: none;
+  }
+}

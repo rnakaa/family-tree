@@ -86,6 +86,7 @@ export function EmoteBar({
           onClick={() => setOpen((value) => !value)}
           aria-expanded={open}
           aria-label={m.plaza_emotes()}
+          data-tour="plaza-emotes"
           className={cn(
             'grid size-12 place-items-center rounded-full shadow-float transition-transform active:scale-95 [&_svg]:size-5',
             open ? 'bg-ink text-paper' : 'glass text-ink',

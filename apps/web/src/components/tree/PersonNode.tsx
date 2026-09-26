@@ -45,6 +45,8 @@ export const PersonNode = memo(function PersonNode({ data }: { data: PersonNodeD
       <div
         className="flex items-center justify-center transition-opacity duration-200"
         style={{ width: NODE_WIDTH, height: ICON, opacity: dimmed ? 0.2 : 1 }}
+        data-person-id={person.id}
+        data-ghost={isGhost ? 'true' : undefined}
         role="img"
         aria-label={name}
       >
@@ -69,6 +71,8 @@ export const PersonNode = memo(function PersonNode({ data }: { data: PersonNodeD
     <div
       className="group relative flex flex-col items-center transition-opacity duration-300"
       style={{ width: NODE_WIDTH, opacity: dimmed ? 0.22 : 1 }}
+      data-person-id={person.id}
+      data-ghost={isGhost ? 'true' : undefined}
       title={years ? `${name}  ${years}` : name}
     >
       <Handle type="target" position={Position.Top} className={hidden} isConnectable={false} />

@@ -68,6 +68,7 @@ export function NavBar() {
                 to={tab.to}
                 search={tab.to === '/' ? { person: undefined } : undefined}
                 aria-current={active ? 'page' : undefined}
+                data-tour={tourName(tab.to)}
                 className={cn(
                   'relative flex min-h-10 items-center gap-2 rounded-[12px] px-3.5 text-sm transition-colors [&_svg]:size-4',
                   active ? 'text-ink' : 'text-muted hover:text-ink',
@@ -98,6 +99,7 @@ export function NavBar() {
             type="button"
             onClick={palette.open}
             aria-label={m.search()}
+            data-tour="search"
             className="flex min-h-10 items-center gap-2.5 rounded-[12px] pl-3 pr-2 text-sm text-muted transition-colors hover:bg-sunken/70 hover:text-ink"
           >
             <Search className="size-4" aria-hidden />
@@ -111,6 +113,7 @@ export function NavBar() {
             <Link
               to="/settings"
               aria-label={m.settings()}
+              data-tour="nav-settings"
               className={cn(
                 'grid size-10 place-items-center rounded-[12px] transition-colors hover:bg-sunken/70',
                 path.startsWith('/settings') ? 'bg-surface text-ink shadow-xs' : 'text-muted',
@@ -135,6 +138,7 @@ export function NavBar() {
           type="button"
           onClick={palette.open}
           aria-label={m.search()}
+          data-tour="search"
           className="flex flex-col items-center justify-center gap-0.5 py-1.5 text-muted"
         >
           <span className="grid size-9 place-items-center rounded-full bg-ink text-paper shadow-soft">
@@ -162,6 +166,7 @@ function MobileTab({
       to={tab.to}
       search={tab.to === '/' ? { person: undefined } : undefined}
       aria-current={active ? 'page' : undefined}
+      data-tour={tourName(tab.to)}
       className={cn(
         'relative flex flex-col items-center justify-center gap-0.5 rounded-[16px] py-1.5 text-[0.6875rem] transition-colors [&_svg]:size-5',
         active ? 'text-ink' : 'text-muted',
@@ -181,4 +186,16 @@ function MobileTab({
       <span className="relative font-medium">{tab.label()}</span>
     </Link>
   );
+}
+
+/** 案内ツアー（#18）の目印の名前。PCの上のナビと、スマホの下のナビで同じ名前を付ける。 */
+function tourName(to: string): string {
+  const names: Record<string, string> = {
+    '/': 'nav-tree',
+    '/timeline': 'nav-timeline',
+    '/map': 'nav-map',
+    '/plaza': 'nav-plaza',
+    '/settings': 'nav-settings',
+  };
+  return names[to] ?? '';
 }

@@ -63,6 +63,7 @@ export function BubbleEditor({
         }}
         aria-expanded={open}
         aria-label={m.plaza_bubble_edit()}
+        data-tour="plaza-bubble"
         className={cn(
           'grid size-12 place-items-center rounded-full shadow-float transition-transform active:scale-95 [&_svg]:size-5',
           open ? 'bg-ink text-paper' : 'glass text-ink',

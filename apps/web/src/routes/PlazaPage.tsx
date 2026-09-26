@@ -291,6 +291,7 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
     <div
       className="plaza-page fixed inset-0 overflow-hidden"
       data-plaza-status={status}
+      data-avatar={avatar.data ? (avatar.data.saved ? 'saved' : 'none') : 'loading'}
       style={{ '--plaza-panel-bottom': `${panelBottom}px` } as CSSProperties}
     >
       <PlazaScene
@@ -360,6 +361,7 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
                 type="button"
                 onClick={() => setPanel((value) => (value === 'people' ? null : 'people'))}
                 aria-expanded={panel === 'people'}
+                data-tour="plaza-people"
                 className="flex items-center gap-2 whitespace-nowrap rounded-full px-2 py-1 text-xs text-muted transition-colors hover:bg-sunken/70 hover:text-ink"
               >
                 <span className="flex -space-x-1.5" aria-hidden>
@@ -378,6 +380,7 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
                 type="button"
                 onClick={() => setPanel((value) => (value === 'places' ? null : 'places'))}
                 aria-expanded={panel === 'places'}
+                data-tour="plaza-places"
                 className="flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-1 text-xs text-muted transition-colors hover:bg-sunken/70 hover:text-ink"
               >
                 <Gamepad2 className="size-3.5" aria-hidden />
@@ -387,6 +390,7 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
                 type="button"
                 onClick={() => setGiftOpen(true)}
                 data-testid="gift-button"
+                data-tour="plaza-gift"
                 className="flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-1 text-xs text-muted transition-colors hover:bg-sunken/70 hover:text-ink"
               >
                 <Gift className="size-3.5" aria-hidden />
@@ -394,6 +398,7 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
               </button>
               <Link
                 to="/plaza/avatar"
+                data-tour="plaza-avatar"
                 className="flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-1 text-xs text-muted transition-colors hover:bg-sunken/70 hover:text-ink"
               >
                 <Shirt className="size-3.5" aria-hidden />
@@ -434,7 +439,10 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
             </div>
           )}
           {panel === 'places' && (
-            <ul className="mt-3 flex flex-col gap-0.5 border-t border-line pt-2">
+            <ul
+              className="mt-3 flex flex-col gap-0.5 border-t border-line pt-2"
+              data-tour="plaza-places-list"
+            >
               {portals.map((spec) => (
                 <li key={spec.id}>
                   <button
@@ -520,7 +528,10 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
 
       {showPrompt && !asking && (
         <div className="pointer-events-none absolute inset-x-0 top-[calc(var(--plaza-panel-bottom)+0.75rem)] z-30 flex justify-center px-4 md:top-[5.25rem]">
-          <div className="glass pointer-events-auto w-full max-w-sm animate-rise-in rounded-[24px] p-5 text-center">
+          <div
+            className="glass pointer-events-auto w-full max-w-sm animate-rise-in rounded-[24px] p-5 text-center"
+            data-tour-block
+          >
             <p className="serif text-xl text-ink">{m.plaza_avatar_prompt_title()}</p>
             <p className="mt-2 text-sm leading-relaxed text-muted">{m.plaza_avatar_prompt()}</p>
             <div className="mt-4 flex justify-center gap-2">
@@ -551,6 +562,7 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
             role="alertdialog"
             aria-label={m.gift_waiting()}
             data-testid="gift-waiting"
+            data-tour-block
             className="glass pointer-events-auto flex w-full max-w-sm animate-rise-in items-center gap-3 rounded-[22px] p-3 pl-4"
           >
             <span className="grid size-10 shrink-0 animate-bounce-once place-items-center rounded-full bg-accent-soft text-accent">

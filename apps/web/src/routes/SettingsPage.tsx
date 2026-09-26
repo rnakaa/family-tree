@@ -3,6 +3,7 @@ import { roleAtLeast } from '@family-tree/shared/pure';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Check,
+  Compass,
   Copy,
   Database,
   Download,
@@ -23,6 +24,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { PersonPicker } from '@/components/PersonPicker';
 import { PageShell } from '@/components/shell/PageShell';
+import { useTour } from '@/components/tour/TourProvider';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select } from '@/components/ui/field';
 import { Badge, SegmentedControl, Skeleton, Spinner, Toggle } from '@/components/ui/misc';
@@ -146,6 +148,7 @@ export function SettingsPage({ me }: { me: SessionUser }) {
   const queryClient = useQueryClient();
   const [settings, update] = useDisplaySettings();
   const locale = getLocale();
+  const tour = useTour();
   const isAdmin = roleAtLeast(me.role, 'admin');
   const isOwner = me.role === 'owner';
 
@@ -231,6 +234,17 @@ export function SettingsPage({ me }: { me: SessionUser }) {
             </Row>
             <Row label={m.settings_language()}>
               <LanguagePicker />
+            </Row>
+            <Row label={m.settings_tour()} description={m.settings_tour_hint()}>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" onClick={() => tour.restart('welcome')}>
+                  <Compass className="size-4" aria-hidden />
+                  {m.settings_tour_again()}
+                </Button>
+                <Button size="sm" variant="quiet" onClick={() => tour.restart('plaza')}>
+                  {m.settings_tour_plaza_again()}
+                </Button>
+              </div>
             </Row>
             <div className="px-5 py-3">
               <Toggle

@@ -1,5 +1,6 @@
 import type { SessionUser } from '@family-tree/shared';
 import type { ReactNode } from 'react';
+import { TourProvider } from '@/components/tour/TourProvider';
 import { CommandPaletteProvider } from './CommandPalette';
 import { NavBar } from './NavBar';
 
@@ -7,8 +8,10 @@ import { NavBar } from './NavBar';
 export function AppShell({ me, children }: { me: SessionUser; children: ReactNode }) {
   return (
     <CommandPaletteProvider me={me}>
-      <NavBar />
-      {children}
+      <TourProvider me={me}>
+        <NavBar />
+        {children}
+      </TourProvider>
     </CommandPaletteProvider>
   );
 }
