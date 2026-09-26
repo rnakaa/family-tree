@@ -56,6 +56,7 @@ async function rewardedToday(
  * 宝箱を開ける。コイン・めずらしい・レア・エピックが、決めた確率で出る（economy.ts の prizeOdds）。
  * 服は、そのレア度の（期間限定でない）服のうち、まだ持っていないものから選ぶ。
  * 全部持っていたら、その品の値段の2割のコインに替える（値段のない品は、めやすの値段で）。
+ * コインが出たときの額は、宝箱ごとに決める（ふだんはトロッコの宝箱、釣りの宝箱は多め）。
  */
 export async function openChest(
   db: Database,
@@ -63,6 +64,7 @@ export async function openChest(
   key: string,
   random: () => number = Math.random,
   now: Date = new Date(),
+  coins: { min: number; max: number } = prizeCoins,
 ): Promise<ChestPrize> {
   const kind = pickPrize(random);
   if (kind === 'special') {
@@ -73,7 +75,7 @@ export async function openChest(
     return { item: choice.id, coins: 0, duplicate: false };
   }
   if (kind === 'coins') {
-    const change = await grantCoins(db, userId, amountIn(prizeCoins, random), 'prize', {
+    const change = await grantCoins(db, userId, amountIn(coins, random), 'prize', {
       key,
       capGroup: 'game',
       now,

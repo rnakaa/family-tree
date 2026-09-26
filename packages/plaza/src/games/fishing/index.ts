@@ -1,0 +1,9 @@
+/**
+ * 釣り（rnakaa/family-tree#33・#34）。
+ * - species.ts：魚の表（と、はずれ・宝箱）
+ * - sea.ts：場所の分け方・海の底・時間帯と季節・どの魚が出るか
+ * - pond.ts：釣り場の1回ぶん（サーバーが進める）
+ */
+export * from './pond.js';
+export * from './sea.js';
+export * from './species.js';

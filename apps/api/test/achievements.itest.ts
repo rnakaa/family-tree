@@ -18,7 +18,7 @@ import {
   syncCollection,
 } from '../src/services/achievements.js';
 import { grantCoins, spendCoins, walletSummary } from '../src/services/coins.js';
-import { keepCatch, recordCatch } from '../src/services/fishing.js';
+import { keepCatch, recordCatch, treasureLeft } from '../src/services/fishing.js';
 import { grantItem } from '../src/services/inventory.js';
 
 /**
@@ -331,20 +331,21 @@ describe('実績の一覧と名札の飾り（#29）', () => {
   });
 });
 
-describe('釣った魚の記録（#33）', () => {
+describe('釣った魚の記録（#33・#34）', () => {
   it('初めて釣った種類ならコインが入り、同じ種類の2匹目からは入らない。実績も数える', async () => {
     const who = await account();
     const db = getDb();
     const claim = {
       userId: who.id,
-      species: 'flounder',
+      species: 'flatfish',
+      kind: 'fish' as const,
       rarity: 'uncommon' as const,
       length: 45,
       weight: 1093,
       at: Date.now(),
     };
     const first = await recordCatch(db, claim);
-    expect(first).toMatchObject({ first: true, coins: 25 });
+    expect(first).toMatchObject({ first: true, coins: 25, prize: null });
     const second = await recordCatch(db, { ...claim, length: 52 });
     expect(second).toMatchObject({ first: false, coins: 0 });
     expect(await stat(who.id, 'fish_caught')).toBe(2);
@@ -363,5 +364,80 @@ describe('釣った魚の記録（#33）', () => {
       .where(eq(schema.plazaCatches.userId, who.id));
     expect(rows.find((row) => row.id === first.id)?.kept).toBeNull();
     expect(rows.find((row) => row.id === second.id)?.kept).toBe(true);
+  });
+
+  it('はずれは記録するだけで、コインも図鑑もない。長靴は、ひみつの実績になる', async () => {
+    const who = await account();
+    const db = getDb();
+    const boot = await recordCatch(db, {
+      userId: who.id,
+      species: 'boot',
+      kind: 'junk',
+      rarity: 'common',
+      length: 28,
+      weight: 768,
+      at: Date.now(),
+    });
+    expect(boot).toMatchObject({ coins: 0, record: false, prize: null });
+    expect(await stat(who.id, 'fish_caught')).toBe(0);
+    expect(await stat(who.id, 'dex')).toBe(0);
+    expect(await stat(who.id, 'boots')).toBe(1);
+    expect(await tiers(who.id, 'boot')).toEqual(['bronze']);
+  });
+
+  it('宝箱は、1日1個まで開けられる（2個目は空っぽ）', async () => {
+    const who = await account();
+    const db = getDb();
+    const chest = {
+      userId: who.id,
+      species: 'treasure-chest',
+      kind: 'treasure' as const,
+      rarity: 'rare' as const,
+      length: 40,
+      weight: 3200,
+      at: Date.now(),
+    };
+    expect(await treasureLeft(db, who.id)).toBe(true);
+    const opened = await recordCatch(db, chest);
+    expect(opened.prize).not.toBeNull();
+    expect(await treasureLeft(db, who.id)).toBe(false);
+    const empty = await recordCatch(db, chest);
+    expect(empty.prize).toBeNull();
+  });
+
+  it('家族の記録：その種類で、家族のだれよりも大きい魚を釣ると記録になり、図鑑に名前が出る', async () => {
+    const db = getDb();
+    const alice = await account();
+    const bob = await account();
+    // ほかのテストと混ざらない種類で確かめる。
+    const species = `test-fish-${randomUUID().slice(0, 8)}`;
+    const claim = (userId: string, length: number) => ({
+      userId,
+      species,
+      kind: 'fish' as const,
+      rarity: 'common' as const,
+      length,
+      weight: length * 10,
+      at: Date.now(),
+    });
+    expect((await recordCatch(db, claim(alice.id, 40))).record).toBe(true);
+    expect((await recordCatch(db, claim(bob.id, 35))).record).toBe(false);
+    expect((await recordCatch(db, claim(bob.id, 50))).record).toBe(true);
+    expect((await recordCatch(db, claim(bob.id, 20))).record).toBe(false);
+
+    const response = await api('/plaza/fishing/dex', bob);
+    expect(response.status).toBe(200);
+    const dex = (await response.json()) as {
+      mine: { species: string; count: number; biggest: { length: number } }[];
+      records: { species: string; length: number; userId: string; name: string }[];
+    };
+    expect(dex.mine.find((entry) => entry.species === species)).toMatchObject({
+      count: 3,
+      biggest: { length: 50 },
+    });
+    expect(dex.records.find((entry) => entry.species === species)).toMatchObject({
+      length: 50,
+      userId: bob.id,
+    });
   });
 });

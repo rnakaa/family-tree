@@ -24,6 +24,7 @@ import { claimDaily, dailyStatus } from '../services/daily.js';
 import { plazaDecor } from '../services/decor.js';
 import { economyConfig } from '../services/economy-config.js';
 import { applySpecial, cancelEffect, upcomingEffects } from '../services/effects.js';
+import { fishingDex } from '../services/fishing.js';
 import { inventory, loadout, ownedItems, setLoadout } from '../services/inventory.js';
 import { listNotices, markGiftNoticeRead, markRead, notify } from '../services/notices.js';
 import { loadAvatar, saveAvatar } from '../services/plaza.js';
@@ -384,6 +385,18 @@ doc({
 plazaRoutes.get('/plaza/achievements', async (c) => {
   const user = currentUser(c);
   return c.json(await achievementStatus(getDb(), user.id));
+});
+
+doc({
+  method: 'get',
+  path: '/api/v1/plaza/fishing/dex',
+  summary:
+    '釣りの図鑑（#34）：自分が釣った種類（数・いちばん大きいもの・初めて釣った日）と、家族の記録（種類ごとにいちばん大きい魚と、釣った人）',
+  tags: ['plaza'],
+});
+plazaRoutes.get('/plaza/fishing/dex', async (c) => {
+  const user = currentUser(c);
+  return c.json(await fishingDex(getDb(), user.id));
 });
 
 const profileInput = z.object({

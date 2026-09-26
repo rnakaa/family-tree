@@ -1,11 +1,20 @@
-import type { ItemText } from '../catalog/index.js';
-import type { FishRarity } from '../economy.js';
+import type { ChestPrize, FishRarity } from '../../economy.js';
+import { pickSpecies, seabedDepth, seaClock, sizeOf } from './sea.js';
+import {
+  type BaitId,
+  type CatchKind,
+  type FishSpecies,
+  fishSpeciesById,
+  fishWeight,
+  kindOf,
+} from './species.js';
 
 /**
- * 釣り（rnakaa/family-tree#33）。横から見た海の中で、エサを動かして魚を釣る。
+ * 釣り（rnakaa/family-tree#33・#34）。横から見た海の中で、エサを動かして魚を釣る。
  *
  * 流れ：ねらう → 投げる → 沈む → さがす（エサを動かす） → つつく → 食いつく（アワセ） →
  * ひっぱり合い（連打で巻く） → 釣れた / にげられた / エサだけ取られた
+ * 海の底に落ちている物（長靴・空き缶・流木、まれに宝箱）は、エサを引きずると引っかかる。
  *
  * どの魚がいつ食いつくか、釣れたかどうかは、サーバーがこの計算で決める（コインや実績がからむため）。
  * 画面は、投げる力・エサを動かす向き・アワセ・巻いた回数だけを送る。
@@ -21,20 +30,32 @@ export const FISHING = {
   hookGraceMs: 200,
   /** 数える巻きの回数は、1秒にこれまで（自動でクリックする道具を防ぐ）。 */
   maxClicksPerSecond: 12,
-  /** 1回巻くと進む量（ひっぱり合いは 0〜1。1で釣れる）。 */
+  /** 1回巻くと進む量（ひっぱり合いは 0〜1。1で釣れる）。大きい魚ほど少なくなる。 */
   clickGain: 0.045,
   /** ひっぱり合いの始まりの位置。 */
   fightStart: 0.3,
-  /** ひっぱり合いの時間の上限。これを過ぎたら、にげられる。 */
+  /** ひっぱり合いの時間の上限。大きい魚ほど長い（1cm ごとに少し、いちばん長くて +20秒）。 */
   fightMs: 25_000,
+  fightMsPerCm: 80,
+  fightMsExtra: 20_000,
   /** エサだけ取られたあと、次に投げられるまで。 */
   restMs: 1500,
-  /** 水の中にいる魚の数（エサのまわり）。 */
-  fishCount: 6,
+  /** 水の中にいる魚の数（エサのまわり。群れのぶん、少しはみ出すことがある）。 */
+  fishCount: 8,
   /** 魚がエサに気づいてから、つつき始めるまでの近さ（m）。 */
   nibbleRange: 0.45,
   /** 岸の近く（これより手前）にエサを戻したら、投げ直せる。 */
   reelInX: 0.6,
+  /** 魚のかわりに、海の底に物が落ちている確率。宝箱（1日1個まで）は、そのうちの一部。 */
+  junkChance: 0.05,
+  treasureShare: 0.15,
+  /** エサが、これより近くを通ると、海の底の物に引っかかる（m）。 */
+  snagRange: 0.35,
+  /** 速い魚は、ときどき急に走る（1秒あたり、速さが 1m/秒を超えたぶんに比例）。 */
+  runChance: 0.35,
+  runMs: 900,
+  /** 走っているあいだの、引く力の倍率。 */
+  runPull: 3,
 } as const;
 
 /** 道具の強さ（#35 で、お店で買える道具が増える）。 */
@@ -60,139 +81,64 @@ export const starterGear: FishingGear = {
   sinkSpeed: 1.2,
 };
 
-export interface FishSpecies {
-  id: string;
-  name: ItemText;
-  rarity: FishRarity;
-  /** すむ深さ（m）と、岸からの距離（m）。 */
-  depth: readonly [number, number];
-  distance: readonly [number, number];
-  /** 大きさ（cm）。 */
-  length: readonly [number, number];
-  /** 泳ぐ速さ（m/秒）。 */
-  speed: number;
-  /** ひっぱり合いで引きかえす強さ（1秒に戻す量）。 */
-  strength: number;
-  /** エサに気づく距離（m）。 */
-  sight: number;
-  /** 重さの係数（重さ g = 係数 × 長さ cm の3乗）。 */
-  weight: number;
-  color: string;
-  /** 画面での形（ふつうの魚・平たい魚・タコ）。なければ、ふつうの魚。 */
-  shape?: 'fish' | 'flat' | 'octopus';
-}
-
-const t = (ja: string, en: string, ru: string): ItemText => ({ ja, en, ru });
-
-/**
- * 魚の種類。いまは仮の数種類（#34 で、図鑑とともに増やす）。
- * 浅い所や近い所は小物、深い所や遠い所はレア。
- */
-export const fishSpecies: FishSpecies[] = [
-  {
-    id: 'goby',
-    name: t('ハゼ', 'Goby', 'Бычок'),
-    rarity: 'common',
-    depth: [0.5, 4],
-    distance: [0, 7],
-    length: [7, 16],
-    speed: 0.6,
-    strength: 0.04,
-    sight: 2.2,
-    weight: 0.011,
-    color: '#b8a27a',
-  },
-  {
-    id: 'horse-mackerel',
-    name: t('アジ', 'Horse mackerel', 'Ставрида'),
-    rarity: 'common',
-    depth: [1, 6],
-    distance: [3, 14],
-    length: [14, 32],
-    speed: 1.1,
-    strength: 0.06,
-    sight: 2.6,
-    weight: 0.009,
-    color: '#8fb4c8',
-  },
-  {
-    id: 'flounder',
-    name: t('ヒラメ', 'Flounder', 'Камбала'),
-    rarity: 'uncommon',
-    depth: [4, 9],
-    distance: [5, 14],
-    length: [30, 70],
-    speed: 0.5,
-    strength: 0.08,
-    sight: 2,
-    weight: 0.012,
-    color: '#9a8466',
-    shape: 'flat',
-  },
-  {
-    id: 'octopus',
-    name: t('タコ', 'Octopus', 'Осьминог'),
-    rarity: 'uncommon',
-    depth: [3, 8],
-    distance: [2, 10],
-    length: [30, 60],
-    speed: 0.45,
-    strength: 0.1,
-    sight: 1.8,
-    weight: 0.01,
-    color: '#c46b5a',
-    shape: 'octopus',
-  },
-  {
-    id: 'sea-bream',
-    name: t('マダイ', 'Red sea bream', 'Морской карась'),
-    rarity: 'rare',
-    depth: [5, 12],
-    distance: [8, 14],
-    length: [30, 80],
-    speed: 0.9,
-    strength: 0.12,
-    sight: 2.4,
-    weight: 0.016,
-    color: '#e0707a',
-  },
-];
-
-const speciesById = new Map(fishSpecies.map((species) => [species.id, species]));
-
-export function fishSpeciesById(id: string): FishSpecies | undefined {
-  return speciesById.get(id);
-}
-
-/** レア度ごとの出やすさ。 */
-const rarityWeight: Record<FishRarity, number> = {
-  common: 60,
-  uncommon: 25,
-  rare: 10,
-  epic: 4,
-  legendary: 1,
-};
-
-/** 海の底の深さ（m）。岸の近くは浅く、遠くほど深い。ところどころ、ゆるやかに波打つ。 */
-export function seabedDepth(x: number): number {
-  const d = Math.max(0, x);
-  return Math.min(16, 1.5 + d * 0.62 + Math.sin(d * 0.8) * 0.35 + Math.sin(d * 2.3 + 1) * 0.12);
-}
-
-/** 長さ（cm）から重さ（g）。 */
-export function fishWeight(species: FishSpecies, length: number): number {
-  return Math.round(species.weight * length ** 3);
-}
-
 /** 投げた力（0〜1）から、エサが落ちる場所（岸からの距離 m）。画面の「落ちる場所」のしるしにも使う。 */
 export function castLanding(gear: FishingGear, power: number): number {
   return FISHING.reelInX + 0.4 + clamp(power, 0, 1) * (gear.castDistance - 1);
 }
 
-/** 1回巻いたときに進む量。道具が強いほど、魚が大きいほど（重いほど）変わる。 */
-export function reelGain(gear: FishingGear, species: FishSpecies, length: number): number {
-  const heft = 1 + Math.max(0, length - species.length[0]) / 100;
-  return (FISHING.clickGain * gear.clickPower) / heft;
+/** 1回巻いたときに進む量。道具が強いほど多く、魚が大きいほど（種類をまたいで、長さで）少ない。 */
+export function reelGain(gear: FishingGear, _species: FishSpecies, length: number): number {
+  return (FISHING.clickGain * gear.clickPower) / (1 + length / 80);
+}
+
+/** ひっぱり合いの時間の上限（ms）。 */
+export function fightLimit(length: number): number {
+  return FISHING.fightMs + Math.min(FISHING.fightMsExtra, length * FISHING.fightMsPerCm);
+}
+
+/** 1秒あたりに急に走る見込み。速い魚ほど多い（1m/秒より遅い魚は走らない）。 */
+export function runRate(species: FishSpecies): number {
+  return Math.max(0, species.speed - 1) * FISHING.runChance;
+}
+
+/**
+ * ひっぱり合いで魚が引きかえす力（1秒あたり）。同じ種類なら大きい個体ほど強く、
+ * 粘りのない魚は、終わりに近づくほど疲れて弱る。
+ */
+export function pullOf(species: FishSpecies, length: number, elapsed: number): number {
+  const [min, max] = species.length;
+  const size = max > min ? (length - min) / (max - min) : 0;
+  const left = Math.max(0, 1 - elapsed / fightLimit(length));
+  const tired = species.stamina + (1 - species.stamina) * left;
+  return species.strength * (0.8 + 0.4 * size) * tired;
+}
+
+/** ひっぱり合いのいま。 */
+export interface Fight {
+  /** 0〜1。1で釣れる、0でにげられる。 */
+  progress: number;
+  /** 始まってからの時間（ms）。 */
+  elapsed: number;
+  /** 走っているあいだは、その終わり（elapsed の ms）。 */
+  runUntil: number;
+}
+
+/** 魚が引きかえす（dt ms ぶん）。速い魚は、ときどき急に走る。引いた力を返す。 */
+export function pullBack(
+  fight: Fight,
+  species: FishSpecies,
+  length: number,
+  dt: number,
+  random: () => number,
+): number {
+  fight.elapsed += dt;
+  if (fight.elapsed >= fight.runUntil && random() < (dt / 1000) * runRate(species)) {
+    fight.runUntil = fight.elapsed + FISHING.runMs;
+  }
+  const running = fight.elapsed < fight.runUntil;
+  const pull = pullOf(species, length, fight.elapsed) * (running ? FISHING.runPull : 1);
+  fight.progress -= (pull * dt) / 1000;
+  return pull;
 }
 
 export type FishingPhase =
@@ -208,6 +154,8 @@ export type FishingPhase =
 
 export interface FishCatch {
   species: string;
+  /** 魚・はずれ・宝箱。 */
+  kind: CatchKind;
   /** cm */
   length: number;
   /** g */
@@ -221,6 +169,19 @@ export interface FishCatch {
   coins: number;
   /** とっておくか（#37）。選ぶまでは null。 */
   kept: boolean | null;
+  /** 家族の記録（その種類でいちばん大きい）になった。 */
+  record: boolean;
+  /** 宝箱の中身（宝箱のときだけ。その日の数を過ぎていたら空っぽで null）。 */
+  prize: ChestPrize | null;
+}
+
+/** サーバーが記録したあとで、釣果に足すもの。 */
+export interface CatchResult {
+  id: string;
+  first: boolean;
+  coins: number;
+  record?: boolean;
+  prize?: ChestPrize | null;
 }
 
 export interface Angler {
@@ -228,10 +189,16 @@ export interface Angler {
   phase: FishingPhase;
   /** エサの場所（投げる前は null）。 */
   bait: { x: number; y: number } | null;
+  /** 付けているエサの種類（#35）。 */
+  baitType: BaitId;
   /** いまの場面が始まった時刻（サーバーの時計）。 */
   phaseAt: number;
   /** ひっぱり合いの進み具合（0〜1）。 */
   progress: number;
+  /** ひっぱり合いの終わり（サーバーの時計。これを過ぎたら、にげられる）。 */
+  fightEndsAt: number | null;
+  /** 魚が急に走って、強く引いている。 */
+  running: boolean;
   /** かかっている（食いついている）魚。 */
   fish: number | null;
   catch: FishCatch | null;
@@ -247,6 +214,8 @@ export interface Fish {
   /** cm */
   length: number;
   mode: 'roam' | 'approach' | 'nibble' | 'bite' | 'hooked' | 'flee';
+  /** 群れの印（同じ群れの魚は、いっしょに泳ぐ）。 */
+  school: number | null;
 }
 
 export interface FishingState {
@@ -268,9 +237,16 @@ function clamp(value: unknown, min: number, max: number): number {
   return Math.min(max, Math.max(min, number));
 }
 
+/** はずれの出やすさ（長靴・空き缶・流木）。 */
+const junkOdds: [string, number][] = [
+  ['boot', 45],
+  ['can', 35],
+  ['driftwood', 20],
+];
+
 /**
  * 釣り場の1回ぶん（部屋に1つ）。サーバーが tick() で進め、act() で画面からの操作を受ける。
- * 画面も同じ関数で描く（魚の動きは届いた状態から補間する）。
+ * 画面は届いた状態から描く（魚の動きは補間する）。
  */
 export class FishingPond {
   private readonly anglers = new Map<string, Angler>();
@@ -279,11 +255,15 @@ export class FishingPond {
   private readonly clicks = new Map<string, number[]>();
   /** つつく回数の残りと、次につつく時刻（魚ごと）。 */
   private readonly nibbles = new Map<number, { left: number; next: number }>();
+  /** ひっぱり合い（人ごと）。 */
+  private readonly fights = new Map<string, Fight>();
   private fish: Fish[] = [];
   private nextFishId = 1;
+  private nextSchool = 1;
   private readonly gear: Record<string, FishingGear>;
   private readonly now: () => number;
   private readonly random: () => number;
+  private readonly treasure: ((userId: string) => boolean) | null;
   private lastTick: number;
   private dirty = true;
   /** 魚が釣れたとき（記録・コイン・実績）。記録が終わったら setCatch で知らせる。 */
@@ -296,9 +276,14 @@ export class FishingPond {
     now: () => number;
     random: () => number;
     gear?: (userId: string) => FishingGear;
+    /** 付けるエサ（なければミミズ）。 */
+    bait?: (userId: string) => BaitId;
+    /** その人は、今日まだ宝箱を見つけられるか（なければ、宝箱は出ない）。 */
+    treasure?: (userId: string) => boolean;
   }) {
     this.now = options.now;
     this.random = options.random;
+    this.treasure = options.treasure ?? null;
     this.lastTick = this.now();
     this.gear = Object.fromEntries(
       options.players.map((id) => [id, options.gear?.(id) ?? starterGear]),
@@ -308,8 +293,11 @@ export class FishingPond {
         id,
         phase: 'ready',
         bait: null,
+        baitType: options.bait?.(id) ?? 'worm',
         phaseAt: this.now(),
         progress: 0,
+        fightEndsAt: null,
+        running: false,
         fish: null,
         catch: null,
       });
@@ -323,10 +311,16 @@ export class FishingPond {
       anglers: [...this.anglers.values()].map((angler) => ({
         ...angler,
         bait: angler.bait ? { ...angler.bait } : null,
+        catch: angler.catch ? { ...angler.catch } : null,
       })),
       fish: this.fish.map((fish) => ({ ...fish })),
       gear: this.gear,
     };
+  }
+
+  /** いちばん遠くまで投げられる人の距離（魚が出る範囲）。 */
+  private get reach(): number {
+    return Math.max(...Object.values(this.gear).map((gear) => gear.castDistance));
   }
 
   private setPhase(angler: Angler, phase: FishingPhase): void {
@@ -362,9 +356,7 @@ export class FishingPond {
         if (angler.phase === 'bite') {
           const fish = this.fish.find((entry) => entry.id === angler.fish);
           if (!fish) return false;
-          fish.mode = 'hooked';
-          angler.progress = FISHING.fightStart;
-          this.setPhase(angler, 'fight');
+          this.hookOn(angler, fish);
           return true;
         }
         if (angler.phase === 'nibble') {
@@ -378,21 +370,26 @@ export class FishingPond {
         if (angler.phase !== 'fight') return false;
         const fish = this.fish.find((entry) => entry.id === angler.fish);
         const species = fish ? fishSpeciesById(fish.species) : undefined;
-        if (!fish || !species) return false;
+        const fight = this.fights.get(userId);
+        if (!fish || !species || !fight) return false;
         const accepted = this.acceptClicks(userId, Math.floor(clamp(action.count, 0, 100)));
         if (accepted === 0) return false;
-        angler.progress = Math.min(
+        fight.progress = Math.min(
           1,
-          angler.progress + accepted * reelGain(gear, species, fish.length),
+          fight.progress + accepted * reelGain(gear, species, fish.length),
         );
-        if (angler.progress >= 1) this.land(angler, fish, species);
+        angler.progress = fight.progress;
+        if (fight.progress >= 1) this.land(angler, fish, species);
         this.dirty = true;
         return true;
       }
       case 'decide': {
         const fishCatch = angler.catch;
         if (angler.phase !== 'caught' || !fishCatch?.id || fishCatch.kept !== null) return false;
-        fishCatch.kept = action.keep === true;
+        // とっておけるのは魚だけ。ウミガメなどは、はなすだけ。
+        if (fishCatch.kind !== 'fish') return false;
+        const releaseOnly = fishSpeciesById(fishCatch.species)?.releaseOnly === true;
+        fishCatch.kept = action.keep === true && !releaseOnly;
         this.onDecide?.(userId, fishCatch.id, fishCatch.kept);
         this.dirty = true;
         return true;
@@ -420,10 +417,30 @@ export class FishingPond {
     return accepted;
   }
 
+  /** 針にかかった（引っかかった）。ひっぱり合いを始める。 */
+  private hookOn(angler: Angler, fish: Fish): void {
+    fish.mode = 'hooked';
+    angler.fish = fish.id;
+    angler.progress = FISHING.fightStart;
+    angler.running = false;
+    angler.fightEndsAt = this.now() + fightLimit(fish.length);
+    this.fights.set(angler.id, { progress: FISHING.fightStart, elapsed: 0, runUntil: 0 });
+    this.setPhase(angler, 'fight');
+  }
+
+  /** ひっぱり合いが終わった（どちらでも）。 */
+  private endFight(angler: Angler): void {
+    this.fights.delete(angler.id);
+    angler.fish = null;
+    angler.running = false;
+    angler.fightEndsAt = null;
+  }
+
   /** 釣れた（記録はサーバーの係に任せる）。 */
   private land(angler: Angler, fish: Fish, species: FishSpecies): void {
     angler.catch = {
       species: species.id,
+      kind: kindOf(species),
       length: fish.length,
       weight: fishWeight(species, fish.length),
       rarity: species.rarity,
@@ -431,18 +448,27 @@ export class FishingPond {
       id: null,
       coins: 0,
       kept: null,
+      record: false,
+      prize: null,
     };
     this.fish = this.fish.filter((entry) => entry.id !== fish.id);
-    angler.fish = null;
+    this.endFight(angler);
     this.setPhase(angler, 'caught');
     this.onCatch?.(angler.id, angler.catch);
   }
 
   /** 記録が終わった釣果を、画面に届ける。 */
-  setCatch(userId: string, record: { id: string; first: boolean; coins: number }): void {
+  setCatch(userId: string, result: CatchResult): void {
     const angler = this.anglers.get(userId);
     if (!angler?.catch) return;
-    angler.catch = { ...angler.catch, ...record };
+    angler.catch = {
+      ...angler.catch,
+      id: result.id,
+      first: result.first,
+      coins: result.coins,
+      record: result.record ?? false,
+      prize: result.prize ?? null,
+    };
     this.dirty = true;
   }
 
@@ -478,15 +504,19 @@ export class FishingPond {
       // ひっぱり合い：魚が引きかえし、時間が過ぎたら、にげられる。
       const fish = this.fish.find((entry) => entry.id === angler.fish);
       const species = fish ? fishSpeciesById(fish.species) : undefined;
-      if (!fish || !species) {
+      const fight = this.fights.get(angler.id);
+      if (!fish || !species || !fight) {
+        this.endFight(angler);
         this.setPhase(angler, 'escaped');
         return;
       }
-      const pull = species.strength * (1 + Math.max(0, fish.length - species.length[0]) / 80);
-      angler.progress -= pull * dt;
-      if (angler.progress <= 0 || now - angler.phaseAt > FISHING.fightMs) {
-        fish.mode = 'flee';
-        angler.fish = null;
+      pullBack(fight, species, fish.length, dt * 1000, this.random);
+      angler.progress = Math.max(0, fight.progress);
+      angler.running = fight.elapsed < fight.runUntil;
+      if (fight.progress <= 0 || fight.elapsed > fightLimit(fish.length)) {
+        // 魚はにげ、海の底の物は、また底に沈む。
+        fish.mode = kindOf(species) === 'fish' ? 'flee' : 'roam';
+        this.endFight(angler);
         angler.progress = 0;
         this.setPhase(angler, 'escaped');
       }
@@ -532,11 +562,32 @@ export class FishingPond {
     ) {
       this.setPhase(angler, 'search');
     }
+    // 海の底の物に、エサが引っかかる。
+    if (angler.phase === 'sinking' || angler.phase === 'search') {
+      const snag = this.fish.find(
+        (fish) =>
+          !this.swims(fish) &&
+          fish.mode !== 'hooked' &&
+          Math.hypot(fish.x - bait.x, fish.y - bait.y) < FISHING.snagRange,
+      );
+      if (snag) {
+        const coming = this.fish.find((fish) => fish.id === angler.fish);
+        if (coming && coming.mode === 'approach') coming.mode = 'roam';
+        this.hookOn(angler, snag);
+        return;
+      }
+    }
     // 岸まで巻いて水面に出したら、投げ直せる。
     if (bait.x <= FISHING.reelInX && bait.y <= 0.2 && angler.phase === 'search') {
       angler.bait = null;
       this.setPhase(angler, 'ready');
     }
+  }
+
+  /** 泳ぐ物か（海の底に落ちている物は泳がない）。 */
+  private swims(fish: Fish): boolean {
+    const species = fishSpeciesById(fish.species);
+    return !!species && kindOf(species) === 'fish';
   }
 
   /** 魚がエサの近くにいるか（遠くの魚は消す）。 */
@@ -550,51 +601,90 @@ export class FishingPond {
     return false;
   }
 
-  /** エサのまわりに魚を足す（その場所にすむ種類から、レア度で選ぶ）。 */
+  /** エサのまわりに魚を足す（その場所・時間・季節・エサで出る種類から、レア度で選ぶ）。 */
   private spawnFish(): void {
-    const baits = [...this.anglers.values()].flatMap((angler) =>
-      angler.bait && angler.phase !== 'fight' ? [angler.bait] : [],
-    );
-    for (const bait of baits) {
-      if (this.fish.length >= FISHING.fishCount) return;
+    const now = this.now();
+    for (const angler of this.anglers.values()) {
+      const bait = angler.bait;
+      if (!bait || angler.phase === 'fight' || angler.phase === 'caught') continue;
+      if (this.fish.filter((fish) => this.swims(fish)).length >= FISHING.fishCount) continue;
+      if (this.random() < FISHING.junkChance) {
+        this.dropJunk(angler.id, bait);
+        continue;
+      }
       // エサから少し離れたところに出て、泳いで寄ってくる。
       const side = this.random() < 0.5 ? -1 : 1;
-      const x = clamp(bait.x + side * (3 + this.random() * 4), 0.5, 15);
+      const x = clamp(bait.x + side * (3 + this.random() * 4), 0.5, this.reach + 8);
       const y = clamp(bait.y + (this.random() - 0.5) * 4, 0.4, seabedDepth(x) - 0.3);
-      const candidates = fishSpecies.filter(
-        (species) =>
-          y >= species.depth[0] - 1 &&
-          y <= species.depth[1] + 1 &&
-          x >= species.distance[0] - 1 &&
-          x <= species.distance[1] + 1,
+      const species = pickSpecies(
+        { x, y, clock: seaClock(now), bait: angler.baitType },
+        this.random,
       );
-      if (candidates.length === 0) continue;
-      const species = this.pick(candidates);
-      const length = Math.round(
-        species.length[0] + this.random() ** 2 * (species.length[1] - species.length[0]),
-      );
+      if (!species) continue;
+      const count = species.behavior === 'school' ? 3 + Math.floor(this.random() * 3) : 1;
+      const school = count > 1 ? this.nextSchool++ : null;
       const heading = this.random() < 0.5 ? -1 : 1;
-      this.fish.push({
-        id: this.nextFishId++,
-        species: species.id,
-        x,
-        y,
-        vx: heading * species.speed,
-        vy: 0,
-        length,
-        mode: 'roam',
-      });
+      for (let index = 0; index < count; index++) {
+        const px = clamp(x + (index === 0 ? 0 : (this.random() - 0.5) * 1.6), 0.5, this.reach + 8);
+        const floor = seabedDepth(px) - 0.25;
+        const py = clamp(
+          this.homeDepth(species, floor, y) + (index === 0 ? 0 : (this.random() - 0.5) * 0.8),
+          0.3,
+          floor,
+        );
+        this.fish.push({
+          id: this.nextFishId++,
+          species: species.id,
+          x: px,
+          y: py,
+          vx: heading * species.speed,
+          vy: 0,
+          length: sizeOf(species, this.random),
+          mode: 'roam',
+          school,
+        });
+      }
     }
   }
 
-  private pick(candidates: FishSpecies[]): FishSpecies {
-    const total = candidates.reduce((sum, species) => sum + rarityWeight[species.rarity], 0);
-    let roll = this.random() * total;
-    for (const species of candidates) {
-      roll -= rarityWeight[species.rarity];
-      if (roll <= 0) return species;
+  /** 動き方で決まる、いつもいる深さ（底の魚は底に、水面の魚は水面近くに）。 */
+  private homeDepth(species: FishSpecies, floor: number, y: number): number {
+    if (species.behavior === 'bottom') return floor;
+    if (species.behavior === 'surface') return Math.min(1.2, floor);
+    return clamp(y, species.depth[0], Math.min(species.depth[1], floor));
+  }
+
+  /** 海の底に物を落とす（1つずつ）。宝箱は、その人が今日まだ見つけていないときだけ。 */
+  private dropJunk(userId: string, bait: { x: number; y: number }): void {
+    if (this.fish.some((fish) => !this.swims(fish))) return;
+    const side = this.random() < 0.5 ? -1 : 1;
+    const x = clamp(bait.x + side * (1 + this.random() * 2.5), 0.8, this.reach);
+    const treasure = (this.treasure?.(userId) ?? false) && this.random() < FISHING.treasureShare;
+    let id = 'treasure-chest';
+    if (!treasure) {
+      let roll = this.random() * junkOdds.reduce((sum, [, weight]) => sum + weight, 0);
+      id = junkOdds[junkOdds.length - 1]![0];
+      for (const [junk, weight] of junkOdds) {
+        roll -= weight;
+        if (roll <= 0) {
+          id = junk;
+          break;
+        }
+      }
     }
-    return candidates[candidates.length - 1]!;
+    const species = fishSpeciesById(id);
+    if (!species) return;
+    this.fish.push({
+      id: this.nextFishId++,
+      species: id,
+      x,
+      y: seabedDepth(x) - 0.12,
+      vx: 0,
+      vy: 0,
+      length: sizeOf(species, this.random),
+      mode: 'roam',
+      school: null,
+    });
   }
 
   /** エサを見ている人（1匹の魚が見るのは、いちばん近いエサ）。 */
@@ -618,12 +708,20 @@ export class FishingPond {
     const angler = this.anglerFor(fish);
     const bait = angler?.bait;
     if (fish.mode === 'hooked' && bait) {
+      if (!this.swims(fish)) {
+        // 引っかかった物は、エサといっしょに動く。
+        fish.x = bait.x;
+        fish.y = bait.y + 0.1;
+        return;
+      }
       // かかった魚は、エサのまわりで暴れる。
       fish.x = bait.x + Math.sin(now / 180 + fish.id) * 0.5;
       fish.y = bait.y + Math.cos(now / 240 + fish.id) * 0.3;
       fish.vx = Math.cos(now / 180 + fish.id);
       return;
     }
+    // 海の底に落ちている物は、動かない。
+    if (!this.swims(fish)) return;
     if (fish.mode === 'flee') {
       fish.x += fish.vx * 2.2 * dt;
       fish.y = clamp(fish.y + fish.vy * dt, 0.3, seabedDepth(fish.x) - 0.2);
@@ -679,13 +777,43 @@ export class FishingPond {
       }
       return;
     }
-    // ふだんは、すむ深さのあたりを行ったり来たり。
-    if (this.random() < dt * 0.4) fish.vx = -fish.vx;
-    if (this.random() < dt * 0.6) fish.vy = (this.random() - 0.5) * species.speed * 0.6;
-    const [top, bottom] = species.depth;
-    if (fish.y < top) fish.vy = Math.abs(fish.vy) + 0.05;
-    if (fish.y > bottom) fish.vy = -Math.abs(fish.vy) - 0.05;
+    this.roam(fish, species, dt);
+  }
+
+  /** ふだんの泳ぎ方（動き方ごと）。 */
+  private roam(fish: Fish, species: FishSpecies, dt: number): void {
+    const floor = seabedDepth(fish.x) - 0.25;
+    // すばやく曲がる魚はよく向きを変え、ゆったり泳ぐ魚はめったに変えない。
+    const turns = species.behavior === 'darting' ? 1.5 : species.behavior === 'cruise' ? 0.25 : 0.4;
+    if (this.random() < dt * turns) {
+      fish.vx = -Math.sign(fish.vx || 1) * species.speed * (0.6 + this.random() * 0.6);
+    }
+    let home: number | null = null;
+    if (species.behavior === 'bottom') home = floor;
+    if (species.behavior === 'surface') home = Math.min(1.2, floor);
+    if (species.behavior === 'school' && fish.school !== null) {
+      // 群れは、いちばん前の魚について泳ぐ。
+      const leader = this.fish.find(
+        (other) => other.school === fish.school && other.mode === 'roam',
+      );
+      if (leader && leader !== fish) {
+        const dx = leader.x - fish.x;
+        const dy = leader.y - fish.y;
+        fish.vx = leader.vx + (Math.hypot(dx, dy) > 1.2 ? dx * 0.8 : 0);
+        fish.vy = leader.vy + dy * 0.5;
+      }
+    }
+    if (home !== null) {
+      fish.vy = (home - fish.y) * 0.8 + (this.random() - 0.5) * 0.1;
+    } else if (this.random() < dt * 0.6) {
+      fish.vy = (this.random() - 0.5) * species.speed * 0.6;
+    }
+    if (home === null) {
+      const [top, bottom] = species.depth;
+      if (fish.y < top) fish.vy = Math.abs(fish.vy) + 0.05;
+      if (fish.y > bottom) fish.vy = -Math.abs(fish.vy) - 0.05;
+    }
     fish.x += fish.vx * dt;
-    fish.y = clamp(fish.y + fish.vy * dt, 0.3, seabedDepth(fish.x) - 0.2);
+    fish.y = clamp(fish.y + fish.vy * dt, 0.3, Math.max(0.3, floor));
   }
 }

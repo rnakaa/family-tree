@@ -1,6 +1,6 @@
 import type { ItemText } from './catalog/index.js';
 import { achievementReward } from './economy.js';
-import { fishSpecies } from './games/fishing.js';
+import { dexSpecies } from './games/fishing/index.js';
 import { wearItems } from './wardrobe.js';
 import { benches, portals } from './world.js';
 
@@ -696,7 +696,6 @@ export const achievements: Achievement[] = [
     name: t('エピックな魚', 'Epic fish', 'Эпическая рыба'),
     description: t('エピックな魚を釣る', 'Catch an epic fish', 'Поймать эпическую рыбу'),
     steps: [step('gold', 1)],
-    soon: 34,
   },
   {
     id: 'catch-legendary',
@@ -707,7 +706,6 @@ export const achievements: Achievement[] = [
     name: t('伝説の魚', 'Legendary fish', 'Легендарная рыба'),
     description: t('伝説の魚を釣る', 'Catch a legendary fish', 'Поймать легендарную рыбу'),
     steps: [step('rainbow', 1)],
-    soon: 34,
   },
   {
     id: 'fish-dex',
@@ -731,7 +729,6 @@ export const achievements: Achievement[] = [
     name: t('大物', 'Big one', 'Крупная добыча'),
     description: t('1m以上の魚を釣る', 'Catch a fish over 1 m long', 'Поймать рыбу длиннее 1 м'),
     steps: [step('silver', 1)],
-    soon: 34,
   },
   {
     id: 'night-angler',
@@ -804,7 +801,6 @@ export const achievements: Achievement[] = [
     name: t('長靴', 'Old boot', 'Старый сапог'),
     description: t('長靴を釣り上げる', 'Fish up an old boot', 'Выловить старый сапог'),
     steps: [step('bronze', 1)],
-    soon: 34,
   },
 
   /* コレクション・お店 ------------------------------------------------------ */
@@ -1096,7 +1092,7 @@ function totalOf(stat: StatKey): number {
     case 'hats_owned':
       return wearItems.filter((item) => item.slot === 'hat').length;
     case 'dex':
-      return fishSpecies.length;
+      return dexSpecies.length;
     default:
       return 0;
   }

@@ -41,6 +41,9 @@ const AvatarEditorPage = lazy(() =>
 const AchievementsPage = lazy(() =>
   import('@/routes/AchievementsPage').then((module) => ({ default: module.AchievementsPage })),
 );
+const DexPage = lazy(() =>
+  import('@/routes/DexPage').then((module) => ({ default: module.DexPage })),
+);
 const PlazaLayout = lazy(() =>
   import('@/routes/PlazaLayout').then((module) => ({ default: module.PlazaLayout })),
 );
@@ -189,6 +192,19 @@ const achievementsRoute = createRoute({
   },
 });
 
+/** 魚の図鑑（#34）。 */
+const dexRoute = createRoute({
+  getParentRoute: () => plazaLayoutRoute,
+  path: 'dex',
+  component: function Dex() {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <DexPage />
+      </Suspense>
+    );
+  },
+});
+
 const roomRoute = createRoute({
   getParentRoute: () => plazaLayoutRoute,
   path: '$game/$roomId',
@@ -241,7 +257,7 @@ const routeTree = rootRoute.addChildren([
     treeRoute,
     timelineRoute,
     mapRoute,
-    plazaLayoutRoute.addChildren([plazaRoute, avatarRoute, achievementsRoute, roomRoute]),
+    plazaLayoutRoute.addChildren([plazaRoute, avatarRoute, achievementsRoute, dexRoute, roomRoute]),
     settingsRoute,
   ]),
   loginRoute,

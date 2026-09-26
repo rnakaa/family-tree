@@ -627,6 +627,7 @@ export const api = {
   plazaEconomy: () => request<{ config: EconomyConfig }>('/plaza/economy'),
   /** ひろばの実績（#29）。 */
   plazaAchievements: () => request<AchievementStatus>('/plaza/achievements'),
+  fishingDex: () => request<FishingDex>('/plaza/fishing/dex'),
   /** 名札の飾り（飾る実績3つまでと、称号）を変える（#29）。 */
   savePlazaProfile: (input: { badges: string[]; title: string | null }) =>
     request<PlazaProfile>('/plaza/profile', { method: 'PUT', body: json(input) }),
@@ -703,6 +704,24 @@ export interface EconomyOverview {
     perDay: readonly [number, number];
     priceScale: readonly [number, number];
   };
+}
+
+/** 釣りの図鑑（#34）：自分が釣った種類と、家族の記録。 */
+export interface FishingDex {
+  mine: {
+    species: string;
+    count: number;
+    biggest: { length: number; weight: number; at: string };
+    firstAt: string;
+  }[];
+  records: {
+    species: string;
+    length: number;
+    weight: number;
+    at: string;
+    userId: string;
+    name: string;
+  }[];
 }
 
 /** ひろばの実績（#29）：数える物の値・とった段階・名札の飾り・家族の人数。 */

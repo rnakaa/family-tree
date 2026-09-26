@@ -1,4 +1,7 @@
 import { fishing } from '@family-tree/plaza';
+import { css, drawnLength, hex, mix, paintCreature } from './creatures';
+
+export { drawnLength };
 
 /**
  * 釣り場の絵（#33）。Canvas 2D で、横から見た海の中を描く。
@@ -28,6 +31,8 @@ export interface Scene {
   phase: fishing.FishingPhase;
   /** ひっぱり合いの進み具合（0〜1）。 */
   progress: number;
+  /** 魚が急に走って、強く引いている。 */
+  running: boolean;
   /** 力をためているとき：落ちる場所（m）。 */
   aim: number | null;
   /** エサが水に落ちたところ（ms は落ちてからの時間）。 */
@@ -44,19 +49,6 @@ export interface Camera {
 }
 
 type Rgb = [number, number, number];
-
-function hex(color: string): Rgb {
-  const value = Number.parseInt(color.slice(1), 16);
-  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
-}
-
-function mix(a: Rgb, b: Rgb, t: number): Rgb {
-  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-}
-
-function css([r, g, b]: Rgb, alpha = 1): string {
-  return `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${alpha})`;
-}
 
 /** 深さごとの水の色（浅いと明るい青、深いと暗い紺）。 */
 const waterStops: [number, Rgb][] = [
@@ -89,11 +81,6 @@ function ridge(u: number): number {
 
 /** 竿の先（釣り糸の出るところ）。 */
 export const ROD_TIP = { x: 0.35, y: -2.35 };
-
-/** 描く魚の長さ（m）。小さい魚も見えるよう、本当より大きめに描く。 */
-export function drawnLength(length: number): number {
-  return Math.max(0.35, length / 100) * 1.6;
-}
 
 /** カメラの行き先：投げる前は岸と投げられる範囲、投げたあとはエサを真ん中に。 */
 export function cameraFor(scene: Scene, width: number, height: number, reach: number): Camera {
@@ -456,7 +443,8 @@ function drawPier(
   ctx.ellipse(toX(hip.x), toY(hip.y - 1.36 + bob), 0.2 * scale, 0.14 * scale, 0, Math.PI, 0);
   ctx.fill();
   // 竿（ひっぱり合いでは、しなる）。
-  const bend = scene.phase === 'fight' ? 0.35 + Math.sin(time / 90) * 0.06 : 0;
+  const bend =
+    scene.phase === 'fight' ? (scene.running ? 0.6 : 0.35) + Math.sin(time / 90) * 0.06 : 0;
   ctx.strokeStyle = '#3b2a1a';
   ctx.lineWidth = Math.max(2, 0.06 * scale);
   ctx.beginPath();
@@ -492,7 +480,7 @@ function drawLine(
   const tipY = toY(ROD_TIP.y + (tight ? 0.35 : 0));
   const surfaceY = toY(0);
   // 水面までは、たるんだ糸。水の中では、まっすぐエサへ。ひっぱり合いでは張って、あぶないと赤くなる。
-  const danger = tight ? Math.max(0, 1 - scene.progress * 2) : 0;
+  const danger = tight ? Math.max(scene.running ? 0.9 : 0, 1 - scene.progress * 2) : 0;
   ctx.strokeStyle = tight
     ? css(mix([245, 245, 245], [255, 90, 90], danger))
     : 'rgba(245, 245, 245, 0.9)';
@@ -591,85 +579,56 @@ function drawFish(
   const length = drawnLength(fish.length) * scale;
   if (sx < -length || sx > width + length || sy < -length || sy > height + length) return;
   const facing = fish.vx >= 0 ? 1 : -1;
-  const fast = fish.mode === 'hooked' || fish.mode === 'flee';
-  const wiggle = Math.sin(time / (fast ? 55 : 170) + fish.id * 1.7) * (fast ? 0.3 : 0.16);
-  const base = hex(species.color);
   ctx.save();
   ctx.globalAlpha = fish.alpha;
   ctx.translate(sx, sy);
   ctx.scale(facing, 1);
-  if (species.shape === 'octopus') {
-    // タコ：丸い頭と、ゆれる8本の足。
-    ctx.strokeStyle = css(base);
-    ctx.lineCap = 'round';
-    ctx.lineWidth = Math.max(2, length * 0.07);
-    for (let leg = 0; leg < 8; leg++) {
-      const lx = -length * 0.2 + (leg / 7) * length * 0.4;
-      ctx.beginPath();
-      ctx.moveTo(lx, length * 0.05);
-      ctx.quadraticCurveTo(
-        lx + Math.sin(time / 200 + leg) * length * 0.12,
-        length * 0.25,
-        lx + Math.sin(time / 260 + leg * 1.3) * length * 0.18,
-        length * 0.42,
-      );
-      ctx.stroke();
-    }
-    ctx.fillStyle = css(base);
-    ctx.beginPath();
-    ctx.ellipse(0, -length * 0.1, length * 0.26, length * 0.22, wiggle * 0.3, 0, Math.PI * 2);
-    ctx.fill();
-    drawEye(ctx, length * 0.1, -length * 0.08, length);
-    ctx.restore();
-    return;
-  }
-  const tall = species.shape === 'flat' ? 0.13 : 0.2;
-  // しっぽと背びれ。
-  ctx.fillStyle = css(mix(base, [40, 40, 60], 0.25));
-  ctx.beginPath();
-  ctx.moveTo(-length * 0.4, 0);
-  ctx.lineTo(-length * 0.66, -length * (tall + wiggle * 0.3));
-  ctx.lineTo(-length * 0.66, length * (tall - wiggle * 0.3));
-  ctx.closePath();
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(-length * 0.15, -length * tall * 0.8);
-  ctx.quadraticCurveTo(0, -length * tall * 1.6, length * 0.12, -length * tall * 0.85);
-  ctx.fill();
-  // からだ（おなかは明るい）。
-  const body = ctx.createLinearGradient(0, -length * tall, 0, length * tall);
-  body.addColorStop(0, css(mix(base, [20, 30, 50], 0.25)));
-  body.addColorStop(1, css(mix(base, [255, 255, 255], 0.5)));
-  ctx.fillStyle = body;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, length * 0.45, length * tall, wiggle * 0.15, 0, Math.PI * 2);
-  ctx.fill();
-  drawEye(ctx, length * 0.28, -length * tall * 0.25, length);
+  paintCreature(ctx, species.look, length, time, {
+    fast: fish.mode === 'hooked' || fish.mode === 'flee',
+    seed: fish.id,
+  });
   ctx.restore();
 }
 
-/** 釣れた魚の絵（カードの上）。魚の大きさにかかわらず、枠いっぱいに描く。 */
+/** 絵を枠に合わせる大きさ（枠のはば・高さに対する割合）と、ずらす量（描く長さに対する割合）。 */
+const portraitFit: Partial<
+  Record<fishing.FishShape, { width: number; height: number; x?: number; y?: number }>
+> = {
+  seahorse: { width: 1, height: 0.85, x: 0.5 },
+  octopus: { width: 0.5, height: 1.2, x: 0.5, y: -0.05 },
+  sunfish: { width: 0.62, height: 0.75, x: 0.5 },
+  angler: { width: 0.55, height: 1, y: 0.06 },
+  boot: { width: 0.62, height: 1.2, x: 0.5, y: 0.12 },
+  chest: { width: 0.55, height: 1.4, x: 0.5, y: 0.02 },
+};
+
+/**
+ * 釣れた魚・図鑑の絵。魚の大きさにかかわらず、枠いっぱいに描く。
+ * shadow を渡すと、その色の影だけにする（図鑑で、まだ釣っていない魚）。
+ */
 export function drawPortrait(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
   species: string,
-  length: number,
   time: number,
+  shadow?: string,
 ): void {
   ctx.clearRect(0, 0, width, height);
-  const scale = (width * 0.6) / drawnLength(length);
-  const fish: SceneFish = { id: 0, species, x: 0, y: 0, vx: 1, length, mode: 'roam', alpha: 1 };
-  drawFish(ctx, width * 0.56, height / 2, scale, fish, time, width, height);
-}
-
-function drawEye(ctx: CanvasRenderingContext2D, x: number, y: number, length: number): void {
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(x, y, Math.max(1.6, length * 0.05), 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#1b1b24';
-  ctx.beginPath();
-  ctx.arc(x + length * 0.01, y, Math.max(1, length * 0.028), 0, Math.PI * 2);
-  ctx.fill();
+  const entry = fishing.fishSpeciesById(species);
+  if (!entry) return;
+  // 横長の魚は横はばで、縦に長いもの（タコ・マンボウ・長靴など）は高さで合わせる。
+  const fit = portraitFit[entry.look.shape] ?? { width: 0.62, height: 1.6 };
+  const size = Math.min(width * fit.width, height * fit.height);
+  ctx.save();
+  ctx.translate(width * (fit.x ?? 0.53), height / 2 + size * (fit.y ?? 0));
+  paintCreature(ctx, entry.look, size, time, { seed: 3 });
+  ctx.restore();
+  if (shadow) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-in';
+    ctx.fillStyle = shadow;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  }
 }

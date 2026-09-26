@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { closeStampCard, PLAZA_OPEN_MS } from './helpers';
 
 /**
- * 釣り（rnakaa/family-tree#33）：灯台の釣り場に入り、投げて、アワセて、巻いて、1匹釣る。
+ * 釣り（rnakaa/family-tree#33・#34）：灯台の釣り場に入り、投げて、アワセて、巻いて、1匹釣り、図鑑に載る。
  * CI では APIに PLAZA_GAME_SEED を渡して、魚の出方（乱数）を毎回同じにしている。
  */
 
@@ -76,6 +76,21 @@ test('釣り場に入って1匹釣る（食いついた瞬間にアワセて、�
   await expect(card).toContainText('cm');
   await card.getByTestId('fishing-keep').click();
   await expect(card.getByTestId('fishing-decided')).toHaveText('とっておきました');
+
+  // 図鑑（#34）に、釣った魚が色つきで載る。まだ釣っていない魚は影だけ。
+  const species = await card.getAttribute('data-species');
+  await page.getByTestId('fishing-dex-button').click();
+  const dex = page.getByTestId('fish-dex');
+  await expect(dex).toBeVisible();
+  await expect(dex.locator(`[data-testid="dex-card"][data-species="${species}"]`)).toHaveAttribute(
+    'data-caught',
+    'true',
+  );
+  await expect(dex.locator('[data-testid="dex-card"][data-caught="false"]').first()).toContainText(
+    '？？？',
+  );
+  await page.getByRole('button', { name: '閉じる' }).click();
+  await expect(dex).toBeHidden();
 
   // もう一度投げられる。
   await card.getByTestId('fishing-again').click();

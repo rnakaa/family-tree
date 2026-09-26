@@ -1,24 +1,31 @@
-import { avatarColor, fishing } from '@family-tree/plaza';
-import { Coins, Redo, RefreshCw, RotateCcw, Sparkles, Zap } from 'lucide-react';
+import { avatarColor, catalogItem, fishing } from '@family-tree/plaza';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  BookOpen,
+  Coins,
+  Crown,
+  Gift,
+  Redo,
+  RefreshCw,
+  RotateCcw,
+  Sparkles,
+  Zap,
+} from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Sheet } from '@/components/ui/sheet';
+import { useCompact } from '@/lib/media';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 import { Stick } from '../../controls/Joystick';
 import { detectQuality } from '../../quality';
 import { RarityBadge } from '../../ui/Closet';
-import { textOf } from '../../ui/ItemIcon';
+import { catalogName, ItemIcon, textOf } from '../../ui/ItemIcon';
 import type { GameViewProps } from '../registry';
-import {
-  type Camera,
-  cameraFor,
-  drawnLength,
-  drawPortrait,
-  drawScene,
-  ROD_TIP,
-  type Scene,
-} from './draw';
+import { type Camera, cameraFor, drawnLength, drawScene, ROD_TIP, type Scene } from './draw';
+import { FishDex } from './FishDex';
+import { FishPortrait } from './FishPortrait';
 
 /**
  * 釣り場（rnakaa/family-tree#33）。横から見た海の中で、エサを動かして魚を釣る。
@@ -59,6 +66,19 @@ const hints: Record<Phase, () => string> = {
   caught: m.fishing_caught,
   escaped: m.fishing_escaped,
   missed: m.fishing_missed,
+};
+
+const distanceLabel: Record<fishing.DistanceZone, () => string> = {
+  near: m.fishing_zone_near,
+  mid: m.fishing_zone_mid,
+  offshore: m.fishing_zone_offshore,
+};
+
+const depthLabel: Record<fishing.DepthZone, () => string> = {
+  surface: m.fishing_zone_surface,
+  middle: m.fishing_zone_middle,
+  deep: m.fishing_zone_deep,
+  abyss: m.fishing_zone_abyss,
 };
 
 /** 目標へ近づける（rate が大きいほど、すぐ追いつく）。 */
@@ -106,6 +126,9 @@ export function FishingGame({ room, state: raw, selfId, send }: GameViewProps) {
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const [charging, setCharging] = useState(false);
+  const [dexOpen, setDexOpen] = useState(false);
+  const compact = useCompact();
+  const queryClient = useQueryClient();
   // 解像度は、ひろばと同じ目安で（GPUのない端末では上げない）。
   const [quality] = useState(detectQuality);
   const controls = useRef<Controls>({
@@ -129,6 +152,12 @@ export function FishingGame({ room, state: raw, selfId, send }: GameViewProps) {
     live.current = { state, received: performance.now(), selfId, color, gear };
     if (state) offset.current = state.now - Date.now();
   }, [state, selfId, color, gear]);
+
+  // 釣ったものの記録が終わったら、図鑑を読み直す。
+  const recordedId = me?.catch?.id ?? null;
+  useEffect(() => {
+    if (recordedId) void queryClient.invalidateQueries({ queryKey: ['fishing-dex'] });
+  }, [recordedId, queryClient]);
 
   // 場面が変わったとき：投げたのに飛ぶところを見ていなければ（キーで投げた直後など）ここで飛ばす。
   // エサが水から出たら、スティックを離したことにする（スティックが消えて、離したと届かないため）。
@@ -227,6 +256,7 @@ export function FishingGame({ room, state: raw, selfId, send }: GameViewProps) {
         fish: [...motion.fish.values()],
         phase: angler?.phase ?? 'ready',
         progress: angler?.progress ?? 0,
+        running: angler?.running ?? false,
         aim:
           motion.charge !== null ? fishing.castLanding(tackle, powerAt(now - motion.charge)) : null,
         splash:
@@ -384,10 +414,20 @@ export function FishingGame({ room, state: raw, selfId, send }: GameViewProps) {
 
   const bait = me?.bait ?? null;
   const serverNow = Date.now() + offset.current;
-  const fightLeft = me
-    ? Math.max(0, Math.ceil((fishing.FISHING.fightMs - (serverNow - me.phaseAt)) / 1000))
+  const fightLeft = me?.fightEndsAt
+    ? Math.max(0, Math.ceil((me.fightEndsAt - serverNow) / 1000))
     : 0;
   const again = () => send({ type: 'again' });
+  // かかっているのが魚でない（海の底の物に引っかかった）か。
+  const hookedId = state?.fish.find((fish) => fish.mode === 'hooked')?.species;
+  const hookedSpecies = hookedId ? fishing.fishSpeciesById(hookedId) : undefined;
+  const snagged = phase === 'fight' && !!hookedSpecies && fishing.kindOf(hookedSpecies) !== 'fish';
+  const hint =
+    phase === 'fight' && snagged
+      ? m.fishing_hint_snag()
+      : phase === 'fight' && me?.running
+        ? m.fishing_hint_running()
+        : hints[phase]();
 
   return (
     <div
@@ -406,6 +446,13 @@ export function FishingGame({ room, state: raw, selfId, send }: GameViewProps) {
                 data-testid="fishing-depth"
                 className="glass rounded-full px-3 py-1 text-xs tabular-nums text-ink"
               >
+                <span className="font-medium">
+                  {m.fishing_where({
+                    distance: distanceLabel[fishing.distanceZoneOf(bait.x)](),
+                    depth: depthLabel[fishing.depthZoneOf(bait.y)](),
+                  })}
+                </span>
+                <span className="mx-1.5 text-subtle">·</span>
                 {m.fishing_depth({ depth: bait.y.toFixed(1) })}
                 <span className="mx-1.5 text-subtle">·</span>
                 {m.fishing_distance({ distance: bait.x.toFixed(1) })}
@@ -416,17 +463,42 @@ export function FishingGame({ room, state: raw, selfId, send }: GameViewProps) {
               <p
                 aria-live="polite"
                 data-testid="fishing-hint"
+                data-running={phase === 'fight' && me.running}
                 className={cn(
                   'rounded-full px-4 py-1.5 text-center text-sm font-medium',
                   phase === 'bite'
                     ? 'fishing-bite bg-amber-300 text-lg font-bold text-amber-950'
-                    : 'bg-black/45 text-white',
+                    : phase === 'fight' && me.running && !snagged
+                      ? 'fishing-bite bg-rose-500 font-bold text-white'
+                      : 'bg-black/45 text-white',
                 )}
               >
-                {hints[phase]()}
+                {hint}
               </p>
             )}
           </div>
+
+          {/* 右上：図鑑 */}
+          <button
+            type="button"
+            onClick={() => setDexOpen(true)}
+            data-testid="fishing-dex-button"
+            className="glass absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 flex items-center gap-1.5 rounded-full py-2 pl-3 pr-4 text-sm text-ink md:top-[5.25rem]"
+          >
+            <BookOpen className="size-4" aria-hidden />
+            {m.fishing_dex()}
+          </button>
+          <Sheet open={dexOpen} onOpenChange={setDexOpen} title={m.dex_title()} compact={compact}>
+            <div className="p-5 pt-6">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h2 className="serif text-2xl text-ink">{m.dex_title()}</h2>
+                <Button variant="quiet" size="sm" onClick={() => setDexOpen(false)}>
+                  {m.dex_close()}
+                </Button>
+              </div>
+              <FishDex />
+            </div>
+          </Sheet>
 
           {/* 下：エサを動かすスティック（スマホ）と、押すボタン */}
           {coarse && inWater.has(phase) && (
@@ -588,7 +660,10 @@ function weightText(grams: number): string {
   return m.fishing_kilograms({ weight: kilograms });
 }
 
-/** 釣れた魚のカード。とっておくか、はなすかを選ぶ。 */
+/**
+ * 釣れたもののカード。魚なら、とっておくか・はなすかを選ぶ（ウミガメなどは、はなすだけ）。
+ * はずれ（長靴など）と宝箱は、見てから次を投げる。
+ */
 function CatchCard({
   fishCatch,
   send,
@@ -600,6 +675,8 @@ function CatchCard({
 }) {
   const species = fishing.fishSpeciesById(fishCatch.species);
   const recorded = fishCatch.id !== null;
+  const isFish = fishCatch.kind === 'fish';
+  const releaseOnly = species?.releaseOnly === true;
   // 記録がいつまでも終わらない（サーバーの具合が悪い）ときも、次を投げられるようにする。
   const [late, setLate] = useState(false);
   useEffect(() => {
@@ -607,25 +684,33 @@ function CatchCard({
     const timer = setTimeout(() => setLate(true), 6000);
     return () => clearTimeout(timer);
   }, [recorded]);
+  const title =
+    fishCatch.kind === 'junk'
+      ? m.fishing_junk()
+      : fishCatch.kind === 'treasure'
+        ? m.fishing_treasure()
+        : m.fishing_caught();
+  const choosing = isFish && recorded && fishCatch.kept === null;
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-20 flex justify-center px-4 md:bottom-8">
       <div
         role="status"
         data-testid="fishing-catch"
         data-species={fishCatch.species}
+        data-kind={fishCatch.kind}
         className="glass pointer-events-auto w-full max-w-sm animate-rise-in rounded-[24px] p-5 text-center"
       >
-        <p className="eyebrow">{m.fishing_caught()}</p>
-        <FishPortrait species={fishCatch.species} length={fishCatch.length} />
+        <p className="eyebrow">{title}</p>
+        <FishPortrait species={fishCatch.species} animate className="mx-auto my-1 h-24 w-48" />
         <p className="serif text-3xl leading-tight text-ink" data-testid="fishing-catch-name">
           {species ? textOf(species.name) : fishCatch.species}
         </p>
         <div className="mt-2 flex flex-wrap items-center justify-center gap-2 text-sm text-muted">
-          <RarityBadge rarity={fishCatch.rarity} />
+          {isFish && <RarityBadge rarity={fishCatch.rarity} />}
           <span className="tabular-nums">
             {m.fishing_length({ length: fishCatch.length })} · {weightText(fishCatch.weight)}
           </span>
-          {fishCatch.first && (
+          {isFish && fishCatch.first && (
             <span
               data-testid="fishing-first"
               className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-900/50 dark:text-amber-200"
@@ -634,8 +719,17 @@ function CatchCard({
               {m.fishing_first()}
             </span>
           )}
+          {fishCatch.record && (
+            <span
+              data-testid="fishing-record"
+              className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800 dark:bg-sky-900/50 dark:text-sky-200"
+            >
+              <Crown className="size-3" aria-hidden />
+              {m.fishing_record()}
+            </span>
+          )}
         </div>
-        {fishCatch.first && (
+        {isFish && fishCatch.first && (
           <p className="mt-2 flex items-center justify-center gap-1 text-sm">
             {fishCatch.coins > 0 ? (
               <span className="flex items-center gap-1 font-semibold text-[#9a6a00] dark:text-[#ffd970]">
@@ -647,27 +741,52 @@ function CatchCard({
             )}
           </p>
         )}
-        {!recorded && !late && <p className="mt-3 text-xs text-muted">{m.fishing_recording()}</p>}
-        {recorded && fishCatch.kept === null ? (
-          <>
-            <p className="mt-3 text-xs text-subtle">{m.fishing_keep_note()}</p>
-            <div className="mt-2 flex justify-center gap-2">
+        {fishCatch.kind === 'junk' && (
+          <p className="mt-2 text-sm text-muted">{m.fishing_junk_note()}</p>
+        )}
+        {fishCatch.kind === 'treasure' &&
+          (recorded ? (
+            <TreasurePrize prize={fishCatch.prize} />
+          ) : (
+            !late && <p className="mt-3 text-xs text-muted">{m.trolley_prize_wait()}</p>
+          ))}
+        {fishCatch.kind !== 'treasure' && !recorded && !late && (
+          <p className="mt-3 text-xs text-muted">{m.fishing_recording()}</p>
+        )}
+        {choosing ? (
+          releaseOnly ? (
+            <>
+              <p className="mt-3 text-xs text-subtle">{m.fishing_release_only()}</p>
               <Button
-                variant="quiet"
+                variant="primary"
+                className="mt-2"
                 data-testid="fishing-release"
                 onClick={() => send({ type: 'decide', keep: false })}
               >
                 {m.fishing_release()}
               </Button>
-              <Button
-                variant="primary"
-                data-testid="fishing-keep"
-                onClick={() => send({ type: 'decide', keep: true })}
-              >
-                {m.fishing_keep()}
-              </Button>
-            </div>
-          </>
+            </>
+          ) : (
+            <>
+              <p className="mt-3 text-xs text-subtle">{m.fishing_keep_note()}</p>
+              <div className="mt-2 flex justify-center gap-2">
+                <Button
+                  variant="quiet"
+                  data-testid="fishing-release"
+                  onClick={() => send({ type: 'decide', keep: false })}
+                >
+                  {m.fishing_release()}
+                </Button>
+                <Button
+                  variant="primary"
+                  data-testid="fishing-keep"
+                  onClick={() => send({ type: 'decide', keep: true })}
+                >
+                  {m.fishing_keep()}
+                </Button>
+              </div>
+            </>
+          )
         ) : (
           (recorded || late) && (
             <>
@@ -693,26 +812,37 @@ function CatchCard({
   );
 }
 
-/** 釣れた魚の絵（ゆらゆら動く）。 */
-function FishPortrait({ species, length }: { species: string; length: number }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const canvas = ref.current;
-    const ctx = canvas?.getContext('2d');
-    if (!canvas || !ctx) return;
-    const ratio = Math.min(2, window.devicePixelRatio || 1);
-    const width = canvas.clientWidth;
-    const height = canvas.clientHeight;
-    canvas.width = Math.round(width * ratio);
-    canvas.height = Math.round(height * ratio);
-    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    let frame = 0;
-    const draw = (now: number) => {
-      drawPortrait(ctx, width, height, species, length, now);
-      frame = requestAnimationFrame(draw);
-    };
-    frame = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(frame);
-  }, [species, length]);
-  return <canvas ref={ref} className="mx-auto my-1 h-24 w-48" aria-hidden />;
+/** 宝箱の中身（コイン・服や特別な品）。その日もう開けていたら、空っぽ。 */
+function TreasurePrize({ prize }: { prize: fishing.FishCatch['prize'] }) {
+  if (!prize) {
+    return (
+      <p className="mt-3 text-sm text-muted" data-testid="fishing-prize-empty">
+        {m.fishing_treasure_empty()}
+      </p>
+    );
+  }
+  const item = prize.item ? catalogItem(prize.item) : undefined;
+  return (
+    <div
+      className="mt-3 flex items-center justify-center gap-2 text-sm"
+      data-testid="fishing-prize"
+      data-item={prize.item && !prize.duplicate ? prize.item : undefined}
+    >
+      {item ? (
+        <>
+          <ItemIcon item={item} size={28} />
+          <span className="text-ink">{catalogName(item)}</span>
+          <RarityBadge rarity={item.rarity} />
+          {prize.duplicate && (
+            <span className="text-xs text-muted">{m.chest_duplicate({ count: prize.coins })}</span>
+          )}
+        </>
+      ) : (
+        <span className="flex items-center gap-1 font-semibold text-[#9a6a00] dark:text-[#ffd970]">
+          <Gift className="size-4" aria-hidden />
+          {m.chest_coins({ count: prize.coins })}
+        </span>
+      )}
+    </div>
+  );
 }

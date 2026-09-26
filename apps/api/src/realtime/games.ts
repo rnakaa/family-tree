@@ -36,10 +36,12 @@ export interface SessionContext {
    * テストでは渡さない。
    */
   reward?: (claim: RewardClaim) => Promise<GameReward>;
-  /** 釣った魚の記録係（#33）。 */
+  /** 釣った魚の記録係（#33・#34）。 */
   catches?: {
     record: (claim: CatchClaim) => Promise<CatchRecord>;
     keep: (userId: string, catchId: string, keep: boolean) => Promise<void>;
+    /** 今日まだ宝箱を開けられるか。 */
+    treasureLeft: (userId: string) => Promise<boolean>;
   };
 }
 

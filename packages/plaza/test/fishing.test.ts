@@ -1,31 +1,40 @@
 import { describe, expect, it } from 'vitest';
 import {
+  baitIds,
+  depthZoneOf,
+  dexSpecies,
+  distanceZoneOf,
+  extraCatches,
   FISHING,
+  type Fight,
   type FishingGear,
   FishingPond,
+  type FishSpecies,
+  fightLimit,
   fishSpecies,
   fishSpeciesById,
+  livesAt,
+  pickSpecies,
+  pullBack,
   reelGain,
+  runRate,
+  type SeaClock,
   seabedDepth,
+  seaClock,
+  sizeOf,
   starterGear,
 } from '../src/games/fishing';
+import { seededRandom } from '../src/random';
 
-/** 時計を手で進める池。乱数は決めた順に返す。 */
-function pond(options: { random?: () => number; gear?: FishingGear } = {}) {
+/** 時計を手で進める池。乱数は決めた並びで返す。 */
+function pond(options: { random?: () => number; gear?: FishingGear; treasure?: boolean } = {}) {
   let now = 1_000_000;
-  let seed = 0.37;
-  const random =
-    options.random ??
-    (() => {
-      // 決まった並びの乱数（テストで毎回同じになる）。
-      seed = (seed * 9301 + 0.49297) % 1;
-      return seed;
-    });
   const game = new FishingPond({
     players: ['me'],
     now: () => now,
-    random,
+    random: options.random ?? seededRandom(37),
     gear: options.gear ? () => options.gear! : undefined,
+    treasure: options.treasure === undefined ? undefined : () => options.treasure!,
   });
   const caught: string[] = [];
   game.onCatch = (_user, fish) => caught.push(fish.species);
@@ -43,7 +52,7 @@ function pond(options: { random?: () => number; gear?: FishingGear } = {}) {
   };
 }
 
-/** つつき始めるまで待つ（決まった乱数なので、いつも同じ時間で来る）。 */
+/** その場面になるまで待つ（決まった乱数なので、いつも同じ時間で来る）。 */
 function waitFor(run: ReturnType<typeof pond>, phase: string, limitMs = 60_000): boolean {
   for (let waited = 0; waited < limitMs; waited += 100) {
     if (run.angler().phase === phase) return true;
@@ -82,14 +91,16 @@ describe('釣り（#33）', () => {
     expect(run.game.act('me', { type: 'hook' })).toBe(true);
     expect(run.angler().phase).toBe('fight');
     expect(run.angler().progress).toBeCloseTo(FISHING.fightStart, 5);
+    expect(run.angler().fightEndsAt).toBeGreaterThan(run.game.view().now);
     // 1秒に12回ずつ巻く。
-    for (let second = 0; second < 10 && run.angler().phase === 'fight'; second++) {
+    for (let second = 0; second < 15 && run.angler().phase === 'fight'; second++) {
       run.game.act('me', { type: 'reel', count: 12 });
       run.advance(1000);
     }
     expect(run.angler().phase).toBe('caught');
     expect(run.caught).toHaveLength(1);
     const fish = run.angler().catch!;
+    expect(fish.kind).toBe('fish');
     expect(fishSpeciesById(fish.species)).toBeDefined();
     expect(fish.weight).toBeGreaterThan(0);
   });
@@ -135,7 +146,7 @@ describe('釣り（#33）', () => {
     // 同じ1秒のうちに、もう巻いても数えない。
     expect(run.game.act('me', { type: 'reel', count: 5 })).toBe(false);
     if (run.angler().phase === 'fight') {
-      run.advance(FISHING.fightMs + 1000);
+      run.advance(fightLimit(fish.length) + 1000);
       expect(run.angler().phase).toBe('escaped');
       expect(run.caught).toHaveLength(0);
     }
@@ -152,8 +163,6 @@ describe('釣り（#33）', () => {
       base * 1.5,
       8,
     );
-    // 大きい魚ほど、1回で進む量は少ない。
-    expect(reelGain(starterGear, species, species.length[1])).toBeLessThan(base);
   });
 
   it('画面から「釣れた」とは言えない：かかっていないときに巻いても、何も起きない', () => {
@@ -167,17 +176,252 @@ describe('釣り（#33）', () => {
     // ほかの人の操作は受けない。
     expect(run.game.act('stranger', { type: 'cast', power: 1 })).toBe(false);
   });
+});
 
-  it('魚は、すむ深さと遠さに合う種類から出る（浅い所や近い所は小物）', () => {
+describe('魚の種類と、出る場所（#34）', () => {
+  const summerDay: SeaClock = { time: 'day', season: 'summer' };
+
+  it('魚は40種類以上。名前は3つの言語、大きさ・深さ・距離の幅は正しく、どれもどこかで釣れる', () => {
+    expect(dexSpecies.length).toBeGreaterThanOrEqual(40);
+    const ids = fishSpecies.map((species) => species.id);
+    expect(new Set(ids).size).toBe(ids.length);
     for (const species of fishSpecies) {
-      expect(species.depth[0]).toBeLessThan(species.depth[1]);
-      expect(species.length[0]).toBeLessThan(species.length[1]);
+      expect(species.id).toMatch(/^[a-z]+(-[a-z]+)*$/);
       for (const text of [species.name.ja, species.name.en, species.name.ru]) {
         expect(text.trim()).not.toBe('');
       }
+      expect(species.length[0]).toBeLessThan(species.length[1]);
+      expect(species.depth[0]).toBeLessThan(species.depth[1]);
+      expect(species.distance[0]).toBeLessThan(species.distance[1]);
+      for (const bait of species.baits) expect(baitIds).toContain(bait);
     }
-    const shallow = fishSpecies.filter((species) => species.depth[0] < 1);
-    expect(shallow.every((species) => species.rarity === 'common')).toBe(true);
-    expect(seabedDepth(0)).toBeLessThan(seabedDepth(10));
+    for (const species of dexSpecies) {
+      // すむ距離のどこかで、底がすむ深さより深い（その魚がいられる水がある）。
+      let reachable = false;
+      for (let x = species.distance[0]; x <= species.distance[1]; x += 1) {
+        if (seabedDepth(x) > species.depth[0]) reachable = true;
+      }
+      expect(reachable, species.id).toBe(true);
+    }
+    // どのレア度の魚もいる。はずれ（長靴・空き缶・流木）と宝箱は、図鑑とは別。
+    for (const rarity of ['common', 'uncommon', 'rare', 'epic', 'legendary'] as const) {
+      expect(dexSpecies.some((species) => species.rarity === rarity)).toBe(true);
+    }
+    expect(extraCatches.map((species) => species.id).sort()).toEqual([
+      'boot',
+      'can',
+      'driftwood',
+      'treasure-chest',
+    ]);
+  });
+
+  it('場所の分け方：近場・中くらい・沖、水面・中層・深場・深海。遠いほど、海の底は深い', () => {
+    expect([0, 19, 20, 59, 60].map(distanceZoneOf)).toEqual([
+      'near',
+      'near',
+      'mid',
+      'mid',
+      'offshore',
+    ]);
+    expect([0, 2.9, 3, 9.9, 10, 29, 30].map(depthZoneOf)).toEqual([
+      'surface',
+      'surface',
+      'middle',
+      'middle',
+      'deep',
+      'deep',
+      'abyss',
+    ]);
+    expect(seabedDepth(0)).toBeLessThan(3);
+    expect(seabedDepth(20)).toBeGreaterThan(8);
+    expect(seabedDepth(60)).toBeGreaterThan(25);
+    expect(seabedDepth(200)).toBeGreaterThan(100);
+  });
+
+  it('近くて浅い所ではふつうの魚が多く、遠い所・深い所ではレアが出やすい（乱数を固定）', () => {
+    const random = seededRandom(34);
+    const shares = (x: number, y: number) => {
+      const counts = { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0 };
+      const total = 4000;
+      for (let index = 0; index < total; index++) {
+        const species = pickSpecies({ x, y, clock: summerDay, bait: 'worm' }, random)!;
+        counts[species.rarity] += 1;
+      }
+      return {
+        common: counts.common / total,
+        rarer: (counts.rare + counts.epic + counts.legendary) / total,
+        epic: (counts.epic + counts.legendary) / total,
+      };
+    };
+    const shallow = shares(5, 2);
+    const deep = shares(45, 20);
+    const abyss = shares(150, 60);
+    expect(shallow.common).toBeGreaterThan(0.6);
+    expect(shallow.rarer).toBeLessThan(0.1);
+    expect(deep.common).toBeLessThan(0.1);
+    expect(deep.rarer).toBeGreaterThan(0.4);
+    expect(deep.rarer).toBeGreaterThan(shallow.rarer * 5);
+    // 沖の深海では、エピックや伝説にも会える。
+    expect(abyss.epic).toBeGreaterThan(shallow.epic);
+    expect(abyss.epic).toBeGreaterThan(0.2);
+  });
+
+  it('時間帯と季節で、出る魚が変わる', () => {
+    const rockfish = fishSpeciesById('rockfish')!;
+    expect(livesAt(rockfish, 5, 3, { time: 'night', season: 'winter' })).toBe(true);
+    expect(livesAt(rockfish, 5, 3, { time: 'day', season: 'winter' })).toBe(false);
+    const grunt = fishSpeciesById('grunt')!;
+    expect(livesAt(grunt, 30, 10, summerDay)).toBe(true);
+    expect(livesAt(grunt, 30, 10, { time: 'day', season: 'winter' })).toBe(false);
+    // はずれは、泳いで寄ってくる魚としては出ない（海の底に落ちている）。
+    expect(livesAt(fishSpeciesById('boot')!, 5, 2, summerDay)).toBe(false);
+    // 日本時間で、7月1日の21時は、夏の夜。
+    expect(seaClock(Date.UTC(2026, 6, 1, 12))).toEqual({ time: 'night', season: 'summer' });
+    expect(seaClock(Date.UTC(2026, 0, 10, 21))).toEqual({ time: 'morning', season: 'winter' });
+  });
+
+  it('好きなエサを付けていると、その魚が寄ってきやすい', () => {
+    const count = (bait: 'worm' | 'shrimp') => {
+      const random = seededRandom(5);
+      let sardines = 0;
+      for (let index = 0; index < 3000; index++) {
+        const species = pickSpecies({ x: 5, y: 2, clock: summerDay, bait }, random);
+        if (species?.id === 'sardine') sardines += 1;
+      }
+      return sardines;
+    };
+    // イワシはオキアミ（shrimp）が好き。
+    expect(count('shrimp')).toBeGreaterThan(count('worm') * 1.4);
+  });
+
+  it('大きさは種類ごとの幅の中で、小さめが多く、大物はまれ', () => {
+    const random = seededRandom(11);
+    const species = fishSpeciesById('red-seabream')!;
+    const [min, max] = species.length;
+    const sizes = Array.from({ length: 2000 }, () => sizeOf(species, random));
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(min);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(max);
+    const big = sizes.filter((size) => size >= min + (max - min) * 0.9).length / sizes.length;
+    expect(big).toBeGreaterThan(0.01);
+    expect(big).toBeLessThan(0.1);
+  });
+
+  /** 1秒に clicks 回巻く人と、ひっぱり合いをする。にげられたら true。 */
+  function fightOnce(
+    species: FishSpecies,
+    length: number,
+    clicks: number,
+    random: () => number,
+  ): { escaped: boolean; ms: number } {
+    const fight: Fight = { progress: FISHING.fightStart, elapsed: 0, runUntil: 0 };
+    const gain = reelGain(starterGear, species, length);
+    let owed = 0;
+    while (fight.progress > 0 && fight.progress < 1 && fight.elapsed <= fightLimit(length)) {
+      pullBack(fight, species, length, 100, random);
+      owed += clicks / 10;
+      while (owed >= 1) {
+        fight.progress += gain;
+        owed -= 1;
+      }
+    }
+    return { escaped: fight.progress < 1, ms: fight.elapsed };
+  }
+
+  it('速い魚ほど、ひっぱり合いで急に走って、にげやすい', () => {
+    const base = fishSpeciesById('horse-mackerel')!;
+    const slow = { ...base, speed: 0.8 };
+    const fast = { ...base, speed: 2.4 };
+    expect(runRate(slow)).toBe(0);
+    expect(runRate(fast)).toBeGreaterThan(0);
+    const escapes = (species: FishSpecies) => {
+      const random = seededRandom(7);
+      let lost = 0;
+      for (let trial = 0; trial < 200; trial++) {
+        // 1秒に2〜3回しか巻かない、のんびりした人。
+        if (fightOnce(species, 30, 2.5, random).escaped) lost += 1;
+      }
+      return lost;
+    };
+    expect(escapes(fast)).toBeGreaterThan(escapes(slow) + 40);
+  });
+
+  it('大きい魚ほど、巻き上げるのに時間がかかる', () => {
+    const species = fishSpeciesById('black-seabream')!;
+    const small = fightOnce(species, 25, 12, seededRandom(1));
+    const large = fightOnce(species, 55, 12, seededRandom(1));
+    expect(small.escaped).toBe(false);
+    expect(large.escaped).toBe(false);
+    expect(large.ms).toBeGreaterThan(small.ms * 1.3);
+    // 種類をまたいでも、長いほど1回で巻ける量は少ない。
+    const goby = fishSpeciesById('goby')!;
+    const tuna = fishSpeciesById('bluefin-tuna')!;
+    expect(reelGain(starterGear, tuna, 200)).toBeLessThan(reelGain(starterGear, goby, 10) / 2);
+  });
+});
+
+describe('海の底の物（#34）', () => {
+  /** 最初に物を落とす乱数（いつも小さい値を返す）。 */
+  const low = () => 0.01;
+
+  function steerTo(run: ReturnType<typeof pond>, target: { x: number; y: number }): void {
+    for (let step = 0; step < 100 && run.angler().phase !== 'fight'; step++) {
+      const bait = run.angler().bait!;
+      const dx = Math.sign(target.x - bait.x);
+      const dy = Math.sign(target.y - bait.y);
+      run.game.act('me', { type: 'move', dx, dy });
+      run.advance(100);
+    }
+    run.game.act('me', { type: 'move', dx: 0, dy: 0 });
+  }
+
+  it('エサを海の底の長靴に引きずると引っかかり、巻き上げると「はずれ」が釣れる', () => {
+    const run = pond({ random: low, treasure: false });
+    run.game.act('me', { type: 'cast', power: 0.3 });
+    run.advance(200);
+    const boot = run.game.view().fish.find((fish) => fish.species === 'boot');
+    expect(boot).toBeDefined();
+    expect(run.game.view().fish.some((fish) => fish.species === 'treasure-chest')).toBe(false);
+    steerTo(run, boot!);
+    expect(run.angler().phase).toBe('fight');
+    for (let second = 0; second < 15 && run.angler().phase === 'fight'; second++) {
+      run.game.act('me', { type: 'reel', count: 12 });
+      run.advance(1000);
+    }
+    expect(run.angler().phase).toBe('caught');
+    expect(run.angler().catch).toMatchObject({ species: 'boot', kind: 'junk' });
+    // はずれは、とっておくか選べない。
+    run.game.setCatch('me', { id: 'c1', first: true, coins: 0 });
+    expect(run.game.act('me', { type: 'decide', keep: true })).toBe(false);
+    expect(run.game.act('me', { type: 'again' })).toBe(true);
+  });
+
+  it('宝箱は、その日まだ見つけていない人にだけ出る', () => {
+    const lucky = pond({ random: low, treasure: true });
+    lucky.game.act('me', { type: 'cast', power: 0.3 });
+    lucky.advance(200);
+    expect(lucky.game.view().fish.some((fish) => fish.species === 'treasure-chest')).toBe(true);
+    // 宝箱を見つける係がない（または今日はもう見つけた）ときは、出ない。
+    const plain = pond({ random: low });
+    plain.game.act('me', { type: 'cast', power: 0.3 });
+    plain.advance(200);
+    expect(plain.game.view().fish.some((fish) => fish.species === 'treasure-chest')).toBe(false);
+  });
+});
+
+describe('サーバーの係の性質', () => {
+  it('釣果の記録（初めて・家族の記録・宝箱の中身）を、あとから画面に届ける', () => {
+    const run = pond();
+    run.game.act('me', { type: 'cast', power: 0.3 });
+    waitFor(run, 'bite');
+    run.game.act('me', { type: 'hook' });
+    for (let second = 0; second < 15 && run.angler().phase === 'fight'; second++) {
+      run.game.act('me', { type: 'reel', count: 12 });
+      run.advance(1000);
+    }
+    expect(run.angler().catch?.id).toBeNull();
+    run.game.setCatch('me', { id: 'c9', first: true, coins: 10, record: true });
+    expect(run.angler().catch).toMatchObject({ id: 'c9', first: true, coins: 10, record: true });
+    expect(run.game.act('me', { type: 'decide', keep: true })).toBe(true);
+    expect(run.angler().catch?.kept).toBe(true);
   });
 });

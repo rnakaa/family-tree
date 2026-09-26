@@ -7,7 +7,7 @@ export * from './economy.js';
 export * from './effects.js';
 export * as checkers from './games/checkers.js';
 export * as chess from './games/chess.js';
-export * as fishing from './games/fishing.js';
+export * as fishing from './games/fishing/index.js';
 export * from './games/index.js';
 export * as trolley from './games/trolley.js';
 export * from './notices.js';
