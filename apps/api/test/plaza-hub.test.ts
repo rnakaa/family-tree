@@ -245,6 +245,22 @@ describe('身ぶりと見た目と吹き出し', () => {
     expect(b.last('avatar')?.avatar.parts.hair).toBe(7);
   });
 
+  it('吹き出しを出してすぐ消しても、みんなの画面から消える（出すのだけ間引く）', () => {
+    const { hub, advance } = setup();
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    send(hub, alice, a, { t: 'bubble', text: 'やっほー' });
+    advance(200);
+    send(hub, alice, a, { t: 'bubble', text: '' });
+    expect(b.last('bubble')).toEqual({ t: 'bubble', id: 'alice', text: null });
+    // 続けて出すのは、間を空けないと届かない。
+    send(hub, alice, a, { t: 'bubble', text: 'もう一度' });
+    expect(b.last('bubble')?.text).toBeNull();
+    advance(700);
+    send(hub, alice, a, { t: 'bubble', text: 'もう一度' });
+    expect(b.last('bubble')?.text).toBe('もう一度');
+  });
+
   it('吹き出しは整えてみんなに届き、あとから来た人にも見える。空で消える', () => {
     const { hub, advance } = setup();
     const a = enter(hub, alice);

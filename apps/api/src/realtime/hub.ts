@@ -277,9 +277,13 @@ export class PlazaHub {
       }
       case 'bubble': {
         const now = this.now();
-        if (now - member.lastBubbleAt < BUBBLE_COOLDOWN_MS) return;
-        member.lastBubbleAt = now;
         const text = sanitizeBubble(message.text);
+        // 出すのは続けて出しすぎないように間引くが、消すのはいつでもできる
+        // （出してすぐ「消す」を押したのに、みんなの画面に残らないように）。
+        if (text !== null) {
+          if (now - member.lastBubbleAt < BUBBLE_COOLDOWN_MS) return;
+          member.lastBubbleAt = now;
+        }
         if (text === member.info.bubble) return;
         member.info = { ...member.info, bubble: text };
         if (text) this.tracker?.bubbled(member.info.id);
