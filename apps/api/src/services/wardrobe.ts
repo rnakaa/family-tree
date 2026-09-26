@@ -41,7 +41,12 @@ export async function giftStatus(
     .from(schema.plazaGifts)
     .innerJoin(schema.user, eq(schema.user.id, schema.plazaGifts.toUserId))
     .where(
-      and(eq(schema.plazaGifts.fromUserId, userId), eq(schema.plazaGifts.giftDay, giftDay(now))),
+      and(
+        eq(schema.plazaGifts.fromUserId, userId),
+        eq(schema.plazaGifts.giftDay, giftDay(now)),
+        // お店で買って贈ったもの（#26）は、1日1回の数に入らない。
+        eq(schema.plazaGifts.kind, 'free'),
+      ),
     )
     .limit(1);
   return {

@@ -567,6 +567,11 @@ describe('お店で買って贈る（#26）', () => {
     const { gift, spent } = (await sent.json()) as { gift: { id: string }; spent: number };
     expect(spent).toBe(60);
     expect((await walletSummary(getDb(), sender.id)).balance).toBe(440);
+    // 買って贈っても、1日1回のプレゼントは、まだ贈れる。
+    const today = (await (await api('/plaza/wardrobe', sender)).json()) as {
+      today: { sent: unknown };
+    };
+    expect(today.today.sent).toBeNull();
 
     const wardrobe = (await (await api('/plaza/wardrobe', receiver)).json()) as {
       inbox: { id: string; wrap: string | null; message: string }[];
