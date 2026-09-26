@@ -1,5 +1,15 @@
-import type { CatalogItem, ItemText } from '@family-tree/plaza';
-import { CloudSun, Package, Sparkles, Ticket, Worm } from 'lucide-react';
+import { type CatalogItem, type ItemText, isTackle } from '@family-tree/plaza';
+import {
+  CloudSun,
+  Disc3,
+  Package,
+  Sparkles,
+  Spline,
+  Ticket,
+  Wand,
+  Weight,
+  Worm,
+} from 'lucide-react';
 import { getLocale } from '@/paraglide/runtime.js';
 import { ItemSwatch } from './Closet';
 
@@ -21,6 +31,9 @@ const specialLooks = {
   fireworks: { Icon: Sparkles, background: 'linear-gradient(135deg, #2b2f5a, #ff6b8f)' },
 } as const;
 
+/** 釣り道具の印。 */
+export const tackleIcons = { rod: Wand, line: Spline, sinker: Weight, reel: Disc3 } as const;
+
 /** 品物の絵（服は色見本、エサは色の丸に虫、特別な品は印、そのほかは箱）。お店とプレゼントで使う。 */
 export function ItemIcon({ item, size = 56 }: { item: CatalogItem; size?: number }) {
   if (item.kind === 'wear') return <ItemSwatch item={item.wear} size={size} />;
@@ -32,6 +45,18 @@ export function ItemIcon({ item, size = 56 }: { item: CatalogItem; size?: number
         style={{ width: size, height: size, background: item.bait.color }}
       >
         <Worm style={icon} className="text-black/55" aria-hidden />
+      </span>
+    );
+  }
+  if (isTackle(item)) {
+    // 釣り道具（#35）：竿・糸・おもり・リール。
+    const Icon = tackleIcons[item.kind];
+    return (
+      <span
+        className="grid shrink-0 place-items-center rounded-full shadow-xs ring-1 ring-black/5"
+        style={{ width: size, height: size, background: item.tackle.color }}
+      >
+        <Icon style={icon} className="text-white drop-shadow-sm" aria-hidden />
       </span>
     );
   }

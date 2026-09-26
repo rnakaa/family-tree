@@ -35,7 +35,8 @@ export const economyConfigSchema = z.object({
     sameOpponentPerDay: perDay,
     trolleyRunsPerDay: perDay,
   }),
-  priceScale: z.object({ wear: scale, bait: scale, special: scale }),
+  // 釣り道具（#35）の倍率は、あとから足した。前に保存した設定には無いので、無ければ 100。
+  priceScale: z.object({ wear: scale, bait: scale, tackle: scale.default(100), special: scale }),
 }) satisfies z.ZodType<EconomyConfig>;
 
 let cache: { value: EconomyConfig; at: number } | null = null;

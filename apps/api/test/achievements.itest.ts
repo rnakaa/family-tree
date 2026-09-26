@@ -18,8 +18,15 @@ import {
   syncCollection,
 } from '../src/services/achievements.js';
 import { grantCoins, spendCoins, walletSummary } from '../src/services/coins.js';
-import { keepCatch, recordCatch, treasureLeft } from '../src/services/fishing.js';
-import { grantItem } from '../src/services/inventory.js';
+import {
+  keepCatch,
+  loadTackle,
+  recordCatch,
+  treasureLeft,
+  useBait,
+} from '../src/services/fishing.js';
+import { grantItem, setLoadout } from '../src/services/inventory.js';
+import { purchase } from '../src/services/store.js';
 
 /**
  * ひろばの実績（rnakaa/family-tree#29）を、本物の PostgreSQL で確かめる。
@@ -439,5 +446,54 @@ describe('釣った魚の記録（#33・#34）', () => {
       length: 50,
       userId: bob.id,
     });
+  });
+});
+
+describe('釣り道具とエサ（#35）', () => {
+  it('選んである道具のうち、本当に持っている物だけを使う', async () => {
+    const who = await account();
+    const db = getDb();
+    // 持っていない竿を、選んだことにしてみる（画面からは選べないが、念のため）。
+    await db.insert(schema.plazaLoadout).values({ userId: who.id, slot: 'rod', itemId: 'rod-pro' });
+    expect((await loadTackle(db, who.id)).tackle.gear.castDistance).toBe(15);
+    // 竹の竿を手に入れて選ぶと、遠くまで投げられる。
+    await grantItem(db, who.id, 'rod-bamboo', 'purchase');
+    await setLoadout(db, who.id, 'rod', 'rod-bamboo');
+    const loaded = await loadTackle(db, who.id);
+    expect(loaded.tackle.gear.castDistance).toBe(22);
+    // エサを持っていなければ、ただのミミズ。
+    expect(loaded.bait).toBeNull();
+    expect(loaded.tackle).toMatchObject({ bait: 'worm', lure: 0.8 });
+  });
+
+  it('エサは1回投げるごとに1つ使い、なくなると、ただのミミズになる', async () => {
+    const who = await account();
+    const db = getDb();
+    await grantItem(db, who.id, 'bait-squid', 'purchase', { quantity: 2 });
+    await setLoadout(db, who.id, 'bait', 'bait-squid');
+    const loaded = await loadTackle(db, who.id);
+    expect(loaded.bait).toEqual({ itemId: 'bait-squid', count: 2 });
+    expect(loaded.tackle).toMatchObject({ bait: 'squid', lure: 1.6 });
+    expect(await useBait(db, who.id, 'bait-squid')).toBe(true);
+    expect(await useBait(db, who.id, 'bait-squid')).toBe(true);
+    expect(await useBait(db, who.id, 'bait-squid')).toBe(false);
+    expect((await loadTackle(db, who.id)).bait).toBeNull();
+  });
+
+  it('釣り道具はお店で段階ごとの値段で買え、金の竿は売っていない', async () => {
+    const who = await account();
+    const db = getDb();
+    await grantCoins(db, who.id, 1000, 'admin', { key: `test:tackle:${who.id}` });
+    const bought = await purchase(db, who.id, {
+      itemId: 'reel-spin',
+      quantity: 1,
+      key: `buy:${randomUUID()}`,
+    });
+    expect(bought).toMatchObject({ spent: 300 });
+    await expect(
+      purchase(db, who.id, { itemId: 'rod-gold', quantity: 1, key: `buy:${randomUUID()}` }),
+    ).rejects.toMatchObject({ status: 409 });
+    await setLoadout(db, who.id, 'reel', 'reel-spin');
+    expect((await loadTackle(db, who.id)).tackle.gear.clickPower).toBe(1.15);
   });
 });

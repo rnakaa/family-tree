@@ -126,6 +126,8 @@ export interface HubOptions {
   reward?: SessionContext['reward'];
   /** 釣った魚の記録係（#33）。 */
   catches?: SessionContext['catches'];
+  /** 釣り道具とエサ（#35）。 */
+  tackle?: SessionContext['tackle'];
   /** まだ開けていないプレゼント（広場に来たら足元に落とす）。 */
   pendingGifts?: (userId: string) => Promise<GiftDrop[]>;
   /** 実績の数える物の受け取り手（#29）。 */
@@ -160,6 +162,7 @@ export class PlazaHub {
   private readonly createSession: SessionFactory;
   private readonly reward: SessionContext['reward'];
   private readonly catches: SessionContext['catches'];
+  private readonly tackle: SessionContext['tackle'];
   private readonly pendingGifts: HubOptions['pendingGifts'];
   private readonly loadProfile: HubOptions['loadProfile'];
   private readonly rules: Partial<Record<GameId, GameRule>>;
@@ -176,6 +179,7 @@ export class PlazaHub {
     this.createSession = options.createSession ?? noGames;
     this.reward = options.reward;
     this.catches = options.catches;
+    this.tackle = options.tackle;
     this.pendingGifts = options.pendingGifts;
     this.loadProfile = options.loadProfile;
     this.rules = options.rules ?? gameRules;
@@ -658,6 +662,7 @@ export class PlazaHub {
       locale: this.members.get(room.host)?.locale,
       reward: this.reward,
       catches: this.catches,
+      tackle: this.tackle,
     });
     if (!session) {
       this.sendTo(member.peer, { t: 'error', code: 'not-ready' });

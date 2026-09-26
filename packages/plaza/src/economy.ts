@@ -102,8 +102,8 @@ export interface EconomyConfig {
     sameOpponentPerDay: number;
     trolleyRunsPerDay: number;
   };
-  /** 品の種類ごとの値段の倍率（%）。100 で、表の値段のまま。 */
-  priceScale: { wear: number; bait: number; special: number };
+  /** 品の種類ごとの値段の倍率（%）。100 で、表の値段のまま。tackle は釣り道具（#35）。 */
+  priceScale: { wear: number; bait: number; tackle: number; special: number };
 }
 
 export const defaultEconomyConfig: EconomyConfig = {
@@ -130,7 +130,7 @@ export const defaultEconomyConfig: EconomyConfig = {
     sameOpponentPerDay: SAME_OPPONENT_PER_DAY,
     trolleyRunsPerDay: trolleyRewards.runsPerDay,
   },
-  priceScale: { wear: 100, bait: 100, special: 100 },
+  priceScale: { wear: 100, bait: 100, tackle: 100, special: 100 },
 };
 
 /** 画面から変えられる範囲（おかしな値で、経済がこわれないように）。 */

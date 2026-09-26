@@ -15,6 +15,17 @@ export function createFishing(context: SessionContext): GameSession | null {
     random: context.random,
     treasure: (userId) => treasure.has(userId),
   });
+  // 付けているエサと残りの数（ただのミミズなら null）。
+  const baits = new Map<string, { itemId: string; count: number } | null>();
+  /** 選んである道具を読み直す（入ったとき・道具を選び直したとき）。 */
+  const loadTackle = (userId: string) =>
+    context.tackle
+      ?.load(userId)
+      .then((loaded) => {
+        baits.set(userId, loaded.bait);
+        pond.setTackle(userId, loaded.tackle);
+      })
+      .catch(() => undefined);
   for (const player of context.players) {
     void context.catches
       ?.treasureLeft(player.id)
@@ -22,7 +33,20 @@ export function createFishing(context: SessionContext): GameSession | null {
         if (left) treasure.add(player.id);
       })
       .catch(() => undefined);
+    void loadTackle(player.id);
   }
+  // 投げるたびに、エサを1つ使う。
+  pond.onCast = (userId) => {
+    const bait = baits.get(userId);
+    if (!bait || !context.tackle) return;
+    bait.count -= 1;
+    void context.tackle
+      .useBait(userId, bait.itemId)
+      .then((used) => {
+        if (!used) bait.count = 0;
+      })
+      .catch(() => undefined);
+  };
   pond.onCatch = (userId, fish) => {
     if (fish.kind === 'treasure') treasure.delete(userId);
     if (!context.catches) return;
@@ -44,7 +68,19 @@ export function createFishing(context: SessionContext): GameSession | null {
   };
   return {
     view: () => pond.view(),
-    act: (userId, action) => pond.act(userId, action),
+    act: (userId, action) => {
+      if (action.type === 'gear') {
+        // 画面で道具を選び直した（選んだ物は、持ち物の場所として保存ずみ）。
+        void loadTackle(userId);
+        return false;
+      }
+      if (action.type === 'cast' && baits.get(userId)?.count === 0) {
+        // エサを使いきった：ただのミミズで投げる。
+        baits.set(userId, null);
+        pond.setTackle(userId, { ...fishing.freeBait });
+      }
+      return pond.act(userId, action);
+    },
     // 魚は、いつも動いている。0.1秒ごとに配る。
     tick: () => pond.tick(),
     leave: () => undefined,

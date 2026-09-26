@@ -1,5 +1,5 @@
 import type { GameId, GameResult, GameReward } from '@family-tree/plaza';
-import type { CatchClaim, CatchRecord } from '../services/fishing.js';
+import type { CatchClaim, CatchRecord, LoadedTackle } from '../services/fishing.js';
 import { createCheckers } from './checkers.js';
 import { createChess } from './chess.js';
 import { createFishing } from './fishing.js';
@@ -42,6 +42,11 @@ export interface SessionContext {
     keep: (userId: string, catchId: string, keep: boolean) => Promise<void>;
     /** 今日まだ宝箱を開けられるか。 */
     treasureLeft: (userId: string) => Promise<boolean>;
+  };
+  /** 釣り道具とエサ（#35）：選んである道具を読む・エサを1つ使う。 */
+  tackle?: {
+    load: (userId: string) => Promise<LoadedTackle>;
+    useBait: (userId: string, itemId: string) => Promise<boolean>;
   };
 }
 

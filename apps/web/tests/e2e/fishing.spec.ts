@@ -97,3 +97,61 @@ test('釣り場に入って1匹釣る（食いついた瞬間にアワセて、�
   await expect(game).toHaveAttribute('data-phase', 'ready');
   await expect(page.getByTestId('fishing-cast')).toBeVisible();
 });
+
+test('お店で釣り道具とエサが買え、釣り場の「道具」でエサを選ぶと、投げるたびに1つずつ減る（#35）', async ({
+  page,
+}) => {
+  test.slow();
+  // テスト用のアカウントはオーナーなので、手でコインを用意できる。
+  const me = (await (await page.request.get('/api/v1/me')).json()) as { id: string };
+  await page.request.post(`/api/v1/admin/users/${me.id}/coins`, {
+    data: { delta: 300, note: 'E2E fishing bait' },
+  });
+  await page.addInitScript(() => localStorage.setItem('family-tree.plaza-store-visited', '1'));
+  await page.goto('/plaza');
+  await expect(page.locator('[data-plaza-status="open"]')).toBeVisible({ timeout: PLAZA_OPEN_MS });
+  await closeStampCard(page);
+
+  // お店の「釣り道具」には竿・糸・おもり・リールが並ぶ（景品の金の竿は売っていない）。
+  await page.getByTestId('store-button').click();
+  const sheet = page.getByTestId('store-sheet');
+  await page.getByRole('tab', { name: '釣り道具' }).click();
+  await expect(sheet.locator('[data-testid="store-item"][data-item="rod-bamboo"]')).toBeVisible();
+  await expect(sheet.locator('[data-testid="store-item"][data-item="reel-spin"]')).toBeVisible();
+  await expect(sheet.locator('[data-item="rod-gold"]')).toHaveCount(0);
+  // エサ（ルアー）を1袋買う。
+  await page.getByRole('tab', { name: 'エサ' }).click();
+  const lure = sheet.locator('[data-testid="store-item"][data-item="bait-lure"]');
+  await lure.getByTestId('store-buy').click();
+  await expect(lure.getByTestId('store-buy')).toContainText('買いました');
+  await page.getByTestId('store-close').click();
+
+  // 釣り場へ行き、「道具」でルアーを選ぶ。
+  await page.getByRole('button', { name: 'あそび場' }).click();
+  await page.getByRole('button', { name: '釣り場へ歩いていく' }).click();
+  const dialog = page.getByTestId('portal-dialog');
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  await dialog.getByRole('button', { name: 'はい' }).click();
+  await page.waitForURL(/\/plaza\/fishing\/[a-z0-9]{6}$/);
+  const game = page.getByTestId('fishing');
+  await expect(game).toHaveAttribute('data-phase', 'ready', { timeout: 30_000 });
+
+  await page.getByTestId('fishing-tackle-button').click();
+  const option = page.getByTestId('tackle-bait-bait-lure');
+  await option.click();
+  await expect(option).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: '閉じる' }).click();
+  const bait = page.getByTestId('fishing-bait');
+  await expect(bait).toContainText('ルアー');
+  const count = Number((await bait.textContent())?.match(/あと(\d+)個/)?.[1]);
+  expect(count).toBeGreaterThan(0);
+
+  // 投げると、エサが1つ減る。
+  await cast(page);
+  await expect(game).not.toHaveAttribute('data-phase', 'ready');
+  await page.getByTestId('fishing-tackle-button').click();
+  await expect(page.getByTestId('tackle-bait-bait-lure')).toContainText(`あと${count - 1}個`);
+
+  // ほかのテストのために、エサの選び方を戻す。
+  await page.request.put('/api/v1/plaza/loadout/bait', { data: { itemId: null } });
+});

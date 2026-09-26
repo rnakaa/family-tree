@@ -106,7 +106,14 @@ export interface Spot {
   y: number;
   clock: SeaClock;
   bait: BaitId;
+  /** 魚の寄りやすさ（1がふつう）。寄りやすいエサほど、めずらしい魚も来やすい。 */
+  lure?: number;
+  /** その季節の魚がよく寄ってくるエサ（桜えびなど）。 */
+  baitSeason?: Season;
 }
+
+/** その季節のエサを付けていると、その季節の魚が寄ってきやすい。 */
+export const SEASON_BAIT_BONUS = 1.5;
 
 /**
  * その場所に出る魚を選ぶ。まず、そこにいる種類にしぼり、レア度ごとの出やすさを種類で分け合う
@@ -115,14 +122,16 @@ export interface Spot {
 export function pickSpecies(spot: Spot, random: () => number): FishSpecies | null {
   const candidates = fishSpecies.filter((species) => livesAt(species, spot.x, spot.y, spot.clock));
   if (candidates.length === 0) return null;
-  const odds = rarityOdds(richnessAt(spot.x, spot.y));
+  const odds = rarityOdds(richnessAt(spot.x, spot.y) + ((spot.lure ?? 1) - 1) * 0.6);
   const perRarity = new Map<FishRarity, number>();
   for (const species of candidates) {
     perRarity.set(species.rarity, (perRarity.get(species.rarity) ?? 0) + 1);
   }
   const weights = candidates.map((species) => {
-    const share = odds[species.rarity] / (perRarity.get(species.rarity) ?? 1);
-    return species.baits.includes(spot.bait) ? share * BAIT_BONUS : share;
+    let share = odds[species.rarity] / (perRarity.get(species.rarity) ?? 1);
+    if (species.baits.includes(spot.bait)) share *= BAIT_BONUS;
+    if (spot.baitSeason && species.seasons?.includes(spot.baitSeason)) share *= SEASON_BAIT_BONUS;
+    return share;
   });
   const total = weights.reduce((sum, weight) => sum + weight, 0);
   let roll = random() * total;

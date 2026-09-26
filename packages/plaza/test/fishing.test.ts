@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { catalog, isTackle, priceOf } from '../src/catalog';
+import { defaultEconomyConfig, prices } from '../src/economy';
 import {
   baitIds,
   depthZoneOf,
@@ -23,6 +25,7 @@ import {
   seaClock,
   sizeOf,
   starterGear,
+  tackleFrom,
 } from '../src/games/fishing';
 import { seededRandom } from '../src/random';
 
@@ -33,7 +36,7 @@ function pond(options: { random?: () => number; gear?: FishingGear; treasure?: b
     players: ['me'],
     now: () => now,
     random: options.random ?? seededRandom(37),
-    gear: options.gear ? () => options.gear! : undefined,
+    tackle: options.gear ? () => ({ gear: options.gear! }) : undefined,
     treasure: options.treasure === undefined ? undefined : () => options.treasure!,
   });
   const caught: string[] = [];
@@ -65,8 +68,10 @@ describe('釣り（#33）', () => {
   it('投げると、エサが力に応じた遠さに落ちて沈み、底より下へは行かない', () => {
     const run = pond();
     expect(run.game.act('me', { type: 'cast', power: 1 })).toBe(true);
+    // 竿のぶれのぶんだけ前後するが、とどく距離は超えない。
     const far = run.angler().bait!;
-    expect(far.x).toBeGreaterThan(starterGear.castDistance - 1);
+    expect(far.x).toBeGreaterThan(starterGear.castDistance * (1 - starterGear.scatter) - 0.01);
+    expect(far.x).toBeLessThanOrEqual(starterGear.castDistance);
     expect(run.angler().phase).toBe('sinking');
     // もう投げてあるので、投げ直せない。
     expect(run.game.act('me', { type: 'cast', power: 0.2 })).toBe(false);
@@ -423,5 +428,116 @@ describe('サーバーの係の性質', () => {
     expect(run.angler().catch).toMatchObject({ id: 'c9', first: true, coins: 10, record: true });
     expect(run.game.act('me', { type: 'decide', keep: true })).toBe(true);
     expect(run.angler().catch?.kept).toBe(true);
+  });
+});
+
+describe('釣り道具とエサ（#35）', () => {
+  /** 力いっぱい投げて、底（または糸の長さ）まで沈める。 */
+  function castAndSink(gear: FishingGear): { x: number; y: number } {
+    const run = pond({ gear });
+    run.game.act('me', { type: 'cast', power: 1 });
+    let deepest = { x: 0, y: 0 };
+    for (let step = 0; step < 300; step++) {
+      const bait = run.angler().bait;
+      if (!bait || !['sinking', 'search'].includes(run.angler().phase)) break;
+      if (bait.y >= deepest.y) deepest = { ...bait };
+      run.advance(100);
+    }
+    return deepest;
+  }
+
+  it('最初の道具では深場や遠くへとどかず、道具を良くするととどく', () => {
+    const starter = castAndSink(starterGear);
+    expect(distanceZoneOf(starter.x)).toBe('near');
+    expect(depthZoneOf(starter.y)).not.toBe('deep');
+    expect(starter.y).toBeLessThanOrEqual(starterGear.maxDepth);
+
+    const best = tackleFrom({
+      rod: 'rod-pro',
+      line: 'line-deep',
+      sinker: 'sinker-deep',
+      reel: 'reel-pro',
+    }).gear;
+    const far = castAndSink(best);
+    expect(distanceZoneOf(far.x)).toBe('mid');
+    expect(far.x).toBeGreaterThan(50);
+    expect(['deep', 'abyss']).toContain(depthZoneOf(far.y));
+    // 沖（60m〜）は、ボート（#36）か、景品の金の竿で。
+    const gold = tackleFrom({ rod: 'rod-gold', line: 'line-deep' }).gear;
+    expect(distanceZoneOf(castAndSink(gold).x)).toBe('offshore');
+    for (const item of catalog) {
+      if (isTackle(item) && !item.prizeOnly && item.tackle.stats.castDistance) {
+        expect(item.tackle.stats.castDistance).toBeLessThan(60);
+      }
+    }
+  });
+
+  it('リールを変えると、エサの速さと1クリックの強さが変わる', () => {
+    const reel = tackleFrom({ reel: 'reel-power' }).gear;
+    expect(reel.reelSpeed).toBeGreaterThan(starterGear.reelSpeed);
+    expect(reel.clickPower).toBe(1.5);
+    const species = fishSpeciesById('horse-mackerel')!;
+    expect(reelGain(reel, species, 30)).toBeCloseTo(reelGain(starterGear, species, 30) * 1.5, 8);
+    // 同じ1秒でも、エサが遠くまで動く。
+    const moved = (gear: FishingGear) => {
+      const run = pond({ gear });
+      run.game.act('me', { type: 'cast', power: 0.5 });
+      run.advance(300);
+      const before = run.angler().bait!.x;
+      run.game.act('me', { type: 'move', dx: -1, dy: 0 });
+      run.advance(1000);
+      return before - run.angler().bait!.x;
+    };
+    expect(moved(reel)).toBeGreaterThan(moved(starterGear) * 1.5);
+  });
+
+  it('糸がじょうぶなほど、魚に走られても引かれにくい', () => {
+    const species = { ...fishSpeciesById('mackerel')!, speed: 2.5 };
+    const running = (lineStrength: number) => {
+      const fight: Fight = { progress: 0.5, elapsed: 0, runUntil: 5000 };
+      return pullBack(fight, species, 40, 100, () => 0.5, lineStrength);
+    };
+    expect(running(1.7)).toBeLessThan(running(1));
+  });
+
+  it('エサ：持っていなければ、ただのミミズ（寄りにくい）。寄りやすいエサほど、めずらしい魚が来る', () => {
+    expect(tackleFrom({})).toMatchObject({ bait: 'worm', lure: 0.8 });
+    expect(tackleFrom({ bait: 'bait-squid' })).toMatchObject({ bait: 'squid', lure: 1.6 });
+    expect(tackleFrom({ bait: 'bait-sakura-shrimp' })).toMatchObject({
+      bait: 'shrimp',
+      season: 'spring',
+    });
+    // 場所に合わない品（竿の場所にエサなど）は、使わない。
+    expect(tackleFrom({ rod: 'bait-worm' }).gear).toEqual(starterGear);
+    const rare = (lure: number) => {
+      const random = seededRandom(3);
+      let count = 0;
+      for (let index = 0; index < 3000; index++) {
+        const species = pickSpecies(
+          { x: 30, y: 12, clock: { time: 'day', season: 'summer' }, bait: 'shrimp', lure },
+          random,
+        );
+        if (species && species.rarity !== 'common' && species.rarity !== 'uncommon') count += 1;
+      }
+      return count;
+    };
+    expect(rare(1.8)).toBeGreaterThan(rare(0.8));
+  });
+
+  it('道具は段階ごとの値段でお店に並び、値段の倍率は釣り道具の倍率を使う', () => {
+    const tackle = catalog.filter(isTackle);
+    expect(tackle.length).toBeGreaterThanOrEqual(16);
+    const doubled = {
+      ...defaultEconomyConfig,
+      priceScale: { ...defaultEconomyConfig.priceScale, tackle: 200 },
+    };
+    for (const item of tackle) {
+      if (item.prizeOnly) {
+        expect(item.price).toBeNull();
+        continue;
+      }
+      expect(item.price).toBe(prices.tackleTiers[item.tackle.tier - 1]);
+      expect(priceOf(item, doubled)).toBe(item.price! * 2);
+    }
   });
 });

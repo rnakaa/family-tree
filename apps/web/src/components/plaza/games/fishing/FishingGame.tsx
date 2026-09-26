@@ -9,6 +9,7 @@ import {
   RefreshCw,
   RotateCcw,
   Sparkles,
+  Wand,
   Zap,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -26,6 +27,7 @@ import type { GameViewProps } from '../registry';
 import { type Camera, cameraFor, drawnLength, drawScene, ROD_TIP, type Scene } from './draw';
 import { FishDex } from './FishDex';
 import { FishPortrait } from './FishPortrait';
+import { TackleSheetBody, useCurrentBait } from './TackleSheet';
 
 /**
  * 釣り場（rnakaa/family-tree#33）。横から見た海の中で、エサを動かして魚を釣る。
@@ -127,6 +129,8 @@ export function FishingGame({ room, state: raw, selfId, send }: GameViewProps) {
   phaseRef.current = phase;
   const [charging, setCharging] = useState(false);
   const [dexOpen, setDexOpen] = useState(false);
+  const [tackleOpen, setTackleOpen] = useState(false);
+  const currentBait = useCurrentBait();
   const compact = useCompact();
   const queryClient = useQueryClient();
   // 解像度は、ひろばと同じ目安で（GPUのない端末では上げない）。
@@ -152,6 +156,16 @@ export function FishingGame({ room, state: raw, selfId, send }: GameViewProps) {
     live.current = { state, received: performance.now(), selfId, color, gear };
     if (state) offset.current = state.now - Date.now();
   }, [state, selfId, color, gear]);
+
+  // 投げたらエサを1つ使うので、少しあとで持ち物を読み直す（残りの数）。
+  useEffect(() => {
+    if (phase !== 'sinking') return;
+    const timer = setTimeout(
+      () => void queryClient.invalidateQueries({ queryKey: ['plaza-inventory'] }),
+      800,
+    );
+    return () => clearTimeout(timer);
+  }, [phase, queryClient]);
 
   // 釣ったものの記録が終わったら、図鑑を読み直す。
   const recordedId = me?.catch?.id ?? null;
@@ -478,16 +492,43 @@ export function FishingGame({ room, state: raw, selfId, send }: GameViewProps) {
             )}
           </div>
 
-          {/* 右上：図鑑 */}
-          <button
-            type="button"
-            onClick={() => setDexOpen(true)}
-            data-testid="fishing-dex-button"
-            className="glass absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 flex items-center gap-1.5 rounded-full py-2 pl-3 pr-4 text-sm text-ink md:top-[5.25rem]"
+          {/* 右上：釣り道具と図鑑 */}
+          <div className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 flex gap-2 md:top-[5.25rem]">
+            <button
+              type="button"
+              onClick={() => setTackleOpen(true)}
+              data-testid="fishing-tackle-button"
+              className="glass flex items-center gap-1.5 rounded-full py-2 pl-3 pr-4 text-sm text-ink"
+            >
+              <Wand className="size-4" aria-hidden />
+              {m.fishing_tackle()}
+            </button>
+            <button
+              type="button"
+              onClick={() => setDexOpen(true)}
+              data-testid="fishing-dex-button"
+              className="glass flex items-center gap-1.5 rounded-full py-2 pl-3 pr-4 text-sm text-ink"
+            >
+              <BookOpen className="size-4" aria-hidden />
+              {m.fishing_dex()}
+            </button>
+          </div>
+          <Sheet
+            open={tackleOpen}
+            onOpenChange={setTackleOpen}
+            title={m.tackle_title()}
+            compact={compact}
           >
-            <BookOpen className="size-4" aria-hidden />
-            {m.fishing_dex()}
-          </button>
+            <div className="p-5 pt-6">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h2 className="serif text-2xl text-ink">{m.tackle_title()}</h2>
+                <Button variant="quiet" size="sm" onClick={() => setTackleOpen(false)}>
+                  {m.tackle_close()}
+                </Button>
+              </div>
+              <TackleSheetBody onChanged={() => send({ type: 'gear' })} />
+            </div>
+          </Sheet>
           <Sheet open={dexOpen} onOpenChange={setDexOpen} title={m.dex_title()} compact={compact}>
             <div className="p-5 pt-6">
               <div className="mb-3 flex items-center justify-between gap-2">
@@ -514,6 +555,19 @@ export function FishingGame({ room, state: raw, selfId, send }: GameViewProps) {
             {!coarse && phase !== 'caught' && phase !== 'escaped' && (
               <p className="mr-auto hidden self-center rounded-full bg-black/40 px-3 py-1 text-xs text-white/85 md:block">
                 {m.fishing_keys()}
+              </p>
+            )}
+            {phase === 'ready' && (
+              <p
+                data-testid="fishing-bait"
+                className="pointer-events-auto self-center rounded-full bg-black/45 px-3 py-1 text-xs text-white"
+              >
+                {m.fishing_bait_now({ name: currentBait.name })}
+                {currentBait.count !== null && (
+                  <span className="ml-1 opacity-80">
+                    {m.tackle_bait_count({ count: currentBait.count })}
+                  </span>
+                )}
               </p>
             )}
             {phase === 'ready' && (

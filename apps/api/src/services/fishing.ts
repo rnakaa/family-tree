@@ -1,7 +1,7 @@
 import {
   type ChestPrize,
   type FishRarity,
-  type fishing,
+  fishing,
   fishingRewards,
   jstParts,
   type StatKey,
@@ -10,6 +10,7 @@ import { and, count, eq, max, sql } from 'drizzle-orm';
 import { type Database, schema } from '../db/index.js';
 import { quietly, recordStats, type StatUpdate, syncCollection } from './achievements.js';
 import { coinDay, grantCoins } from './coins.js';
+import { consumeItem, ItemError, inventory, loadout, ownedItems } from './inventory.js';
 import { openChest } from './rewards.js';
 
 /**
@@ -147,6 +148,54 @@ async function recordCatchStats(db: Database, claim: CatchClaim): Promise<void> 
   if (hour >= 19 || hour < 4) updates.push({ key: 'night_fish', add: 1 });
   if (hour >= 5 && hour < 7) updates.push({ key: 'dawn_fish', add: 1 });
   await recordStats(db, claim.userId, updates);
+}
+
+export interface LoadedTackle {
+  tackle: fishing.Tackle;
+  /** 付けているエサの品と、残りの数（ただのミミズなら null）。 */
+  bait: { itemId: string; count: number } | null;
+}
+
+/**
+ * その人の釣り道具とエサ（#35）。選んである品（持ち物の場所）のうち、本当に持っている物だけを使う。
+ * エサがなければ、ただのミミズ。
+ */
+export async function loadTackle(
+  db: Database,
+  userId: string,
+  now: Date = new Date(),
+): Promise<LoadedTackle> {
+  const [choice, owned, items] = await Promise.all([
+    loadout(db, userId),
+    ownedItems(db, userId, now),
+    inventory(db, userId, now),
+  ]);
+  const has = new Set(owned);
+  const pick = (id: string | undefined) => (id && has.has(id) ? id : undefined);
+  const baitId = pick(choice.bait);
+  const count = baitId ? (items.find((row) => row.itemId === baitId)?.quantity ?? 0) : 0;
+  const bait = baitId && count > 0 ? { itemId: baitId, count } : null;
+  return {
+    tackle: fishing.tackleFrom({
+      rod: pick(choice.rod),
+      line: pick(choice.line),
+      sinker: pick(choice.sinker),
+      reel: pick(choice.reel),
+      bait: bait?.itemId,
+    }),
+    bait,
+  };
+}
+
+/** エサを1つ使う。もうなければ false（ただのミミズになる）。 */
+export async function useBait(db: Database, userId: string, itemId: string): Promise<boolean> {
+  try {
+    await consumeItem(db, userId, itemId, 1);
+    return true;
+  } catch (error) {
+    if (error instanceof ItemError) return false;
+    throw error;
+  }
 }
 
 /** 釣った魚を「飾る候補にとっておく」か、はなすか（#37）。本人の魚だけ。 */

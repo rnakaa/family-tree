@@ -1,6 +1,7 @@
 import {
   CloseCode,
   defaultAvatar,
+  fishing,
   type GiftDrop,
   portalExit,
   portals,
@@ -454,6 +455,56 @@ describe('部屋', () => {
     now += 100;
     hub.tick();
     expect(state().anglers[0]?.phase).toBe('sinking');
+  });
+
+  it('釣り場：入ると道具を読み、投げるたびにエサを1つ使い、なくなると、ただのミミズになる（#35）', async () => {
+    let now = 1_000_000;
+    const used: string[] = [];
+    let loads = 0;
+    const hub = new PlazaHub({
+      now: () => now,
+      tickMs: 0,
+      random: () => 0.5,
+      createSession: createGameSession,
+      tackle: {
+        load: async () => {
+          loads += 1;
+          return {
+            tackle: fishing.tackleFrom({ rod: 'rod-bamboo', bait: 'bait-shrimp' }),
+            bait: { itemId: 'bait-shrimp', count: 1 },
+          };
+        },
+        useBait: async (_userId, itemId) => {
+          used.push(itemId);
+          return true;
+        },
+      },
+    });
+    const a = enter(hub, alice);
+    send(hub, alice, a, { t: 'room-enter', game: 'fishing' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const angler = () => {
+      now += 100;
+      hub.tick();
+      const state = a.last('game')?.state as {
+        anglers: { lure: number; baitType: string }[];
+        gear: Record<string, { castDistance: number }>;
+      };
+      return { ...state.anglers[0]!, gear: state.gear.alice! };
+    };
+    expect(loads).toBe(1);
+    expect(angler()).toMatchObject({ baitType: 'shrimp', lure: 1.3, gear: { castDistance: 22 } });
+    send(hub, alice, a, { t: 'game', action: { type: 'cast', power: 0.5 } });
+    expect(used).toEqual(['bait-shrimp']);
+    // 使いきったので、次に投げるときは、ただのミミズ。
+    send(hub, alice, a, { t: 'game', action: { type: 'cast', power: 0.5 } });
+    expect(angler()).toMatchObject({ baitType: 'worm', lure: 0.8 });
+    expect(used).toEqual(['bait-shrimp']);
+    // 画面で道具を選び直すと、読み直す。
+    send(hub, alice, a, { t: 'game', action: { type: 'gear' } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(loads).toBe(2);
+    expect(angler()).toMatchObject({ baitType: 'shrimp', lure: 1.3 });
   });
 
   it('1局ごとの乱数を渡すと、どの局も同じ並びの乱数で始まる（E2E で乱数を固定する、#33）', () => {

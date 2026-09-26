@@ -253,13 +253,15 @@ const configGroups: { title: () => string; fields: ConfigField[] }[] = [
   },
   {
     title: m.economy_group_prices,
-    fields: (['wear', 'bait', 'special'] as const).map((kind) => ({
+    fields: (['wear', 'bait', 'tackle', 'special'] as const).map((kind) => ({
       label:
         kind === 'wear'
           ? m.economy_price_wear
           : kind === 'bait'
             ? m.economy_price_bait
-            : m.economy_price_special,
+            : kind === 'tackle'
+              ? m.economy_price_tackle
+              : m.economy_price_special,
       get: (c: EconomyConfig) => c.priceScale[kind],
       set: (c: EconomyConfig, v: number) => {
         c.priceScale[kind] = v;

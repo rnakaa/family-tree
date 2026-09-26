@@ -618,6 +618,12 @@ export const api = {
       items: { itemId: string; quantity: number; expiresAt: string | null }[];
       loadout: Record<string, string>;
     }>('/plaza/inventory'),
+  /** 持ち物の場所に品を置く（釣り道具・エサ、#35）。null で外す。 */
+  setLoadout: (slot: string, itemId: string | null) =>
+    request<{ loadout: Record<string, string> }>(`/plaza/loadout/${slot}`, {
+      method: 'PUT',
+      body: json({ itemId }),
+    }),
   /** 受信箱（#31）：残しておく知らせの新しい順と、読んでいない数。 */
   plazaNotices: () => request<{ notices: Notice[]; unread: number }>('/plaza/notices'),
   /** 知らせを読んだことにする（#31）。 */
