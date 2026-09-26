@@ -129,8 +129,9 @@ async function correctSide(page: Page, round: number): Promise<'left' | 'right'>
     .locator(`[data-testid="trolley"][data-phase="question"][data-round="${round}"]`)
     .waitFor({ timeout: 20_000 });
   const text = await page.getByTestId('question-text').innerText();
-  const left = await page.getByTestId('side-left').innerText();
-  return left.includes(answers.get(text) ?? '\u0000') ? 'left' : 'right';
+  // 答え（ボタンの最後の行）を丸ごと比べる（「0度」と「100度」のような部分一致を避ける）。
+  const left = (await page.getByTestId('side-left').innerText()).trim().split('\n').at(-1)!.trim();
+  return left === answers.get(text) ? 'left' : 'right';
 }
 
 /**

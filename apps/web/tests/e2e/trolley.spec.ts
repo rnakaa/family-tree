@@ -49,8 +49,10 @@ async function correctSide(page: Page, round: number): Promise<'left' | 'right'>
   const text = await page.getByTestId('question-text').innerText();
   const correct = answers.get(text);
   expect(correct, text).toBeTruthy();
-  const left = await page.getByTestId('side-left').innerText();
-  return left.includes(correct!) ? 'left' : 'right';
+  // ボタンには人数と答えが並ぶので、答え（最後の行）を丸ごと比べる。
+  // 「0度」と「100度」のように、一方がもう一方を含むことがあるので、部分一致にはしない。
+  const left = (await page.getByTestId('side-left').innerText()).trim().split('\n').at(-1)!.trim();
+  return left === correct ? 'left' : 'right';
 }
 
 const other = (side: 'left' | 'right') => (side === 'left' ? 'right' : 'left');
