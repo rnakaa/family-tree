@@ -83,6 +83,14 @@ async function shot(page: Page, name: string): Promise<void> {
 async function enterPlaza(page: Page, date: string): Promise<void> {
   await page.goto(`${base}/plaza?date=${date}`);
   await page.locator('[data-plaza-status="open"]').waitFor({ state: 'attached', timeout: 60_000 });
+  // その日に初めて来るとスタンプカード（#23）が出るので、閉じてから撮る。
+  await page.locator('[data-daily]:not([data-daily="loading"])').waitFor({
+    state: 'attached',
+    timeout: 60_000,
+  });
+  if ((await page.locator('[data-daily]').getAttribute('data-daily')) === 'shown') {
+    await page.getByTestId('stamp-close').click();
+  }
 }
 
 /** 入口まで歩いて部屋に入り、2人目を招いて、はじめる。 */

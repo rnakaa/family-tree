@@ -29,6 +29,8 @@ async function skipTours(page: Page): Promise<void> {
       data: { version: 1000, status: 'completed' },
     });
   }
+  // 今日のスタンプカード（#23）も押しておく。ひろばに入るたびに画面をふさがないように。
+  await page.request.post('/api/v1/plaza/daily/claim');
 }
 
 /**

@@ -755,5 +755,16 @@
   "coins_reason_gift": "プレゼント",
   "coins_reason_refund": "払い戻し",
   "coins_reason_admin": "オーナーによる調整",
-  "coins_reason_other": "そのほか"
+  "coins_reason_other": "そのほか",
+  "stamp_title": "きょうのスタンプ",
+  "stamp_reward": "+{count}コイン",
+  "stamp_streak": "{count}日れんぞく",
+  "stamp_book": "スタンプ帳 {count}枚",
+  "stamp_complete": "カードがいっぱいになりました！スタンプ帳に入れました",
+  "stamp_next": "あと{count}つで、ごほうびのスタンプ",
+  "stamp_close": "とじる",
+  "stamp_already": "きょうのスタンプは、もう押してあります",
+  "stamp_hint": "毎日ひろばに来ると、スタンプとコインがもらえます。休んでも、やり直しにはなりません。",
+  "stamp_slot": "{count}つ目",
+  "stamp_slot_done": "{count}つ目（押してある）"
 }

@@ -837,3 +837,41 @@
     animation: none;
   }
 }
+
+/* 毎日のスタンプカード（#23）：今日のマスに「ぽん」と押されて、輪が広がる。 */
+.stamp-pon {
+  animation: stamp-pon 650ms var(--ease-spring) 250ms both;
+}
+.stamp-pon::after {
+  content: "";
+  position: absolute;
+  inset: -14%;
+  border-radius: 9999px;
+  border: 2px solid currentColor;
+  animation: stamp-ring 700ms ease-out 480ms both;
+  pointer-events: none;
+}
+@keyframes stamp-pon {
+  0% {
+    opacity: 0;
+    transform: scale(1.9) rotate(-18deg);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(0.9) rotate(4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+@keyframes stamp-ring {
+  from {
+    opacity: 0.8;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+}

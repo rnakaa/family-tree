@@ -1,4 +1,4 @@
-import type { AvatarConfig, GiftDrop, PlazaDecor } from '@family-tree/plaza';
+import type { AvatarConfig, GiftDrop, PlazaDecor, Season } from '@family-tree/plaza';
 import type {
   Answer,
   AuditEntry,
@@ -565,6 +565,14 @@ export const api = {
   openGift: (id: string) =>
     request<{ item: string }>(`/plaza/gifts/${id}/open`, { method: 'POST' }),
   plazaWallet: () => request<WalletSummary>('/plaza/wallet'),
+  /** 毎日のスタンプカード。date は開発用の日付の切り替え（本番では使われない）。 */
+  plazaDaily: (date?: string) =>
+    request<DailyStatus>(date ? `/plaza/daily?date=${encodeURIComponent(date)}` : '/plaza/daily'),
+  claimDaily: (date?: string) =>
+    request<DailyClaim>(
+      date ? `/plaza/daily/claim?date=${encodeURIComponent(date)}` : '/plaza/daily/claim',
+      { method: 'POST' },
+    ),
   plazaWalletHistory: (cursor?: string) =>
     request<{ entries: CoinEntry[]; next: string | null }>(
       cursor
@@ -580,6 +588,26 @@ export interface WalletSummary {
   today: { earned: number; cap: number };
   /** 次に1日の区切りが変わる時刻。 */
   resetAt: string;
+}
+
+/** 毎日のスタンプカード（rnakaa/family-tree#23）。 */
+export interface DailyStatus {
+  day: string;
+  claimed: boolean;
+  /** いまのカードのスタンプの数（今日のぶんを含む。7ならそろった）。 */
+  stamps: number;
+  /** スタンプ帳に入ったカードの数。 */
+  cards: number;
+  /** 続けて来た日数（見せるだけ）。 */
+  streak: number;
+  /** 今日のスタンプでもらえる（もらった）コイン。 */
+  reward: number;
+  season: Season;
+}
+
+export interface DailyClaim extends DailyStatus {
+  delta: number;
+  duplicate: boolean;
 }
 
 /** コインの記録の1行。 */

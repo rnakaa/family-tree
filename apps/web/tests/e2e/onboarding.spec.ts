@@ -1,5 +1,5 @@
 import { type Browser, expect, type Page, test } from '@playwright/test';
-import { stateFile } from './helpers';
+import { closeStampCard, stateFile } from './helpers';
 
 /**
  * 初めてログインした人への案内（rnakaa/family-tree#18）。
@@ -142,6 +142,10 @@ test.describe('はじめての案内', () => {
       data: { version: 1, status: 'completed' },
     });
     await page.goto('/plaza');
+    // その日に初めて来たので、まずスタンプカードが出る（閉じるまで、ほかのカードも案内も出ない）。
+    await expect(page.getByTestId('stamp-card')).toBeVisible({ timeout: 30_000 });
+    await expect(step(page, 'ひろばへようこそ')).toHaveCount(0);
+    await closeStampCard(page);
 
     // アバター作りへの誘いが先に出て、そのあいだ案内は重ならない。
     const prompt = page.locator('[data-tour-block]');

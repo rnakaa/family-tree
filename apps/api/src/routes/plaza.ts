@@ -4,13 +4,15 @@ import { uuidSchema } from '@family-tree/shared';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { getDb } from '../db/index.js';
+import { isProduction } from '../env.js';
 import { badRequest, notFound } from '../errors.js';
 import { parseBody, parseQuery } from '../http.js';
 import { errorText } from '../i18n/errors.js';
-import type { AppVariables } from '../middleware/context.js';
+import type { AppContext, AppVariables } from '../middleware/context.js';
 import { currentUser } from '../middleware/context.js';
 import { doc } from '../openapi.js';
 import { coinHistory, walletSummary } from '../services/coins.js';
+import { claimDaily, dailyStatus } from '../services/daily.js';
 import { plazaDecor } from '../services/decor.js';
 import { loadAvatar, saveAvatar } from '../services/plaza.js';
 import { publish } from '../services/plaza-events.js';
@@ -153,4 +155,38 @@ plazaRoutes.get('/plaza/wallet/history', async (c) => {
   const user = currentUser(c);
   const query = parseQuery(c, historyQuery);
   return c.json(await coinHistory(getDb(), user.id, query));
+});
+
+/**
+ * スタンプカードの「いま」。開発用に ?date=YYYY-MM-DD（と THH）でその日を試せるが、
+ * 本番では使わない（好きな日のスタンプとコインを取れてしまうため）。
+ */
+function dailyNow(c: AppContext): Date {
+  const date = c.req.query('date');
+  if (!date || isProduction()) return new Date();
+  const at = parseDecorDate(date);
+  if (!at) throw badRequest(errorText.decorDate);
+  return at;
+}
+
+doc({
+  method: 'get',
+  path: '/api/v1/plaza/daily',
+  summary: '毎日のスタンプカード：今日押したか・カードのスタンプの数・スタンプ帳の枚数・今日の報酬',
+  tags: ['plaza'],
+});
+plazaRoutes.get('/plaza/daily', async (c) => {
+  const user = currentUser(c);
+  return c.json(await dailyStatus(getDb(), user.id, dailyNow(c)));
+});
+
+doc({
+  method: 'post',
+  path: '/api/v1/plaza/daily/claim',
+  summary: '今日のスタンプを押してコインをもらう（1日1回。2回目は duplicate: true で何もしない）',
+  tags: ['plaza'],
+});
+plazaRoutes.post('/plaza/daily/claim', async (c) => {
+  const user = currentUser(c);
+  return c.json(await claimDaily(getDb(), user.id, dailyNow(c)));
 });

@@ -121,3 +121,31 @@ test('コインの数が出て、ほかのところで増えると、その場�
   await expect(page.getByTestId('coin-today')).toContainText('/ 200');
   await expect(page.getByTestId('coin-entry').first()).toContainText('+7');
 });
+
+test('その日に初めてひろばに入ったときだけスタンプカードが出て、日付が変わるとまた出る（#23）', async ({
+  page,
+}) => {
+  // 使っていない遠い日付で試す（何度流しても、はじめての日になるように）。
+  const year = 2100 + Math.floor(Math.random() * 800);
+  await page.goto(`/plaza?date=${year}-04-10`);
+  const card = page.getByTestId('stamp-card');
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  await expect(card).toContainText('きょうのスタンプ');
+  await expect(page.getByTestId('stamp-reward')).toContainText(/\+\d+/);
+  // Esc で閉じられる。
+  await page.keyboard.press('Escape');
+  await expect(card).toBeHidden();
+
+  // 同じ日にもう一度入っても出ない。
+  await page.reload();
+  await expect(page.locator('[data-daily]')).toHaveAttribute('data-daily', 'done', {
+    timeout: 30_000,
+  });
+  await expect(card).toHaveCount(0);
+
+  // 次の日には、また出る。
+  await page.goto(`/plaza?date=${year}-04-11`);
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('stamp-close').click();
+  await expect(card).toBeHidden();
+});

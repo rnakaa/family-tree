@@ -230,3 +230,81 @@ describe('コインの財布と台帳（#22）', () => {
     ).toBe(404);
   });
 });
+
+describe('毎日のスタンプカード（#23）', () => {
+  interface Daily {
+    day: string;
+    claimed: boolean;
+    stamps: number;
+    cards: number;
+    streak: number;
+    reward: number;
+    season: string;
+    delta?: number;
+    duplicate?: boolean;
+  }
+  const status = async (who: Account, date: string): Promise<Daily> =>
+    (await (await api(`/plaza/daily?date=${date}`, who)).json()) as Daily;
+  const claim = async (who: Account, date: string): Promise<Daily> =>
+    (await (await api(`/plaza/daily/claim?date=${date}`, who, { method: 'POST' })).json()) as Daily;
+
+  it('1日1回だけ押せて、同じ日の2回目は何もしない', async () => {
+    const who = await account('viewer');
+    expect(await status(who, '2031-04-01')).toMatchObject({
+      claimed: false,
+      stamps: 0,
+      cards: 0,
+      reward: 20,
+      season: 'spring',
+    });
+    expect(await claim(who, '2031-04-01')).toMatchObject({
+      claimed: true,
+      stamps: 1,
+      delta: 20,
+      duplicate: false,
+      streak: 1,
+    });
+    expect(await claim(who, '2031-04-01')).toMatchObject({ duplicate: true, delta: 0, stamps: 1 });
+    expect((await walletSummary(getDb(), who.id)).balance).toBe(20);
+    // 日付が変わると、また押せる。
+    expect(await status(who, '2031-04-02')).toMatchObject({ claimed: false, stamps: 1 });
+  });
+
+  it('2つのタブで同時に開いても、もらえるのは1回分だけ', async () => {
+    const who = await account('viewer');
+    const results = await Promise.all([claim(who, '2031-05-01'), claim(who, '2031-05-01')]);
+    expect(results.filter((result) => result.duplicate)).toHaveLength(1);
+    expect((await walletSummary(getDb(), who.id)).balance).toBe(20);
+  });
+
+  it('7つ目はおまけ付きで、そろったカードはスタンプ帳に入る。休んでもやり直しにならない', async () => {
+    const who = await account('viewer');
+    // 1日おきに来ても、カードは進む（れんぞくの日数だけが1に戻る）。
+    const days = [
+      '2031-06-01',
+      '2031-06-03',
+      '2031-06-05',
+      '2031-06-06',
+      '2031-06-07',
+      '2031-06-09',
+    ];
+    for (const day of days) await claim(who, day);
+    expect(await status(who, '2031-06-10')).toMatchObject({ stamps: 6, cards: 0, reward: 70 });
+    const seventh = await claim(who, '2031-06-10');
+    expect(seventh).toMatchObject({ stamps: 7, cards: 1, delta: 70, streak: 2 });
+    // 次の日は、新しいカードの1つ目。
+    expect(await status(who, '2031-06-11')).toMatchObject({
+      claimed: false,
+      stamps: 0,
+      cards: 1,
+      reward: 20,
+      streak: 2,
+    });
+    expect((await walletSummary(getDb(), who.id)).balance).toBe(6 * 20 + 70);
+  });
+
+  it('形のおかしい日付は断る', async () => {
+    const who = await account('viewer');
+    expect((await api('/plaza/daily?date=2031-02-30', who)).status).toBe(400);
+  });
+});

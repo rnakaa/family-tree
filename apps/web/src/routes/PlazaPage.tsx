@@ -48,9 +48,10 @@ import { EmoteBar } from '@/components/plaza/ui/EmoteBar';
 import { GiftReveal } from '@/components/plaza/ui/GiftReveal';
 import { GiftSheet } from '@/components/plaza/ui/GiftSheet';
 import { PortalDialog, portalName } from '@/components/plaza/ui/PortalDialog';
+import { StampCard } from '@/components/plaza/ui/StampCard';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/misc';
-import { api } from '@/lib/api';
+import { api, type DailyClaim, type DailyStatus } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
@@ -213,9 +214,39 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
       if (state.selfId) state.playEmote(state.selfId, 'spin');
     },
   });
+  // 毎日のスタンプカード（#23）：その日に初めてひろばに入ったときだけ出して、すぐ押す。
+  const daily = useQuery({
+    queryKey: ['plaza-daily', dateOverride ?? null],
+    queryFn: () => api.plazaDaily(dateOverride),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  const [stamp, setStamp] = useState<{ status: DailyStatus; claimed: DailyClaim | null } | null>(
+    null,
+  );
+  const stampShownFor = useRef<string | null>(null);
+  const claimStamp = useMutation({
+    mutationFn: () => api.claimDaily(dateOverride),
+    onSuccess: (result) => {
+      setStamp((current) => (current ? { ...current, claimed: result } : current));
+      queryClient.setQueryData(['plaza-daily', dateOverride ?? null], result);
+      void queryClient.invalidateQueries({ queryKey: ['plaza-wallet'] });
+    },
+    onError: () => setStamp(null),
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: その日のカードを、一度だけ出す
+  useEffect(() => {
+    const status = daily.data;
+    if (!status || status.claimed || stampShownFor.current === status.day) return;
+    stampShownFor.current = status.day;
+    setStamp({ status, claimed: null });
+    claimStamp.mutate();
+  }, [daily.data]);
+  const dailyState = !daily.data ? 'loading' : stamp ? 'shown' : 'done';
+
   const [promptHidden, setPromptHidden] = useState(promptDismissed);
   // 一覧を開いているあいだは、はじめての案内を引っ込める（スマホでは重なるため）。
-  const showPrompt = avatar.data?.saved === false && !promptHidden && panel === null;
+  const showPrompt =
+    avatar.data?.saved === false && !promptHidden && panel === null && stamp === null;
 
   const emote = useCallback(
     (e: Emote) => {
@@ -294,6 +325,7 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
       className="plaza-page fixed inset-0 overflow-hidden"
       data-plaza-status={status}
       data-avatar={avatar.data ? (avatar.data.saved ? 'saved' : 'none') : 'loading'}
+      data-daily={dailyState}
       style={{ '--plaza-panel-bottom': `${panelBottom}px` } as CSSProperties}
     >
       <PlazaScene
@@ -532,6 +564,10 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
       >
         {coarse ? m.plaza_hint_touch() : m.plaza_hint_desktop()}
       </p>
+
+      {stamp && (
+        <StampCard status={stamp.status} claimed={stamp.claimed} onClose={() => setStamp(null)} />
+      )}
 
       {showPrompt && !asking && (
         <div className="pointer-events-none absolute inset-x-0 top-[calc(var(--plaza-panel-bottom)+0.75rem)] z-30 flex justify-center px-4 md:top-[5.25rem]">

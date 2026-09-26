@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { jstParts, seasonOf } from '../../../../packages/plaza/src/decor';
+import { closeStampCard } from './helpers';
 
 /**
  * 季節と誕生日の飾り（rnakaa/family-tree#10）。
@@ -10,6 +11,8 @@ import { jstParts, seasonOf } from '../../../../packages/plaza/src/decor';
 async function openPlaza(page: Page, date?: string): Promise<void> {
   await page.goto(date ? `/plaza?date=${date}` : '/plaza');
   await expect(page.locator('[data-plaza-status="open"]')).toBeVisible({ timeout: 30_000 });
+  // 日付を変えると、その日のスタンプカードが出ることがある。
+  await closeStampCard(page);
 }
 
 test('開発用の日付の切り替えで、4つの季節とお正月を見比べられる', async ({ page }) => {
@@ -21,19 +24,23 @@ test('開発用の日付の切り替えで、4つの季節とお正月を見比�
 
   await dateSwitch.getByRole('link', { name: '夏' }).click();
   await expect(decor).toHaveAttribute('data-season', 'summer');
+  await closeStampCard(page);
   // 夏の見本は夕方（ほたるが飛ぶ）。
   await expect(decor).toHaveAttribute('data-evening', 'true');
 
   await dateSwitch.getByRole('link', { name: '秋' }).click();
   await expect(decor).toHaveAttribute('data-season', 'autumn');
+  await closeStampCard(page);
 
   await dateSwitch.getByRole('link', { name: '冬' }).click();
   await expect(decor).toHaveAttribute('data-season', 'winter');
   await expect(decor).toHaveAttribute('data-new-year', 'false');
+  await closeStampCard(page);
 
   await dateSwitch.getByRole('link', { name: 'お正月' }).click();
   await expect(decor).toHaveAttribute('data-new-year', 'true');
   await expect(decor).toContainText('お正月');
+  await closeStampCard(page);
 
   // 今日に戻すと、切り替えは消えて、今日（日本時間）の季節になる。
   await dateSwitch.getByRole('link', { name: '今日に戻す' }).click();

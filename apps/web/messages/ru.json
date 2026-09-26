@@ -755,5 +755,16 @@
   "coins_reason_gift": "Подарок",
   "coins_reason_refund": "Возврат",
   "coins_reason_admin": "Изменено владельцем",
-  "coins_reason_other": "Другое"
+  "coins_reason_other": "Другое",
+  "stamp_title": "Штамп дня",
+  "stamp_reward": "+{count} монет",
+  "stamp_streak": "{count} дн. подряд",
+  "stamp_book": "В альбоме: {count}",
+  "stamp_complete": "Карточка заполнена! Она теперь в альбоме.",
+  "stamp_next": "Ещё {count} — и бонусный штамп",
+  "stamp_close": "Закрыть",
+  "stamp_already": "Сегодняшний штамп уже получен.",
+  "stamp_hint": "Заходите на площадь каждый день за штампом и монетами. Пропуск дня не сбрасывает карточку.",
+  "stamp_slot": "Штамп {count}",
+  "stamp_slot_done": "Штамп {count} (получен)"
 }
