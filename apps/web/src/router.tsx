@@ -38,6 +38,9 @@ const PlazaPage = lazy(() =>
 const AvatarEditorPage = lazy(() =>
   import('@/routes/AvatarEditorPage').then((module) => ({ default: module.AvatarEditorPage })),
 );
+const AchievementsPage = lazy(() =>
+  import('@/routes/AchievementsPage').then((module) => ({ default: module.AchievementsPage })),
+);
 const PlazaLayout = lazy(() =>
   import('@/routes/PlazaLayout').then((module) => ({ default: module.PlazaLayout })),
 );
@@ -172,6 +175,20 @@ const avatarRoute = createRoute({
   },
 });
 
+/** ひろばの実績（#29）。 */
+const achievementsRoute = createRoute({
+  getParentRoute: () => plazaLayoutRoute,
+  path: 'achievements',
+  component: function Achievements() {
+    const { me } = achievementsRoute.useRouteContext();
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <AchievementsPage me={me} />
+      </Suspense>
+    );
+  },
+});
+
 const roomRoute = createRoute({
   getParentRoute: () => plazaLayoutRoute,
   path: '$game/$roomId',
@@ -224,7 +241,7 @@ const routeTree = rootRoute.addChildren([
     treeRoute,
     timelineRoute,
     mapRoute,
-    plazaLayoutRoute.addChildren([plazaRoute, avatarRoute, roomRoute]),
+    plazaLayoutRoute.addChildren([plazaRoute, avatarRoute, achievementsRoute, roomRoute]),
     settingsRoute,
   ]),
   loginRoute,

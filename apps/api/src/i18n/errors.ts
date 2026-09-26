@@ -180,6 +180,21 @@ export const errorText = {
     en: 'You can send up to 10 shop gifts a day.',
     ru: 'Можно дарить до 10 покупок в день.',
   },
+  badgesTooMany: {
+    ja: '名札に飾れる実績は3つまでです',
+    en: 'You can show up to 3 achievements on your name tag.',
+    ru: 'На бейдже можно показать не больше 3 достижений.',
+  },
+  badgeLocked: {
+    ja: 'まだとっていない実績は飾れません',
+    en: 'You can only show achievements you’ve earned.',
+    ru: 'Показывать можно только полученные достижения.',
+  },
+  titleLocked: {
+    ja: 'その称号は、まだ使えません',
+    en: 'That title isn’t available to you yet.',
+    ru: 'Это звание пока вам недоступно.',
+  },
   notSpecial: {
     ja: 'その品は使えません',
     en: 'That item can’t be used.',

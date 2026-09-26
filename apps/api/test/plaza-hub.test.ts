@@ -3,12 +3,15 @@ import {
   defaultAvatar,
   type GiftDrop,
   portalExit,
+  portals,
+  routeToPortal,
   type ServerMessage,
   WALK_RADIUS,
 } from '@family-tree/plaza';
 import { describe, expect, it } from 'vitest';
 import type { GameSession } from '../src/realtime/games';
 import { type Peer, PlazaHub, type PlazaUser } from '../src/realtime/hub';
+import type { StatUpdate } from '../src/services/achievements';
 
 class FakePeer implements Peer {
   readonly inbox: ServerMessage[] = [];
@@ -523,5 +526,164 @@ describe('プレゼントの箱', () => {
     send(hub, bob, b, { t: 'where', where: 'away' });
     const c = enter(hub, carol);
     expect(c.last('gift-drop')).toBeUndefined();
+  });
+});
+
+describe('実績の出来事（#29）', () => {
+  function tracked() {
+    let now = 1_000_000;
+    const records: { user: string; updates: StatUpdate[] }[] = [];
+    const present: string[] = [];
+    const flushed: string[] = [];
+    const profile = {
+      title: 'walker:gold',
+      badges: [{ id: 'walker', tier: 'gold' as const }],
+    };
+    const hub = new PlazaHub({
+      now: () => now,
+      tickMs: 0,
+      random: () => 0.5,
+      createSession: () => countingGame(),
+      achievements: {
+        record: (user, updates) => records.push({ user, updates }),
+        present: (user) => present.push(user),
+        flush: (user) => flushed.push(user),
+      },
+      loadProfile: async () => profile,
+    });
+    const updatesOf = (user: string) =>
+      records.filter((entry) => entry.user === user).flatMap((entry) => entry.updates);
+    const total = (user: string, key: string) =>
+      updatesOf(user).reduce(
+        (sum, update) => sum + (update.key === key && 'add' in update ? update.add : 0),
+        0,
+      );
+    return {
+      hub,
+      present,
+      flushed,
+      profile,
+      updatesOf,
+      total,
+      advance: (ms: number) => {
+        now += ms;
+      },
+    };
+  }
+
+  /** 少しずつ歩いて、その場所へ行く（速すぎると直されるので）。 */
+  function walk(
+    hub: PlazaHub,
+    who: PlazaUser,
+    peer: FakePeer,
+    advance: (ms: number) => void,
+    from: { x: number; z: number },
+    to: { x: number; z: number },
+  ): void {
+    const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 2));
+    for (let index = 1; index <= steps; index++) {
+      advance(400);
+      const x = from.x + ((to.x - from.x) * index) / steps;
+      const z = from.z + ((to.z - from.z) * index) / steps;
+      send(hub, who, peer, { t: 'move', x, z, r: 0, m: 1 });
+    }
+  }
+
+  it('ひろばに入ると、来た回数・会った人・いまの人数を数える。出ると、ためたものを書く', () => {
+    const { hub, present, flushed, updatesOf } = tracked();
+    enter(hub, alice);
+    const b = enter(hub, bob);
+    expect(updatesOf('bob')).toEqual([
+      { key: 'visits', add: 1 },
+      { key: 'crowd', max: 2 },
+      { key: 'met', member: 'alice' },
+    ]);
+    expect(updatesOf('alice')).toContainEqual({ key: 'met', member: 'bob' });
+    expect(updatesOf('alice')).toContainEqual({ key: 'crowd', max: 2 });
+    expect(present).toEqual(['alice', 'bob']);
+    hub.disconnect('bob', b);
+    expect(flushed).toEqual(['bob']);
+  });
+
+  it('身ぶりは1秒に1回まで数え、くるっと回る身ぶりは別にも数える', () => {
+    const { hub, total, advance } = tracked();
+    const a = enter(hub, alice);
+    send(hub, alice, a, { t: 'emote', e: 'spin' });
+    advance(500);
+    send(hub, alice, a, { t: 'emote', e: 'wave' });
+    advance(600);
+    send(hub, alice, a, { t: 'emote', e: 'wave' });
+    expect(total('alice', 'emotes')).toBe(2);
+    expect(total('alice', 'spins')).toBe(1);
+  });
+
+  it('歩いた距離・入口の前・噴水のまわりを回った数を数える', () => {
+    const { hub, total, updatesOf, advance } = tracked();
+    const a = enter(hub, alice);
+    const start = a.last('welcome')!.poses.find((pose) => pose[0] === 'alice')!;
+    const origin = { x: start[1], z: start[2] };
+    // 噴水のまわり（真ん中から5）を、ひと回りと少し歩く（来るまでに逆向きに回った分より多く）。
+    const ring = (degrees: number) => ({
+      x: Math.cos((degrees / 180) * Math.PI) * 5,
+      z: Math.sin((degrees / 180) * Math.PI) * 5,
+    });
+    walk(hub, alice, a, advance, origin, ring(0));
+    let from = ring(0);
+    for (let degrees = 15; degrees <= 480; degrees += 15) {
+      walk(hub, alice, a, advance, from, ring(degrees));
+      from = ring(degrees);
+    }
+    expect(total('alice', 'fountain_laps')).toBe(1);
+    expect(total('alice', 'walk_m')).toBeGreaterThan(30);
+    // 入口の前に立つ。
+    const portal = portals[0]!;
+    for (const point of [...routeToPortal(from, portal.id), portal.trigger]) {
+      walk(hub, alice, a, advance, from, point);
+      from = { x: point.x, z: point.z };
+    }
+    expect(updatesOf('alice')).toContainEqual({ key: 'portals', member: portal.id });
+  });
+
+  it('噴水のそばで1分じっとしていると、ひみつの実績を数える', () => {
+    const { hub, total, advance } = tracked();
+    const a = enter(hub, alice);
+    const start = a.last('welcome')!.poses.find((pose) => pose[0] === 'alice')!;
+    walk(hub, alice, a, advance, { x: start[1], z: start[2] }, { x: 4.2, z: 0 });
+    advance(30_000);
+    hub.tick();
+    expect(total('alice', 'fountain_wait')).toBe(0);
+    advance(31_000);
+    hub.tick();
+    hub.tick();
+    expect(total('alice', 'fountain_wait')).toBe(1);
+  });
+
+  it('部屋に人を招いた人と、招待を受けて入った人を数える', () => {
+    const { hub, total } = tracked();
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    send(hub, alice, a, { t: 'room-enter', game: 'checkers' });
+    const id = a.last('room')!.room.id;
+    send(hub, alice, a, { t: 'invite', to: ['bob'] });
+    send(hub, bob, b, { t: 'room-enter', game: 'checkers', room: id });
+    expect(total('alice', 'invites')).toBe(1);
+    expect(total('bob', 'invites')).toBe(1);
+  });
+
+  it('名札の飾りを変えると、読み直してひろばのみんなに配る。実績の知らせは本人にだけ届く', async () => {
+    const { hub, profile } = tracked();
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    send(hub, alice, a, { t: 'profile' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(b.last('profile')).toEqual({ t: 'profile', id: 'alice', ...profile });
+    hub.onEvent({ kind: 'achievement', to: 'alice', id: 'hello', tier: 'bronze', coins: 10 });
+    expect(a.last('achievement')).toEqual({
+      t: 'achievement',
+      id: 'hello',
+      tier: 'bronze',
+      coins: 10,
+    });
+    expect(b.last('achievement')).toBeUndefined();
   });
 });

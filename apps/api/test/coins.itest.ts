@@ -65,6 +65,19 @@ async function ledger(userId: string) {
     .where(eq(schema.plazaCoinLedger.userId, userId));
 }
 
+/**
+ * 実績（#29）の報酬をのぞいた残高。お店やスタンプは実績も動かすので、
+ * 買い物やスタンプの計算だけを確かめるときに使う。
+ */
+async function balanceWithoutAchievements(userId: string): Promise<number> {
+  const { balance } = await walletSummary(getDb(), userId);
+  const rows = await ledger(userId);
+  return (
+    balance -
+    rows.filter((row) => row.reason === 'achievement').reduce((sum, row) => sum + row.delta, 0)
+  );
+}
+
 let owner: Account;
 
 beforeAll(async () => {
@@ -273,7 +286,7 @@ describe('毎日のスタンプカード（#23）', () => {
       streak: 1,
     });
     expect(await claim(who, '2031-04-01')).toMatchObject({ duplicate: true, delta: 0, stamps: 1 });
-    expect((await walletSummary(getDb(), who.id)).balance).toBe(20);
+    expect(await balanceWithoutAchievements(who.id)).toBe(20);
     // 日付が変わると、また押せる。
     expect(await status(who, '2031-04-02')).toMatchObject({ claimed: false, stamps: 1 });
   });
@@ -282,7 +295,7 @@ describe('毎日のスタンプカード（#23）', () => {
     const who = await account('viewer');
     const results = await Promise.all([claim(who, '2031-05-01'), claim(who, '2031-05-01')]);
     expect(results.filter((result) => result.duplicate)).toHaveLength(1);
-    expect((await walletSummary(getDb(), who.id)).balance).toBe(20);
+    expect(await balanceWithoutAchievements(who.id)).toBe(20);
   });
 
   it('7つ目はおまけ付きで、そろったカードはスタンプ帳に入る。休んでもやり直しにならない', async () => {
@@ -308,7 +321,7 @@ describe('毎日のスタンプカード（#23）', () => {
       reward: 20,
       streak: 2,
     });
-    expect((await walletSummary(getDb(), who.id)).balance).toBe(6 * 20 + 70);
+    expect(await balanceWithoutAchievements(who.id)).toBe(6 * 20 + 70);
   });
 
   it('形のおかしい日付は断る', async () => {
@@ -454,7 +467,7 @@ describe('お店（#25）', () => {
     const response = await buy(who, { itemId: 'bait-worm' });
     expect(response.status).toBe(409);
     expect(await errorCode(response)).toBe('coins_short');
-    expect((await walletSummary(getDb(), who.id)).balance).toBe(10);
+    expect(await balanceWithoutAchievements(who.id)).toBe(10);
     expect(await inventory(getDb(), who.id)).toEqual([]);
   });
 
@@ -469,7 +482,7 @@ describe('お店（#25）', () => {
     expect(again.status).toBe(409);
     expect(await errorCode(again)).toBe('already_owned');
     // 断ったときは、コインも使っていない。
-    expect((await walletSummary(getDb(), who.id)).balance).toBe(5000 - 1500);
+    expect(await balanceWithoutAchievements(who.id)).toBe(5000 - 1500);
     // 景品だけの品（レア）は売らない。
     expect(await errorCode(await buy(who, { itemId: 'crown-gold' }))).toBe('not_on_sale');
   });
@@ -483,7 +496,7 @@ describe('お店（#25）', () => {
     const fourth = await buy(who, { itemId: 'bait-sakura-shrimp' }, '2031-04-01');
     expect(fourth.status).toBe(409);
     expect(await errorCode(fourth)).toBe('purchase_limit');
-    expect((await walletSummary(getDb(), who.id)).balance).toBe(1000 - 3 * 80);
+    expect(await balanceWithoutAchievements(who.id)).toBe(1000 - 3 * 80);
     const store = await listing(who, '2031-04-01');
     expect(
       store.items.find((entry) => entry.itemId === 'bait-sakura-shrimp')?.limited?.remaining,
@@ -506,7 +519,7 @@ describe('お店（#25）', () => {
       duplicate: boolean;
     }[];
     expect(results.filter((result) => result.duplicate)).toHaveLength(1);
-    expect((await walletSummary(getDb(), who.id)).balance).toBe(440);
+    expect(await balanceWithoutAchievements(who.id)).toBe(440);
     const bag = await inventory(getDb(), who.id);
     expect(bag.find((row) => row.itemId === 'bait-shrimp')?.quantity).toBe(10);
   });
@@ -550,7 +563,7 @@ describe('お店で買って贈る（#26）', () => {
     expect(free.status).toBe(404);
     await grantCoins(getDb(), sender.id, 500, 'admin');
     expect((await buyGift(sender, { to: passed.id, itemId: 'bait-worm' })).status).toBe(404);
-    expect((await walletSummary(getDb(), sender.id)).balance).toBe(500);
+    expect(await balanceWithoutAchievements(sender.id)).toBe(500);
   });
 
   it('買った品は、相手がいなくても届き、開けると数ごと入る。コインは贈る人から出る', async () => {
@@ -566,7 +579,7 @@ describe('お店で買って贈る（#26）', () => {
     expect(sent.status).toBe(201);
     const { gift, spent } = (await sent.json()) as { gift: { id: string }; spent: number };
     expect(spent).toBe(60);
-    expect((await walletSummary(getDb(), sender.id)).balance).toBe(440);
+    expect(await balanceWithoutAchievements(sender.id)).toBe(440);
     // 買って贈っても、1日1回のプレゼントは、まだ贈れる。
     const today = (await (await api('/plaza/wardrobe', sender)).json()) as {
       today: { sent: unknown };
@@ -613,7 +626,7 @@ describe('お店で買って贈る（#26）', () => {
     const eleventh = await buyGift(sender, { to: receiver.id, itemId: 'bait-worm' });
     expect(eleventh.status).toBe(409);
     expect(await errorCode(eleventh)).toBe('gift_bought_limit');
-    expect((await walletSummary(getDb(), sender.id)).balance).toBe(1000 - 10 * 20);
+    expect(await balanceWithoutAchievements(sender.id)).toBe(1000 - 10 * 20);
 
     // オーナーが相手のアカウントを止めると、10個ぶんのコインが贈った人に戻る。
     const stopped = await api(`/admin/users/${receiver.id}`, owner, {
@@ -621,7 +634,7 @@ describe('お店で買って贈る（#26）', () => {
       body: JSON.stringify({ disabled: true }),
     });
     expect(stopped.status).toBe(200);
-    expect((await walletSummary(getDb(), sender.id)).balance).toBe(1000);
+    expect(await balanceWithoutAchievements(sender.id)).toBe(1000);
     const rows = await getDb()
       .select()
       .from(schema.plazaGifts)
@@ -639,6 +652,8 @@ describe('ゲームの報酬（#27）', () => {
       opponentId,
       result: 'win',
       moves: 30,
+      flawless: false,
+      promoted: false,
       key: `test:${randomUUID()}`,
       ...extra,
     }) as const;
@@ -681,6 +696,7 @@ describe('ゲームの報酬（#27）', () => {
         correct,
         rounds: 5,
         goal,
+        riders: [who.id],
         key: `test:${randomUUID()}`,
       }) as const;
     expect(await claimReward(db, trolleyClaim(3, false))).toEqual({

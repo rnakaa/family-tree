@@ -182,6 +182,14 @@ export class PlazaState {
         this.changed();
         return;
       }
+      case 'profile': {
+        // 名札の称号と、飾る実績（#29）。
+        const player = this.players.get(message.id);
+        if (!player) return;
+        this.players.set(message.id, { ...player, title: message.title, badges: message.badges });
+        this.changed();
+        return;
+      }
       case 'replaced':
       case 'pong':
         return;

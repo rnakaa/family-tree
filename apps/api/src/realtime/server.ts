@@ -5,12 +5,22 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { auth, trustedOrigins } from '../auth.js';
 import { getDb } from '../db/index.js';
 import { logger } from '../logger.js';
+import {
+  loadProfile,
+  presenceUpdates,
+  recordGame,
+  recordStats,
+  StatBuffer,
+  syncCollection,
+  track,
+} from '../services/achievements.js';
 import { loadAvatar } from '../services/plaza.js';
 import { subscribe } from '../services/plaza-events.js';
 import { claimReward } from '../services/rewards.js';
 import { unopenedGifts } from '../services/wardrobe.js';
 import { createGameSession } from './games.js';
 import { PlazaHub, type PlazaUser } from './hub.js';
+import type { AchievementSink } from './tracker.js';
 
 /** 接続が生きているかを確かめる間隔。スマホの回線が黙って切れたときに気づくため。 */
 const HEARTBEAT_MS = 25_000;
@@ -44,9 +54,43 @@ export async function authenticate(request: IncomingMessage): Promise<PlazaUser 
   const raw = session.user as Record<string, unknown>;
   if (raw.disabledAt) return null;
   const name = session.user.name?.trim() || session.user.email.split('@')[0] || '?';
-  const { avatar } = await loadAvatar(getDb(), session.user.id);
+  const [{ avatar }, profile] = await Promise.all([
+    loadAvatar(getDb(), session.user.id),
+    // 名札の飾り（#29）は読めなくても、ひろばには入れる。
+    loadProfile(getDb(), session.user.id).catch(() => ({ title: null, badges: [] })),
+  ]);
   const locale = typeof raw.locale === 'string' ? raw.locale : undefined;
-  return { id: session.user.id, name, avatar, locale };
+  return { id: session.user.id, name, avatar, locale, ...profile };
+}
+
+/** ひろばの細かい出来事で増える、実績の数える物（#29）。10秒ごとに、まとめて書く。 */
+const statBuffer = new StatBuffer((userId, updates) => recordStats(getDb(), userId, updates));
+
+const achievementSink: AchievementSink = {
+  record: (userId, updates) => statBuffer.add(userId, updates),
+  present: (userId, now) =>
+    track(
+      presenceUpdates(getDb(), userId, new Date(now)).then((updates) =>
+        statBuffer.add(userId, updates),
+      ),
+    ),
+  flush: (userId) => track(statBuffer.flush(userId)),
+};
+
+function createHub(): PlazaHub {
+  return new PlazaHub({
+    loadAvatar: async (userId) => (await loadAvatar(getDb(), userId)).avatar,
+    createSession: createGameSession,
+    pendingGifts: (userId) => unopenedGifts(getDb(), userId),
+    reward: async (claim) => {
+      const reward = await claimReward(getDb(), claim);
+      // 実績（#29）：遊んだ・勝った・全問正解など。報酬で増えたコインと持ち物も数え直す。
+      track(recordGame(getDb(), claim).then(() => syncCollection(getDb(), claim.userId)));
+      return reward;
+    },
+    achievements: achievementSink,
+    loadProfile: (userId) => loadProfile(getDb(), userId),
+  });
 }
 
 export interface RealtimeHandle {
@@ -57,14 +101,10 @@ export interface RealtimeHandle {
 /** HTTPサーバーに、ひろばの WebSocket を相乗りさせる。 */
 export function attachRealtime(
   server: Server,
-  hub = new PlazaHub({
-    loadAvatar: async (userId) => (await loadAvatar(getDb(), userId)).avatar,
-    createSession: createGameSession,
-    pendingGifts: (userId) => unopenedGifts(getDb(), userId),
-    reward: (claim) => claimReward(getDb(), claim),
-  }),
+  hub = createHub(),
   events: typeof subscribe | null = subscribe,
 ): RealtimeHandle {
+  statBuffer.start();
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD });
   const alive = new WeakMap<WebSocket, boolean>();
 
@@ -137,6 +177,8 @@ export function attachRealtime(
       const stop = await listening;
       await stop?.().catch(() => undefined);
       hub.close();
+      // ためていた実績の数える物を書いてから止まる。
+      await statBuffer.stop();
       await new Promise<void>((resolve) => wss.close(() => resolve()));
     },
   };

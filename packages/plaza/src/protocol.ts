@@ -1,3 +1,4 @@
+import type { AchievementBadge, AchievementTier } from './achievements.js';
 import type { AvatarConfig } from './avatar.js';
 import type { OnlineUser, RoomError, RoomView } from './rooms.js';
 import type { GiftDrop } from './wardrobe.js';
@@ -21,6 +22,10 @@ export interface PlayerInfo {
   avatar: AvatarConfig;
   /** 頭の上の吹き出し（M3）。 */
   bubble: string | null;
+  /** 名札に出す称号（`実績のid:段階`、#29）。 */
+  title?: string | null;
+  /** 名札の横に飾る実績（3つまで、#29）。 */
+  badges?: AchievementBadge[];
 }
 
 /** 身ぶり。手を振る・ジャンプ・くるっと回る・うなずく・おどる。 */
@@ -34,6 +39,8 @@ export type ClientMessage =
   | { t: 'bubble'; text: string }
   /** 見た目を保存したので、DBから読み直してみんなに配ってほしい。 */
   | { t: 'avatar' }
+  /** 名札の飾り（称号・実績）を変えたので、読み直してみんなに配ってほしい（#29）。 */
+  | { t: 'profile' }
   /** いまどこにいるか。ひろばの画面なら plaza、アバター作りなどは away。 */
   | { t: 'where'; where: 'plaza' | 'away' }
   /** 入口から部屋へ。room を省くと、空いている部屋か新しい部屋に入る。 */
@@ -62,6 +69,10 @@ export type ServerMessage =
   | { t: 'emote'; id: string; e: Emote }
   | { t: 'bubble'; id: string; text: string | null }
   | { t: 'avatar'; id: string; avatar: AvatarConfig }
+  /** 名札の飾りが変わった（#29）。 */
+  | { t: 'profile'; id: string; title: string | null; badges: AchievementBadge[] }
+  /** 実績をとった（本人だけに届く、#29）。 */
+  | { t: 'achievement'; id: string; tier: AchievementTier; coins: number }
   /** 行けない場所へ動こうとしたときに、正しい位置へ戻す。 */
   | { t: 'correct'; x: number; z: number }
   /** プレゼントの箱が、広場にいる相手の足元に落ちてくる（landed なら、もう落ちている）。 */

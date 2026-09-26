@@ -193,3 +193,50 @@ export const plazaWorldEffects = pgTable(
   },
   (table) => [index('plaza_world_effects_time_idx').on(table.endsAt, table.startsAt)],
 );
+
+/**
+ * 実績（rnakaa/family-tree#29）のために数える物。1人・1つの数える物ごとに1行。
+ * 集めた種類の数（会った人・立った入口など）は、集めたもの1つごとに `key/中身` の行も持ち、
+ * 同じものを二度数えない（`key` の行が、その種類の数になる）。
+ */
+export const plazaStats = pgTable(
+  'plaza_stats',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    value: integer('value').notNull().default(0),
+    updatedAt: updated(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.key] })],
+);
+
+/** とった実績。段階（銅・銀・金・虹）ごとに1行。報酬のコインは、行ができたときに一度だけ払う。 */
+export const plazaAchievements = pgTable(
+  'plaza_achievements',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    achievementId: text('achievement_id').notNull(),
+    tier: text('tier').notNull(),
+    unlockedAt: timestamp('unlocked_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.achievementId, table.tier] })],
+);
+
+/**
+ * 名札の飾り（#29）。名札の横に飾る実績（3つまで）と、名札に出す称号。
+ * どちらも、とった実績の中からだけ選べる。
+ */
+export const plazaProfiles = pgTable('plaza_profiles', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  /** 飾る実績の id（とった中でいちばん上の段階を出す）。 */
+  badges: jsonb('badges').$type<string[]>().notNull().default([]),
+  /** 称号：`実績のid:段階`（なければ null）。 */
+  title: text('title'),
+  updatedAt: updated(),
+});

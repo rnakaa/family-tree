@@ -1,7 +1,9 @@
-import { avatarColor, type GameId } from '@family-tree/plaza';
-import { Outlet, useNavigate } from '@tanstack/react-router';
+import { achievementById, avatarColor, type GameId } from '@family-tree/plaza';
+import { Link, Outlet, useNavigate } from '@tanstack/react-router';
 import { Gift, Mail, X } from 'lucide-react';
+import { AchievementBadgeIcon, tierLabel } from '@/components/plaza/achievements/AchievementIcon';
 import { PlazaProvider, usePlaza } from '@/components/plaza/PlazaProvider';
+import { textOf } from '@/components/plaza/ui/ItemIcon';
 import { Button } from '@/components/ui/button';
 import * as m from '@/paraglide/messages.js';
 
@@ -11,15 +13,83 @@ export const gameName: Record<GameId, () => string> = {
   trolley: m.game_trolley,
 };
 
-/** 招待の知らせ（どの画面にいても、上に出る）。 */
+/** 一度に出す実績の知らせの数（ほかは「ほかにN件」にまとめる）。 */
+const ACHIEVEMENT_NOTICES_SHOWN = 3;
+
+/** 招待・プレゼント・実績の知らせ（どの画面にいても、上に出る）。 */
 function Invitations() {
-  const { invitations, dismissInvitation, online, cover, room, giftNotices, dismissGiftNotice } =
-    usePlaza();
+  const {
+    invitations,
+    dismissInvitation,
+    online,
+    cover,
+    room,
+    giftNotices,
+    dismissGiftNotice,
+    achievementNotices,
+    dismissAchievementNotice,
+  } = usePlaza();
   const navigate = useNavigate();
   const visible = invitations.filter((entry) => entry.room.id !== room?.id);
-  if (visible.length === 0 && giftNotices.length === 0) return null;
+  if (visible.length === 0 && giftNotices.length === 0 && achievementNotices.length === 0) {
+    return null;
+  }
   return (
     <div className="pointer-events-none fixed inset-x-0 top-[max(0.75rem,env(safe-area-inset-top))] z-[65] flex flex-col items-center gap-2 px-3 md:top-20">
+      {achievementNotices.slice(-ACHIEVEMENT_NOTICES_SHOWN).map((notice) => {
+        // 実績をとった（#29）。
+        const achievement = achievementById(notice.id);
+        if (!achievement) return null;
+        return (
+          <div
+            key={notice.key}
+            role="status"
+            data-testid="achievement-notice"
+            data-achievement={notice.id}
+            className="glass pointer-events-auto flex w-full max-w-md animate-rise-in items-center gap-3 rounded-[20px] p-3"
+          >
+            <AchievementBadgeIcon icon={achievement.icon} tier={notice.tier} size={40} />
+            <div className="min-w-0 flex-1">
+              <p className="text-xs text-muted">{m.achievement_unlocked()}</p>
+              <p className="truncate text-sm font-medium text-ink">
+                {textOf(achievement.name)}
+                <span className="ml-1.5 text-xs font-normal text-muted">
+                  {tierLabel[notice.tier]()}
+                </span>
+              </p>
+              {notice.coins > 0 && (
+                <p className="text-xs text-accent">
+                  {m.achievement_coins_gain({ count: notice.coins })}
+                </p>
+              )}
+            </div>
+            <Link
+              to="/plaza/achievements"
+              onClick={() => dismissAchievementNotice(notice.key)}
+              className="shrink-0 rounded-full px-2.5 py-1 text-xs text-accent hover:bg-accent-soft"
+            >
+              {m.achievement_view()}
+            </Link>
+            <button
+              type="button"
+              onClick={() => dismissAchievementNotice(notice.key)}
+              aria-label={m.close()}
+              className="grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-sunken/70 hover:text-ink"
+            >
+              <X className="size-4" aria-hidden />
+            </button>
+          </div>
+        );
+      })}
+      {achievementNotices.length > ACHIEVEMENT_NOTICES_SHOWN && (
+        <Link
+          to="/plaza/achievements"
+          data-testid="achievement-more"
+          className="glass pointer-events-auto rounded-full px-4 py-1.5 text-xs text-ink"
+        >
+          {m.achievement_more({ count: achievementNotices.length - ACHIEVEMENT_NOTICES_SHOWN })}
+        </Link>
+      )}
       {giftNotices.map((notice) => (
         <div
           key={notice.key}

@@ -1,4 +1,11 @@
-import type { GameId, OnlineUser, RoomError, RoomView, ServerMessage } from '@family-tree/plaza';
+import type {
+  AchievementTier,
+  GameId,
+  OnlineUser,
+  RoomError,
+  RoomView,
+  ServerMessage,
+} from '@family-tree/plaza';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   createContext,
@@ -32,6 +39,19 @@ export interface GiftNotice {
   from: { id: string; name: string };
 }
 
+/** とった実績の知らせ（#29）。 */
+export interface AchievementNotice {
+  key: string;
+  id: string;
+  tier: AchievementTier;
+  coins: number;
+  /** 届いた時刻（7秒で消える）。 */
+  at: number;
+}
+
+/** 実績の知らせを出しておく時間。 */
+const ACHIEVEMENT_NOTICE_MS = 7000;
+
 interface PlazaContext {
   state: PlazaState;
   connection: PlazaConnection;
@@ -47,6 +67,9 @@ interface PlazaContext {
   dismissGiftNotice: (key: string) => void;
   /** いちばん新しい花火（打ち上げた人と時刻、#28）。 */
   fireworks: { by: string; at: number } | null;
+  /** とった実績の知らせ（#29）。 */
+  achievementNotices: AchievementNotice[];
+  dismissAchievementNotice: (key: string) => void;
   setLocation: (location: PlazaLocation) => void;
   /** 入口から入る：部屋ができたら（入れたら）その部屋を返す。 */
   enterRoom: (game: GameId) => Promise<RoomView>;
@@ -83,6 +106,7 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [giftNotices, setGiftNotices] = useState<GiftNotice[]>([]);
   const [fireworks, setFireworks] = useState<{ by: string; at: number } | null>(null);
+  const [achievementNotices, setAchievementNotices] = useState<AchievementNotice[]>([]);
   const [dark, setDark] = useState(false);
   const location = useRef<PlazaLocation>({ kind: 'away' });
   const waiting = useRef<{
@@ -148,6 +172,19 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
       case 'fireworks':
         setFireworks({ by: message.by, at: Date.now() });
         return;
+      case 'achievement':
+        setAchievementNotices((list) => [
+          ...list,
+          {
+            key: `${message.id}-${message.tier}-${Date.now()}`,
+            id: message.id,
+            tier: message.tier,
+            coins: message.coins,
+            at: Date.now(),
+          },
+        ]);
+        void queryClient.invalidateQueries({ queryKey: ['plaza-achievements'] });
+        return;
       case 'wallet':
         // 別のタブや別の画面でコインが増えたり減ったりしても、数をすぐ合わせる。
         queryClient.setQueryData<WalletSummary>(['plaza-wallet'], (previous) =>
@@ -179,6 +216,20 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [invitations]);
 
+  // 実績の知らせは、届いてから7秒で消える（いっしょに届いたものは、いっしょに消える）。
+  useEffect(() => {
+    if (achievementNotices.length === 0) return;
+    const oldest = Math.min(...achievementNotices.map((notice) => notice.at));
+    const timer = setTimeout(
+      () =>
+        setAchievementNotices((list) =>
+          list.filter((notice) => Date.now() - notice.at < ACHIEVEMENT_NOTICE_MS),
+        ),
+      Math.max(0, oldest + ACHIEVEMENT_NOTICE_MS - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [achievementNotices]);
+
   // プレゼントの知らせは12秒で消える。
   useEffect(() => {
     if (giftNotices.length === 0) return;
@@ -203,6 +254,9 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
       dismissGiftNotice: (key) =>
         setGiftNotices((list) => list.filter((entry) => entry.key !== key)),
       fireworks,
+      achievementNotices,
+      dismissAchievementNotice: (key) =>
+        setAchievementNotices((list) => list.filter((entry) => entry.key !== key)),
       setLocation: (next) => {
         location.current = next;
         if (next.kind !== 'room') {
@@ -241,6 +295,7 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
       invitations,
       giftNotices,
       fireworks,
+      achievementNotices,
       sendLocation,
     ],
   );

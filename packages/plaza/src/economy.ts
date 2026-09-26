@@ -65,8 +65,8 @@ export const tournamentRewards = {
   perMonth: 2,
 } as const;
 
-/** 実績（#29）。どれも一度きり。 */
-export const achievementReward = { min: 10, max: 500 } as const;
+/** 実績（#29）の段階ごとの報酬。どれも一度きり（銅・銀・金・虹）。 */
+export const achievementReward = { bronze: 10, silver: 50, gold: 150, rainbow: 500 } as const;
 
 /** 宝探しなど（#47）。1日1回。 */
 export const treasureHunt = { min: 5, max: 20, perDay: 1 } as const;

@@ -1,4 +1,5 @@
 import {
+  type AchievementBadge,
   type AvatarConfig,
   BUBBLE_COOLDOWN_MS,
   type ClientMessage,
@@ -29,6 +30,7 @@ import {
 import { parseClientMessage } from '@family-tree/plaza/server';
 import type { PlazaEvent } from '../services/plaza-events.js';
 import { type GameSession, noGames, type SessionContext, type SessionFactory } from './games.js';
+import { type AchievementSink, PlazaTracker } from './tracker.js';
 
 /** 1本の接続。WebSocket でもテスト用の偽物でもよい。 */
 export interface Peer {
@@ -42,6 +44,15 @@ export interface PlazaUser {
   avatar: AvatarConfig;
   /** 表示の言語（クイズの問題に使う）。 */
   locale?: string;
+  /** 名札の称号と、飾る実績（#29）。 */
+  title?: string | null;
+  badges?: AchievementBadge[];
+}
+
+/** 名札の飾り（#29）。 */
+export interface PlazaProfile {
+  title: string | null;
+  badges: AchievementBadge[];
 }
 
 type Where = { kind: 'away' } | { kind: 'plaza' } | { kind: 'room'; roomId: string };
@@ -92,6 +103,8 @@ const EMOTE_COOLDOWN_MS = 450;
 const ROOM_GRACE_MS = 30_000;
 /** 同じ相手への招待は、この間はくり返さない。 */
 const INVITE_COOLDOWN_MS = 10_000;
+/** 招待されてから、これだけのあいだに入ったら「招待を受けて入った」ことにする（実績 #29）。 */
+const INVITE_ACCEPT_MS = 5 * 60_000;
 
 export interface HubOptions {
   now?: () => number;
@@ -106,6 +119,10 @@ export interface HubOptions {
   reward?: SessionContext['reward'];
   /** まだ開けていないプレゼント（広場に来たら足元に落とす）。 */
   pendingGifts?: (userId: string) => Promise<GiftDrop[]>;
+  /** 実績の数える物の受け取り手（#29）。 */
+  achievements?: AchievementSink;
+  /** 変えた名札の飾りを読む（DB、#29）。 */
+  loadProfile?: (userId: string) => Promise<PlazaProfile>;
 }
 
 function normalizeAngle(value: number): number {
@@ -131,6 +148,9 @@ export class PlazaHub {
   private readonly createSession: SessionFactory;
   private readonly reward: SessionContext['reward'];
   private readonly pendingGifts: HubOptions['pendingGifts'];
+  private readonly loadProfile: HubOptions['loadProfile'];
+  /** ひろばでの動きから、実績の数える物を出す（#29）。 */
+  private readonly tracker: PlazaTracker | null;
   /** 広場に落ちていて、まだ開けられていないプレゼントの箱。 */
   private readonly drops = new Map<string, GiftDrop>();
 
@@ -141,6 +161,8 @@ export class PlazaHub {
     this.createSession = options.createSession ?? noGames;
     this.reward = options.reward;
     this.pendingGifts = options.pendingGifts;
+    this.loadProfile = options.loadProfile;
+    this.tracker = options.achievements ? new PlazaTracker(options.achievements) : null;
     const tickMs = options.tickMs ?? TICK_MS;
     this.timer = tickMs > 0 ? setInterval(() => this.tick(), tickMs) : null;
     this.timer?.unref?.();
@@ -167,6 +189,8 @@ export class PlazaHub {
         name: user.name,
         avatar: user.avatar,
         bubble: previous?.info.bubble ?? null,
+        title: user.title ?? null,
+        badges: user.badges ?? [],
       },
       peer,
       where: { kind: 'away' },
@@ -242,6 +266,7 @@ export class PlazaHub {
         if (!inPlaza || now - member.lastEmoteAt < EMOTE_COOLDOWN_MS) return;
         member.lastEmoteAt = now;
         this.broadcastPlaza({ t: 'emote', id: member.info.id, e: message.e }, member.info.id);
+        this.tracker?.emoted(member.info.id, message.e, now);
         return;
       }
       case 'bubble': {
@@ -251,12 +276,16 @@ export class PlazaHub {
         const text = sanitizeBubble(message.text);
         if (text === member.info.bubble) return;
         member.info = { ...member.info, bubble: text };
+        if (text) this.tracker?.bubbled(member.info.id);
         // 自分にも返して、整えたあとの文を画面に出す。
         if (inPlaza) this.broadcastPlaza({ t: 'bubble', id: member.info.id, text });
         return;
       }
       case 'avatar':
         void this.refreshAvatar(member);
+        return;
+      case 'profile':
+        void this.refreshProfile(member);
         return;
       case 'room-enter':
         this.enterRoom(member, message.game, message.room);
@@ -310,6 +339,11 @@ export class PlazaHub {
       { t: 'join', player: member.info, pose: this.pose(member) },
       member.info.id,
     );
+    this.tracker?.entered(
+      member.info.id,
+      this.now(),
+      plaza.flatMap((entry) => (entry === member ? [] : [entry.info.id])),
+    );
     // 広場に落ちている箱を見せ、まだ開けていない自分あてのプレゼントを足元に落とす。
     for (const gift of this.drops.values()) {
       this.sendTo(member.peer, { t: 'gift-drop', gift, landed: true });
@@ -352,6 +386,18 @@ export class PlazaHub {
       }
       case 'item-granted':
         return;
+      case 'achievement': {
+        const target = this.members.get(event.to);
+        if (target) {
+          this.sendTo(target.peer, {
+            t: 'achievement',
+            id: event.id,
+            tier: event.tier,
+            coins: event.coins,
+          });
+        }
+        return;
+      }
       case 'world':
         // 部屋やアバター作りにいる人も、ひろばに戻ったときの飾りが変わるので、つながっている全員へ。
         this.broadcastAll({ t: 'world' });
@@ -378,6 +424,7 @@ export class PlazaHub {
     const where = member.where;
     member.where = { kind: 'away' };
     if (where.kind === 'plaza') {
+      this.tracker?.left(member.info.id);
       // その人の箱は一緒に消える（また広場に来たら落ちてくる）。
       for (const [id, gift] of this.drops) {
         if (gift.to === member.info.id) this.drops.delete(id);
@@ -394,6 +441,17 @@ export class PlazaHub {
         member.cameFrom = room.game;
         this.removeFromRoom(room, member.info.id);
       }
+    }
+  }
+
+  /** 名札の飾りを読み直して、ひろばのみんなに配る。 */
+  private async refreshProfile(member: Member): Promise<void> {
+    if (!this.loadProfile) return;
+    const profile = await this.loadProfile(member.info.id).catch(() => null);
+    if (!profile || this.members.get(member.info.id) !== member) return;
+    member.info = { ...member.info, title: profile.title, badges: profile.badges };
+    if (member.where.kind === 'plaza') {
+      this.broadcastPlaza({ t: 'profile', id: member.info.id, ...profile });
     }
   }
 
@@ -428,6 +486,7 @@ export class PlazaHub {
     const spot = resolvePosition(targetX, targetZ);
     if (Math.hypot(spot.x - message.x, spot.z - message.z) > 0.05) corrected = true;
 
+    this.tracker?.moved(member.info.id, { x: member.x, z: member.z }, spot, now);
     member.x = spot.x;
     member.z = spot.z;
     member.r = normalizeAngle(message.r);
@@ -492,6 +551,16 @@ export class PlazaHub {
         session: null,
       };
       this.rooms.set(id, room);
+    }
+    // 招待を受けて入った（実績 #29）。
+    const now = this.now();
+    if (
+      room.members.some((id) => {
+        const at = this.members.get(id)?.invitedAt.get(member.info.id);
+        return at !== undefined && now - at < INVITE_ACCEPT_MS;
+      })
+    ) {
+      this.tracker?.invited(member.info.id);
     }
     room.members.push(member.info.id);
     room.roles.set(
@@ -599,18 +668,21 @@ export class PlazaHub {
     const room = this.roomOf(member);
     if (!room) return;
     const now = this.now();
+    let sent = false;
     for (const id of new Set(targets)) {
       const target = this.members.get(id);
       if (!target || id === member.info.id || room.members.includes(id)) continue;
       const last = member.invitedAt.get(id) ?? 0;
       if (now - last < INVITE_COOLDOWN_MS) continue;
       member.invitedAt.set(id, now);
+      sent = true;
       this.sendTo(target.peer, {
         t: 'invited',
         from: { id: member.info.id, name: member.info.name },
         room: { id: room.id, game: room.game },
       });
     }
+    if (sent) this.tracker?.invited(member.info.id);
   }
 
   private roomOf(member: Member): Room | undefined {
@@ -675,12 +747,17 @@ export class PlazaHub {
   /** 動いた人がいれば、全員の位置を配る。部屋の時間切れも見る。 */
   tick(): void {
     const now = this.now();
-    for (const member of this.plazaMembers()) {
+    const plaza = this.plazaMembers();
+    for (const member of plaza) {
       if (member.mode !== 0 && now - member.lastMoveAt > IDLE_AFTER_MS) {
         member.mode = 0;
         this.dirty = true;
       }
     }
+    this.tracker?.tick(
+      now,
+      plaza.map((member) => ({ id: member.info.id, x: member.x, z: member.z })),
+    );
     if (this.dirty) {
       this.dirty = false;
       this.broadcastPlaza({

@@ -46,6 +46,10 @@ export type RewardClaim =
       result: GameResult;
       /** 指した手の数（2人あわせて）。すぐ終わった対局には報酬を出さない。 */
       moves: number;
+      /** コマを1つも取られずに勝った（チェッカー、実績 #29）。 */
+      flawless: boolean;
+      /** ポーンをクイーンにした（チェス、実績 #29）。 */
+      promoted: boolean;
       key: string;
     }
   | {
@@ -56,6 +60,8 @@ export type RewardClaim =
       rounds: number;
       /** ゴールした（宝箱が開く）。 */
       goal: boolean;
+      /** いっしょに乗っていた人（自分も入る、実績 #29）。 */
+      riders: readonly string[];
       key: string;
     };
 
@@ -75,6 +81,26 @@ interface BoardOutcome {
   black: string;
   winner: 'white' | 'black' | null;
   ply: number;
+  /** チェッカーの盤（「.」空き、b/w コマ、B/W 王）。 */
+  board?: string;
+  /** チェスの指した手（SAN。白から交互）。 */
+  history?: string[];
+}
+
+/** チェッカーのはじめのコマの数（1人ぶん）。 */
+const CHECKERS_PIECES = 12;
+
+/** その色のコマの数（チェッカー）。 */
+function piecesOf(board: string, color: 'white' | 'black'): number {
+  const marks = color === 'white' ? /[wW]/g : /[bB]/g;
+  return board.match(marks)?.length ?? 0;
+}
+
+/** その色がポーンをクイーンにしたか（チェス。白は偶数番目、黒は奇数番目の手）。 */
+function promotedQueen(history: string[], color: 'white' | 'black'): boolean {
+  return history.some(
+    (san, index) => (index % 2 === 0) === (color === 'white') && san.includes('=Q'),
+  );
 }
 
 /**
@@ -103,6 +129,11 @@ export function boardRewards(context: SessionContext, game: 'chess' | 'checkers'
             opponentId: color === 'white' ? state.black : state.white,
             result,
             moves: state.ply,
+            flawless:
+              result === 'win' &&
+              state.board !== undefined &&
+              piecesOf(state.board, color) === CHECKERS_PIECES,
+            promoted: state.history !== undefined && promotedQueen(state.history, color),
             key: `${key}:${userId}`,
           })
           .then((reward) => {

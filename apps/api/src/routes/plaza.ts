@@ -11,6 +11,14 @@ import { errorText } from '../i18n/errors.js';
 import type { AppContext, AppVariables } from '../middleware/context.js';
 import { currentUser, requireRole } from '../middleware/context.js';
 import { doc } from '../openapi.js';
+import {
+  achievementStatus,
+  quietly,
+  recordGift,
+  recordStats,
+  saveProfile,
+  syncCollection,
+} from '../services/achievements.js';
 import { coinHistory, walletSummary } from '../services/coins.js';
 import { claimDaily, dailyStatus } from '../services/daily.js';
 import { plazaDecor } from '../services/decor.js';
@@ -53,6 +61,7 @@ plazaRoutes.put('/plaza/avatar', async (c) => {
   const user = currentUser(c);
   const input = await parseBody(c, avatarInputSchema);
   const avatar = await saveAvatar(getDb(), user.id, input);
+  await quietly(recordStats(getDb(), user.id, [{ key: 'avatar_saved', add: 1 }]));
   return c.json({ avatar, saved: true });
 });
 
@@ -99,6 +108,7 @@ plazaRoutes.post('/plaza/gifts', async (c) => {
   const gift = await sendGift(getDb(), { id: user.id, name }, input);
   // 相手が広場にいれば、足元に箱が落ちる。
   await publish({ kind: 'gift-sent', gift });
+  await quietly(recordGift(getDb(), { from: user.id, to: gift.to }));
   return c.json({ gift }, 201);
 });
 
@@ -127,7 +137,15 @@ plazaRoutes.post('/plaza/gifts/buy', async (c) => {
     dailyNow(c),
   );
   // 相手が広場にいれば、足元に箱が落ちる（いなければ、次に来たときに落ちてくる）。
-  if (!result.duplicate) await publish({ kind: 'gift-sent', gift: result.gift });
+  if (!result.duplicate) {
+    await publish({ kind: 'gift-sent', gift: result.gift });
+    const db = getDb();
+    await quietly(
+      recordGift(db, { from: user.id, to: result.gift.to })
+        .then(() => recordStats(db, user.id, [{ key: 'purchases', add: 1 }]))
+        .then(() => syncCollection(db, user.id)),
+    );
+  }
   return c.json(result, result.duplicate ? 200 : 201);
 });
 
@@ -142,7 +160,10 @@ plazaRoutes.post('/plaza/gifts/:id/open', async (c) => {
   const id = c.req.param('id');
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw notFound(errorText.giftNotFound);
   const { item, firstTime } = await openGift(getDb(), user.id, id);
-  if (firstTime) await publish({ kind: 'gift-opened', id, to: user.id, item });
+  if (firstTime) {
+    await publish({ kind: 'gift-opened', id, to: user.id, item });
+    await quietly(syncCollection(getDb(), user.id));
+  }
   return c.json({ item });
 });
 
@@ -222,7 +243,10 @@ doc({
 });
 plazaRoutes.post('/plaza/daily/claim', async (c) => {
   const user = currentUser(c);
-  return c.json(await claimDaily(getDb(), user.id, dailyNow(c)));
+  const result = await claimDaily(getDb(), user.id, dailyNow(c));
+  // スタンプカードとコインの実績（#29）。
+  if (!result.duplicate) await quietly(syncCollection(getDb(), user.id, dailyNow(c)));
+  return c.json(result);
 });
 
 doc({
@@ -290,7 +314,47 @@ plazaRoutes.post('/plaza/store/purchase', async (c) => {
     { itemId: input.itemId, quantity: input.quantity, key: input.idempotencyKey },
     dailyNow(c),
   );
+  if (!result.duplicate) {
+    const db = getDb();
+    await quietly(
+      recordStats(db, user.id, [{ key: 'purchases', add: 1 }]).then(() =>
+        syncCollection(db, user.id),
+      ),
+    );
+  }
   return c.json(result);
+});
+
+doc({
+  method: 'get',
+  path: '/api/v1/plaza/achievements',
+  summary:
+    'ひろばの実績（#29）：数える物のいまの値・とった段階・名札の飾り・家族の人数（「全員」の目標）',
+  tags: ['plaza'],
+});
+plazaRoutes.get('/plaza/achievements', async (c) => {
+  const user = currentUser(c);
+  return c.json(await achievementStatus(getDb(), user.id));
+});
+
+const profileInput = z.object({
+  /** 名札の横に飾る実績の id（3つまで）。 */
+  badges: z.array(z.string().min(1).max(64)).max(10),
+  /** 称号（`実績のid:段階`）。null で外す。 */
+  title: z.string().min(1).max(80).nullable(),
+});
+
+doc({
+  method: 'put',
+  path: '/api/v1/plaza/profile',
+  summary: '名札の飾り（#29）：飾る実績（3つまで）と称号。とった実績の中からだけ選べる',
+  tags: ['plaza'],
+  body: profileInput,
+});
+plazaRoutes.put('/plaza/profile', async (c) => {
+  const user = currentUser(c);
+  const input = await parseBody(c, profileInput);
+  return c.json(await saveProfile(getDb(), user.id, input));
 });
 
 doc({

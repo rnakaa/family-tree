@@ -27,6 +27,7 @@ export function createTrolley(context: SessionContext): GameSession | null {
           correct,
           rounds,
           goal,
+          riders,
           key: `${key}:${id}`,
         })
         .then((reward) => run.setReward(id, reward))

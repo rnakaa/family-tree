@@ -30,6 +30,7 @@ import {
   Sparkles,
   Store,
   Sun,
+  Trophy,
   Users,
 } from 'lucide-react';
 import {
@@ -471,7 +472,8 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
         ref={panelRef}
         className="pointer-events-none absolute left-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 flex max-w-[calc(100vw-1.5rem)] flex-col gap-2 md:top-[5.25rem] md:w-[19rem]"
       >
-        <section className="glass pointer-events-auto animate-rise-in rounded-[22px] p-4">
+        {/* スマホでは下の身ぶり・スティックに重ならない高さまで。はみ出たら、この中で動かして見る。 */}
+        <section className="glass pointer-events-auto max-h-[calc(100dvh-max(0.75rem,env(safe-area-inset-top))-env(safe-area-inset-bottom)-10rem)] animate-rise-in overflow-y-auto overscroll-contain rounded-[22px] p-4 md:max-h-[calc(100dvh-7rem)]">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="eyebrow whitespace-nowrap">{m.plaza_eyebrow()}</p>
@@ -571,6 +573,14 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
               >
                 <Shirt className="size-3.5" aria-hidden />
                 {m.plaza_avatar_button()}
+              </Link>
+              <Link
+                to="/plaza/achievements"
+                data-testid="achievements-button"
+                className="flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-1 text-xs text-muted transition-colors hover:bg-sunken/70 hover:text-ink"
+              >
+                <Trophy className="size-3.5" aria-hidden />
+                {m.plaza_achievements_button()}
               </Link>
               {storeVisited && (
                 <button
@@ -731,7 +741,9 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
       <p
         className={cn(
           'glass pointer-events-none absolute bottom-[calc(6.25rem+env(safe-area-inset-bottom))] left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full px-4 py-2 text-xs text-ink transition-opacity duration-700 md:bottom-6',
-          hintVisible && status === 'open' && !showPrompt ? 'opacity-100' : 'opacity-0',
+          hintVisible && status === 'open' && !showPrompt && panel === null
+            ? 'opacity-100'
+            : 'opacity-0',
           coarse && 'bottom-auto top-[calc(var(--plaza-panel-bottom)+0.5rem)]',
         )}
       >
@@ -861,7 +873,8 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
           onSend={(text) => connection.send({ t: 'bubble', text })}
         />
       </EmoteBar>
-      {coarse && <Joystick state={state} />}
+      {/* 一覧を開いているあいだは歩かないので、スマホのスティックは引っ込める（一覧と重なるため）。 */}
+      {coarse && panel === null && <Joystick state={state} />}
     </div>
   );
 }

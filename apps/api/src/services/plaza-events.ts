@@ -1,4 +1,4 @@
-import type { GiftDrop } from '@family-tree/plaza';
+import type { AchievementTier, GiftDrop } from '@family-tree/plaza';
 import { getClient } from '../db/index.js';
 import { logger } from '../logger.js';
 
@@ -17,7 +17,9 @@ export type PlazaEvent =
   /** ひろば全体の効き目（景色・お天気）が変わった（#28）。 */
   | { kind: 'world' }
   /** 花火が打ち上げられた（#28）。 */
-  | { kind: 'fireworks'; by: string };
+  | { kind: 'fireworks'; by: string }
+  /** 実績をとった（本人の画面に知らせる、#29）。 */
+  | { kind: 'achievement'; to: string; id: string; tier: AchievementTier; coins: number };
 
 export async function publish(event: PlazaEvent): Promise<void> {
   try {

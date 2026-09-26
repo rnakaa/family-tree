@@ -21,6 +21,7 @@ const clientMessage = z.discriminatedUnion('t', [
   // 長さは受け取ってから sanitizeBubble で40字に切る。ここでは大きすぎるものだけ弾く。
   z.object({ t: z.literal('bubble'), text: z.string().max(400) }),
   z.object({ t: z.literal('avatar') }),
+  z.object({ t: z.literal('profile') }),
   z.object({ t: z.literal('where'), where: z.enum(['plaza', 'away']) }),
   z.object({
     t: z.literal('room-enter'),

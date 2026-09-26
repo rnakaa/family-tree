@@ -1,4 +1,6 @@
 import type {
+  AchievementBadge,
+  AchievementTier,
   AvatarConfig,
   GiftDrop,
   ItemKind,
@@ -593,6 +595,11 @@ export const api = {
       items: { itemId: string; quantity: number; expiresAt: string | null }[];
       loadout: Record<string, string>;
     }>('/plaza/inventory'),
+  /** ひろばの実績（#29）。 */
+  plazaAchievements: () => request<AchievementStatus>('/plaza/achievements'),
+  /** 名札の飾り（飾る実績3つまでと、称号）を変える（#29）。 */
+  savePlazaProfile: (input: { badges: string[]; title: string | null }) =>
+    request<PlazaProfile>('/plaza/profile', { method: 'PUT', body: json(input) }),
   /** ひろば全体の効き目：いまかかっているものと順番待ち（#28）。 */
   plazaEffects: (date?: string) =>
     request<{ active: WorldEffect | null; queue: WorldEffect[] }>(
@@ -635,6 +642,20 @@ export const api = {
 };
 
 /** コインの財布（rnakaa/family-tree#22）。 */
+/** ひろばの実績（#29）：数える物の値・とった段階・名札の飾り・家族の人数。 */
+export interface AchievementStatus {
+  everyone: number;
+  stats: Record<string, number>;
+  unlocked: { id: string; tier: AchievementTier; unlockedAt: string }[];
+  profile: PlazaProfile;
+}
+
+export interface PlazaProfile {
+  badges: AchievementBadge[];
+  /** 称号（`実績のid:段階`）。 */
+  title: string | null;
+}
+
 export interface WalletSummary {
   balance: number;
   /** 今日ゲームでもらった量と、1日の上限。 */
