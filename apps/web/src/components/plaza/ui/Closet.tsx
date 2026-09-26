@@ -1,13 +1,18 @@
 import {
   catalogItem,
+  defaultEconomyConfig,
+  type EconomyConfig,
+  priceOf,
   type Rarity,
   type Slot,
   type WearItem,
   wearItem,
   wearItems,
 } from '@family-tree/plaza';
+import { useQuery } from '@tanstack/react-query';
 import { Check, Clock, Gem, Gift, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
@@ -155,12 +160,13 @@ export function ClosetSlot({
   );
 }
 
-/** まだ持っていない品の、手に入れ方（#27）。 */
-function howToGet(item: WearItem): string {
+/** まだ持っていない品の、手に入れ方（#27）。値段は、オーナーが決めた倍率をかけたもの（#30）。 */
+function howToGet(item: WearItem, config: EconomyConfig): string {
   const entry = catalogItem(item.id);
   if (!entry) return '';
   if (entry.limited) return m.catalog_get_limited();
-  if (entry.price !== null && !entry.prizeOnly) return m.catalog_get_store({ count: entry.price });
+  const price = priceOf(entry, config);
+  if (price !== null && !entry.prizeOnly) return m.catalog_get_store({ count: price });
   return m.catalog_get_prize();
 }
 
@@ -186,6 +192,12 @@ export function CatalogSlot({
 }) {
   const ownedSet = new Set(owned);
   const items = wearItems.filter((item) => item.slot === slot);
+  const economy = useQuery({
+    queryKey: ['plaza-economy'],
+    queryFn: api.plazaEconomy,
+    staleTime: 60_000,
+  });
+  const config = economy.data?.config ?? defaultEconomyConfig;
   const have = items.filter((item) => ownedSet.has(item.id)).length;
   return (
     <div>
@@ -220,7 +232,7 @@ export function CatalogSlot({
               <span className={cn('line-clamp-2', !mine && 'text-muted')}>{itemName(item)}</span>
               <RarityBadge rarity={item.rarity} />
               <span className="text-[0.625rem] text-subtle">
-                {mine ? m.catalog_owned() : howToGet(item)}
+                {mine ? m.catalog_owned() : howToGet(item, config)}
               </span>
               {pressed && (
                 <Check className="absolute right-1.5 top-1.5 size-3.5 text-accent" aria-hidden />

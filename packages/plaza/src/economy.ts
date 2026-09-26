@@ -85,24 +85,98 @@ export function capped(amount: number, earnedToday: number, cap: number = DAILY_
   return Math.max(0, Math.min(Math.floor(amount), cap - earnedToday));
 }
 
+/* オーナーが変えられる数（#30） ------------------------------------------- */
+
+/**
+ * 報酬・1日の上限・値段の倍率のうち、オーナーが画面から変えられるもの（#30）。
+ * 変えていなければ、この上の決めごとの値（defaultEconomyConfig）になる。
+ * 出回りすぎに気づいたら、報酬や上限を下げたり、値段を上げたりする。
+ */
+export interface EconomyConfig {
+  dailyStamp: { coins: number; bonus: number };
+  board: Record<BoardGame, Record<GameResult, number>>;
+  trolley: { perCorrect: number; allCorrectBonus: number };
+  caps: {
+    dailyGame: number;
+    boardGamesPerDay: number;
+    sameOpponentPerDay: number;
+    trolleyRunsPerDay: number;
+  };
+  /** 品の種類ごとの値段の倍率（%）。100 で、表の値段のまま。 */
+  priceScale: { wear: number; bait: number; special: number };
+}
+
+export const defaultEconomyConfig: EconomyConfig = {
+  dailyStamp: { coins: dailyStamp.coins, bonus: dailyStamp.bonus },
+  board: {
+    chess: {
+      win: boardGameRewards.chess.win,
+      draw: boardGameRewards.chess.draw,
+      loss: boardGameRewards.chess.loss,
+    },
+    checkers: {
+      win: boardGameRewards.checkers.win,
+      draw: boardGameRewards.checkers.draw,
+      loss: boardGameRewards.checkers.loss,
+    },
+  },
+  trolley: {
+    perCorrect: trolleyRewards.perCorrect,
+    allCorrectBonus: trolleyRewards.allCorrectBonus,
+  },
+  caps: {
+    dailyGame: DAILY_GAME_CAP,
+    boardGamesPerDay: BOARD_GAMES_PER_DAY,
+    sameOpponentPerDay: SAME_OPPONENT_PER_DAY,
+    trolleyRunsPerDay: trolleyRewards.runsPerDay,
+  },
+  priceScale: { wear: 100, bait: 100, special: 100 },
+};
+
+/** 画面から変えられる範囲（おかしな値で、経済がこわれないように）。 */
+export const economyConfigLimits = {
+  /** 1回の報酬。 */
+  reward: [0, 1000],
+  /** ゲームでもらえる、1日の合計の上限。 */
+  dailyGame: [0, 5000],
+  /** 1日の回数の上限。 */
+  perDay: [0, 50],
+  /** 値段の倍率（%）。 */
+  priceScale: [25, 400],
+} as const;
+
+/** 倍率をかけた値段（10コイン単位、いちばん安くて10）。 */
+export function scaledPrice(base: number, percent: number): number {
+  if (percent === 100) return base;
+  return Math.max(10, Math.round((base * percent) / 100 / 10) * 10);
+}
+
 /** 対局1局の報酬（上限で削る前）。 */
-export function boardGameReward(game: BoardGame, result: GameResult, moves: number): number {
-  const table = boardGameRewards[game];
-  if (moves < table.minMoves) return 0;
-  return table[result];
+export function boardGameReward(
+  game: BoardGame,
+  result: GameResult,
+  moves: number,
+  config: EconomyConfig = defaultEconomyConfig,
+): number {
+  if (moves < boardGameRewards[game].minMoves) return 0;
+  return config.board[game][result];
 }
 
 /** トロッコ1回の報酬（上限で削る前）。全問正解で 5問×3 + 10 = 25。 */
-export function trolleyReward(correct: number, rounds: number): number {
+export function trolleyReward(
+  correct: number,
+  rounds: number,
+  config: EconomyConfig = defaultEconomyConfig,
+): number {
   const right = Math.max(0, Math.min(correct, rounds));
-  const base = right * trolleyRewards.perCorrect;
-  return rounds > 0 && right === rounds ? base + trolleyRewards.allCorrectBonus : base;
+  const base = right * config.trolley.perCorrect;
+  return rounds > 0 && right === rounds ? base + config.trolley.allCorrectBonus : base;
 }
 
 /** 毎日のスタンプの報酬。streak は、今日のぶんを含めた、続けて来た日数。 */
-export function stampReward(streak: number): number {
-  const bonus = streak > 0 && streak % dailyStamp.bonusEvery === 0 ? dailyStamp.bonus : 0;
-  return dailyStamp.coins + bonus;
+export function stampReward(streak: number, config: EconomyConfig = defaultEconomyConfig): number {
+  const bonus = streak > 0 && streak % dailyStamp.bonusEvery === 0 ? config.dailyStamp.bonus : 0;
+  return config.dailyStamp.coins + bonus;
 }
 
 /* 出ていく道（値段） ------------------------------------------------------- */

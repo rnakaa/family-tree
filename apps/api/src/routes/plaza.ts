@@ -22,6 +22,7 @@ import {
 import { coinHistory, walletSummary } from '../services/coins.js';
 import { claimDaily, dailyStatus } from '../services/daily.js';
 import { plazaDecor } from '../services/decor.js';
+import { economyConfig } from '../services/economy-config.js';
 import { applySpecial, cancelEffect, upcomingEffects } from '../services/effects.js';
 import { inventory, loadout, ownedItems, setLoadout } from '../services/inventory.js';
 import { loadAvatar, saveAvatar } from '../services/plaza.js';
@@ -181,6 +182,17 @@ plazaRoutes.get('/plaza/decor', async (c) => {
   if (!at) throw badRequest(errorText.decorDate);
   // now：効き目の残り時間を、画面の時計のずれ（と開発用の日付）に左右されずに出すため。
   return c.json({ decor: await plazaDecor(getDb(), at, c.get('locale')), now: at.toISOString() });
+});
+
+doc({
+  method: 'get',
+  path: '/api/v1/plaza/economy',
+  summary: 'いまの報酬・1日の上限・値段の倍率（オーナーが変えられる、#30）',
+  tags: ['plaza'],
+});
+plazaRoutes.get('/plaza/economy', async (c) => {
+  currentUser(c);
+  return c.json({ config: await economyConfig(getDb()) });
 });
 
 doc({

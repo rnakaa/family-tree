@@ -1,4 +1,4 @@
-import { WALLET_MAX } from '@family-tree/plaza';
+import { defaultEconomyConfig, economyConfigLimits, WALLET_MAX } from '@family-tree/plaza';
 import { auditEntrySchema, localeSchema, roleSchema, uuidSchema } from '@family-tree/shared';
 import { desc, eq, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
@@ -13,6 +13,13 @@ import { currentUser, requireRole } from '../middleware/context.js';
 import { doc } from '../openapi.js';
 import { listAudit, recordAudit } from '../services/audit.js';
 import { adjustCoins } from '../services/coins.js';
+import {
+  economyConfig,
+  economyConfigSchema,
+  saveEconomyConfig,
+} from '../services/economy-config.js';
+import { economyReport } from '../services/economy-report.js';
+import { adjustItems } from '../services/inventory.js';
 import { enqueue } from '../services/queue.js';
 import { refundGiftsTo } from '../services/wardrobe.js';
 
@@ -179,6 +186,61 @@ adminRoutes.post('/admin/users/:id/coins', requireRole('owner'), async (c) => {
   if (!target) throw notFound(errorText.memberNotFound);
   const change = await adjustCoins(getDb(), actor, id, input.delta, input.note);
   return c.json({ balance: change.balance, delta: change.delta });
+});
+
+const itemAdjust = z.object({
+  itemId: z.string().min(1).max(64),
+  /** 足す数（マイナスで引く）。 */
+  delta: z.int().min(-999).max(999),
+  /** なぜ足す（引く）か。監査ログに残る。 */
+  note: z.string().max(200).default(''),
+});
+
+doc({
+  method: 'post',
+  path: '/api/v1/admin/users/:id/items',
+  summary: 'ひろばの品物を手で足す・引く（オーナー。監査ログに残る、#30）',
+  tags: ['admin'],
+  params: z.object({ id: z.string().min(1) }),
+  body: itemAdjust,
+});
+adminRoutes.post('/admin/users/:id/items', requireRole('owner'), async (c) => {
+  const actor = currentUser(c);
+  const { id } = parseParams(c, z.object({ id: z.string().min(1) }));
+  const input = await parseBody(c, itemAdjust);
+  const [target] = await getDb()
+    .select({ id: schema.user.id })
+    .from(schema.user)
+    .where(eq(schema.user.id, id))
+    .limit(1);
+  if (!target) throw notFound(errorText.memberNotFound);
+  return c.json(await adjustItems(getDb(), actor, id, input.itemId, input.delta, input.note));
+});
+
+doc({
+  method: 'get',
+  path: '/api/v1/admin/plaza/economy',
+  summary:
+    'ひろばの経済の様子（#30）：出回っているコイン・30日の出入り・残高の中央値と上位・レア度ごとの品・大きな出入りと、いまの設定',
+  tags: ['admin'],
+});
+adminRoutes.get('/admin/plaza/economy', requireRole('admin'), async (c) => {
+  const db = getDb();
+  const [report, config] = await Promise.all([economyReport(db), economyConfig(db)]);
+  return c.json({ report, config, defaults: defaultEconomyConfig, limits: economyConfigLimits });
+});
+
+doc({
+  method: 'put',
+  path: '/api/v1/admin/plaza/config',
+  summary: 'ひろばの報酬・1日の上限・値段の倍率を変える（オーナー。監査ログに残る、#30）',
+  tags: ['admin'],
+  body: economyConfigSchema,
+});
+adminRoutes.put('/admin/plaza/config', requireRole('owner'), async (c) => {
+  const actor = currentUser(c);
+  const input = await parseBody(c, economyConfigSchema);
+  return c.json({ config: await saveEconomyConfig(getDb(), actor, input) });
 });
 
 const auditQuery = z.object({

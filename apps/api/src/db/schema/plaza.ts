@@ -240,3 +240,14 @@ export const plazaProfiles = pgTable('plaza_profiles', {
   title: text('title'),
   updatedAt: updated(),
 });
+
+/**
+ * ひろばの経済の設定（#30）。オーナーが画面から変えた報酬・1日の上限・値段の倍率。
+ * key = 'economy' の1行だけ。書いていないところは economy.ts の既定の値になる。
+ */
+export const plazaConfig = pgTable('plaza_config', {
+  key: text('key').primaryKey(),
+  value: jsonb('value').$type<Record<string, unknown>>().notNull(),
+  updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
+  updatedAt: updated(),
+});

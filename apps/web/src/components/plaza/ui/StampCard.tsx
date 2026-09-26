@@ -1,4 +1,4 @@
-import { dailyStamp, type Season } from '@family-tree/plaza';
+import type { Season } from '@family-tree/plaza';
 import { Coins, Crown } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -206,7 +206,7 @@ export function StampCard({
                 )}
                 {!filled && bonus && (
                   <span className="absolute inset-0 grid place-items-center text-[0.625rem] font-bold opacity-70">
-                    +{dailyStamp.bonus}
+                    +{status.bonus}
                   </span>
                 )}
               </li>

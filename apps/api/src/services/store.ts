@@ -3,6 +3,7 @@ import {
   catalog,
   catalogItem,
   onSale,
+  priceOf,
   seededRandom,
   windowLastDay,
 } from '@family-tree/plaza';
@@ -11,6 +12,7 @@ import { type Database, type Executor, schema } from '../db/index.js';
 import { ApiError } from '../errors.js';
 import { errorText } from '../i18n/errors.js';
 import { announceWallet, coinDay, spendWithin } from './coins.js';
+import { economyConfig } from './economy-config.js';
 import { grantItem, inventory, ownedItems } from './inventory.js';
 
 /**
@@ -87,6 +89,8 @@ export async function storeListing(
   const owned = new Map(
     (await inventory(db, userId, now)).map((row) => [row.itemId, row.quantity]),
   );
+  // 値段の倍率は、オーナーが変えられる（#30）。
+  const config = await economyConfig(db);
   const items: StoreEntry[] = [];
   for (const item of catalog) {
     if (!onSale(item, day)) continue;
@@ -101,7 +105,7 @@ export async function storeListing(
     items.push({
       itemId: item.id,
       kind: item.kind,
-      price: item.price!,
+      price: priceOf(item, config)!,
       pack: packOf(item),
       owned: owned.get(item.id) ?? 0,
       limited,
@@ -170,8 +174,10 @@ export async function purchase(
     throw new StoreError(422, 'purchase_quantity', errorText.purchaseQuantity);
   }
   const quantity = packOf(item) * packs;
+  // 値段の倍率は、オーナーが変えられる（#30）。
+  const price = priceOf(item, await economyConfig(db))!;
   const result = await db.transaction(async (tx) => {
-    const change = await spendWithin(tx, userId, item.price! * packs, 'purchase', {
+    const change = await spendWithin(tx, userId, price * packs, 'purchase', {
       key: `purchase:${userId}:${input.key}`,
       ref: item.id,
       now,

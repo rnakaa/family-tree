@@ -1,4 +1,4 @@
-import { type ItemRarity, prices, wearPrice } from '../economy.js';
+import { type EconomyConfig, type ItemRarity, prices, scaledPrice, wearPrice } from '../economy.js';
 import { type WearItem, wearItems } from '../wardrobe.js';
 
 /**
@@ -273,6 +273,18 @@ const specialCatalog: SpecialCatalogItem[] = [
 export const catalog: CatalogItem[] = [...wearCatalog, ...baitCatalog, ...specialCatalog];
 
 const byId = new Map(catalog.map((item) => [item.id, item]));
+
+/** その品の、いまの値段（オーナーが決めた倍率をかける、#30）。売らない品は null。 */
+export function priceOf(item: CatalogItem, config: EconomyConfig): number | null {
+  if (item.price === null) return null;
+  const scale =
+    item.kind === 'wear'
+      ? config.priceScale.wear
+      : item.kind === 'bait'
+        ? config.priceScale.bait
+        : config.priceScale.special;
+  return scaledPrice(item.price, scale);
+}
 
 export function catalogItem(id: string): CatalogItem | undefined {
   return byId.get(id);

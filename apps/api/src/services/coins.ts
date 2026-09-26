@@ -1,17 +1,11 @@
-import {
-  type CapGroup,
-  capped,
-  DAILY_GAME_CAP,
-  giftDay,
-  nextGiftAt,
-  WALLET_MAX,
-} from '@family-tree/plaza';
+import { type CapGroup, capped, giftDay, nextGiftAt, WALLET_MAX } from '@family-tree/plaza';
 import { and, desc, eq, gt, lt, sql } from 'drizzle-orm';
 import type { AuthUser } from '../auth.js';
 import { type Database, schema, type Transaction } from '../db/index.js';
 import { ApiError } from '../errors.js';
 import { errorText } from '../i18n/errors.js';
 import { recordAudit } from './audit.js';
+import { economyConfig } from './economy-config.js';
 import { publish } from './plaza-events.js';
 
 /**
@@ -131,7 +125,9 @@ export async function grantWithin(
   if (before) return { delta: before.delta, balance, duplicate: true };
   let delta = wanted;
   if (group === 'game') {
-    delta = capped(delta, await earnedToday(tx, userId, group, day), DAILY_GAME_CAP);
+    // 1日の上限は、オーナーが変えられる（#30）。
+    const cap = (await economyConfig()).caps.dailyGame;
+    delta = capped(delta, await earnedToday(tx, userId, group, day), cap);
   }
   delta = Math.min(delta, WALLET_MAX - balance);
   const after = balance + delta;
@@ -248,7 +244,10 @@ export async function walletSummary(
     .where(eq(schema.plazaWallets.userId, userId));
   return {
     balance: wallet?.balance ?? 0,
-    today: { earned: await earnedToday(db, userId, 'game', coinDay(now)), cap: DAILY_GAME_CAP },
+    today: {
+      earned: await earnedToday(db, userId, 'game', coinDay(now)),
+      cap: (await economyConfig(db)).caps.dailyGame,
+    },
     resetAt: nextGiftAt(now).toISOString(),
   };
 }

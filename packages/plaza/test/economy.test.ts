@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { catalogItem, priceOf } from '../src/catalog/index.js';
 import {
   boardGameReward,
   capped,
   DAILY_GAME_CAP,
+  defaultEconomyConfig,
   duplicateRefund,
   pickPrize,
   priceIn,
   prizeOdds,
+  scaledPrice,
   stampReward,
   trolleyReward,
   wearPrice,
@@ -76,5 +79,44 @@ describe('コインの決めごと（#21）', () => {
       const share = (counts.get(entry.kind) ?? 0) / draws;
       expect(Math.abs(share - entry.weight / total)).toBeLessThan(0.01);
     }
+  });
+});
+
+describe('オーナーが変えられる数（#30）', () => {
+  it('既定の値は、決めごとの値と同じ', () => {
+    expect(stampReward(1, defaultEconomyConfig)).toBe(stampReward(1));
+    expect(boardGameReward('chess', 'win', 30, defaultEconomyConfig)).toBe(40);
+    expect(trolleyReward(5, 5, defaultEconomyConfig)).toBe(25);
+    expect(defaultEconomyConfig.caps.dailyGame).toBe(DAILY_GAME_CAP);
+  });
+
+  it('変えた報酬で数える。すぐ終わった対局は、報酬を上げても0', () => {
+    const config = structuredClone(defaultEconomyConfig);
+    config.board.chess.win = 70;
+    config.trolley.perCorrect = 4;
+    config.trolley.allCorrectBonus = 0;
+    config.dailyStamp.coins = 7;
+    config.dailyStamp.bonus = 20;
+    expect(boardGameReward('chess', 'win', 30, config)).toBe(70);
+    expect(boardGameReward('chess', 'win', 3, config)).toBe(0);
+    expect(trolleyReward(5, 5, config)).toBe(20);
+    expect(stampReward(1, config)).toBe(7);
+    expect(stampReward(7, config)).toBe(27);
+  });
+
+  it('値段の倍率は10コイン単位で丸め、いちばん安くて10', () => {
+    expect(scaledPrice(150, 100)).toBe(150);
+    expect(scaledPrice(150, 150)).toBe(230);
+    expect(scaledPrice(20, 25)).toBe(10);
+    const worm = catalogItem('bait-worm')!;
+    const config = structuredClone(defaultEconomyConfig);
+    config.priceScale.bait = 200;
+    expect(priceOf(worm, config)).toBe(worm.price! * 2);
+    // 服の倍率は、エサには効かない。
+    config.priceScale.bait = 100;
+    config.priceScale.wear = 300;
+    expect(priceOf(worm, config)).toBe(worm.price);
+    // 売らない品は、倍率をかけても売らない。
+    expect(priceOf(catalogItem('crown-gold')!, config)).toBeNull();
   });
 });

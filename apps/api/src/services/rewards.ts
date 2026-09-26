@@ -1,6 +1,5 @@
 import {
   amountIn,
-  BOARD_GAMES_PER_DAY,
   boardGameReward,
   type ChestPrize,
   catalog,
@@ -10,15 +9,14 @@ import {
   itemValue,
   pickPrize,
   prizeCoins,
-  SAME_OPPONENT_PER_DAY,
   trolleyReward,
-  trolleyRewards,
   wearItems,
 } from '@family-tree/plaza';
 import { and, count, eq, gt, like, or } from 'drizzle-orm';
 import { type Database, schema } from '../db/index.js';
 import type { RewardClaim } from '../realtime/games.js';
 import { coinDay, grantCoins } from './coins.js';
+import { economyConfig } from './economy-config.js';
 import { grantItem, ownedItems } from './inventory.js';
 
 /**
@@ -109,13 +107,16 @@ export async function claimReward(
   now: Date = new Date(),
 ): Promise<GameReward> {
   const day = coinDay(now);
+  // 報酬と1日の回数は、オーナーが変えられる（#30）。
+  const config = await economyConfig(db);
   if (claim.kind === 'board') {
-    const base = boardGameReward(claim.game, claim.result, claim.moves);
+    const base = boardGameReward(claim.game, claim.result, claim.moves, config);
     const [played, versus] = await Promise.all([
       rewardedToday(db, claim.userId, day, ['chess', 'checkers']),
       rewardedToday(db, claim.userId, day, ['chess', 'checkers'], claim.opponentId),
     ]);
-    const allowed = played < BOARD_GAMES_PER_DAY && versus < SAME_OPPONENT_PER_DAY;
+    const allowed =
+      played < config.caps.boardGamesPerDay && versus < config.caps.sameOpponentPerDay;
     const change = await grantCoins(db, claim.userId, allowed ? base : 0, 'game', {
       key: claim.key,
       ref: `${claim.game}:${claim.result}`,
@@ -127,8 +128,8 @@ export async function claimReward(
   }
 
   const runs = await rewardedToday(db, claim.userId, day, ['trolley']);
-  const allowed = runs < trolleyRewards.runsPerDay;
-  const base = trolleyReward(claim.correct, claim.rounds);
+  const allowed = runs < config.caps.trolleyRunsPerDay;
+  const base = trolleyReward(claim.correct, claim.rounds, config);
   const change = await grantCoins(db, claim.userId, allowed ? base : 0, 'game', {
     key: claim.key,
     ref: `trolley:${claim.correct}`,

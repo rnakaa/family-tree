@@ -2,8 +2,10 @@ import type {
   AchievementBadge,
   AchievementTier,
   AvatarConfig,
+  EconomyConfig,
   GiftDrop,
   ItemKind,
+  ItemRarity,
   PlazaDecor,
   Season,
   WorldEffect,
@@ -547,6 +549,26 @@ export const api = {
     request<{ url: string; expiresInMinutes: number }>(`/admin/users/${id}/reset-link`, {
       method: 'POST',
     }),
+  /** ひろばの経済の様子といまの設定（オーナー・管理者、#30）。 */
+  plazaEconomyReport: () => request<EconomyOverview>('/admin/plaza/economy'),
+  /** 報酬・1日の上限・値段の倍率を変える（オーナー、#30）。 */
+  savePlazaConfig: (config: EconomyConfig) =>
+    request<{ config: EconomyConfig }>('/admin/plaza/config', {
+      method: 'PUT',
+      body: json(config),
+    }),
+  /** 1人のコインを足す・引く（オーナー）。 */
+  adjustCoins: (userId: string, input: { delta: number; note: string }) =>
+    request<{ balance: number; delta: number }>(`/admin/users/${userId}/coins`, {
+      method: 'POST',
+      body: json(input),
+    }),
+  /** 1人の品物を足す・引く（オーナー、#30）。 */
+  adjustItems: (userId: string, input: { itemId: string; delta: number; note: string }) =>
+    request<{ quantity: number }>(`/admin/users/${userId}/items`, {
+      method: 'POST',
+      body: json(input),
+    }),
 
   status: () =>
     request<{
@@ -595,6 +617,8 @@ export const api = {
       items: { itemId: string; quantity: number; expiresAt: string | null }[];
       loadout: Record<string, string>;
     }>('/plaza/inventory'),
+  /** いまの報酬・1日の上限・値段の倍率（値段の表示に使う、#30）。 */
+  plazaEconomy: () => request<{ config: EconomyConfig }>('/plaza/economy'),
   /** ひろばの実績（#29）。 */
   plazaAchievements: () => request<AchievementStatus>('/plaza/achievements'),
   /** 名札の飾り（飾る実績3つまでと、称号）を変える（#29）。 */
@@ -642,6 +666,39 @@ export const api = {
 };
 
 /** コインの財布（rnakaa/family-tree#22）。 */
+/** ひろばの経済の様子（#30）。 */
+export interface EconomyReport {
+  circulation: {
+    total: number;
+    wallets: number;
+    median: number;
+    top: { id: string; name: string; balance: number }[];
+  };
+  days: { day: string; in: Record<string, number>; out: Record<string, number> }[];
+  rarity: { rarity: ItemRarity; items: number; owners: number }[];
+  accounts: number;
+  recent: {
+    id: string;
+    user: { id: string; name: string };
+    delta: number;
+    reason: string;
+    ref: string | null;
+    createdAt: string;
+  }[];
+}
+
+export interface EconomyOverview {
+  report: EconomyReport;
+  config: EconomyConfig;
+  defaults: EconomyConfig;
+  limits: {
+    reward: readonly [number, number];
+    dailyGame: readonly [number, number];
+    perDay: readonly [number, number];
+    priceScale: readonly [number, number];
+  };
+}
+
 /** ひろばの実績（#29）：数える物の値・とった段階・名札の飾り・家族の人数。 */
 export interface AchievementStatus {
   everyone: number;
@@ -702,6 +759,8 @@ export interface DailyStatus {
   streak: number;
   /** 今日のスタンプでもらえる（もらった）コイン。 */
   reward: number;
+  /** 7つ目のスタンプのおまけ（オーナーが変えられる、#30）。 */
+  bonus: number;
   season: Season;
 }
 

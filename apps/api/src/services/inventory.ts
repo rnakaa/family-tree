@@ -1,8 +1,10 @@
 import { catalogItem, fitsLoadout, type LoadoutSlot, starterItems } from '@family-tree/plaza';
 import { and, asc, eq, gt, isNull, or, sql } from 'drizzle-orm';
-import { type Executor, schema } from '../db/index.js';
+import type { AuthUser } from '../auth.js';
+import { type Database, type Executor, schema } from '../db/index.js';
 import { ApiError } from '../errors.js';
 import { errorText } from '../i18n/errors.js';
+import { recordAudit } from './audit.js';
 
 /**
  * 持ち物（rnakaa/family-tree#24）。品物の表（packages/plaza の catalog）の品を、人ごとに持つ。
@@ -126,6 +128,56 @@ export async function consumeItem(
     .returning({ quantity: table.quantity });
   if (!row) throw new ItemError(409, 'items_short', errorText.itemsShort);
   return row.quantity;
+}
+
+/** 品物を減らす（オーナーが手で直すとき）。持っている数より多くは減らさない。残りの数を返す。 */
+export async function removeItem(
+  db: Executor,
+  userId: string,
+  itemId: string,
+  count: number,
+): Promise<number> {
+  const [row] = await db
+    .update(table)
+    .set({ quantity: sql`greatest(0, ${table.quantity} - ${Math.max(0, Math.floor(count))})` })
+    .where(and(eq(table.userId, userId), eq(table.itemId, itemId)))
+    .returning({ quantity: table.quantity });
+  return row?.quantity ?? 0;
+}
+
+/**
+ * オーナーが1人の品物を足す・引く（#30）。理由と前後の数を監査ログに残す。
+ * 数を持てない品（服など）は、足すと1つ、引くとなくなる。
+ */
+export async function adjustItems(
+  db: Database,
+  actor: Pick<AuthUser, 'id' | 'name'>,
+  userId: string,
+  itemId: string,
+  delta: number,
+  note: string,
+): Promise<{ quantity: number }> {
+  const item = catalogItem(itemId);
+  if (!item || delta === 0 || !Number.isInteger(delta)) {
+    throw new ItemError(422, 'item_adjust', errorText.itemAdjust);
+  }
+  const countOf = async () =>
+    (await inventory(db, userId)).find((row) => row.itemId === itemId)?.quantity ?? 0;
+  const before = await countOf();
+  if (delta > 0) {
+    await grantItem(db, userId, itemId, 'admin', { quantity: item.stackable ? delta : 1 });
+  } else {
+    await removeItem(db, userId, itemId, item.stackable ? -delta : before);
+  }
+  const after = await countOf();
+  await recordAudit(db, actor, {
+    action: 'update',
+    entityType: 'plaza_inventory',
+    entityId: `${userId}:${itemId}`,
+    before: { quantity: before },
+    after: { quantity: after, note: note.trim().slice(0, 200) || null },
+  });
+  return { quantity: after };
 }
 
 /** 身につけている物・使う物（場所ごとに1つ）。 */

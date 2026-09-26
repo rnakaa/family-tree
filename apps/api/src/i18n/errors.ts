@@ -240,6 +240,11 @@ export const errorText = {
     en: 'Enter a non-zero amount between -99,999 and 99,999.',
     ru: 'Укажите ненулевое число от -99 999 до 99 999.',
   },
+  itemAdjust: {
+    ja: '足す・引く数と、表にある品を選んでください',
+    en: 'Choose an item from the catalog and an amount to add or remove.',
+    ru: 'Выберите предмет из каталога и количество.',
+  },
   memberNotFound: {
     ja: 'そのメンバーは見つかりません',
     en: 'That member was not found.',

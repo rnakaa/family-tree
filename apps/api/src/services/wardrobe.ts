@@ -7,6 +7,7 @@ import {
   giftDay,
   nextGiftAt,
   onSale,
+  priceOf,
   sanitizeBubble,
 } from '@family-tree/plaza';
 import { and, asc, count, desc, eq, isNull, ne, or, type SQL, sql } from 'drizzle-orm';
@@ -14,6 +15,7 @@ import { type Database, type Executor, schema } from '../db/index.js';
 import { ApiError, notFound } from '../errors.js';
 import { errorText } from '../i18n/errors.js';
 import { announceWallet, coinDay, grantCoins, spendWithin } from './coins.js';
+import { economyConfig } from './economy-config.js';
 import { grantItem, ownedItems } from './inventory.js';
 
 /**
@@ -237,9 +239,11 @@ export async function buyGift(
   const message = sanitizeBubble(input.message ?? '') ?? '';
   const quantity = item.kind === 'bait' ? item.bait.pack : 1;
   const day = giftDay(now);
+  // 値段の倍率は、オーナーが変えられる（#30）。返すときは、払った値段を返す。
+  const price = priceOf(item, await economyConfig(db))!;
 
   const result = await db.transaction(async (tx) => {
-    const change = await spendWithin(tx, from.id, item.price!, 'gift', {
+    const change = await spendWithin(tx, from.id, price, 'gift', {
       key: `gift:${from.id}:${input.key}`,
       ref: item.id,
       counterparty: input.to,
@@ -287,7 +291,7 @@ export async function buyGift(
         kind: 'bought',
         wrap: input.wrap ?? null,
         quantity,
-        price: item.price,
+        price,
         giftDay: day,
       })
       .returning({ id: schema.plazaGifts.id });

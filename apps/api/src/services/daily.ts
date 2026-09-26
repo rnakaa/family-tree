@@ -2,6 +2,7 @@ import { dailyStamp, jstParts, type Season, seasonOf, stampReward } from '@famil
 import { and, desc, eq } from 'drizzle-orm';
 import { type Database, schema } from '../db/index.js';
 import { coinDay, grantCoins } from './coins.js';
+import { economyConfig } from './economy-config.js';
 
 /**
  * 毎日のスタンプカード（rnakaa/family-tree#23）。その日に初めてひろばに入ったときに1つ押す。
@@ -22,6 +23,8 @@ export interface DailyStatus {
   streak: number;
   /** 今日のスタンプでもらえる（もらった）コイン。7つ目は、おまけが付く。 */
   reward: number;
+  /** 7つ目のスタンプのおまけ（オーナーが変えられる、#30）。 */
+  bonus: number;
   /** カードの絵柄（季節）。 */
   season: Season;
 }
@@ -39,6 +42,8 @@ export async function dailyStatus(
   now: Date = new Date(),
 ): Promise<DailyStatus> {
   const day = coinDay(now);
+  // スタンプのコインは、オーナーが変えられる（#30）。
+  const config = await economyConfig(db);
   const rows = await db
     .selectDistinct({ day: schema.plazaCoinLedger.day })
     .from(schema.plazaCoinLedger)
@@ -65,7 +70,8 @@ export async function dailyStatus(
     stamps: claimed ? position : before % dailyStamp.bonusEvery,
     cards: Math.floor((claimed ? days.size : before) / dailyStamp.bonusEvery),
     streak,
-    reward: stampReward(position),
+    reward: stampReward(position, config),
+    bonus: config.dailyStamp.bonus,
     season: seasonOf(jstParts(now).month),
   };
 }
