@@ -25,6 +25,7 @@ import { plazaDecor } from '../services/decor.js';
 import { economyConfig } from '../services/economy-config.js';
 import { applySpecial, cancelEffect, upcomingEffects } from '../services/effects.js';
 import { inventory, loadout, ownedItems, setLoadout } from '../services/inventory.js';
+import { listNotices, markGiftNoticeRead, markRead, notify } from '../services/notices.js';
 import { loadAvatar, saveAvatar } from '../services/plaza.js';
 import { publish } from '../services/plaza-events.js';
 import { MAX_PACKS, purchase, storeListing } from '../services/store.js';
@@ -109,6 +110,8 @@ plazaRoutes.post('/plaza/gifts', async (c) => {
   const gift = await sendGift(getDb(), { id: user.id, name }, input);
   // 相手が広場にいれば、足元に箱が落ちる。
   await publish({ kind: 'gift-sent', gift });
+  // 相手の受信箱にも入れる（ひろばの外にいても、画面の上に知らせる、#31）。
+  await quietly(notify(getDb(), gift.to, 'gift', { from: gift.from, giftId: gift.id }));
   await quietly(recordGift(getDb(), { from: user.id, to: gift.to }));
   return c.json({ gift }, 201);
 });
@@ -142,6 +145,9 @@ plazaRoutes.post('/plaza/gifts/buy', async (c) => {
     await publish({ kind: 'gift-sent', gift: result.gift });
     const db = getDb();
     await quietly(
+      notify(db, result.gift.to, 'gift', { from: result.gift.from, giftId: result.gift.id }),
+    );
+    await quietly(
       recordGift(db, { from: user.id, to: result.gift.to })
         .then(() => recordStats(db, user.id, [{ key: 'purchases', add: 1 }]))
         .then(() => syncCollection(db, user.id)),
@@ -165,6 +171,8 @@ plazaRoutes.post('/plaza/gifts/:id/open', async (c) => {
     await publish({ kind: 'gift-opened', id, to: user.id, item });
     await quietly(syncCollection(getDb(), user.id));
   }
+  // 開けたプレゼントの知らせは、読んだことにする（#31）。
+  await quietly(markGiftNoticeRead(getDb(), user.id, id));
   return c.json({ item });
 });
 
@@ -335,6 +343,35 @@ plazaRoutes.post('/plaza/store/purchase', async (c) => {
     );
   }
   return c.json(result);
+});
+
+doc({
+  method: 'get',
+  path: '/api/v1/plaza/notices',
+  summary: '受信箱（#31）：残しておく知らせ（プレゼント・実績など）の新しい順と、読んでいない数',
+  tags: ['plaza'],
+});
+plazaRoutes.get('/plaza/notices', async (c) => {
+  const user = currentUser(c);
+  return c.json(await listNotices(getDb(), user.id));
+});
+
+const readInput = z.object({
+  ids: z.array(z.string().uuid()).max(100).optional(),
+  all: z.boolean().optional(),
+});
+
+doc({
+  method: 'post',
+  path: '/api/v1/plaza/notices/read',
+  summary: '知らせを読んだことにする（ids、または all）。読んでいない数を返す（#31）',
+  tags: ['plaza'],
+  body: readInput,
+});
+plazaRoutes.post('/plaza/notices/read', async (c) => {
+  const user = currentUser(c);
+  const input = await parseBody(c, readInput);
+  return c.json(await markRead(getDb(), user.id, input));
 });
 
 doc({

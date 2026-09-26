@@ -4,6 +4,8 @@ import { Link, useRouterState } from '@tanstack/react-router';
 import { CalendarRange, Flower2, Globe2, Network, Search, Settings } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { ReactNode } from 'react';
+import { NoticeBell } from '@/components/notices/NoticeBell';
+import { useNotices } from '@/components/notices/NoticeProvider';
 import { Hint, Kbd } from '@/components/ui/misc';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -109,6 +111,7 @@ export function NavBar() {
               <Kbd>K</Kbd>
             </span>
           </button>
+          <NoticeBell className="grid size-10 place-items-center rounded-[12px] text-muted transition-colors hover:bg-sunken/70 hover:text-ink" />
           <Hint label={m.settings()} side="bottom">
             <Link
               to="/settings"
@@ -161,6 +164,7 @@ function MobileTab({
   path: string;
 }) {
   const active = tab.to === '/' ? path === '/' : path.startsWith(tab.to);
+  const unread = useNotices().inbox?.unread ?? 0;
   return (
     <Link
       to={tab.to}
@@ -182,6 +186,12 @@ function MobileTab({
       )}
       <span className={cn('relative', active && 'text-accent')} aria-hidden>
         {tab.icon}
+        {tab.to === '/plaza' && unread > 0 && (
+          <span
+            className="absolute -right-1 -top-0.5 size-2 rounded-full bg-danger ring-2 ring-[var(--color-surface)]"
+            data-testid="notice-dot"
+          />
+        )}
       </span>
       <span className="relative font-medium">{tab.label()}</span>
     </Link>

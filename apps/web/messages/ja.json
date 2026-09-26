@@ -890,7 +890,6 @@
   "achievement_unlocked": "実績をとりました！",
   "achievement_coins_gain": "+{count}コイン",
   "achievement_view": "見る",
-  "achievement_more": "ほかに{count}つ、実績をとりました",
   "settings_economy": "ひろばの経済",
   "economy_lead": "コインや品が出回りすぎていないかを見て、報酬・上限・値段を調整できます。変えたことは監査ログに残ります。",
   "economy_circulation": "出回っているコイン",
@@ -951,5 +950,11 @@
   "economy_adjust_items_button": "品物を直す",
   "economy_adjust_done_coins": "残高は {balance} コインになりました",
   "economy_adjust_done_items": "いまは {count} こ持っています",
-  "economy_failed": "うまくいきませんでした。もう一度ためしてください"
+  "economy_failed": "うまくいきませんでした。もう一度ためしてください",
+  "notice_inbox": "お知らせ",
+  "notice_inbox_unread": "お知らせ（読んでいないもの {count}件）",
+  "notice_read_all": "すべて読んだことにする",
+  "notice_empty": "お知らせは、まだありません",
+  "notice_more": "ほかに{count}件のお知らせがあります",
+  "notice_open_gift": "開けに行く"
 }

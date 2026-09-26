@@ -6,6 +6,7 @@ import type {
   GiftDrop,
   ItemKind,
   ItemRarity,
+  Notice,
   PlazaDecor,
   Season,
   WorldEffect,
@@ -617,6 +618,11 @@ export const api = {
       items: { itemId: string; quantity: number; expiresAt: string | null }[];
       loadout: Record<string, string>;
     }>('/plaza/inventory'),
+  /** 受信箱（#31）：残しておく知らせの新しい順と、読んでいない数。 */
+  plazaNotices: () => request<{ notices: Notice[]; unread: number }>('/plaza/notices'),
+  /** 知らせを読んだことにする（#31）。 */
+  readNotices: (input: { ids?: string[]; all?: boolean }) =>
+    request<{ unread: number }>('/plaza/notices/read', { method: 'POST', body: json(input) }),
   /** いまの報酬・1日の上限・値段の倍率（値段の表示に使う、#30）。 */
   plazaEconomy: () => request<{ config: EconomyConfig }>('/plaza/economy'),
   /** ひろばの実績（#29）。 */

@@ -1,5 +1,6 @@
-import type { AchievementBadge, AchievementTier } from './achievements.js';
+import type { AchievementBadge } from './achievements.js';
 import type { AvatarConfig } from './avatar.js';
+import type { Notice } from './notices.js';
 import type { OnlineUser, RoomError, RoomView } from './rooms.js';
 import type { GiftDrop } from './wardrobe.js';
 import type { GameId } from './world.js';
@@ -60,7 +61,6 @@ export type ServerMessage =
   | { t: 'welcome'; self: string; players: PlayerInfo[]; poses: PoseTuple[]; now: number }
   | { t: 'online'; users: OnlineUser[] }
   | { t: 'room'; room: RoomView }
-  | { t: 'invited'; from: { id: string; name: string }; room: { id: string; game: GameId } }
   | { t: 'error'; code: RoomError }
   | { t: 'game'; room: string; state: unknown }
   | { t: 'join'; player: PlayerInfo; pose: PoseTuple }
@@ -71,16 +71,14 @@ export type ServerMessage =
   | { t: 'avatar'; id: string; avatar: AvatarConfig }
   /** 名札の飾りが変わった（#29）。 */
   | { t: 'profile'; id: string; title: string | null; badges: AchievementBadge[] }
-  /** 実績をとった（本人だけに届く、#29）。 */
-  | { t: 'achievement'; id: string; tier: AchievementTier; coins: number }
+  /** 本人への知らせ（招待・プレゼント・実績など、#31）。 */
+  | { t: 'notice'; notice: Notice }
   /** 行けない場所へ動こうとしたときに、正しい位置へ戻す。 */
   | { t: 'correct'; x: number; z: number }
   /** プレゼントの箱が、広場にいる相手の足元に落ちてくる（landed なら、もう落ちている）。 */
   | { t: 'gift-drop'; gift: GiftDrop; landed: boolean }
   /** 箱が開いた。中身がぱっと出る。 */
   | { t: 'gift-open'; id: string; to: string; item: string }
-  /** 広場の外にいるときに届いた（次に広場へ来たら受け取れる）。 */
-  | { t: 'gift-arrived'; from: { id: string; name: string } }
   /** 同じ人が別のタブで入り直した。古い方はここで止まる。 */
   | { t: 'replaced' }
   /** コインの残高が変わった（本人だけに届く、#22）。 */

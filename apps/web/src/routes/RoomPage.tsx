@@ -18,9 +18,9 @@ import { RoomStage } from '@/components/plaza/room/RoomStage';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm';
 import { Badge, Spinner } from '@/components/ui/misc';
+import { gameName } from '@/lib/games';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
-import { gameName } from './PlazaLayout';
 
 const INVITE_COOLDOWN_MS = 10_000;
 
@@ -88,7 +88,7 @@ function InvitePanel({ room }: { room: RoomView }) {
                     {user.where === 'plaza'
                       ? m.room_where_plaza()
                       : user.where === 'room' && user.game
-                        ? m.room_where_room({ game: gameName[user.game]() })
+                        ? m.room_where_room({ game: gameName(user.game) })
                         : m.room_where_away()}
                   </span>
                 </span>
@@ -209,7 +209,7 @@ export function RoomPage({ game: gameParam, roomId }: { game: string; roomId: st
     await navigate({ to: '/plaza' });
   };
 
-  const name = gameId ? gameName[gameId]() : '';
+  const name = gameId ? gameName(gameId) : '';
   const rule = gameId ? gameRules[gameId] : null;
   const players = here?.members.filter((member) => member.role === 'player' && !member.away) ?? [];
   const missing = rule ? Math.max(0, rule.minPlayers - players.length) : 0;

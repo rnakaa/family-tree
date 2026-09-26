@@ -43,6 +43,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { NoticeBell } from '@/components/notices/NoticeBell';
 import { createCameraView, useSkyGlance } from '@/components/plaza/controls/CameraRig';
 import { Joystick } from '@/components/plaza/controls/Joystick';
 import { LabelLayer, LabelRegistry } from '@/components/plaza/Labels';
@@ -574,6 +575,13 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
                 <Shirt className="size-3.5" aria-hidden />
                 {m.plaza_avatar_button()}
               </Link>
+              {/* スマホでは上の棒がないので、ここから受信箱を開く（#31）。 */}
+              <NoticeBell
+                label
+                testId="plaza-notice-bell"
+                iconClassName="size-3.5"
+                className="flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-1 text-xs text-muted transition-colors hover:bg-sunken/70 hover:text-ink md:hidden"
+              />
               <Link
                 to="/plaza/achievements"
                 data-testid="achievements-button"

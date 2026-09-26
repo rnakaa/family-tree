@@ -890,7 +890,6 @@
   "achievement_unlocked": "Achievement unlocked!",
   "achievement_coins_gain": "+{count} coins",
   "achievement_view": "View",
-  "achievement_more": "…and {count} more achievements",
   "settings_economy": "Plaza economy",
   "economy_lead": "See whether coins and items are spreading too fast, and adjust rewards, limits and prices. Changes are recorded in the audit log.",
   "economy_circulation": "Coins in circulation",
@@ -951,5 +950,11 @@
   "economy_adjust_items_button": "Adjust items",
   "economy_adjust_done_coins": "Balance is now {balance} coins",
   "economy_adjust_done_items": "Now has {count}",
-  "economy_failed": "That didn’t work. Please try again."
+  "economy_failed": "That didn’t work. Please try again.",
+  "notice_inbox": "Notifications",
+  "notice_inbox_unread": "Notifications ({count} unread)",
+  "notice_read_all": "Mark all as read",
+  "notice_empty": "No notifications yet",
+  "notice_more": "…and {count} more notifications",
+  "notice_open_gift": "Go open it"
 }

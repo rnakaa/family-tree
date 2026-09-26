@@ -251,3 +251,22 @@ export const plazaConfig = pgTable('plaza_config', {
   updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
   updatedAt: updated(),
 });
+
+/**
+ * 受信箱の知らせ（#31）。プレゼント・実績など、あとから見られるように残す知らせだけ入れる
+ * （招待のような、その場かぎりの知らせは入れない。どれを残すかは packages/plaza の noticeRules）。
+ */
+export const plazaNotices = pgTable(
+  'plaza_notices',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
+    readAt: timestamp('read_at', { withTimezone: true }),
+    createdAt: created(),
+  },
+  (table) => [index('plaza_notices_user_idx').on(table.userId, table.createdAt)],
+);

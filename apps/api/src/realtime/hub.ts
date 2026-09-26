@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   type AchievementBadge,
   type AvatarConfig,
@@ -372,8 +373,8 @@ export class PlazaHub {
       case 'gift-sent': {
         const target = this.members.get(event.gift.to);
         if (!target) return;
+        // 広場にいれば、足元に箱が落ちる（ほかの画面には、知らせ（notice）が届く）。
         if (target.where.kind === 'plaza') this.dropGift(event.gift, false);
-        else this.sendTo(target.peer, { t: 'gift-arrived', from: event.gift.from });
         return;
       }
       case 'gift-opened': {
@@ -386,16 +387,10 @@ export class PlazaHub {
       }
       case 'item-granted':
         return;
-      case 'achievement': {
+      case 'notice': {
+        // 本人への知らせ（#31）。ひろば・部屋・アバター作りの、どこにいても届ける。
         const target = this.members.get(event.to);
-        if (target) {
-          this.sendTo(target.peer, {
-            t: 'achievement',
-            id: event.id,
-            tier: event.tier,
-            coins: event.coins,
-          });
-        }
+        if (target) this.sendTo(target.peer, { t: 'notice', notice: event.notice });
         return;
       }
       case 'world':
@@ -676,10 +671,19 @@ export class PlazaHub {
       if (now - last < INVITE_COOLDOWN_MS) continue;
       member.invitedAt.set(id, now);
       sent = true;
+      // 招待は、その場かぎりの知らせ（受信箱には残さない、#31）。
       this.sendTo(target.peer, {
-        t: 'invited',
-        from: { id: member.info.id, name: member.info.name },
-        room: { id: room.id, game: room.game },
+        t: 'notice',
+        notice: {
+          id: randomUUID(),
+          kind: 'invite',
+          payload: {
+            from: { id: member.info.id, name: member.info.name },
+            room: { id: room.id, game: room.game },
+          },
+          createdAt: new Date(now).toISOString(),
+          readAt: null,
+        },
       });
     }
     if (sent) this.tracker?.invited(member.info.id);

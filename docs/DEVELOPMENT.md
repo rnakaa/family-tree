@@ -119,6 +119,12 @@ infra/
 
 プレゼントのように HTTP で受けた出来事は、Postgres の LISTEN / NOTIFY で WebSocket のサーバーへ知らせる（別のコンテナで動いていても届く）。
 
+本人への知らせ（招待・プレゼント・実績など）は、形を `{ id, kind, payload, createdAt }` にそろえてある（#31）。
+種類を足すときは、`packages/plaza/src/notices.ts`（残すか・どの画面でも出すか）と
+`apps/web/src/components/notices/kinds.tsx`（文・絵・押したときの行き先）に1つずつ足し、
+サーバーで `notify()`（`apps/api/src/services/notices.ts`）を呼ぶ。残す知らせは受信箱（`plaza_notices`）に入り、
+ひろばの外の画面では、受信箱をときどき見て新しい知らせを出す。
+
 ひろばの WebSocket（`/api/v1/plaza/ws`）だけは、全員が同じ広場にいる必要があるので
 1台の `realtime` サービスが受け持ちます（APIと同じイメージで `node dist/realtime.js`）。
 1台で動かす開発環境では、APIが一緒に受けます（`REALTIME_MODE=embedded`、既定）。

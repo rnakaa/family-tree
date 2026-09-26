@@ -27,7 +27,7 @@ import { announceWallet, grantWithin } from './coins.js';
 import { dailyStatus } from './daily.js';
 import { plazaDecor } from './decor.js';
 import { ownedItems } from './inventory.js';
-import { publish } from './plaza-events.js';
+import { notify } from './notices.js';
 import { giftRecipients } from './wardrobe.js';
 
 /**
@@ -209,13 +209,8 @@ async function unlock(
     }
   });
   for (const entry of unlocked) {
-    await publish({
-      kind: 'achievement',
-      to: userId,
-      id: entry.id,
-      tier: entry.tier,
-      coins: entry.coins,
-    });
+    // 受信箱に残し、画面の上にも知らせる（#31）。
+    await notify(db, userId, 'achievement', { id: entry.id, tier: entry.tier, coins: entry.coins });
   }
   const total = unlocked.reduce((sum, entry) => sum + entry.coins, 0);
   await announceWallet(userId, { delta: total, balance, duplicate: false }, 'achievement');

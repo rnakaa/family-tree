@@ -8,6 +8,7 @@ export * from './effects.js';
 export * as checkers from './games/checkers.js';
 export * as chess from './games/chess.js';
 export * as trolley from './games/trolley.js';
+export * from './notices.js';
 export * from './protocol.js';
 export * from './random.js';
 export * from './rooms.js';

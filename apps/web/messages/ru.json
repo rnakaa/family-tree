@@ -890,7 +890,6 @@
   "achievement_unlocked": "Новое достижение!",
   "achievement_coins_gain": "+{count} монет",
   "achievement_view": "Открыть",
-  "achievement_more": "…и ещё достижений: {count}",
   "settings_economy": "Экономика площади",
   "economy_lead": "Следите, не расходятся ли монеты и предметы слишком быстро, и настраивайте награды, лимиты и цены. Изменения записываются в журнал.",
   "economy_circulation": "Монет в обороте",
@@ -951,5 +950,11 @@
   "economy_adjust_items_button": "Изменить предметы",
   "economy_adjust_done_coins": "Баланс: {balance} монет",
   "economy_adjust_done_items": "Теперь: {count}",
-  "economy_failed": "Не получилось. Попробуйте ещё раз."
+  "economy_failed": "Не получилось. Попробуйте ещё раз.",
+  "notice_inbox": "Уведомления",
+  "notice_inbox_unread": "Уведомления (непрочитанных: {count})",
+  "notice_read_all": "Отметить все как прочитанные",
+  "notice_empty": "Уведомлений пока нет",
+  "notice_more": "…и ещё уведомлений: {count}",
+  "notice_open_gift": "Открыть"
 }

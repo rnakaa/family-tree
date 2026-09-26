@@ -361,18 +361,19 @@ describe('部屋', () => {
     send(hub, alice, a, { t: 'room-enter', game: 'checkers' });
     const id = a.last('room')!.room.id;
     send(hub, alice, a, { t: 'invite', to: ['bob', 'carol', 'nobody', 'alice'] });
-    expect(b.last('invited')).toEqual({
-      t: 'invited',
-      from: { id: 'alice', name: 'ありす' },
-      room: { id, game: 'checkers' },
+    // 招待は、その場かぎりの知らせ（#31）。
+    expect(b.last('notice')?.notice).toMatchObject({
+      kind: 'invite',
+      payload: { from: { id: 'alice', name: 'ありす' }, room: { id, game: 'checkers' } },
+      readAt: null,
     });
     // アバター作りの画面など、ひろばにいない人にも届く。
-    expect(c.last('invited')?.room.id).toBe(id);
+    expect(c.last('notice')?.notice).toMatchObject({ kind: 'invite', payload: { room: { id } } });
     send(hub, alice, a, { t: 'invite', to: ['bob'] });
-    expect(b.count('invited')).toBe(1);
+    expect(b.count('notice')).toBe(1);
     advance(11_000);
     send(hub, alice, a, { t: 'invite', to: ['bob'] });
-    expect(b.count('invited')).toBe(2);
+    expect(b.count('notice')).toBe(2);
   });
 
   it('部屋にいない人は招待できない', () => {
@@ -380,7 +381,7 @@ describe('部屋', () => {
     const a = enter(hub, alice);
     const b = enter(hub, bob);
     send(hub, alice, a, { t: 'invite', to: ['bob'] });
-    expect(b.count('invited')).toBe(0);
+    expect(b.count('notice')).toBe(0);
   });
 
   it('ゲームがまだないときは始められない。人数が足りないときも', () => {
@@ -503,14 +504,14 @@ describe('プレゼントの箱', () => {
     expect(again.last('gift-drop')).toBeUndefined();
   });
 
-  it('広場の外にいる人には知らせだけが届き、いない人には何も送らない', () => {
+  it('広場の外にいる人には箱を落とさず（知らせは notice で届く）、いない人には何も送らない', () => {
     const { hub } = setup();
     const b = new FakePeer();
     hub.connect(bob, b);
     send(hub, bob, b, { t: 'where', where: 'away' });
     const a = enter(hub, alice);
     hub.onEvent({ kind: 'gift-sent', gift: box('g2', 'bob') });
-    expect(b.last('gift-arrived')?.from.name).toBe('ありす');
+    expect(b.last('gift-drop')).toBeUndefined();
     expect(a.last('gift-drop')).toBeUndefined();
     hub.onEvent({ kind: 'gift-sent', gift: box('g3', 'nobody') });
     expect(a.count('gift-drop')).toBe(0);
@@ -677,13 +678,15 @@ describe('実績の出来事（#29）', () => {
     send(hub, alice, a, { t: 'profile' });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(b.last('profile')).toEqual({ t: 'profile', id: 'alice', ...profile });
-    hub.onEvent({ kind: 'achievement', to: 'alice', id: 'hello', tier: 'bronze', coins: 10 });
-    expect(a.last('achievement')).toEqual({
-      t: 'achievement',
-      id: 'hello',
-      tier: 'bronze',
-      coins: 10,
-    });
-    expect(b.last('achievement')).toBeUndefined();
+    const notice = {
+      id: 'n1',
+      kind: 'achievement' as const,
+      payload: { id: 'hello', tier: 'bronze' as const, coins: 10 },
+      createdAt: '2026-09-27T00:00:00.000Z',
+      readAt: null,
+    };
+    hub.onEvent({ kind: 'notice', to: 'alice', notice });
+    expect(a.last('notice')).toEqual({ t: 'notice', notice });
+    expect(b.last('notice')).toBeUndefined();
   });
 });

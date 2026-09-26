@@ -1,11 +1,4 @@
-import type {
-  AchievementTier,
-  GameId,
-  OnlineUser,
-  RoomError,
-  RoomView,
-  ServerMessage,
-} from '@family-tree/plaza';
+import type { GameId, OnlineUser, RoomError, RoomView, ServerMessage } from '@family-tree/plaza';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   createContext,
@@ -17,6 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useNotices } from '@/components/notices/NoticeProvider';
 import type { WalletSummary } from '@/lib/api';
 import { type ConnectionStatus, PlazaConnection } from '@/lib/plaza/connection';
 import { PlazaState } from '@/lib/plaza/state';
@@ -27,31 +21,6 @@ export type PlazaLocation =
   | { kind: 'away' }
   | { kind: 'room'; game: GameId; room: string };
 
-export interface Invitation {
-  key: string;
-  from: { id: string; name: string };
-  room: { id: string; game: GameId };
-}
-
-/** 広場の外にいるときに届いたプレゼントの知らせ。 */
-export interface GiftNotice {
-  key: string;
-  from: { id: string; name: string };
-}
-
-/** とった実績の知らせ（#29）。 */
-export interface AchievementNotice {
-  key: string;
-  id: string;
-  tier: AchievementTier;
-  coins: number;
-  /** 届いた時刻（7秒で消える）。 */
-  at: number;
-}
-
-/** 実績の知らせを出しておく時間。 */
-const ACHIEVEMENT_NOTICE_MS = 7000;
-
 interface PlazaContext {
   state: PlazaState;
   connection: PlazaConnection;
@@ -61,15 +30,8 @@ interface PlazaContext {
   room: RoomView | null;
   game: { room: string; state: unknown } | null;
   error: { code: RoomError; at: number } | null;
-  invitations: Invitation[];
-  dismissInvitation: (key: string) => void;
-  giftNotices: GiftNotice[];
-  dismissGiftNotice: (key: string) => void;
   /** いちばん新しい花火（打ち上げた人と時刻、#28）。 */
   fireworks: { by: string; at: number } | null;
-  /** とった実績の知らせ（#29）。 */
-  achievementNotices: AchievementNotice[];
-  dismissAchievementNotice: (key: string) => void;
   setLocation: (location: PlazaLocation) => void;
   /** 入口から入る：部屋ができたら（入れたら）その部屋を返す。 */
   enterRoom: (game: GameId) => Promise<RoomView>;
@@ -94,6 +56,7 @@ const FADE_MS = 480;
  */
 export function PlazaProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
+  const notices = useNotices();
   const [state] = useState(() => new PlazaState());
   const handler = useRef<(message: ServerMessage) => void>(() => {});
   const [connection] = useState(() => new PlazaConnection((message) => handler.current(message)));
@@ -103,10 +66,7 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
   const [room, setRoom] = useState<RoomView | null>(null);
   const [game, setGame] = useState<{ room: string; state: unknown } | null>(null);
   const [error, setError] = useState<{ code: RoomError; at: number } | null>(null);
-  const [invitations, setInvitations] = useState<Invitation[]>([]);
-  const [giftNotices, setGiftNotices] = useState<GiftNotice[]>([]);
   const [fireworks, setFireworks] = useState<{ by: string; at: number } | null>(null);
-  const [achievementNotices, setAchievementNotices] = useState<AchievementNotice[]>([]);
   const [dark, setDark] = useState(false);
   const location = useRef<PlazaLocation>({ kind: 'away' });
   const waiting = useRef<{
@@ -150,17 +110,12 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
         waiting.current?.reject(message.code);
         waiting.current = null;
         return;
-      case 'invited':
-        setInvitations((list) => [
-          ...list.filter((entry) => entry.room.id !== message.room.id),
-          { key: `${message.room.id}-${Date.now()}`, from: message.from, room: message.room },
-        ]);
-        return;
-      case 'gift-arrived':
-        setGiftNotices((list) => [
-          ...list,
-          { key: `${message.from.id}-${Date.now()}`, from: message.from },
-        ]);
+      case 'notice':
+        // 招待・プレゼント・実績などの知らせ（#31）。どの画面にも出す係に渡す。
+        notices.push(message.notice);
+        if (message.notice.kind === 'achievement') {
+          void queryClient.invalidateQueries({ queryKey: ['plaza-achievements'] });
+        }
         return;
       case 'world':
         // ひろば全体の効き目（景色・お天気）が変わった。飾りを読み直す（#28）。
@@ -171,19 +126,6 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
         return;
       case 'fireworks':
         setFireworks({ by: message.by, at: Date.now() });
-        return;
-      case 'achievement':
-        setAchievementNotices((list) => [
-          ...list,
-          {
-            key: `${message.id}-${message.tier}-${Date.now()}`,
-            id: message.id,
-            tier: message.tier,
-            coins: message.coins,
-            at: Date.now(),
-          },
-        ]);
-        void queryClient.invalidateQueries({ queryKey: ['plaza-achievements'] });
         return;
       case 'wallet':
         // 別のタブや別の画面でコインが増えたり減ったりしても、数をすぐ合わせる。
@@ -209,33 +151,21 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
     };
   }, [connection]);
 
-  // 招待は30秒で消える。
-  useEffect(() => {
-    if (invitations.length === 0) return;
-    const timer = setTimeout(() => setInvitations((list) => list.slice(1)), 30_000);
-    return () => clearTimeout(timer);
-  }, [invitations]);
+  const cover = useCallback(
+    () =>
+      new Promise<void>((resolve) => {
+        setDark(true);
+        setTimeout(resolve, FADE_MS);
+      }),
+    [],
+  );
 
-  // 実績の知らせは、届いてから7秒で消える（いっしょに届いたものは、いっしょに消える）。
+  // 知らせから部屋へ入るときは、ひろばを暗くしてから移る（部屋の画面が明るくする）。
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 開いているあいだだけ、一度決める
   useEffect(() => {
-    if (achievementNotices.length === 0) return;
-    const oldest = Math.min(...achievementNotices.map((notice) => notice.at));
-    const timer = setTimeout(
-      () =>
-        setAchievementNotices((list) =>
-          list.filter((notice) => Date.now() - notice.at < ACHIEVEMENT_NOTICE_MS),
-        ),
-      Math.max(0, oldest + ACHIEVEMENT_NOTICE_MS - Date.now()),
-    );
-    return () => clearTimeout(timer);
-  }, [achievementNotices]);
-
-  // プレゼントの知らせは12秒で消える。
-  useEffect(() => {
-    if (giftNotices.length === 0) return;
-    const timer = setTimeout(() => setGiftNotices((list) => list.slice(1)), 12_000);
-    return () => clearTimeout(timer);
-  }, [giftNotices]);
+    notices.setBeforeNavigate(cover);
+    return () => notices.setBeforeNavigate(null);
+  }, [cover]);
 
   const value = useMemo<PlazaContext>(
     () => ({
@@ -247,16 +177,7 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
       room,
       game,
       error,
-      invitations,
-      dismissInvitation: (key) =>
-        setInvitations((list) => list.filter((entry) => entry.key !== key)),
-      giftNotices,
-      dismissGiftNotice: (key) =>
-        setGiftNotices((list) => list.filter((entry) => entry.key !== key)),
       fireworks,
-      achievementNotices,
-      dismissAchievementNotice: (key) =>
-        setAchievementNotices((list) => list.filter((entry) => entry.key !== key)),
       setLocation: (next) => {
         location.current = next;
         if (next.kind !== 'room') {
@@ -276,28 +197,10 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
             }
           }, 8000);
         }),
-      cover: () =>
-        new Promise<void>((resolve) => {
-          setDark(true);
-          setTimeout(resolve, FADE_MS);
-        }),
+      cover,
       reveal: () => setDark(false),
     }),
-    [
-      state,
-      connection,
-      status,
-      selfId,
-      online,
-      room,
-      game,
-      error,
-      invitations,
-      giftNotices,
-      fireworks,
-      achievementNotices,
-      sendLocation,
-    ],
+    [state, connection, status, selfId, online, room, game, error, fireworks, cover, sendLocation],
   );
 
   return (
