@@ -432,7 +432,37 @@ function Lighthouse() {
   );
 }
 
-const models: Record<PortalId, (palette: PlazaPalette) => ReactNode> = {
+/** 表に足したばかりのゲームの入口（建物は、あとで作る）。 */
+function PlainHut() {
+  const assets = useMemo(
+    () => ({ wall: toon('#efe4d2'), roof: toon('#b5654a'), door: toon('#6b4a33') }),
+    [],
+  );
+  useEffect(
+    () => () => {
+      for (const material of Object.values(assets)) material.dispose();
+    },
+    [assets],
+  );
+  return (
+    <group>
+      <mesh material={assets.wall} position={[0, 1, 0]}>
+        <boxGeometry args={[2.2, 2, 2.2]} />
+      </mesh>
+      <mesh material={assets.roof} position={[0, 2.6, 0]} rotation={[0, Math.PI / 4, 0]}>
+        <coneGeometry args={[1.9, 1.2, 4]} />
+      </mesh>
+      <mesh material={assets.door} position={[0, 0.7, 1.11]}>
+        <boxGeometry args={[0.8, 1.4, 0.05]} />
+      </mesh>
+    </group>
+  );
+}
+
+const plainHut = () => <PlainHut />;
+
+/** 入口の建物（表に足したばかりのゲームは、ありあわせの小屋、#32）。 */
+const models: Partial<Record<PortalId, (palette: PlazaPalette) => ReactNode>> = {
   checkers: (palette) => <CheckersDoor palette={palette} />,
   chess: (palette) => <ChessGate palette={palette} />,
   trolley: () => <TrolleyMine />,
@@ -488,7 +518,7 @@ export function Portals({ palette, state }: { palette: PlazaPalette; state: Plaz
             <mesh material={stone} position={[0, 0.05, 0.4]}>
               <cylinderGeometry args={[spec.body.r + 0.9, spec.body.r + 1.05, 0.1, 40]} />
             </mesh>
-            {models[spec.id](palette)}
+            {(models[spec.id] ?? plainHut)(palette)}
           </group>
           <TriggerRing
             trigger={spec.trigger}

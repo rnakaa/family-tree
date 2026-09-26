@@ -54,7 +54,17 @@ function countingGame(): GameSession & { left: string[] } {
   };
 }
 
-function setup(options: { games?: boolean; pending?: Record<string, GiftDrop[]> } = {}) {
+function setup(
+  options: {
+    games?: boolean;
+    pending?: Record<string, GiftDrop[]>;
+    rules?: ConstructorParameters<typeof PlazaHub>[0] extends infer O
+      ? O extends { rules?: infer R }
+        ? R
+        : never
+      : never;
+  } = {},
+) {
   let now = 1_000_000;
   const saved = defaultAvatar('saved');
   saved.parts.hair = 7;
@@ -65,6 +75,7 @@ function setup(options: { games?: boolean; pending?: Record<string, GiftDrop[]> 
     random: () => 0.5,
     loadAvatar: async () => saved,
     pendingGifts: options.pending ? async (id) => options.pending?.[id] ?? [] : undefined,
+    rules: options.rules,
     createSession: options.games
       ? () => {
           const session = countingGame();
@@ -374,6 +385,36 @@ describe('部屋', () => {
     advance(11_000);
     send(hub, alice, a, { t: 'invite', to: ['bob'] });
     expect(b.count('notice')).toBe(2);
+  });
+
+  it('1人で遊ぶゲームは、待合を飛ばして、入ったらすぐ始まる（#32）', () => {
+    const { hub, sessions } = setup({
+      games: true,
+      rules: { chess: { minPlayers: 1, maxPlayers: 1, spectators: 0 } },
+    });
+    const a = enter(hub, alice);
+    send(hub, alice, a, { t: 'room-enter', game: 'chess' });
+    expect(a.last('room')?.room.state).toBe('playing');
+    expect(sessions).toHaveLength(1);
+    expect(a.last('game')).toBeDefined();
+    // ほかの人は、その部屋に入れない（ひとりで遊ぶので）。
+    const b = enter(hub, bob);
+    send(hub, bob, b, { t: 'room-enter', game: 'chess', room: a.last('room')!.room.id });
+    expect(b.last('error')?.code).toBe('room-full');
+  });
+
+  it('1人から遊べるゲームは、部屋の主が1人でも始められる（#32）', () => {
+    const { hub, sessions } = setup({
+      games: true,
+      rules: { trolley: { minPlayers: 1, maxPlayers: 6, spectators: 0 } },
+    });
+    const a = enter(hub, alice);
+    send(hub, alice, a, { t: 'room-enter', game: 'trolley' });
+    // 1人から遊べても、待合はある（ほかの人を待てる）。
+    expect(a.last('room')?.room.state).toBe('lobby');
+    send(hub, alice, a, { t: 'room-start' });
+    expect(a.last('room')?.room.state).toBe('playing');
+    expect(sessions).toHaveLength(1);
   });
 
   it('部屋にいない人は招待できない', () => {

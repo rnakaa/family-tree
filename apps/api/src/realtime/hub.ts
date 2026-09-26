@@ -7,6 +7,7 @@ import {
   CloseCode,
   defaultAvatar,
   type GameId,
+  type GameRule,
   type GiftDrop,
   gameRules,
   type MoveMode,
@@ -21,10 +22,10 @@ import {
   type RoomView,
   RUN_SPEED,
   resolvePosition,
-  roomCapacity,
   round2,
   type ServerMessage,
   sanitizeBubble,
+  soloGame,
   spawnPoint,
   TICK_MS,
 } from '@family-tree/plaza';
@@ -124,6 +125,8 @@ export interface HubOptions {
   achievements?: AchievementSink;
   /** 変えた名札の飾りを読む（DB、#29）。 */
   loadProfile?: (userId: string) => Promise<PlazaProfile>;
+  /** ゲームごとの人数の決まり（ふだんはゲームの表から。テストで差しかえる、#32）。 */
+  rules?: Partial<Record<GameId, GameRule>>;
 }
 
 function normalizeAngle(value: number): number {
@@ -150,6 +153,7 @@ export class PlazaHub {
   private readonly reward: SessionContext['reward'];
   private readonly pendingGifts: HubOptions['pendingGifts'];
   private readonly loadProfile: HubOptions['loadProfile'];
+  private readonly rules: Partial<Record<GameId, GameRule>>;
   /** ひろばでの動きから、実績の数える物を出す（#29）。 */
   private readonly tracker: PlazaTracker | null;
   /** 広場に落ちていて、まだ開けられていないプレゼントの箱。 */
@@ -163,6 +167,7 @@ export class PlazaHub {
     this.reward = options.reward;
     this.pendingGifts = options.pendingGifts;
     this.loadProfile = options.loadProfile;
+    this.rules = options.rules ?? gameRules;
     this.tracker = options.achievements ? new PlazaTracker(options.achievements) : null;
     const tickMs = options.tickMs ?? TICK_MS;
     this.timer = tickMs > 0 ? setInterval(() => this.tick(), tickMs) : null;
@@ -527,7 +532,7 @@ export class PlazaHub {
         (candidate) =>
           candidate.game === game &&
           candidate.state === 'lobby' &&
-          this.playerCount(candidate) < gameRules[game].maxPlayers,
+          this.playerCount(candidate) < this.ruleOf(game).maxPlayers,
       );
     }
     this.leaveCurrent(member, false);
@@ -560,7 +565,7 @@ export class PlazaHub {
     room.members.push(member.info.id);
     room.roles.set(
       member.info.id,
-      room.state === 'lobby' && this.playerCount(room) < gameRules[game].maxPlayers
+      room.state === 'lobby' && this.playerCount(room) < this.ruleOf(game).maxPlayers
         ? 'player'
         : 'spectator',
     );
@@ -568,11 +573,21 @@ export class PlazaHub {
     this.broadcastRoom(room);
     this.sendGame(room, member.peer);
     this.onlineDirty = true;
+    // 1人で遊ぶゲームは、待合を飛ばして、すぐ始める（#32）。
+    if (room.state === 'lobby' && soloGame(this.ruleOf(game)) && room.host === member.info.id) {
+      this.startGame(member);
+    }
+  }
+
+  /** そのゲームの人数の決まり。 */
+  private ruleOf(game: GameId): GameRule {
+    return this.rules[game] ?? { minPlayers: 2, maxPlayers: 2, spectators: 0 };
   }
 
   private joinError(room: Room): RoomError | null {
-    if (room.members.length >= roomCapacity(room.game)) return 'room-full';
-    if (room.state === 'playing' && gameRules[room.game].spectators === 0) return 'room-busy';
+    const rule = this.ruleOf(room.game);
+    if (room.members.length >= rule.maxPlayers + rule.spectators) return 'room-full';
+    if (room.state === 'playing' && this.ruleOf(room.game).spectators === 0) return 'room-busy';
     return null;
   }
 
@@ -599,7 +614,7 @@ export class PlazaHub {
   /** 待合で、あいた遊ぶ枠を見る人がくり上がって埋める。 */
   private fillSeats(room: Room): void {
     for (const id of room.members) {
-      if (this.playerCount(room) >= gameRules[room.game].maxPlayers) break;
+      if (this.playerCount(room) >= this.ruleOf(room.game).maxPlayers) break;
       if (room.roles.get(id) === 'spectator') room.roles.set(id, 'player');
     }
   }
@@ -615,7 +630,7 @@ export class PlazaHub {
     const players = room.members.filter(
       (id) => room.roles.get(id) === 'player' && !room.awaySince.has(id),
     );
-    if (players.length < gameRules[room.game].minPlayers) {
+    if (players.length < this.ruleOf(room.game).minPlayers) {
       this.sendTo(member.peer, { t: 'error', code: 'too-few' });
       return;
     }

@@ -1,8 +1,7 @@
 import {
   avatarColor,
-  type GameId,
-  gameIds,
   gameRules,
+  isGameId,
   ROOM_ID,
   type RoomError,
   type RoomView,
@@ -35,10 +34,6 @@ const errorText: Record<RoomError, () => string> = {
 
 /** 入れなかったときの知らせ（部屋がない・満員・遊んでいる最中）。 */
 const entryErrors: RoomError[] = ['room-missing', 'room-full', 'room-busy'];
-
-function isGameId(value: string): value is GameId {
-  return (gameIds as readonly string[]).includes(value);
-}
 
 /** ログイン中の人を選んで招待する。 */
 function InvitePanel({ room }: { room: RoomView }) {

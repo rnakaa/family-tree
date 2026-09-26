@@ -156,16 +156,16 @@ export type SessionFactory = (context: SessionContext) => GameSession | null;
 /** 遊べるゲームがない（テスト用）。 */
 export const noGames: SessionFactory = () => null;
 
-/** ゲームごとの1局を作る。まだできていないゲームは null（「準備中」と出る）。 */
-export const createGameSession: SessionFactory = (context) => {
-  switch (context.game) {
-    case 'checkers':
-      return createCheckers(context);
-    case 'chess':
-      return createChess(context);
-    case 'trolley':
-      return createTrolley(context);
-    default:
-      return null;
-  }
+/**
+ * ゲームごとの1局の作り方（#32）。ゲームの表（packages/plaza の games/index.ts）に足したら、ここにも1つ足す。
+ * ないゲームは、部屋には入れるが始められない（「準備中」と出る）。
+ */
+export const gameSessions: Partial<Record<GameId, SessionFactory>> = {
+  checkers: createCheckers,
+  chess: createChess,
+  trolley: createTrolley,
 };
+
+/** ゲームごとの1局を作る。 */
+export const createGameSession: SessionFactory = (context) =>
+  gameSessions[context.game]?.(context) ?? null;

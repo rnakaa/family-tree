@@ -1,25 +1,9 @@
 import type { AvatarConfig } from './avatar.js';
-import type { GameId } from './world.js';
+import { type GameId, gameRules } from './games/index.js';
 
 /**
  * ゲームの部屋（rnakaa/family-tree#5）。入口から入ると、その遊びの部屋へ移る。
  */
-
-export const gameIds = ['checkers', 'chess', 'trolley'] as const satisfies readonly GameId[];
-
-export interface GameRule {
-  /** 始めるのに要る人数と、遊べる最大の人数。 */
-  minPlayers: number;
-  maxPlayers: number;
-  /** 見ているだけの人を何人まで入れるか。 */
-  spectators: number;
-}
-
-export const gameRules: Record<GameId, GameRule> = {
-  checkers: { minPlayers: 2, maxPlayers: 2, spectators: 6 },
-  chess: { minPlayers: 2, maxPlayers: 2, spectators: 6 },
-  trolley: { minPlayers: 2, maxPlayers: 6, spectators: 0 },
-};
 
 export function roomCapacity(game: GameId): number {
   const rule = gameRules[game];

@@ -1,5 +1,5 @@
 import type { AchievementTier } from './achievements.js';
-import type { GameId } from './world.js';
+import type { GameId } from './games/index.js';
 
 /**
  * 知らせ（rnakaa/family-tree#31）。形は { id, kind, payload, createdAt } にそろえ、

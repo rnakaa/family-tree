@@ -1,9 +1,9 @@
 import type { AchievementBadge } from './achievements.js';
 import type { AvatarConfig } from './avatar.js';
+import type { GameId } from './games/index.js';
 import type { Notice } from './notices.js';
 import type { OnlineUser, RoomError, RoomView } from './rooms.js';
 import type { GiftDrop } from './wardrobe.js';
-import type { GameId } from './world.js';
 
 /**
  * ひろばの WebSocket でやり取りする形。

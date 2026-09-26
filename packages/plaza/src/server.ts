@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { gameIds } from './games/index.js';
 import { type ClientMessage, emotes } from './protocol.js';
-import { gameIds, ROOM_ID } from './rooms.js';
+import { ROOM_ID } from './rooms.js';
 import { giftWraps } from './wardrobe.js';
 
 /**

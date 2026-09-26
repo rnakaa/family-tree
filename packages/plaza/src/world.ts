@@ -1,3 +1,4 @@
+import { type GameEntry, type GameId, gameTable, type PortalId } from './games/index.js';
 import { seededRandom } from './random.js';
 
 /**
@@ -33,17 +34,6 @@ export const TICK_MS = 100;
 export const INTERPOLATION_DELAY_MS = 140;
 
 export const PLAZA_WS_PATH = '/api/v1/plaza/ws';
-
-/** 入口に置くゲーム。`soon-*` はまだ遊べない「準備中」の入口。 */
-export const portalIds = [
-  'checkers',
-  'chess',
-  'trolley',
-  'soon-garden',
-  'soon-lighthouse',
-] as const;
-export type PortalId = (typeof portalIds)[number];
-export type GameId = 'checkers' | 'chess' | 'trolley';
 
 export interface PortalSpec extends Vec2 {
   id: PortalId;
@@ -84,14 +74,21 @@ function portal(id: PortalId, game: GameId | null, x: number, z: number, size = 
   return { id, game, ...footprint(x, z, size) };
 }
 
-/** 北（奥）にトロッコ、その左右にチェスとチェッカー、東西に準備中の入口。 */
-export const portals: PortalSpec[] = [
-  portal('trolley', 'trolley', 0, -27, 2.2),
-  portal('chess', 'chess', -19.5, -18),
-  portal('checkers', 'checkers', 19.5, -18),
-  portal('soon-garden', null, -26, 6),
-  portal('soon-lighthouse', null, 26, 6),
-];
+/** ゲームの表から入口を作る（`soon` の入口は、まだ遊べない「準備中」）。 */
+export function portalsOf(table: readonly GameEntry[]): PortalSpec[] {
+  return table.map((entry) =>
+    portal(
+      entry.id as PortalId,
+      entry.soon ? null : (entry.id as GameId),
+      entry.portal.x,
+      entry.portal.z,
+      entry.portal.size,
+    ),
+  );
+}
+
+/** 広場のまわりの入口（ゲームの表 games/index.ts から作る、#32）。 */
+export const portals: PortalSpec[] = portalsOf(gameTable);
 
 /** 広場のまわりの建物（#25）。ゲームの入口とは別で、中へは移らず、前に立つと画面が開く。 */
 export const buildingIds = ['store'] as const;

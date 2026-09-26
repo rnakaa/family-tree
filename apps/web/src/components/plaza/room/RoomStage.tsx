@@ -1,4 +1,4 @@
-import type { GameId, RoomMember } from '@family-tree/plaza';
+import { type GameId, gameEntry, type RoomMember } from '@family-tree/plaza';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Crown } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
@@ -56,10 +56,14 @@ function checkerTexture(light: string, dark: string, cells: number): THREE.Canva
   return texture;
 }
 
-/** ゲームごとの床。チェッカーは白黒、チェスは木目の市松、トロッコは岩場と線路。 */
+/**
+ * ゲームごとの床（ゲームの表の stage、#32）。盤は市松（チェスは木目）、トロッコは岩場と線路、
+ * そのほか（これから足すゲーム）は、何もない床。
+ */
 function Floor({ game }: { game: GameId }) {
   const assets = useMemo(() => {
-    if (game === 'trolley') {
+    const stage = gameEntry(game).stage;
+    if (stage === 'trolley') {
       return {
         top: toon('#8d7c6a'),
         rim: toon('#6c5d4f'),
@@ -67,6 +71,9 @@ function Floor({ game }: { game: GameId }) {
         wood: toon('#7a4f30'),
         lava: new THREE.MeshBasicMaterial({ color: '#ff7a2a' }),
       };
+    }
+    if (stage === 'plain') {
+      return { top: toon('#d9cfbf'), rim: toon('#b3a792'), rail: null, wood: null, lava: null };
     }
     const [light, dark, rim] =
       game === 'chess' ? ['#f1e3c6', '#9a6b47', '#5c3d29'] : ['#f7f3ea', '#2b2730', '#c9b9a4'];
@@ -262,7 +269,7 @@ export function RoomStage({
       >
         <hemisphereLight args={['#fff6ee', '#c9d7c0', 1.2]} />
         <directionalLight position={[3, 6, 5]} intensity={1.3} />
-        {game === 'trolley' && (
+        {gameEntry(game).stage === 'trolley' && (
           <pointLight position={[0, 0.5, -5]} color="#ff7a2a" intensity={6} distance={9} />
         )}
         <StageCamera width={width} />

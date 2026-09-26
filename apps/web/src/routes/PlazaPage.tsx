@@ -63,7 +63,7 @@ import { CoinPanel } from '@/components/plaza/ui/CoinPanel';
 import { EmoteBar } from '@/components/plaza/ui/EmoteBar';
 import { GiftReveal } from '@/components/plaza/ui/GiftReveal';
 import { GiftSheet } from '@/components/plaza/ui/GiftSheet';
-import { PortalDialog, portalName } from '@/components/plaza/ui/PortalDialog';
+import { PortalDialog } from '@/components/plaza/ui/PortalDialog';
 import { StampCard } from '@/components/plaza/ui/StampCard';
 import { StoreDialog } from '@/components/plaza/ui/StoreDialog';
 import { StoreSheet } from '@/components/plaza/ui/StoreSheet';
@@ -72,6 +72,7 @@ import { FIREWORKS_MS } from '@/components/plaza/world/Fireworks';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/misc';
 import { api, type DailyClaim, type DailyStatus } from '@/lib/api';
+import { portalName } from '@/lib/games';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
@@ -653,7 +654,7 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
                   <button
                     type="button"
                     onClick={() => walkToPortal(spec.id)}
-                    aria-label={m.plaza_walk_to({ name: portalName[spec.id]() })}
+                    aria-label={m.plaza_walk_to({ name: portalName(spec.id) })}
                     data-testid={`walk-${spec.id}`}
                     className="flex w-full items-center gap-2 rounded-[12px] px-2 py-1.5 text-left text-sm text-ink transition-colors hover:bg-sunken/70"
                   >
@@ -662,7 +663,7 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
                     ) : (
                       <Hourglass className="size-4 shrink-0 text-subtle" aria-hidden />
                     )}
-                    <span className="truncate">{portalName[spec.id]()}</span>
+                    <span className="truncate">{portalName(spec.id)}</span>
                     {!spec.game && (
                       <span className="ml-auto shrink-0 text-xs text-subtle">
                         {m.portal_soon()}

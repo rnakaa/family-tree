@@ -1,24 +1,9 @@
-import type { PortalId, PortalSpec } from '@family-tree/plaza';
+import type { PortalSpec } from '@family-tree/plaza';
 import { DoorOpen, Hourglass } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
+import { portalLead, portalName } from '@/lib/games';
 import * as m from '@/paraglide/messages.js';
-
-export const portalName: Record<PortalId, () => string> = {
-  checkers: m.game_checkers,
-  chess: m.game_chess,
-  trolley: m.game_trolley,
-  'soon-garden': m.portal_soon_garden,
-  'soon-lighthouse': m.portal_soon_lighthouse,
-};
-
-const portalLead: Record<PortalId, () => string> = {
-  checkers: m.portal_lead_duel,
-  chess: m.portal_lead_duel,
-  trolley: m.portal_lead_trolley,
-  'soon-garden': m.portal_soon_lead,
-  'soon-lighthouse': m.portal_soon_lead,
-};
 
 /** 入口の前に立ったときの「入りますか？」。 */
 export function PortalDialog({
@@ -31,7 +16,7 @@ export function PortalDialog({
   onNo: () => void;
 }) {
   const yes = useRef<HTMLButtonElement>(null);
-  const name = portalName[spec.id]();
+  const name = portalName(spec.id);
   const ready = !!spec.game;
 
   useEffect(() => {
@@ -57,7 +42,7 @@ export function PortalDialog({
         <p className="serif text-xl text-ink">
           {ready ? m.portal_enter_question({ name }) : m.portal_soon_title({ name })}
         </p>
-        <p className="mt-1.5 text-sm leading-relaxed text-muted">{portalLead[spec.id]()}</p>
+        <p className="mt-1.5 text-sm leading-relaxed text-muted">{portalLead(spec.id)}</p>
         <div className="mt-4 flex justify-center gap-2">
           {ready ? (
             <>
