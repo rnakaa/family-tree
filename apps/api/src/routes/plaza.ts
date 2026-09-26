@@ -1,5 +1,5 @@
 import { loadoutSlots, parseDecorDate, wearItem } from '@family-tree/plaza';
-import { avatarInputSchema, giftInputSchema } from '@family-tree/plaza/server';
+import { avatarInputSchema, giftBuySchema, giftInputSchema } from '@family-tree/plaza/server';
 import { uuidSchema } from '@family-tree/shared';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -19,6 +19,7 @@ import { loadAvatar, saveAvatar } from '../services/plaza.js';
 import { publish } from '../services/plaza-events.js';
 import { MAX_PACKS, purchase, storeListing } from '../services/store.js';
 import {
+  buyGift,
   giftRecipients,
   giftStatus,
   openGift,
@@ -98,6 +99,35 @@ plazaRoutes.post('/plaza/gifts', async (c) => {
   // 相手が広場にいれば、足元に箱が落ちる。
   await publish({ kind: 'gift-sent', gift });
   return c.json({ gift }, 201);
+});
+
+doc({
+  method: 'post',
+  path: '/api/v1/plaza/gifts/buy',
+  summary:
+    'お店の品を買って家族に贈る（#26。生きている家族だけ。1日10回まで。同じ idempotencyKey では1回だけ）',
+  tags: ['plaza'],
+  body: giftBuySchema,
+});
+plazaRoutes.post('/plaza/gifts/buy', async (c) => {
+  const user = currentUser(c);
+  const input = await parseBody(c, giftBuySchema);
+  const name = user.name?.trim() || user.email.split('@')[0] || '?';
+  const result = await buyGift(
+    getDb(),
+    { id: user.id, name },
+    {
+      to: input.to,
+      itemId: input.itemId,
+      message: input.message,
+      wrap: input.wrap,
+      key: input.idempotencyKey,
+    },
+    dailyNow(c),
+  );
+  // 相手が広場にいれば、足元に箱が落ちる（いなければ、次に来たときに落ちてくる）。
+  if (!result.duplicate) await publish({ kind: 'gift-sent', gift: result.gift });
+  return c.json(result, result.duplicate ? 200 : 201);
 });
 
 doc({

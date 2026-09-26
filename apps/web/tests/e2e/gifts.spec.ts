@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { secondStateFile } from './helpers';
+import { secondAccount, secondStateFile } from './helpers';
 
 /**
  * 1日1回のプレゼント（rnakaa/family-tree#8）。
@@ -57,6 +57,54 @@ test('贈ると広場にいる相手の足元に箱が届き、開けるとク�
     // 同じ日にもう一度は贈れない。
     await giver.getByTestId('gift-button').click();
     await expect(giver.getByTestId('gift-done')).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test('お店で買って贈ると、相手がひろばにいなくても、次に来たときに届く（#26）', async ({
+  page,
+  browser,
+}, testInfo) => {
+  test.slow();
+  // PC とスマホで流すので、贈る向きを逆にする（どちらも、相手はひろばにいない）。
+  const context = await browser.newContext({ storageState: secondStateFile });
+  const other = await context.newPage();
+  const [giver, receiver] = testInfo.project.name === 'sp' ? [other, page] : [page, other];
+  const receiverName =
+    testInfo.project.name === 'sp'
+      ? ((await (await page.request.get('/api/v1/me')).json()) as { name: string }).name
+      : secondAccount.name;
+  try {
+    // 贈る人だけがひろばにいる。コインはオーナー（1人目）が手で用意する。
+    const me = (await (await giver.request.get('/api/v1/me')).json()) as { id: string };
+    const funded = await page.request.post(`/api/v1/admin/users/${me.id}/coins`, {
+      data: { delta: 100, note: 'E2E の贈り物' },
+    });
+    expect(funded.ok()).toBe(true);
+    // お店に一度入ったことにして、上のボタンから開く（歩いて入るところは plaza.spec で見る）。
+    await giver.addInitScript(() => localStorage.setItem('family-tree.plaza-store-visited', '1'));
+    await enterPlaza(giver);
+    await giver.getByTestId('store-button').click();
+    await giver.getByRole('tab', { name: 'エサ' }).click();
+    await giver
+      .locator('[data-testid="store-item"][data-item="bait-worm"]')
+      .getByTestId('store-gift')
+      .click();
+    const form = giver.getByTestId('gift-buy-form');
+    await form.getByTestId('gift-buy-to').filter({ hasText: receiverName }).click();
+    await form.getByRole('button', { name: '青の包み紙' }).click();
+    await form.getByLabel('ひとこと').fill('つりに行こう');
+    await form.getByTestId('gift-buy-send').click();
+    await expect(giver.getByTestId('gift-buy-sent')).toContainText(receiverName);
+
+    // 相手が、あとからひろばに来ると、足元に箱が落ちていて、開けるとエサが出る。
+    await enterPlaza(receiver);
+    const waiting = receiver.getByTestId('gift-waiting');
+    await expect(waiting).toContainText('つりに行こう', { timeout: 15_000 });
+    await receiver.getByTestId('gift-open').click();
+    await expect(receiver.getByTestId('gift-item-name')).toHaveText('ミミズ');
+    await expect(receiver.getByTestId('gift-wear')).toHaveCount(0);
   } finally {
     await context.close();
   }

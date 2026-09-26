@@ -78,8 +78,10 @@ export const plazaLoadout = pgTable(
 );
 
 /**
- * プレゼント。1人が贈れるのは日本時間で1日1回で、DBの一意制約で守る。
- * 中身は、相手が開けたときにクローゼットへ入る。
+ * プレゼント。無料のプレゼント（kind = free）は日本時間で1日1回で、DBの一意制約で守る。
+ * お店で買って贈るもの（kind = bought、#26）は、1日10回まで（サービスで数える）。
+ * 中身は、相手が開けたときに持ち物へ入る。相手のアカウントが止められたら、開けられていない
+ * 買った贈り物のコインは、贈った人に返す（refunded_at）。
  */
 export const plazaGifts = pgTable(
   'plaza_gifts',
@@ -93,13 +95,25 @@ export const plazaGifts = pgTable(
       .references(() => user.id, { onDelete: 'cascade' }),
     itemId: text('item_id').notNull(),
     message: text('message').notNull().default(''),
+    /** free: 1日1回の無料のプレゼント ／ bought: お店で買って贈ったもの。 */
+    kind: text('kind').notNull().default('free'),
+    /** 包み紙の色（なければいつもの色）。 */
+    wrap: text('wrap'),
+    /** 入る数（エサの袋なら10など）。 */
+    quantity: integer('quantity').notNull().default(1),
+    /** 買って贈ったときに使ったコイン（返すときに使う）。 */
+    price: integer('price'),
     /** 贈った日（日本時間）。 */
     giftDay: date('gift_day', { mode: 'string' }).notNull(),
     createdAt: created(),
     openedAt: timestamp('opened_at', { withTimezone: true }),
+    /** 開けられないまま相手がいなくなり、コインを返した時刻。 */
+    refundedAt: timestamp('refunded_at', { withTimezone: true }),
   },
   (table) => [
-    uniqueIndex('plaza_gifts_one_per_day').on(table.fromUserId, table.giftDay),
+    uniqueIndex('plaza_gifts_one_per_day')
+      .on(table.fromUserId, table.giftDay)
+      .where(sql`${table.kind} = 'free'`),
     index('plaza_gifts_inbox_idx').on(table.toUserId, table.openedAt),
   ],
 );

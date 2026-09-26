@@ -37,11 +37,12 @@ describe('品物の表（#24）', () => {
     for (const item of catalog.filter((entry) => entry.kind === 'wear')) {
       if (item.kind !== 'wear') continue;
       if (item.limited) {
-        // 期間限定の服は、その期間だけ決めごとの値段で売る。プレゼントや景品にはならない。
+        // 期間限定の服は、その期間だけ決めごとの値段で売る。買って贈るのはよいが、
+        // 無料の1日1回のプレゼントや景品にはならない。
         expect(item.price).toBeGreaterThanOrEqual(prices.limited[0]);
         expect(item.price).toBeLessThanOrEqual(prices.limited[1]);
         expect(item.prizeOnly).toBe(false);
-        expect(item.giftable).toBe(false);
+        expect(item.giftable).toBe(true);
         expect(giftableItems.some((entry) => entry.id === item.id)).toBe(false);
         expect(rareItems.some((entry) => entry.id === item.id)).toBe(false);
         continue;

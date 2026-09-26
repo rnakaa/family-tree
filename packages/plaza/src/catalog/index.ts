@@ -52,7 +52,10 @@ interface ItemBase {
   price: number | null;
   /** 景品・実績・トーナメントでしか手に入らない（お店に並べない）。 */
   prizeOnly: boolean;
-  /** 家族へのプレゼントにできる。 */
+  /**
+   * お店で買って、家族へ贈れる（#26）。無料の1日1回のプレゼントに入るかどうかは、
+   * wardrobe.ts の giftableItems が決める（期間限定やレアは入らない）。
+   */
   giftable: boolean;
   /** エサのように、数を持てる。 */
   stackable: boolean;
@@ -98,7 +101,7 @@ const limitedWear: Record<string, { window: LimitedWindow; price: number }> = {
 const wearCatalog: WearCatalogItem[] = wearItems.map((wear) => {
   const limited = limitedWear[wear.id];
   if (limited) {
-    // 期間限定の服は、その期間だけお店で買える（プレゼントや景品にはならない）。
+    // 期間限定の服は、その期間だけお店で買える（買って贈るのはよい。無料のプレゼントや景品にはならない）。
     return {
       id: wear.id,
       kind: 'wear',
@@ -106,7 +109,7 @@ const wearCatalog: WearCatalogItem[] = wearItems.map((wear) => {
       name: wear.name,
       price: limited.price,
       prizeOnly: false,
-      giftable: false,
+      giftable: true,
       stackable: false,
       limited: limited.window,
       wear,
@@ -144,7 +147,7 @@ function bait(
     description,
     price,
     prizeOnly: false,
-    giftable: !limited,
+    giftable: true,
     stackable: true,
     bait,
     ...(limited ? { limited } : {}),

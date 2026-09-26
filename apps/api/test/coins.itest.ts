@@ -510,3 +510,116 @@ describe('お店（#25）', () => {
     expect(bag.find((row) => row.itemId === 'bait-shrimp')?.quantity).toBe(10);
   });
 });
+
+describe('お店で買って贈る（#26）', () => {
+  const buyGift = (who: Account, body: Record<string, unknown>) =>
+    api('/plaza/gifts/buy', who, {
+      method: 'POST',
+      body: JSON.stringify({ idempotencyKey: randomUUID(), ...body }),
+    });
+  const errorCode = async (response: Response) =>
+    ((await response.json()) as { error: { code: string } }).error.code;
+
+  it('亡くなった方につながったアカウントには、無料でも買っても贈れない', async () => {
+    const sender = await account('viewer');
+    const passed = await account('viewer');
+    const created = await api('/persons', owner, {
+      method: 'POST',
+      body: JSON.stringify({
+        given: '故人',
+        family: '贈り物',
+        isLiving: false,
+        deathDate: { year: 2001, calendar: 'gregorian', qualifier: 'exact' },
+      }),
+    });
+    const person = (await created.json()) as { id: string };
+    await getDb()
+      .update(schema.user)
+      .set({ personId: person.id })
+      .where(eq(schema.user.id, passed.id));
+
+    const people = (await (await api('/plaza/gift-recipients', sender)).json()) as {
+      people: { id: string }[];
+    };
+    expect(people.people.some((entry) => entry.id === passed.id)).toBe(false);
+    const free = await api('/plaza/gifts', sender, {
+      method: 'POST',
+      body: JSON.stringify({ to: passed.id, item: 'straw-hat' }),
+    });
+    expect(free.status).toBe(404);
+    await grantCoins(getDb(), sender.id, 500, 'admin');
+    expect((await buyGift(sender, { to: passed.id, itemId: 'bait-worm' })).status).toBe(404);
+    expect((await walletSummary(getDb(), sender.id)).balance).toBe(500);
+  });
+
+  it('買った品は、相手がいなくても届き、開けると数ごと入る。コインは贈る人から出る', async () => {
+    const sender = await account('viewer');
+    const receiver = await account('viewer');
+    await grantCoins(getDb(), sender.id, 500, 'admin');
+    const sent = await buyGift(sender, {
+      to: receiver.id,
+      itemId: 'bait-shrimp',
+      message: 'つりに行こう',
+      wrap: 'blue',
+    });
+    expect(sent.status).toBe(201);
+    const { gift, spent } = (await sent.json()) as { gift: { id: string }; spent: number };
+    expect(spent).toBe(60);
+    expect((await walletSummary(getDb(), sender.id)).balance).toBe(440);
+
+    const wardrobe = (await (await api('/plaza/wardrobe', receiver)).json()) as {
+      inbox: { id: string; wrap: string | null; message: string }[];
+    };
+    expect(wardrobe.inbox).toContainEqual(
+      expect.objectContaining({ id: gift.id, wrap: 'blue', message: 'つりに行こう' }),
+    );
+    const opened = await api(`/plaza/gifts/${gift.id}/open`, receiver, { method: 'POST' });
+    expect(await opened.json()).toEqual({ item: 'bait-shrimp' });
+    const bag = await inventory(getDb(), receiver.id);
+    expect(bag.find((row) => row.itemId === 'bait-shrimp')?.quantity).toBe(10);
+    // 2回開けても、二重には入らない。
+    await api(`/plaza/gifts/${gift.id}/open`, receiver, { method: 'POST' });
+    expect(
+      (await inventory(getDb(), receiver.id)).find((row) => row.itemId === 'bait-shrimp')?.quantity,
+    ).toBe(10);
+  });
+
+  it('相手がもう持っている服・まだ開けていない贈り物にある服は、贈らない', async () => {
+    const sender = await account('viewer');
+    const receiver = await account('viewer');
+    await grantCoins(getDb(), sender.id, 2000, 'admin');
+    await grantItem(getDb(), receiver.id, 'beret-wine', 'gift');
+    const owned = await buyGift(sender, { to: receiver.id, itemId: 'beret-wine' });
+    expect(owned.status).toBe(409);
+    expect(await errorCode(owned)).toBe('recipient_has');
+    expect((await buyGift(sender, { to: receiver.id, itemId: 'ribbon-pink' })).status).toBe(201);
+    const waiting = await buyGift(sender, { to: receiver.id, itemId: 'ribbon-pink' });
+    expect(await errorCode(waiting)).toBe('recipient_has');
+  });
+
+  it('買って贈れるのは1日10回まで。止めた人あての、開けていない贈り物はコインを返す', async () => {
+    const sender = await account('viewer');
+    const receiver = await account('viewer');
+    await grantCoins(getDb(), sender.id, 1000, 'admin');
+    for (let round = 0; round < 10; round++) {
+      expect((await buyGift(sender, { to: receiver.id, itemId: 'bait-worm' })).status).toBe(201);
+    }
+    const eleventh = await buyGift(sender, { to: receiver.id, itemId: 'bait-worm' });
+    expect(eleventh.status).toBe(409);
+    expect(await errorCode(eleventh)).toBe('gift_bought_limit');
+    expect((await walletSummary(getDb(), sender.id)).balance).toBe(1000 - 10 * 20);
+
+    // オーナーが相手のアカウントを止めると、10個ぶんのコインが贈った人に戻る。
+    const stopped = await api(`/admin/users/${receiver.id}`, owner, {
+      method: 'PATCH',
+      body: JSON.stringify({ disabled: true }),
+    });
+    expect(stopped.status).toBe(200);
+    expect((await walletSummary(getDb(), sender.id)).balance).toBe(1000);
+    const rows = await getDb()
+      .select()
+      .from(schema.plazaGifts)
+      .where(eq(schema.plazaGifts.toUserId, receiver.id));
+    expect(rows.every((row) => row.refundedAt !== null)).toBe(true);
+  });
+});

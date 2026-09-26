@@ -14,6 +14,7 @@ import { doc } from '../openapi.js';
 import { listAudit, recordAudit } from '../services/audit.js';
 import { adjustCoins } from '../services/coins.js';
 import { enqueue } from '../services/queue.js';
+import { refundGiftsTo } from '../services/wardrobe.js';
 
 export const adminRoutes = new Hono<{ Variables: AppVariables }>();
 
@@ -115,7 +116,11 @@ adminRoutes.patch('/admin/users/:id', requireRole('admin'), async (c) => {
     .where(eq(schema.user.id, id))
     .returning();
   if (!updated) throw notFound();
-  if (input.disabled) await getDb().delete(schema.session).where(eq(schema.session.userId, id));
+  if (input.disabled) {
+    await getDb().delete(schema.session).where(eq(schema.session.userId, id));
+    // 止めた人あての、まだ開けられていない「買った贈り物」は、贈った人にコインを返す（#26）。
+    await refundGiftsTo(getDb(), id);
+  }
   await recordAudit(getDb(), actor, {
     action: 'update',
     entityType: 'user',

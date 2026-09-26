@@ -3,12 +3,11 @@ import {
   type CatalogItem,
   catalogItem,
   type ItemKind,
-  type ItemText,
   type Slot,
 } from '@family-tree/plaza';
 import * as Tabs from '@radix-ui/react-tabs';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Coins, Package, Shirt, Sparkles, Store, Worm, X } from 'lucide-react';
+import { Check, Coins, Gift, Shirt, Sparkles, Store, X } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
@@ -17,13 +16,9 @@ import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 import { AvatarPreview } from '../editor/AvatarPreview';
-import { ItemSwatch, LimitedBadge, RarityBadge } from './Closet';
-
-/** 画面の言語での名前。 */
-function textOf(text: ItemText): string {
-  const locale = getLocale() as keyof ItemText;
-  return text[locale] ?? text.ja;
-}
+import { LimitedBadge, RarityBadge } from './Closet';
+import { GiftBuyForm } from './GiftBuyForm';
+import { ItemIcon, textOf } from './ItemIcon';
 
 type Tab = 'picks' | 'wear' | 'tackle' | 'bait' | 'special';
 
@@ -61,26 +56,6 @@ function remainingText(endsAt: string, now: number): string {
   return m.store_left_soon();
 }
 
-/** 品物の絵（服は色見本、エサは色の丸に虫）。 */
-function ItemPicture({ item }: { item: CatalogItem }) {
-  if (item.kind === 'wear') return <ItemSwatch item={item.wear} size={56} />;
-  if (item.kind === 'bait') {
-    return (
-      <span
-        className="grid size-14 shrink-0 place-items-center rounded-full shadow-xs ring-1 ring-black/5"
-        style={{ background: item.bait.color }}
-      >
-        <Worm className="size-6 text-black/55" aria-hidden />
-      </span>
-    );
-  }
-  return (
-    <span className="grid size-14 shrink-0 place-items-center rounded-full bg-sunken">
-      <Package className="size-6 text-muted" aria-hidden />
-    </span>
-  );
-}
-
 function Card({
   entry,
   item,
@@ -90,6 +65,7 @@ function Card({
   bought,
   onTry,
   onBuy,
+  onGift,
 }: {
   entry: StoreEntry;
   item: CatalogItem;
@@ -99,6 +75,8 @@ function Card({
   bought: boolean;
   onTry: () => void;
   onBuy: () => void;
+  /** 買って家族に贈る（#26）。 */
+  onGift: () => void;
 }) {
   const ownedWear = !item.stackable && entry.owned > 0;
   const soldOut = entry.limited?.remaining === 0;
@@ -115,7 +93,7 @@ function Card({
       data-item={entry.itemId}
     >
       <div className="flex items-start gap-3">
-        <ItemPicture item={item} />
+        <ItemIcon item={item} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium text-ink">{textOf(item.name)}</p>
           <div className="mt-1 flex flex-wrap items-center gap-1">
@@ -162,6 +140,12 @@ function Card({
             {m.store_try()}
           </Button>
         )}
+        {item.giftable && (
+          <Button size="sm" variant="quiet" onClick={onGift} data-testid="store-gift">
+            <Gift className="size-3.5" aria-hidden />
+            {m.store_gift()}
+          </Button>
+        )}
         <span className="flex-1" />
         {short > 0 && !ownedWear && !soldOut && (
           <span className="text-[0.6875rem] text-muted" data-testid="store-short">
@@ -198,11 +182,14 @@ function Card({
  */
 export function StoreSheet({
   avatar,
+  online,
   dateOverride,
   onClose,
 }: {
   /** 自分のアバター（試着に使う）。 */
   avatar: AvatarConfig | null;
+  /** いま広場にいる人（贈る相手を選ぶときに印をつける）。 */
+  online: ReadonlySet<string>;
   dateOverride?: string;
   onClose: () => void;
 }) {
@@ -217,6 +204,8 @@ export function StoreSheet({
   const [trying, setTrying] = useState<string | null>(null);
   const [bought, setBought] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  /** 贈る品（贈る画面を開いているとき）。 */
+  const [giftFor, setGiftFor] = useState<string | null>(null);
   const close = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -355,36 +344,50 @@ export function StoreSheet({
             ))}
           </Tabs.List>
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
-            {failure && (
-              <p
-                role="alert"
-                className="mb-3 rounded-[14px] bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-950/40 dark:text-rose-200"
-              >
-                {failure}
-              </p>
-            )}
-            {store.isLoading ? (
-              <p className="py-8 text-center text-sm text-muted">{m.loading()}</p>
-            ) : shown.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted" data-testid="store-empty">
-                {tab === 'tackle' || tab === 'special' ? m.store_soon() : m.store_empty()}
-              </p>
+            {giftFor && entries.some((row) => row.entry.itemId === giftFor) ? (
+              <GiftBuyForm
+                item={catalogItem(giftFor)!}
+                price={entries.find((row) => row.entry.itemId === giftFor)!.entry.price}
+                balance={balance}
+                online={online}
+                dateOverride={dateOverride}
+                onBack={() => setGiftFor(null)}
+              />
             ) : (
-              <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {shown.map(({ entry, item }) => (
-                  <Card
-                    key={entry.itemId}
-                    entry={entry}
-                    item={item}
-                    balance={balance}
-                    trying={trying === entry.itemId}
-                    buying={buy.isPending && buy.variables === entry.itemId}
-                    bought={bought === entry.itemId}
-                    onTry={() => setTrying((current) => (current === item.id ? null : item.id))}
-                    onBuy={() => buy.mutate(entry.itemId)}
-                  />
-                ))}
-              </ul>
+              <>
+                {failure && (
+                  <p
+                    role="alert"
+                    className="mb-3 rounded-[14px] bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-950/40 dark:text-rose-200"
+                  >
+                    {failure}
+                  </p>
+                )}
+                {store.isLoading ? (
+                  <p className="py-8 text-center text-sm text-muted">{m.loading()}</p>
+                ) : shown.length === 0 ? (
+                  <p className="py-8 text-center text-sm text-muted" data-testid="store-empty">
+                    {tab === 'tackle' || tab === 'special' ? m.store_soon() : m.store_empty()}
+                  </p>
+                ) : (
+                  <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {shown.map(({ entry, item }) => (
+                      <Card
+                        key={entry.itemId}
+                        entry={entry}
+                        item={item}
+                        balance={balance}
+                        trying={trying === entry.itemId}
+                        buying={buy.isPending && buy.variables === entry.itemId}
+                        bought={bought === entry.itemId}
+                        onTry={() => setTrying((current) => (current === item.id ? null : item.id))}
+                        onBuy={() => buy.mutate(entry.itemId)}
+                        onGift={() => setGiftFor(entry.itemId)}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </>
             )}
           </div>
         </Tabs.Root>

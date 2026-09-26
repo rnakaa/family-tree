@@ -170,6 +170,16 @@ export const errorText = {
     en: 'That item can’t go in that slot.',
     ru: 'Этот предмет нельзя поставить сюда.',
   },
+  giftRecipientHas: {
+    ja: '相手はもうその品を持っています（まだ開けていない贈り物の中にもあります）',
+    en: 'They already have that item (or it’s waiting in an unopened gift).',
+    ru: 'У получателя уже есть этот предмет (или он ждёт в подарке).',
+  },
+  giftBoughtLimit: {
+    ja: 'お店で買って贈れるのは、1日10回までです',
+    en: 'You can send up to 10 shop gifts a day.',
+    ru: 'Можно дарить до 10 покупок в день.',
+  },
   notOnSale: {
     ja: 'その品物は、いまお店で売っていません',
     en: 'That item isn’t for sale right now.',

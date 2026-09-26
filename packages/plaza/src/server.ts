@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { type ClientMessage, emotes } from './protocol.js';
 import { gameIds, ROOM_ID } from './rooms.js';
+import { giftWraps } from './wardrobe.js';
 
 /**
  * 画面から届いたものを確かめる（サーバー専用。画面の束に zod を入れないよう分けてある）。
@@ -57,4 +58,13 @@ export const giftInputSchema = z.object({
   to: z.string().min(1).max(64),
   item: z.string().min(1).max(40),
   message: z.string().max(200).optional(),
+});
+
+/** お店で買って贈る（#26）。二度押しで二重に買わないよう、押すごとの鍵を付ける。 */
+export const giftBuySchema = z.object({
+  to: z.string().min(1).max(64),
+  itemId: z.string().min(1).max(64),
+  message: z.string().max(200).optional(),
+  wrap: z.enum(giftWraps).nullish(),
+  idempotencyKey: z.string().min(8).max(64),
 });

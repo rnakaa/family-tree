@@ -796,5 +796,18 @@
   "store_sold_out": "Limit reached",
   "store_failed": "The purchase didn’t go through. Please try again.",
   "store_soon": "Coming soon — fishing gear and specials will appear here.",
-  "store_empty": "Nothing on the shelves right now."
+  "store_empty": "Nothing on the shelves right now.",
+  "store_gift": "Give",
+  "gift_buy_title": "Give “{name}”",
+  "gift_buy_wrap": "Wrapping",
+  "gift_wrap_red": "Red wrapping",
+  "gift_wrap_blue": "Blue wrapping",
+  "gift_wrap_green": "Green wrapping",
+  "gift_wrap_yellow": "Yellow wrapping",
+  "gift_wrap_pink": "Pink wrapping",
+  "gift_buy_send": "Give for {count} coins",
+  "gift_buy_sent": "Sent to {name}!",
+  "gift_buy_later": "Even if they’re not in the plaza, the box will be waiting on their next visit.",
+  "gift_buy_back": "Back to the shop",
+  "gift_buy_none": "There’s no one to give to yet (gifts go to living family members with an account)."
 }

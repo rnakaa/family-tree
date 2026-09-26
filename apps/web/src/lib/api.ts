@@ -564,6 +564,21 @@ export const api = {
     request<{ gift: GiftDrop }>('/plaza/gifts', { method: 'POST', body: json(input) }),
   openGift: (id: string) =>
     request<{ item: string }>(`/plaza/gifts/${id}/open`, { method: 'POST' }),
+  /** お店の品を買って家族に贈る（#26）。date は開発用の日付の切り替え（本番では使われない）。 */
+  buyGift: (
+    input: {
+      to: string;
+      itemId: string;
+      message?: string;
+      wrap?: string | null;
+      idempotencyKey: string;
+    },
+    date?: string,
+  ) =>
+    request<{ gift: GiftDrop; spent: number; duplicate: boolean }>(
+      date ? `/plaza/gifts/buy?date=${encodeURIComponent(date)}` : '/plaza/gifts/buy',
+      { method: 'POST', body: json(input) },
+    ),
   plazaWallet: () => request<WalletSummary>('/plaza/wallet'),
   /** お店の品ぞろえ。date は開発用の日付の切り替え（本番では使われない）。 */
   plazaStore: (date?: string) =>

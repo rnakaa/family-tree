@@ -734,6 +734,7 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
       {storeOpen && (
         <StoreSheet
           avatar={avatar.data?.avatar ?? null}
+          online={new Set(online.filter((user) => user.where === 'plaza').map((user) => user.id))}
           dateOverride={dateOverride}
           onClose={() => setStoreOpen(false)}
         />

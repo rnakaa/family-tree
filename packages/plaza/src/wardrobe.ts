@@ -483,6 +483,22 @@ export function keepOwned(outfit: Outfit, owned: Iterable<string>): Outfit {
 /** プレゼントに添えるひとことの長さ。 */
 export const GIFT_MESSAGE_MAX = 40;
 
+/** お店で買って贈れるのは、1日にこの回数まで（いたずら防止、#26）。 */
+export const BOUGHT_GIFTS_PER_DAY = 10;
+
+/** 包み紙の色（#26）。 */
+export const giftWraps = ['red', 'blue', 'green', 'yellow', 'pink'] as const;
+export type GiftWrap = (typeof giftWraps)[number];
+
+/** 包み紙の色見本（箱とリボン）。 */
+export const giftWrapColors: Record<GiftWrap, { box: string; ribbon: string }> = {
+  red: { box: '#e0584a', ribbon: '#fff4e0' },
+  blue: { box: '#5b8fd6', ribbon: '#ffe27a' },
+  green: { box: '#6aa86a', ribbon: '#fff4e0' },
+  yellow: { box: '#f3c24f', ribbon: '#e0584a' },
+  pink: { box: '#ff9fc4', ribbon: '#ffffff' },
+};
+
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
 /** 日本時間の日付（'YYYY-MM-DD'）。プレゼントは、この日付が変わると贈れるようになる。 */
@@ -507,4 +523,6 @@ export interface GiftDrop {
   from: { id: string; name: string };
   to: string;
   message: string;
+  /** 包み紙の色（無料のプレゼントは、いつもの色）。 */
+  wrap?: GiftWrap | null;
 }

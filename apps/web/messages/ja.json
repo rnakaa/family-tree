@@ -796,5 +796,18 @@
   "store_sold_out": "買える数に届きました",
   "store_failed": "買えませんでした。もう一度ためしてください",
   "store_soon": "準備中です。釣りや特別な品ができたら、ここに並びます。",
-  "store_empty": "いま並んでいる品はありません"
+  "store_empty": "いま並んでいる品はありません",
+  "store_gift": "贈る",
+  "gift_buy_title": "「{name}」を贈る",
+  "gift_buy_wrap": "包み紙",
+  "gift_wrap_red": "赤の包み紙",
+  "gift_wrap_blue": "青の包み紙",
+  "gift_wrap_green": "緑の包み紙",
+  "gift_wrap_yellow": "黄色の包み紙",
+  "gift_wrap_pink": "桃色の包み紙",
+  "gift_buy_send": "{count}コインで贈る",
+  "gift_buy_sent": "{name}さんに贈りました！",
+  "gift_buy_later": "ひろばにいなくても、次に来たときに箱が届きます。",
+  "gift_buy_back": "お店に戻る",
+  "gift_buy_none": "贈れる家族がいません（生きている家族のアカウントだけに贈れます）"
 }
