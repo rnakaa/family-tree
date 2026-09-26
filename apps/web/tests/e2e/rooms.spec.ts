@@ -1,11 +1,11 @@
 import { expect, type Page, test } from '@playwright/test';
-import { secondAccount, secondStateFile } from './helpers';
+import { PLAZA_OPEN_MS, secondAccount, secondStateFile } from './helpers';
 
 /** 入口・部屋・招待（rnakaa/family-tree#5）。 */
 
 async function enter(page: Page): Promise<void> {
   await page.goto('/plaza');
-  await expect(page.locator('[data-plaza-status="open"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('[data-plaza-status="open"]')).toBeVisible({ timeout: PLAZA_OPEN_MS });
   await expect(page.locator('.plaza-tag--self')).toBeVisible();
 }
 
@@ -66,6 +66,6 @@ test('もうない部屋のURLを開くと、閉じていると出て、ひろ�
   const failure = page.getByTestId('room-failure');
   await expect(failure).toContainText('この部屋は、もう閉じています', { timeout: 30_000 });
   await failure.getByRole('button', { name: 'ひろばへ戻る' }).click();
-  await expect(page.locator('[data-plaza-status="open"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('[data-plaza-status="open"]')).toBeVisible({ timeout: PLAZA_OPEN_MS });
   await expect(page.locator('.plaza-tag--self')).toBeVisible();
 });

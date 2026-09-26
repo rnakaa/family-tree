@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { jstParts, seasonOf } from '../../../../packages/plaza/src/decor';
-import { closeStampCard } from './helpers';
+import { closeStampCard, PLAZA_OPEN_MS } from './helpers';
 
 /**
  * 季節と誕生日の飾り（rnakaa/family-tree#10）。
@@ -10,7 +10,7 @@ import { closeStampCard } from './helpers';
 
 async function openPlaza(page: Page, date?: string): Promise<void> {
   await page.goto(date ? `/plaza?date=${date}` : '/plaza');
-  await expect(page.locator('[data-plaza-status="open"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('[data-plaza-status="open"]')).toBeVisible({ timeout: PLAZA_OPEN_MS });
   // 日付を変えると、その日のスタンプカードが出ることがある。
   await closeStampCard(page);
 }

@@ -1,5 +1,5 @@
 import { type Browser, expect, type Page, test } from '@playwright/test';
-import { closeStampCard, stateFile } from './helpers';
+import { closeStampCard, PLAZA_OPEN_MS, stateFile } from './helpers';
 
 /**
  * 初めてログインした人への案内（rnakaa/family-tree#18）。
@@ -180,7 +180,9 @@ test.describe('はじめての案内', () => {
 
     // もう一度来ても出ない。
     await page.reload();
-    await expect(page.locator('[data-plaza-status="open"]')).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('[data-plaza-status="open"]')).toBeVisible({
+      timeout: PLAZA_OPEN_MS,
+    });
     await page.waitForTimeout(2500);
     await expect(step(page, 'ひろばへようこそ')).toHaveCount(0);
     await close();

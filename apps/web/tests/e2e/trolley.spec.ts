@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { questionBank } from '../../../api/src/realtime/trolley-questions';
-import { secondAccount, secondStateFile } from './helpers';
+import { PLAZA_OPEN_MS, secondAccount, secondStateFile } from './helpers';
 
 /**
  * トロッコ（rnakaa/family-tree#9）。答えは画面に出ないので、
@@ -15,7 +15,7 @@ const answers = new Map(
 
 async function enterPlaza(page: Page): Promise<void> {
   await page.goto('/plaza');
-  await expect(page.locator('[data-plaza-status="open"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('[data-plaza-status="open"]')).toBeVisible({ timeout: PLAZA_OPEN_MS });
   await expect(page.locator('.plaza-tag--self')).toBeVisible();
 }
 

@@ -1,14 +1,25 @@
 import { expect, type Page, test } from '@playwright/test';
-import { secondAccount, secondStateFile } from './helpers';
+import { PLAZA_OPEN_MS, secondAccount, secondStateFile } from './helpers';
 
 /**
  * 1日1回のプレゼント（rnakaa/family-tree#8）。
  * 贈れるのは1人1日1回なので、PC とスマホで贈る向きを逆にする。
  */
 
+/**
+ * 前に途中で止まったテストの、開けていない贈り物を開けておく。
+ * 残っていると、足元に届く箱がそちらになる（開けるまで、いちばん古い箱が出る）。
+ */
+async function openLeftoverGifts(page: Page): Promise<void> {
+  const { inbox } = (await (await page.request.get('/api/v1/plaza/wardrobe')).json()) as {
+    inbox: { id: string }[];
+  };
+  for (const gift of inbox) await page.request.post(`/api/v1/plaza/gifts/${gift.id}/open`);
+}
+
 async function enterPlaza(page: Page): Promise<void> {
   await page.goto('/plaza');
-  await expect(page.locator('[data-plaza-status="open"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('[data-plaza-status="open"]')).toBeVisible({ timeout: PLAZA_OPEN_MS });
   await expect(page.locator('.plaza-tag--self')).toBeVisible();
 }
 
@@ -21,6 +32,7 @@ test('贈ると広場にいる相手の足元に箱が届き、開けるとク�
   const other = await context.newPage();
   const [giver, receiver] = testInfo.project.name === 'sp' ? [other, page] : [page, other];
   try {
+    await openLeftoverGifts(receiver);
     await enterPlaza(receiver);
     await enterPlaza(giver);
 
@@ -76,6 +88,7 @@ test('お店で買って贈ると、相手がひろばにいなくても、次�
       ? ((await (await page.request.get('/api/v1/me')).json()) as { name: string }).name
       : secondAccount.name;
   try {
+    await openLeftoverGifts(receiver);
     // 贈る人だけがひろばにいる。コインはオーナー（1人目）が手で用意する。
     const me = (await (await giver.request.get('/api/v1/me')).json()) as { id: string };
     const funded = await page.request.post(`/api/v1/admin/users/${me.id}/coins`, {

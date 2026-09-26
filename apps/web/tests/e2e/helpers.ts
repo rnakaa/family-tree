@@ -19,6 +19,12 @@ export const secondAccount = {
 
 export const secondStateFile = 'tests/e2e/.auth/state-2.json';
 
+/**
+ * ひろばにつながるまで待つ長さ。3Dはソフトウェア描画（SwiftShader）で、2人目の画面は
+ * 1人目の画面の描画と取り合いになり、つながったという知らせが届くまで20秒以上かかることがある。
+ */
+export const PLAZA_OPEN_MS = 60_000;
+
 /** 保存したセッションで家系図を開く。 */
 export async function openTree(page: Page): Promise<void> {
   await page.goto('/');

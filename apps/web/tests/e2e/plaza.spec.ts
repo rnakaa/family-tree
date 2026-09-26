@@ -1,11 +1,11 @@
 import { expect, type Page, test } from '@playwright/test';
-import { secondStateFile } from './helpers';
+import { PLAZA_OPEN_MS, secondStateFile } from './helpers';
 
 /** ひろば（rnakaa/family-tree#2）。3Dの中身は見た目で比べず、名前札と人数で確かめる。 */
 
 async function enter(page: Page): Promise<void> {
   await page.goto('/plaza');
-  await expect(page.locator('[data-plaza-status="open"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('[data-plaza-status="open"]')).toBeVisible({ timeout: PLAZA_OPEN_MS });
 }
 
 /** その人の名前札が、画面のどこにあるか。 */
