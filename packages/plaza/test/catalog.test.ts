@@ -3,12 +3,14 @@ import {
   catalog,
   catalogItem,
   fitsLoadout,
+  inWindow,
   itemKinds,
   loadoutSlots,
   onSale,
+  windowLastDay,
 } from '../src/catalog/index.js';
 import { itemRarities, prices, wearPriceRange } from '../src/economy.js';
-import { starterItems, wearItems } from '../src/wardrobe.js';
+import { giftableItems, rareItems, starterItems, wearItems } from '../src/wardrobe.js';
 
 describe('品物の表（#24）', () => {
   it('id はかぶらず、服は今の id のまま全部入っている', () => {
@@ -31,9 +33,19 @@ describe('品物の表（#24）', () => {
     }
   });
 
-  it('服の値段は範囲の中。最初から持っている服と、レア以上は売らない', () => {
+  it('服の値段は範囲の中。最初から持っている服と、レア以上は売らない（期間限定を除く）', () => {
     for (const item of catalog.filter((entry) => entry.kind === 'wear')) {
       if (item.kind !== 'wear') continue;
+      if (item.limited) {
+        // 期間限定の服は、その期間だけ決めごとの値段で売る。プレゼントや景品にはならない。
+        expect(item.price).toBeGreaterThanOrEqual(prices.limited[0]);
+        expect(item.price).toBeLessThanOrEqual(prices.limited[1]);
+        expect(item.prizeOnly).toBe(false);
+        expect(item.giftable).toBe(false);
+        expect(giftableItems.some((entry) => entry.id === item.id)).toBe(false);
+        expect(rareItems.some((entry) => entry.id === item.id)).toBe(false);
+        continue;
+      }
       if (item.wear.starter || item.rarity === 'rare' || item.rarity === 'epic') {
         expect(item.price).toBeNull();
         continue;
@@ -69,6 +81,32 @@ describe('品物の表（#24）', () => {
     expect(onSale(limited, '2030-12-26')).toBe(false);
     expect(onSale({ ...base, prizeOnly: true }, '2030-01-01')).toBe(false);
     expect(onSale({ ...base, price: null }, '2030-01-01')).toBe(false);
+  });
+
+  it('毎年の期間と、年をまたぐ期間を見分ける', () => {
+    const autumn = { from: '09-15', to: '11-30' };
+    expect(inWindow(autumn, '2031-09-14')).toBe(false);
+    expect(inWindow(autumn, '2031-09-15')).toBe(true);
+    expect(inWindow(autumn, '2032-11-30')).toBe(true);
+    expect(windowLastDay(autumn, '2031-10-01')).toBe('2031-11-30');
+
+    const newYear = { from: '12-26', to: '01-07' };
+    expect(inWindow(newYear, '2031-12-31')).toBe(true);
+    expect(inWindow(newYear, '2032-01-07')).toBe(true);
+    expect(inWindow(newYear, '2032-01-08')).toBe(false);
+    expect(windowLastDay(newYear, '2031-12-28')).toBe('2032-01-07');
+    expect(windowLastDay(newYear, '2032-01-03')).toBe('2032-01-07');
+
+    const once = { from: '2031-05-01', to: '2031-05-05' };
+    expect(inWindow(once, '2031-05-03')).toBe(true);
+    expect(inWindow(once, '2032-05-03')).toBe(false);
+  });
+
+  it('季節の期間限定の服は、その季節だけお店に並ぶ', () => {
+    const maple = catalogItem('beanie-maple')!;
+    expect(onSale(maple, '2031-10-10')).toBe(true);
+    expect(onSale(maple, '2031-12-10')).toBe(false);
+    expect(onSale(catalogItem('beanie-santa')!, '2031-12-10')).toBe(true);
   });
 
   it('身につける場所には、その種類の品だけを置ける', () => {

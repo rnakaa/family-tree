@@ -32,6 +32,8 @@ export interface WearItem {
   name: ItemName;
   /** 最初からみんなが持っている。 */
   starter?: boolean;
+  /** 期間限定でお店に並ぶ（売る期間と値段は catalog/ が持つ）。プレゼントや景品にはならない。 */
+  limited?: boolean;
 }
 
 function item(
@@ -41,7 +43,7 @@ function item(
   style: string,
   color: string,
   name: ItemName,
-  extra: { accent?: string; starter?: boolean } = {},
+  extra: { accent?: string; starter?: boolean; limited?: boolean } = {},
 ): WearItem {
   return { id, slot, rarity, style, color, name, ...extra };
 }
@@ -370,6 +372,61 @@ export const wearItems: WearItem[] = [
     en: 'Heart balloon',
     ru: 'Шарик-сердце',
   }),
+  // 期間限定（#25）。毎年その季節だけ、お店に並ぶ。
+  item(
+    'flower-crown-sakura',
+    'hat',
+    'uncommon',
+    'flowers',
+    '#f7a8c4',
+    { ja: '桜の花かんむり', en: 'Cherry blossom crown', ru: 'Венок из сакуры' },
+    { accent: '#ffffff', limited: true },
+  ),
+  item(
+    'straw-hat-summer',
+    'hat',
+    'uncommon',
+    'straw',
+    '#f0d27a',
+    { ja: '夏祭りの麦わら帽子', en: 'Summer festival straw hat', ru: 'Летняя соломенная шляпа' },
+    { accent: '#3a8fd9', limited: true },
+  ),
+  item(
+    'beanie-maple',
+    'hat',
+    'uncommon',
+    'beanie',
+    '#d9531e',
+    { ja: 'もみじ色のニット帽', en: 'Maple beanie', ru: 'Кленовая шапка' },
+    { accent: '#ffd08a', limited: true },
+  ),
+  item(
+    'scarf-maple',
+    'accessory',
+    'uncommon',
+    'scarf',
+    '#c8522a',
+    { ja: '秋色のマフラー', en: 'Autumn scarf', ru: 'Осенний шарф' },
+    { accent: '#f2c14e', limited: true },
+  ),
+  item(
+    'beanie-santa',
+    'hat',
+    'rare',
+    'beanie',
+    '#d93a3a',
+    { ja: 'サンタのニット帽', en: 'Santa beanie', ru: 'Шапка Санты' },
+    { accent: '#ffffff', limited: true },
+  ),
+  item(
+    'sweater-snow',
+    'top',
+    'uncommon',
+    'dots',
+    '#2f6db3',
+    { ja: '雪の日のセーター', en: 'Snowy-day sweater', ru: 'Свитер «Снежный день»' },
+    { accent: '#ffffff', limited: true },
+  ),
 ];
 
 const byId = new Map(wearItems.map((entry) => [entry.id, entry]));
@@ -382,13 +439,15 @@ export const starterItems: string[] = wearItems
   .filter((entry) => entry.starter)
   .map((entry) => entry.id);
 
-/** プレゼントで贈れるもの（レア以上はゲームの景品だけ）。 */
+/** プレゼントで贈れるもの（レア以上はゲームの景品だけ。期間限定の服はお店だけ）。 */
 export const giftableItems: WearItem[] = wearItems.filter(
-  (entry) => entry.rarity === 'common' || entry.rarity === 'uncommon',
+  (entry) => (entry.rarity === 'common' || entry.rarity === 'uncommon') && !entry.limited,
 );
 
-/** ゲームの景品になるもの。 */
-export const rareItems: WearItem[] = wearItems.filter((entry) => entry.rarity === 'rare');
+/** ゲームの景品になるもの（期間限定の服は除く）。 */
+export const rareItems: WearItem[] = wearItems.filter(
+  (entry) => entry.rarity === 'rare' && !entry.limited,
+);
 
 /** 着ているもの。何も着ていない場所は null（いつもの服）。 */
 export type Outfit = Record<Slot, string | null>;

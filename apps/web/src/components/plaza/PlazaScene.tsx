@@ -1,4 +1,4 @@
-import type { PlazaDecor, PortalId } from '@family-tree/plaza';
+import type { BuildingId, PlazaDecor, PortalId } from '@family-tree/plaza';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { useMemo, useRef, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
@@ -17,7 +17,7 @@ import { GiftBoxes } from './world/GiftBoxes';
 import { Ground } from './world/Ground';
 import { Meadow } from './world/Meadow';
 import { PlazaSquare } from './world/PlazaSquare';
-import { Portals, PortalWatcher } from './world/Portals';
+import { Buildings, BuildingWatcher, Portals, PortalWatcher } from './world/Portals';
 import { Butterflies, Clouds, Trees } from './world/Scenery';
 import { SeasonalDecor } from './world/Seasonal';
 import { SkyDome } from './world/SkyDome';
@@ -120,6 +120,7 @@ export function PlazaScene({
   crowned,
   onTap,
   onNearPortal,
+  onNearBuilding,
 }: {
   state: PlazaState;
   connection: PlazaConnection;
@@ -135,6 +136,8 @@ export function PlazaScene({
   onTap?: () => void;
   /** 入口の前で立ち止まった／離れた。 */
   onNearPortal?: (id: PortalId | null) => void;
+  /** お店などの建物の前で立ち止まった／離れた。 */
+  onNearBuilding?: (id: BuildingId | null) => void;
 }) {
   return (
     <Canvas
@@ -171,6 +174,8 @@ export function PlazaScene({
       )}
       <Portals palette={palette} state={state} />
       {onNearPortal && <PortalWatcher state={state} onNear={onNearPortal} />}
+      <Buildings palette={palette} state={state} />
+      {onNearBuilding && <BuildingWatcher state={state} onNear={onNearBuilding} />}
       <TargetMarker state={state} />
       <GiftBoxes state={state} />
       <DustProvider>

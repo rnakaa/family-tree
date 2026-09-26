@@ -28,10 +28,18 @@ export interface ItemText {
   ru: string;
 }
 
-/** 売る期間（日本時間の日付 'YYYY-MM-DD'。両端を含む）。 */
+/**
+ * 売る期間（日本時間。両端を含む）。'MM-DD' なら毎年その期間（年をまたいでもよい）、
+ * 'YYYY-MM-DD' ならその1回だけ。
+ */
 export interface LimitedWindow {
   from: string;
   to: string;
+  /**
+   * 1人が買える回数の上限（数を持てる品のとき。服はもともと1着まで）。
+   * 上限のある品は、1回に1袋ずつ買う。
+   */
+  perUser?: number;
 }
 
 interface ItemBase {
@@ -75,7 +83,35 @@ export interface BaitCatalogItem extends ItemBase {
 
 export type CatalogItem = WearCatalogItem | BaitCatalogItem;
 
+/**
+ * 期間限定の服（#25）。毎年その季節だけお店に並ぶ。値段は economy.ts の prices.limited の範囲。
+ */
+const limitedWear: Record<string, { window: LimitedWindow; price: number }> = {
+  'flower-crown-sakura': { window: { from: '03-20', to: '04-30' }, price: 700 },
+  'straw-hat-summer': { window: { from: '07-01', to: '08-31' }, price: 600 },
+  'beanie-maple': { window: { from: '09-15', to: '11-30' }, price: 800 },
+  'scarf-maple': { window: { from: '09-15', to: '11-30' }, price: 600 },
+  'beanie-santa': { window: { from: '12-01', to: '12-25' }, price: 1500 },
+  'sweater-snow': { window: { from: '12-01', to: '12-25' }, price: 900 },
+};
+
 const wearCatalog: WearCatalogItem[] = wearItems.map((wear) => {
+  const limited = limitedWear[wear.id];
+  if (limited) {
+    // 期間限定の服は、その期間だけお店で買える（プレゼントや景品にはならない）。
+    return {
+      id: wear.id,
+      kind: 'wear',
+      rarity: wear.rarity,
+      name: wear.name,
+      price: limited.price,
+      prizeOnly: false,
+      giftable: false,
+      stackable: false,
+      limited: limited.window,
+      wear,
+    };
+  }
   // 最初からみんなが持っている服は売らない。レア以上は、景品などでしか手に入らない。
   const common = wear.rarity === 'common' || wear.rarity === 'uncommon';
   return {
@@ -98,6 +134,7 @@ function bait(
   bait: BaitCatalogItem['bait'],
   name: ItemText,
   description: ItemText,
+  limited?: LimitedWindow,
 ): BaitCatalogItem {
   return {
     id,
@@ -107,9 +144,10 @@ function bait(
     description,
     price,
     prizeOnly: false,
-    giftable: true,
+    giftable: !limited,
     stackable: true,
     bait,
+    ...(limited ? { limited } : {}),
   };
 }
 
@@ -140,6 +178,19 @@ const baitCatalog: BaitCatalogItem[] = [
     },
   ),
   bait(
+    'bait-sakura-shrimp',
+    'uncommon',
+    80,
+    { depth: 'middle', lure: 1.4, pack: 10, color: '#f7a8b8' },
+    { ja: '桜えび', en: 'Sakura shrimp', ru: 'Креветки сакура' },
+    {
+      ja: '春だけのエサ。桜の季節の魚がよく寄ってくる。1人3袋まで。',
+      en: 'A spring-only bait that springtime fish adore. Up to 3 packs each.',
+      ru: 'Весенняя наживка, которую обожает весенняя рыба. Не больше 3 пачек.',
+    },
+    { from: '03-20', to: '04-30', perUser: 3 },
+  ),
+  bait(
     'bait-squid',
     'rare',
     150,
@@ -162,11 +213,32 @@ export function catalogItem(id: string): CatalogItem | undefined {
   return byId.get(id);
 }
 
+/** その日（日本時間 'YYYY-MM-DD'）が、売る期間の中か。 */
+export function inWindow(window: LimitedWindow, day: string): boolean {
+  if (window.from.length === 10) return window.from <= day && day <= window.to;
+  const monthDay = day.slice(5);
+  // 毎年の期間。12-20〜01-05 のように年をまたぐこともある。
+  return window.from <= window.to
+    ? window.from <= monthDay && monthDay <= window.to
+    : monthDay >= window.from || monthDay <= window.to;
+}
+
+/** その日（期間の中）から見た、売る期間の最後の日（'YYYY-MM-DD'）。 */
+export function windowLastDay(window: LimitedWindow, day: string): string {
+  if (window.to.length === 10) return window.to;
+  const year = Number(day.slice(0, 4));
+  const monthDay = day.slice(5);
+  // 年をまたぐ期間で、今が年の前半（終わりの側）なら、今年の日。後半なら来年の日。
+  const wraps = window.from > window.to;
+  const endYear = wraps && monthDay >= window.from ? year + 1 : year;
+  return `${endYear}-${window.to}`;
+}
+
 /** その日（日本時間 'YYYY-MM-DD'）にお店に並ぶか。期間限定の品は、その間だけ。 */
 export function onSale(item: CatalogItem, day: string): boolean {
   if (item.price === null || item.prizeOnly) return false;
   if (!item.limited) return true;
-  return item.limited.from <= day && day <= item.limited.to;
+  return inWindow(item.limited, day);
 }
 
 /** 身につける物・使う物の組み合わせの場所（#36 の釣り道具、ペットなど）。 */

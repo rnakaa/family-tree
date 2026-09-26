@@ -149,3 +149,45 @@ test('その日に初めてひろばに入ったときだけスタンプカー�
   await page.getByTestId('stamp-close').click();
   await expect(card).toBeHidden();
 });
+
+test('お店の前でお店に入り、持っていない服を試して、エサを買える（#25）', async ({ page }) => {
+  test.slow();
+  await enter(page);
+  // テスト用のアカウントはオーナーなので、手でコインを用意できる。
+  const me = (await (await page.request.get('/api/v1/me')).json()) as { id: string };
+  await page.request.post(`/api/v1/admin/users/${me.id}/coins`, {
+    data: { delta: 200, note: 'E2E のお店' },
+  });
+
+  await page.getByRole('button', { name: 'あそび場' }).click();
+  await page.getByTestId('walk-store').click();
+  await page.getByTestId('store-yes').click({ timeout: 60_000 });
+  const sheet = page.getByTestId('store-sheet');
+  await expect(sheet).toBeVisible();
+
+  // 持っていない服でも、自分のアバターに着せて見られる。
+  await page.getByRole('tab', { name: '服' }).click();
+  const notOwned = sheet
+    .getByTestId('store-item')
+    .filter({ has: page.getByTestId('store-buy').and(page.getByText('買う')) })
+    .first();
+  await notOwned.getByTestId('store-try').click();
+  await expect(sheet).toContainText('試着中');
+
+  // エサを1袋買うと、コインが減って、持ち物に入る。
+  await page.getByRole('tab', { name: 'エサ' }).click();
+  const balance = page.getByTestId('coin-balance');
+  await expect(balance).toHaveAttribute('data-balance', /\d+/);
+  const before = Number(await balance.getAttribute('data-balance'));
+  const worm = sheet.locator('[data-testid="store-item"][data-item="bait-worm"]');
+  await worm.getByTestId('store-buy').click();
+  await expect(worm.getByTestId('store-buy')).toContainText('買いました');
+  await expect(worm).toContainText('持っています');
+  await expect(balance).toHaveAttribute('data-balance', String(before - 20));
+
+  // 一度入ったら、上のボタンからも開ける。
+  await page.getByTestId('store-close').click();
+  await expect(sheet).toBeHidden();
+  await page.getByTestId('store-button').click();
+  await expect(sheet).toBeVisible();
+});

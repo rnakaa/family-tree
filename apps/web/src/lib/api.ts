@@ -1,4 +1,4 @@
-import type { AvatarConfig, GiftDrop, PlazaDecor, Season } from '@family-tree/plaza';
+import type { AvatarConfig, GiftDrop, ItemKind, PlazaDecor, Season } from '@family-tree/plaza';
 import type {
   Answer,
   AuditEntry,
@@ -565,6 +565,14 @@ export const api = {
   openGift: (id: string) =>
     request<{ item: string }>(`/plaza/gifts/${id}/open`, { method: 'POST' }),
   plazaWallet: () => request<WalletSummary>('/plaza/wallet'),
+  /** お店の品ぞろえ。date は開発用の日付の切り替え（本番では使われない）。 */
+  plazaStore: (date?: string) =>
+    request<StoreListing>(date ? `/plaza/store?date=${encodeURIComponent(date)}` : '/plaza/store'),
+  purchase: (input: { itemId: string; quantity?: number; idempotencyKey: string }, date?: string) =>
+    request<PurchaseResult>(
+      date ? `/plaza/store/purchase?date=${encodeURIComponent(date)}` : '/plaza/store/purchase',
+      { method: 'POST', body: json(input) },
+    ),
   /** 毎日のスタンプカード。date は開発用の日付の切り替え（本番では使われない）。 */
   plazaDaily: (date?: string) =>
     request<DailyStatus>(date ? `/plaza/daily?date=${encodeURIComponent(date)}` : '/plaza/daily'),
@@ -588,6 +596,32 @@ export interface WalletSummary {
   today: { earned: number; cap: number };
   /** 次に1日の区切りが変わる時刻。 */
   resetAt: string;
+}
+
+/** お店に並ぶ品（rnakaa/family-tree#25）。 */
+export interface StoreEntry {
+  itemId: string;
+  kind: ItemKind;
+  price: number;
+  /** 1回（1袋）で入る数。 */
+  pack: number;
+  owned: number;
+  /** 期間限定なら、終わる時刻と、あと何回買えるか。 */
+  limited: { endsAt: string; remaining: number | null } | null;
+}
+
+export interface StoreListing {
+  day: string;
+  items: StoreEntry[];
+  picks: string[];
+}
+
+export interface PurchaseResult {
+  itemId: string;
+  quantity: number;
+  spent: number;
+  balance: number;
+  duplicate: boolean;
 }
 
 /** 毎日のスタンプカード（rnakaa/family-tree#23）。 */

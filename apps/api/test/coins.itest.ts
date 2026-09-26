@@ -394,3 +394,119 @@ describe('持ち物（#24）', () => {
     expect(await (await put('bait', null)).json()).toEqual({ loadout: {} });
   });
 });
+
+describe('お店（#25）', () => {
+  interface Entry {
+    itemId: string;
+    price: number;
+    pack: number;
+    owned: number;
+    limited: { endsAt: string; remaining: number | null } | null;
+  }
+  const buy = (who: Account, body: Record<string, unknown>, date?: string) =>
+    api(`/plaza/store/purchase${date ? `?date=${date}` : ''}`, who, {
+      method: 'POST',
+      body: JSON.stringify({ idempotencyKey: randomUUID(), ...body }),
+    });
+  const errorCode = async (response: Response) =>
+    ((await response.json()) as { error: { code: string } }).error.code;
+  const listing = async (who: Account, date: string) =>
+    (await (await api(`/plaza/store?date=${date}`, who)).json()) as {
+      items: Entry[];
+      picks: string[];
+    };
+
+  it('並ぶ品と値段がわかり、コインで買える。数を持てる品は袋の数だけ入る', async () => {
+    const who = await account('viewer');
+    await grantCoins(getDb(), who.id, 1000, 'admin');
+    const store = await listing(who, '2031-10-10');
+    expect(store.items.find((entry) => entry.itemId === 'bait-worm')).toMatchObject({
+      price: 20,
+      pack: 10,
+      owned: 0,
+      limited: null,
+    });
+    // 秋の期間限定は、終わる時刻（最後の日の次の日の0時、日本時間）つきで並ぶ。冬の品は並ばない。
+    expect(store.items.find((entry) => entry.itemId === 'beanie-maple')?.limited?.endsAt).toBe(
+      '2031-11-30T15:00:00.000Z',
+    );
+    expect(store.items.some((entry) => entry.itemId === 'beanie-santa')).toBe(false);
+    // 最初から持っている服と、景品だけの品は並ばない。
+    expect(store.items.some((entry) => entry.itemId === 'crown-gold')).toBe(false);
+    expect(store.picks.length).toBeGreaterThan(0);
+
+    const bought = await buy(who, { itemId: 'bait-worm', quantity: 2 }, '2031-10-10');
+    expect(bought.status).toBe(200);
+    expect(await bought.json()).toMatchObject({
+      quantity: 20,
+      spent: 40,
+      balance: 960,
+      duplicate: false,
+    });
+    const bag = await inventory(getDb(), who.id);
+    expect(bag.find((row) => row.itemId === 'bait-worm')?.quantity).toBe(20);
+  });
+
+  it('コインが足りないと買えず、コインも品物も変わらない', async () => {
+    const who = await account('viewer');
+    await grantCoins(getDb(), who.id, 10, 'admin');
+    const response = await buy(who, { itemId: 'bait-worm' });
+    expect(response.status).toBe(409);
+    expect(await errorCode(response)).toBe('coins_short');
+    expect((await walletSummary(getDb(), who.id)).balance).toBe(10);
+    expect(await inventory(getDb(), who.id)).toEqual([]);
+  });
+
+  it('期間の外では買えない（サーバーで確かめる）。服はもう持っていたら買えない', async () => {
+    const who = await account('viewer');
+    await grantCoins(getDb(), who.id, 5000, 'admin');
+    const outside = await buy(who, { itemId: 'beanie-santa' }, '2031-10-10');
+    expect(outside.status).toBe(409);
+    expect(await errorCode(outside)).toBe('not_on_sale');
+    expect((await buy(who, { itemId: 'beanie-santa' }, '2031-12-10')).status).toBe(200);
+    const again = await buy(who, { itemId: 'beanie-santa' }, '2031-12-11');
+    expect(again.status).toBe(409);
+    expect(await errorCode(again)).toBe('already_owned');
+    // 断ったときは、コインも使っていない。
+    expect((await walletSummary(getDb(), who.id)).balance).toBe(5000 - 1500);
+    // 景品だけの品（レア）は売らない。
+    expect(await errorCode(await buy(who, { itemId: 'crown-gold' }))).toBe('not_on_sale');
+  });
+
+  it('期間限定の上限に届いたら、それ以上は買えない', async () => {
+    const who = await account('viewer');
+    await grantCoins(getDb(), who.id, 1000, 'admin');
+    for (let round = 0; round < 3; round++) {
+      expect((await buy(who, { itemId: 'bait-sakura-shrimp' }, '2031-04-01')).status).toBe(200);
+    }
+    const fourth = await buy(who, { itemId: 'bait-sakura-shrimp' }, '2031-04-01');
+    expect(fourth.status).toBe(409);
+    expect(await errorCode(fourth)).toBe('purchase_limit');
+    expect((await walletSummary(getDb(), who.id)).balance).toBe(1000 - 3 * 80);
+    const store = await listing(who, '2031-04-01');
+    expect(
+      store.items.find((entry) => entry.itemId === 'bait-sakura-shrimp')?.limited?.remaining,
+    ).toBe(0);
+    // 上限のある品は、1回に1袋ずつ。
+    expect(
+      (await buy(who, { itemId: 'bait-sakura-shrimp', quantity: 2 }, '2031-04-02')).status,
+    ).toBe(422);
+  });
+
+  it('ボタンを二度押しても（同じ鍵）、1回分しか買えない', async () => {
+    const who = await account('viewer');
+    await grantCoins(getDb(), who.id, 500, 'admin');
+    const idempotencyKey = randomUUID();
+    const responses = await Promise.all([
+      buy(who, { itemId: 'bait-shrimp', idempotencyKey }),
+      buy(who, { itemId: 'bait-shrimp', idempotencyKey }),
+    ]);
+    const results = (await Promise.all(responses.map((response) => response.json()))) as {
+      duplicate: boolean;
+    }[];
+    expect(results.filter((result) => result.duplicate)).toHaveLength(1);
+    expect((await walletSummary(getDb(), who.id)).balance).toBe(440);
+    const bag = await inventory(getDb(), who.id);
+    expect(bag.find((row) => row.itemId === 'bait-shrimp')?.quantity).toBe(10);
+  });
+});

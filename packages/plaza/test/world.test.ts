@@ -3,6 +3,7 @@ import { seededRandom } from '../src/random';
 import { parseClientMessage } from '../src/server';
 import {
   AVATAR_RADIUS,
+  buildings,
   FOUNTAIN_RADIUS,
   groundHeight,
   obstacles,
@@ -10,6 +11,7 @@ import {
   portalExit,
   portals,
   resolvePosition,
+  routeToBuilding,
   routeToPortal,
   spawnPoint,
   trees,
@@ -102,6 +104,48 @@ describe('入口までの道順', () => {
           at = point;
         }
       }
+    }
+  });
+});
+
+describe('お店の建物（#25）', () => {
+  it('広場のどこからでも、何にもぶつからずにお店の前まで行ける', () => {
+    const random = seededRandom(5);
+    const starts = [
+      ...Array.from({ length: 40 }, () => {
+        const angle = random() * Math.PI * 2;
+        const r = 4.2 + random() * 7;
+        return resolvePosition(Math.cos(angle) * r, Math.sin(angle) * r);
+      }),
+      ...portals.map((spec) => portalExit(spec.id)!),
+    ];
+    for (const spec of buildings) {
+      for (const from of starts) {
+        const route = routeToBuilding(from, spec.id);
+        expect(route.at(-1)).toEqual({ x: spec.trigger.x, z: spec.trigger.z });
+        let at: { x: number; z: number } = from;
+        for (const point of route) {
+          expect(blocked(at, point), `${spec.id} (${from.x}, ${from.z})`).toBe(false);
+          at = point;
+        }
+      }
+    }
+  });
+
+  it('お店の前は歩いて行ける場所にあり、入口や木とは重ならない', () => {
+    for (const spec of buildings) {
+      const spot = resolvePosition(spec.trigger.x, spec.trigger.z);
+      expect(Math.hypot(spot.x - spec.trigger.x, spot.z - spec.trigger.z)).toBeLessThan(
+        spec.trigger.r,
+      );
+      for (const portal of portals) {
+        expect(Math.hypot(portal.x - spec.x, portal.z - spec.z)).toBeGreaterThan(8);
+      }
+      for (const tree of trees) {
+        expect(Math.hypot(tree.x - spec.x, tree.z - spec.z)).toBeGreaterThanOrEqual(7);
+      }
+      // 建物にはぶつかる。
+      expect(obstacles).toContainEqual(spec.body);
     }
   });
 });

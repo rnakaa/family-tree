@@ -1,10 +1,12 @@
 import {
   avatarColor,
+  type BuildingId,
   type Emote,
   type GameId,
   type PlazaDecor,
   type PortalId,
   portals,
+  routeToBuilding,
   routeToPortal,
   type Season,
   wearItem,
@@ -22,6 +24,7 @@ import {
   Shirt,
   Snowflake,
   Sparkles,
+  Store,
   Sun,
   Users,
 } from 'lucide-react';
@@ -49,6 +52,8 @@ import { GiftReveal } from '@/components/plaza/ui/GiftReveal';
 import { GiftSheet } from '@/components/plaza/ui/GiftSheet';
 import { PortalDialog, portalName } from '@/components/plaza/ui/PortalDialog';
 import { StampCard } from '@/components/plaza/ui/StampCard';
+import { StoreDialog } from '@/components/plaza/ui/StoreDialog';
+import { StoreSheet } from '@/components/plaza/ui/StoreSheet';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/misc';
 import { api, type DailyClaim, type DailyStatus } from '@/lib/api';
@@ -83,6 +88,16 @@ function useDarkTheme(): boolean {
 
 const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const PROMPT_KEY = 'family-tree.plaza-avatar-prompt';
+/** お店に一度入ったか（入ったら、上のボタンからも開ける）。 */
+const STORE_KEY = 'family-tree.plaza-store-visited';
+
+function storeRemembered(): boolean {
+  try {
+    return localStorage.getItem(STORE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 function promptDismissed(): boolean {
   try {
@@ -295,6 +310,39 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
     setHintVisible(false);
   };
 
+  // お店（#25）：前に立つと「お店に入りますか？」。はいで、お店の画面が開く（部屋へは移らない）。
+  // 一度入ったら、上のボタンからも開けるようにする（この端末で覚える）。
+  const [nearBuilding, setNearBuilding] = useState<BuildingId | null>(null);
+  const [declinedBuilding, setDeclinedBuilding] = useState<BuildingId | null>(null);
+  const [storeOpen, setStoreOpen] = useState(false);
+  const [storeVisited, setStoreVisited] = useState(storeRemembered);
+  const onNearBuilding = useCallback((id: BuildingId | null) => {
+    setNearBuilding(id);
+    if (!id) setDeclinedBuilding(null);
+  }, []);
+  const askingStore =
+    nearBuilding === 'store' && declinedBuilding !== 'store' && !storeOpen && !asking;
+  const openStore = () => {
+    setStoreOpen(true);
+    setPanel(null);
+    if (!storeVisited) {
+      setStoreVisited(true);
+      try {
+        localStorage.setItem(STORE_KEY, '1');
+      } catch {
+        // 覚えられなくても、お店の前に立てば開ける。
+      }
+    }
+  };
+  const walkToBuilding = (id: BuildingId) => {
+    const self = state.selfId ? state.poses.get(state.selfId) : undefined;
+    if (!self) return;
+    setDeclinedBuilding(null);
+    state.walkTo(routeToBuilding(self, id));
+    setPanel(null);
+    setHintVisible(false);
+  };
+
   const enter = async (game: GameId) => {
     setEntering(true);
     await cover();
@@ -343,6 +391,7 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
         crowned={crowned}
         onTap={() => setHintVisible(false)}
         onNearPortal={onNear}
+        onNearBuilding={onNearBuilding}
       />
       <LabelLayer state={state} registry={labels} />
 
@@ -442,6 +491,17 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
                 <Shirt className="size-3.5" aria-hidden />
                 {m.plaza_avatar_button()}
               </Link>
+              {storeVisited && (
+                <button
+                  type="button"
+                  onClick={openStore}
+                  data-testid="store-button"
+                  className="flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-1 text-xs text-muted transition-colors hover:bg-sunken/70 hover:text-ink"
+                >
+                  <Store className="size-3.5" aria-hidden />
+                  {m.store_button()}
+                </button>
+              )}
             </div>
           </div>
           {dateOverride && (
@@ -504,6 +564,18 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
                   </button>
                 </li>
               ))}
+              <li>
+                <button
+                  type="button"
+                  onClick={() => walkToBuilding('store')}
+                  aria-label={m.plaza_walk_to({ name: m.store_name() })}
+                  data-testid="walk-store"
+                  className="flex w-full items-center gap-2 rounded-[12px] px-2 py-1.5 text-left text-sm text-ink transition-colors hover:bg-sunken/70"
+                >
+                  <Store className="size-4 shrink-0 text-accent" aria-hidden />
+                  <span className="truncate">{m.store_name()}</span>
+                </button>
+              </li>
             </ul>
           )}
           {panel === 'coins' && <CoinPanel />}
@@ -569,7 +641,7 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
         <StampCard status={stamp.status} claimed={stamp.claimed} onClose={() => setStamp(null)} />
       )}
 
-      {showPrompt && !asking && (
+      {showPrompt && !asking && !storeOpen && (
         <div className="pointer-events-none absolute inset-x-0 top-[calc(var(--plaza-panel-bottom)+0.75rem)] z-30 flex justify-center px-4 md:top-[5.25rem]">
           <div
             className="glass pointer-events-auto w-full max-w-sm animate-rise-in rounded-[24px] p-5 text-center"
@@ -655,6 +727,15 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
           spec={asking}
           onYes={() => asking.game && void enter(asking.game)}
           onNo={() => setDeclined(asking.id)}
+        />
+      )}
+
+      {askingStore && <StoreDialog onYes={openStore} onNo={() => setDeclinedBuilding('store')} />}
+      {storeOpen && (
+        <StoreSheet
+          avatar={avatar.data?.avatar ?? null}
+          dateOverride={dateOverride}
+          onClose={() => setStoreOpen(false)}
         />
       )}
 

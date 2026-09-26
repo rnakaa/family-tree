@@ -60,13 +60,16 @@ function facingCenter(x: number, z: number): number {
   return Math.atan2(-x, -z);
 }
 
-function portal(id: PortalId, game: GameId | null, x: number, z: number, size = 1.7): PortalSpec {
+/** 入口や建物の置き方：正面が広場の真ん中を向き、手前に立つと反応して、奥に建物がある。 */
+function footprint(
+  x: number,
+  z: number,
+  size: number,
+): Vec2 & { rotation: number; trigger: Circle; body: Circle } {
   const distance = Math.hypot(x, z);
   const ux = x / distance;
   const uz = z / distance;
   return {
-    id,
-    game,
     x,
     z,
     rotation: facingCenter(x, z),
@@ -75,6 +78,10 @@ function portal(id: PortalId, game: GameId | null, x: number, z: number, size = 
     // 建物は入口の位置より少し奥にある。
     body: { x: x + ux * 0.6, z: z + uz * 0.6, r: size },
   };
+}
+
+function portal(id: PortalId, game: GameId | null, x: number, z: number, size = 1.7): PortalSpec {
+  return { id, game, ...footprint(x, z, size) };
 }
 
 /** 北（奥）にトロッコ、その左右にチェスとチェッカー、東西に準備中の入口。 */
@@ -86,9 +93,28 @@ export const portals: PortalSpec[] = [
   portal('soon-lighthouse', null, 26, 6),
 ];
 
-/** 広場から各入口へ続く小道の向き。木や花はこの上に置かない。 */
+/** 広場のまわりの建物（#25）。ゲームの入口とは別で、中へは移らず、前に立つと画面が開く。 */
+export const buildingIds = ['store'] as const;
+export type BuildingId = (typeof buildingIds)[number];
+
+export interface BuildingSpec extends Vec2 {
+  id: BuildingId;
+  rotation: number;
+  /** この円の中に立つと「入りますか？」を出す。 */
+  trigger: Circle;
+  /** 建物そのもの。ここへは入れない。 */
+  body: Circle;
+}
+
+/** お店は、北のトロッコと北東のチェッカーのあいだ（入ってきたときに見える側）。 */
+export const buildings: BuildingSpec[] = [{ id: 'store', ...footprint(9.8, -21.9, 1.8) }];
+
+/** 広場から続く小道の行き先（入口と建物）。 */
+const destinations: (Vec2 & { trigger: Circle; body: Circle })[] = [...portals, ...buildings];
+
+/** 広場から各入口・建物へ続く小道の向き。木や花はこの上に置かない。 */
 export function pathAngles(): number[] {
-  return portals.map((spec) => Math.atan2(spec.z, spec.x));
+  return destinations.map((spec) => Math.atan2(spec.z, spec.x));
 }
 
 function angleGap(a: number, b: number): number {
@@ -100,7 +126,7 @@ function angleGap(a: number, b: number): number {
 export function onPath(x: number, z: number, halfWidth = 1.6): boolean {
   const r = Math.hypot(x, z);
   if (r < PLAZA_RADIUS) return false;
-  for (const spec of portals) {
+  for (const spec of destinations) {
     const length = Math.hypot(spec.x, spec.z);
     if (r > length + 1) continue;
     // 小道の線分への距離。
@@ -132,7 +158,7 @@ export const trees: TreeSpec[] = (() => {
     const x = Math.cos(angle) * r;
     const z = Math.sin(angle) * r;
     if (paths.some((path) => angleGap(path, angle) < 0.22 && r < 40)) continue;
-    if (portals.some((spec) => Math.hypot(spec.x - x, spec.z - z) < 7)) continue;
+    if (destinations.some((spec) => Math.hypot(spec.x - x, spec.z - z) < 7)) continue;
     if (list.some((tree) => Math.hypot(tree.x - x, tree.z - z) < 4.2)) continue;
     list.push({ x, z, scale: 0.8 + random() * 0.7, kind: Math.floor(random() * 3) });
   }
@@ -160,7 +186,7 @@ export const lamps: Vec2[] = Array.from({ length: 8 }, (_, index) => {
 /** ぶつかるもの（噴水・入口・ベンチ・街灯・近くの木）。 */
 export const obstacles: Circle[] = [
   { x: 0, z: 0, r: FOUNTAIN_RADIUS },
-  ...portals.map((spec) => spec.body),
+  ...destinations.map((spec) => spec.body),
   ...benches.map((bench) => ({ x: bench.x, z: bench.z, r: 0.95 })),
   ...lamps.map((lamp) => ({ ...lamp, r: 0.28 })),
   ...trees
@@ -296,7 +322,16 @@ function aroundObstacles(a: Vec2, b: Vec2, depth = 0): Vec2[] {
  */
 export function routeToPortal(from: Vec2, id: PortalId): Vec2[] {
   const spec = portals.find((candidate) => candidate.id === id);
-  if (!spec) return [];
+  return spec ? routeTo(from, spec) : [];
+}
+
+/** 建物（お店など）の前までの道順。 */
+export function routeToBuilding(from: Vec2, id: BuildingId): Vec2[] {
+  const spec = buildings.find((candidate) => candidate.id === id);
+  return spec ? routeTo(from, spec) : [];
+}
+
+function routeTo(from: Vec2, spec: Vec2 & { trigger: Circle }): Vec2[] {
   const length = Math.hypot(spec.x, spec.z);
   const ux = spec.x / length;
   const uz = spec.z / length;

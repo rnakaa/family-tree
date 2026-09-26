@@ -17,6 +17,7 @@ import { plazaDecor } from '../services/decor.js';
 import { inventory, loadout, ownedItems, setLoadout } from '../services/inventory.js';
 import { loadAvatar, saveAvatar } from '../services/plaza.js';
 import { publish } from '../services/plaza-events.js';
+import { MAX_PACKS, purchase, storeListing } from '../services/store.js';
 import {
   giftRecipients,
   giftStatus,
@@ -220,4 +221,42 @@ plazaRoutes.put('/plaza/loadout/:slot', async (c) => {
   const { slot } = parseParams(c, loadoutParams);
   const input = await parseBody(c, loadoutInput);
   return c.json({ loadout: await setLoadout(getDb(), user.id, slot, input.itemId) });
+});
+
+doc({
+  method: 'get',
+  path: '/api/v1/plaza/store',
+  summary: 'ひろばのお店：今日の品ぞろえ（値段・期間限定の残り時間・持っているか）と今日のおすすめ',
+  tags: ['plaza'],
+});
+plazaRoutes.get('/plaza/store', async (c) => {
+  const user = currentUser(c);
+  return c.json(await storeListing(getDb(), user.id, dailyNow(c)));
+});
+
+const purchaseInput = z.object({
+  itemId: z.string().min(1).max(64),
+  /** 袋の数（服は1）。 */
+  quantity: z.int().min(1).max(MAX_PACKS).default(1),
+  /** 1回の「買う」ごとの鍵（二度押しで二重に買わない）。 */
+  idempotencyKey: z.string().min(8).max(64),
+});
+
+doc({
+  method: 'post',
+  path: '/api/v1/plaza/store/purchase',
+  summary: 'お店で買う（コインを使って品物を入れる。同じ idempotencyKey では1回だけ）',
+  tags: ['plaza'],
+  body: purchaseInput,
+});
+plazaRoutes.post('/plaza/store/purchase', async (c) => {
+  const user = currentUser(c);
+  const input = await parseBody(c, purchaseInput);
+  const result = await purchase(
+    getDb(),
+    user.id,
+    { itemId: input.itemId, quantity: input.quantity, key: input.idempotencyKey },
+    dailyNow(c),
+  );
+  return c.json(result);
 });

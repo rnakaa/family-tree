@@ -170,6 +170,26 @@ export const errorText = {
     en: 'That item can’t go in that slot.',
     ru: 'Этот предмет нельзя поставить сюда.',
   },
+  notOnSale: {
+    ja: 'その品物は、いまお店で売っていません',
+    en: 'That item isn’t for sale right now.',
+    ru: 'Этот предмет сейчас не продаётся.',
+  },
+  alreadyOwned: {
+    ja: 'その品物は、もう持っています',
+    en: 'You already have that item.',
+    ru: 'У вас уже есть этот предмет.',
+  },
+  purchaseLimit: {
+    ja: 'その品物は、もう買える数まで買いました',
+    en: 'You’ve bought as many of that item as you can.',
+    ru: 'Вы уже купили максимум этого предмета.',
+  },
+  purchaseQuantity: {
+    ja: '買う数がおかしいです',
+    en: 'That quantity isn’t allowed.',
+    ru: 'Недопустимое количество.',
+  },
   coinsShort: {
     ja: 'コインが足りません',
     en: 'You don’t have enough coins.',

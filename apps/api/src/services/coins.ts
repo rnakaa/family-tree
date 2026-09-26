@@ -8,7 +8,7 @@ import {
 } from '@family-tree/plaza';
 import { and, desc, eq, gt, lt, sql } from 'drizzle-orm';
 import type { AuthUser } from '../auth.js';
-import { type Database, schema } from '../db/index.js';
+import { type Database, schema, type Transaction } from '../db/index.js';
 import { ApiError } from '../errors.js';
 import { errorText } from '../i18n/errors.js';
 import { recordAudit } from './audit.js';
@@ -58,7 +58,7 @@ interface Options {
   now?: Date;
 }
 
-type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
+type Tx = Transaction;
 
 /** 同じ key で、もう書いた行（なければ null）。 */
 async function existing(tx: Tx, key: string | undefined) {
@@ -98,6 +98,63 @@ async function earnedToday(tx: Tx | Database, userId: string, group: CapGroup, d
   return row?.total ?? 0;
 }
 
+/** 残高が変わったことを、ひろばの本人の画面へ知らせる（書き込みが確定してから呼ぶ）。 */
+export async function announceWallet(
+  userId: string,
+  change: CoinChange,
+  reason: CoinReason,
+): Promise<void> {
+  if (change.delta === 0 || change.duplicate) return;
+  await publish({
+    kind: 'wallet',
+    to: userId,
+    balance: change.balance,
+    delta: change.delta,
+    reason,
+  });
+}
+
+/** grantCoins の中身。ほかの書き込みと1つのトランザクションにまとめたいときに使う。 */
+export async function grantWithin(
+  tx: Transaction,
+  userId: string,
+  amount: number,
+  reason: CoinReason,
+  options: Options & { capGroup?: CapGroup } = {},
+): Promise<CoinChange> {
+  const wanted = Math.max(0, Math.floor(amount));
+  const now = options.now ?? new Date();
+  const day = coinDay(now);
+  const group = options.capGroup ?? 'none';
+  const balance = await lockWallet(tx, userId);
+  const before = await existing(tx, options.key);
+  if (before) return { delta: before.delta, balance, duplicate: true };
+  let delta = wanted;
+  if (group === 'game') {
+    delta = capped(delta, await earnedToday(tx, userId, group, day), DAILY_GAME_CAP);
+  }
+  delta = Math.min(delta, WALLET_MAX - balance);
+  const after = balance + delta;
+  await tx.insert(schema.plazaCoinLedger).values({
+    userId,
+    delta,
+    reason,
+    ref: options.ref ?? null,
+    counterparty: options.counterparty ?? null,
+    capGroup: group === 'none' ? null : group,
+    day,
+    idempotencyKey: options.key ?? null,
+    balanceAfter: after,
+  });
+  if (delta !== 0) {
+    await tx
+      .update(schema.plazaWallets)
+      .set({ balance: after, updatedAt: now })
+      .where(eq(schema.plazaWallets.userId, userId));
+  }
+  return { delta, balance: after, duplicate: false };
+}
+
 /**
  * コインを入れる。1日の上限（capGroup が game のとき）と財布の上限を超えるぶんは削る。
  * 同じ key では二度払わない。削られて0になっても、台帳には残す（「今日はここまで」がわかるように）。
@@ -109,49 +166,51 @@ export async function grantCoins(
   reason: CoinReason,
   options: Options & { capGroup?: CapGroup } = {},
 ): Promise<CoinChange> {
-  const wanted = Math.max(0, Math.floor(amount));
-  const now = options.now ?? new Date();
-  const day = coinDay(now);
-  const group = options.capGroup ?? 'none';
-  const change = await db.transaction(async (tx) => {
-    const balance = await lockWallet(tx, userId);
-    const before = await existing(tx, options.key);
-    if (before) return { delta: before.delta, balance, duplicate: true };
-    let delta = wanted;
-    if (group === 'game') {
-      delta = capped(delta, await earnedToday(tx, userId, group, day), DAILY_GAME_CAP);
-    }
-    delta = Math.min(delta, WALLET_MAX - balance);
-    const after = balance + delta;
-    await tx.insert(schema.plazaCoinLedger).values({
-      userId,
-      delta,
-      reason,
-      ref: options.ref ?? null,
-      counterparty: options.counterparty ?? null,
-      capGroup: group === 'none' ? null : group,
-      day,
-      idempotencyKey: options.key ?? null,
-      balanceAfter: after,
-    });
-    if (delta !== 0) {
-      await tx
-        .update(schema.plazaWallets)
-        .set({ balance: after, updatedAt: now })
-        .where(eq(schema.plazaWallets.userId, userId));
-    }
-    return { delta, balance: after, duplicate: false };
-  });
-  if (change.delta !== 0 && !change.duplicate) {
-    await publish({
-      kind: 'wallet',
-      to: userId,
-      balance: change.balance,
-      delta: change.delta,
-      reason,
-    });
-  }
+  const change = await db.transaction((tx) => grantWithin(tx, userId, amount, reason, options));
+  await announceWallet(userId, change, reason);
   return change;
+}
+
+/** spendCoins の中身。ほかの書き込み（品物を入れるなど）と1つのトランザクションにまとめるときに使う。 */
+export async function spendWithin(
+  tx: Transaction,
+  userId: string,
+  amount: number,
+  reason: CoinReason,
+  options: Options = {},
+): Promise<CoinChange> {
+  const cost = Math.floor(amount);
+  if (cost <= 0) throw new Error('spendCoins: amount must be positive');
+  const now = options.now ?? new Date();
+  await lockWallet(tx, userId);
+  const before = await existing(tx, options.key);
+  if (before) {
+    const [wallet] = await tx
+      .select({ balance: schema.plazaWallets.balance })
+      .from(schema.plazaWallets)
+      .where(eq(schema.plazaWallets.userId, userId));
+    return { delta: before.delta, balance: wallet!.balance, duplicate: true };
+  }
+  const [wallet] = await tx
+    .update(schema.plazaWallets)
+    .set({ balance: sql`${schema.plazaWallets.balance} - ${cost}`, updatedAt: now })
+    .where(
+      and(eq(schema.plazaWallets.userId, userId), sql`${schema.plazaWallets.balance} >= ${cost}`),
+    )
+    .returning({ balance: schema.plazaWallets.balance });
+  if (!wallet) throw new CoinError(409, 'coins_short', errorText.coinsShort);
+  await tx.insert(schema.plazaCoinLedger).values({
+    userId,
+    delta: -cost,
+    reason,
+    ref: options.ref ?? null,
+    counterparty: options.counterparty ?? null,
+    capGroup: null,
+    day: coinDay(now),
+    idempotencyKey: options.key ?? null,
+    balanceAfter: wallet.balance,
+  });
+  return { delta: -cost, balance: wallet.balance, duplicate: false };
 }
 
 /**
@@ -165,49 +224,8 @@ export async function spendCoins(
   reason: CoinReason,
   options: Options = {},
 ): Promise<CoinChange> {
-  const cost = Math.floor(amount);
-  if (cost <= 0) throw new Error('spendCoins: amount must be positive');
-  const now = options.now ?? new Date();
-  const change = await db.transaction(async (tx) => {
-    await lockWallet(tx, userId);
-    const before = await existing(tx, options.key);
-    if (before) {
-      const [wallet] = await tx
-        .select({ balance: schema.plazaWallets.balance })
-        .from(schema.plazaWallets)
-        .where(eq(schema.plazaWallets.userId, userId));
-      return { delta: before.delta, balance: wallet!.balance, duplicate: true };
-    }
-    const [wallet] = await tx
-      .update(schema.plazaWallets)
-      .set({ balance: sql`${schema.plazaWallets.balance} - ${cost}`, updatedAt: now })
-      .where(
-        and(eq(schema.plazaWallets.userId, userId), sql`${schema.plazaWallets.balance} >= ${cost}`),
-      )
-      .returning({ balance: schema.plazaWallets.balance });
-    if (!wallet) throw new CoinError(409, 'coins_short', errorText.coinsShort);
-    await tx.insert(schema.plazaCoinLedger).values({
-      userId,
-      delta: -cost,
-      reason,
-      ref: options.ref ?? null,
-      counterparty: options.counterparty ?? null,
-      capGroup: null,
-      day: coinDay(now),
-      idempotencyKey: options.key ?? null,
-      balanceAfter: wallet.balance,
-    });
-    return { delta: -cost, balance: wallet.balance, duplicate: false };
-  });
-  if (!change.duplicate) {
-    await publish({
-      kind: 'wallet',
-      to: userId,
-      balance: change.balance,
-      delta: change.delta,
-      reason,
-    });
-  }
+  const change = await db.transaction((tx) => spendWithin(tx, userId, amount, reason, options));
+  await announceWallet(userId, change, reason);
   return change;
 }
 

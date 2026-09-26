@@ -1,6 +1,6 @@
 import { catalogItem, fitsLoadout, type LoadoutSlot, starterItems } from '@family-tree/plaza';
 import { and, asc, eq, gt, isNull, or, sql } from 'drizzle-orm';
-import { type Database, schema } from '../db/index.js';
+import { type Executor, schema } from '../db/index.js';
 import { ApiError } from '../errors.js';
 import { errorText } from '../i18n/errors.js';
 
@@ -26,7 +26,7 @@ const table = schema.plazaInventory;
 
 /** 使える持ち物（数が0のもの・期限の切れたものは除く）。最初から持っている服は入らない。 */
 export async function inventory(
-  db: Database,
+  db: Executor,
   userId: string,
   now: Date = new Date(),
 ): Promise<OwnedItem[]> {
@@ -52,7 +52,7 @@ export async function inventory(
 
 /** 持っている品物の id（最初から持っている服も含む）。 */
 export async function ownedItems(
-  db: Database,
+  db: Executor,
   userId: string,
   now: Date = new Date(),
 ): Promise<string[]> {
@@ -66,7 +66,7 @@ export async function ownedItems(
  * 表にない品は増やさず false を返す。
  */
 export async function grantItem(
-  db: Database,
+  db: Executor,
   userId: string,
   itemId: string,
   source: ItemSource,
@@ -105,7 +105,7 @@ export async function grantItem(
  * 「quantity >= 使う数」のときだけ減らすので、同時に使っても数がマイナスにならない。
  */
 export async function consumeItem(
-  db: Database,
+  db: Executor,
   userId: string,
   itemId: string,
   quantity = 1,
@@ -130,7 +130,7 @@ export async function consumeItem(
 
 /** 身につけている物・使う物（場所ごとに1つ）。 */
 export async function loadout(
-  db: Database,
+  db: Executor,
   userId: string,
 ): Promise<Partial<Record<LoadoutSlot, string>>> {
   const rows = await db
@@ -142,7 +142,7 @@ export async function loadout(
 
 /** その場所に品物を置く（null なら外す）。持っていない品・場所に合わない品は断る。 */
 export async function setLoadout(
-  db: Database,
+  db: Executor,
   userId: string,
   slot: LoadoutSlot,
   itemId: string | null,

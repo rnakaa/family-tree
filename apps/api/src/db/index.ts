@@ -4,6 +4,10 @@ import { env } from '../env.js';
 import * as schema from './schema/index.js';
 
 export type Database = ReturnType<typeof createDb>['db'];
+/** トランザクションの中で渡される db。 */
+export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+/** db でもトランザクションでも（1つのトランザクションにまとめたい書き込みに使う）。 */
+export type Executor = Database | Transaction;
 
 export function createDb(url = env().DATABASE_URL, max = env().DATABASE_POOL_MAX) {
   const client = postgres(url, { max, onnotice: () => {} });

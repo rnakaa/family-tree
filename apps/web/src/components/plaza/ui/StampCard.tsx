@@ -1,6 +1,7 @@
 import { dailyStamp, type Season } from '@family-tree/plaza';
 import { Coins, Crown } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import type { DailyClaim, DailyStatus } from '@/lib/api';
 import { cn, prefersReducedMotion } from '@/lib/utils';
@@ -142,7 +143,8 @@ export function StampCard({
     if (event.key === 'Escape') onClose();
   };
 
-  return (
+  // ひろばの画面の外（body）に出す。ひろばの中からでは、ナビより手前に出せないため。
+  return createPortal(
     <div
       className="fixed inset-0 z-40 flex items-center justify-center bg-black/25 p-4 backdrop-blur-[1px]"
       data-tour-block
@@ -250,6 +252,7 @@ export function StampCard({
           </Button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
