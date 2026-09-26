@@ -74,30 +74,40 @@ export function attachRealtime(
       refuse(socket, 404, 'Not Found');
       return;
     }
-    void authenticate(request).then((user) => {
-      if (!user) {
-        refuse(socket, 401, 'Unauthorized');
-        return;
-      }
-      wss.handleUpgrade(request, socket, head, (ws) => {
-        alive.set(ws, true);
-        const peer = {
-          send: (data: string) => {
-            if (ws.readyState === WebSocket.OPEN) ws.send(data);
-          },
-          close: (code: number, reason: string) => ws.close(code, reason),
-        };
-        ws.on('pong', () => alive.set(ws, true));
-        ws.on('message', (data, isBinary) => {
-          if (isBinary) return;
-          hub.receive(user.id, peer, data.toString());
+    authenticate(request)
+      .catch((error: unknown) => {
+        // 確かめられなかったときも、つなぎかけのまま待たせない（画面はつなぎ直す）。
+        logger.warn({ err: error }, 'ひろばに入る人を確かめられません');
+        refuse(socket, 503, 'Service Unavailable');
+        return undefined;
+      })
+      .then((user) => {
+        if (user === undefined) return;
+        if (!user) {
+          refuse(socket, 401, 'Unauthorized');
+          return;
+        }
+        // 確かめているあいだに、画面の方が接続をやめていたら、何もしない。
+        if (socket.destroyed) return;
+        wss.handleUpgrade(request, socket, head, (ws) => {
+          alive.set(ws, true);
+          const peer = {
+            send: (data: string) => {
+              if (ws.readyState === WebSocket.OPEN) ws.send(data);
+            },
+            close: (code: number, reason: string) => ws.close(code, reason),
+          };
+          ws.on('pong', () => alive.set(ws, true));
+          ws.on('message', (data, isBinary) => {
+            if (isBinary) return;
+            hub.receive(user.id, peer, data.toString());
+          });
+          ws.on('close', () => hub.disconnect(user.id, peer));
+          ws.on('error', (error) => logger.debug({ err: error }, 'ひろばの接続でエラー'));
+          hub.connect(user, peer);
+          logger.debug({ userId: user.id, players: hub.size }, 'ひろばに入りました');
         });
-        ws.on('close', () => hub.disconnect(user.id, peer));
-        ws.on('error', (error) => logger.debug({ err: error }, 'ひろばの接続でエラー'));
-        hub.connect(user, peer);
-        logger.debug({ userId: user.id, players: hub.size }, 'ひろばに入りました');
       });
-    });
   });
 
   // API からの知らせ（プレゼントなど）を受け取る。
