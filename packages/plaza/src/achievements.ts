@@ -1,5 +1,6 @@
 import type { ItemText } from './catalog/index.js';
 import { achievementReward } from './economy.js';
+import { fishSpecies } from './games/fishing.js';
 import { wearItems } from './wardrobe.js';
 import { benches, portals } from './world.js';
 
@@ -665,7 +666,6 @@ export const achievements: Achievement[] = [
       step('silver', 100),
       step('gold', 1000, t('釣り名人', 'Master angler', 'Мастер рыбалки')),
     ],
-    soon: 33,
   },
   {
     id: 'catch-uncommon',
@@ -676,7 +676,6 @@ export const achievements: Achievement[] = [
     name: t('めずらしい魚', 'Uncommon fish', 'Необычная рыба'),
     description: t('めずらしい魚を釣る', 'Catch an uncommon fish', 'Поймать необычную рыбу'),
     steps: [step('bronze', 1)],
-    soon: 34,
   },
   {
     id: 'catch-rare',
@@ -687,7 +686,6 @@ export const achievements: Achievement[] = [
     name: t('レアな魚', 'Rare fish', 'Редкая рыба'),
     description: t('レアな魚を釣る', 'Catch a rare fish', 'Поймать редкую рыбу'),
     steps: [step('silver', 1)],
-    soon: 34,
   },
   {
     id: 'catch-epic',
@@ -723,7 +721,6 @@ export const achievements: Achievement[] = [
       step('silver', 'half'),
       step('rainbow', 'all', t('魚博士', 'Fish expert', 'Знаток рыб')),
     ],
-    soon: 34,
   },
   {
     id: 'big-fish',
@@ -745,7 +742,6 @@ export const achievements: Achievement[] = [
     name: t('夜の釣り人', 'Night angler', 'Ночной рыбак'),
     description: t('夜に魚を釣る', 'Catch a fish at night', 'Поймать рыбу ночью'),
     steps: [step('bronze', 1)],
-    soon: 33,
   },
   {
     id: 'dawn-angler',
@@ -760,7 +756,6 @@ export const achievements: Achievement[] = [
       'Поймать рыбу с 5 до 7 утра',
     ),
     steps: [step('bronze', 1)],
-    soon: 33,
   },
   {
     id: 'teamwork',
@@ -1100,6 +1095,8 @@ function totalOf(stat: StatKey): number {
       return wearItems.length;
     case 'hats_owned':
       return wearItems.filter((item) => item.slot === 'hat').length;
+    case 'dex':
+      return fishSpecies.length;
     default:
       return 0;
   }

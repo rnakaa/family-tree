@@ -1,6 +1,8 @@
 import type { GameId, GameResult, GameReward } from '@family-tree/plaza';
+import type { CatchClaim, CatchRecord } from '../services/fishing.js';
 import { createCheckers } from './checkers.js';
 import { createChess } from './chess.js';
+import { createFishing } from './fishing.js';
 import { createTrolley } from './trolley.js';
 
 /**
@@ -34,6 +36,11 @@ export interface SessionContext {
    * テストでは渡さない。
    */
   reward?: (claim: RewardClaim) => Promise<GameReward>;
+  /** 釣った魚の記録係（#33）。 */
+  catches?: {
+    record: (claim: CatchClaim) => Promise<CatchRecord>;
+    keep: (userId: string, catchId: string, keep: boolean) => Promise<void>;
+  };
 }
 
 /** ゲームが終わったときの、1人ぶんの報酬の頼み（#27）。 */
@@ -164,6 +171,7 @@ export const gameSessions: Partial<Record<GameId, SessionFactory>> = {
   checkers: createCheckers,
   chess: createChess,
   trolley: createTrolley,
+  fishing: createFishing,
 };
 
 /** ゲームごとの1局を作る。 */

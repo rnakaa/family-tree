@@ -18,6 +18,7 @@ import {
   syncCollection,
 } from '../src/services/achievements.js';
 import { grantCoins, spendCoins, walletSummary } from '../src/services/coins.js';
+import { keepCatch, recordCatch } from '../src/services/fishing.js';
 import { grantItem } from '../src/services/inventory.js';
 
 /**
@@ -327,5 +328,40 @@ describe('実績の一覧と名札の飾り（#29）', () => {
       saveProfile(db, who.id, { badges: [], title: 'walker:bronze' }),
     ).rejects.toMatchObject({ code: 'title_locked' });
     expect(achievementById('walker')?.steps[2]?.title?.ja).toBe('マラソンランナー');
+  });
+});
+
+describe('釣った魚の記録（#33）', () => {
+  it('初めて釣った種類ならコインが入り、同じ種類の2匹目からは入らない。実績も数える', async () => {
+    const who = await account();
+    const db = getDb();
+    const claim = {
+      userId: who.id,
+      species: 'flounder',
+      rarity: 'uncommon' as const,
+      length: 45,
+      weight: 1093,
+      at: Date.now(),
+    };
+    const first = await recordCatch(db, claim);
+    expect(first).toMatchObject({ first: true, coins: 25 });
+    const second = await recordCatch(db, { ...claim, length: 52 });
+    expect(second).toMatchObject({ first: false, coins: 0 });
+    expect(await stat(who.id, 'fish_caught')).toBe(2);
+    expect(await stat(who.id, 'fish_uncommon')).toBe(2);
+    expect(await stat(who.id, 'dex')).toBe(1);
+    expect(await tiers(who.id, 'first-fish')).toEqual(['bronze']);
+    expect(await tiers(who.id, 'catch-uncommon')).toEqual(['bronze']);
+
+    // とっておく魚は、本人の魚だけ変えられる。
+    const other = await account();
+    await keepCatch(db, other.id, first.id, true);
+    await keepCatch(db, who.id, second.id, true);
+    const rows = await db
+      .select({ id: schema.plazaCatches.id, kept: schema.plazaCatches.kept })
+      .from(schema.plazaCatches)
+      .where(eq(schema.plazaCatches.userId, who.id));
+    expect(rows.find((row) => row.id === first.id)?.kept).toBeNull();
+    expect(rows.find((row) => row.id === second.id)?.kept).toBe(true);
   });
 });

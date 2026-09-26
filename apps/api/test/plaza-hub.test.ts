@@ -9,7 +9,7 @@ import {
   WALK_RADIUS,
 } from '@family-tree/plaza';
 import { describe, expect, it } from 'vitest';
-import type { GameSession } from '../src/realtime/games';
+import { createGameSession, type GameSession } from '../src/realtime/games';
 import { type Peer, PlazaHub, type PlazaUser } from '../src/realtime/hub';
 import type { StatUpdate } from '../src/services/achievements';
 
@@ -431,6 +431,57 @@ describe('部屋', () => {
     send(hub, alice, a, { t: 'room-start' });
     expect(a.last('room')?.room.state).toBe('playing');
     expect(sessions).toHaveLength(1);
+  });
+
+  it('釣り場は1人で入るとすぐ始まり、かかっていないのに巻いても何も起きない（#33）', () => {
+    let now = 1_000_000;
+    const hub = new PlazaHub({
+      now: () => now,
+      tickMs: 0,
+      random: () => 0.5,
+      createSession: createGameSession,
+    });
+    const a = enter(hub, alice);
+    send(hub, alice, a, { t: 'room-enter', game: 'fishing' });
+    expect(a.last('room')?.room.state).toBe('playing');
+    const state = () =>
+      a.last('game')?.state as { anglers: { id: string; phase: string; catch: unknown }[] };
+    expect(state().anglers[0]).toMatchObject({ id: 'alice', phase: 'ready' });
+    send(hub, alice, a, { t: 'game', action: { type: 'reel', count: 100 } });
+    send(hub, alice, a, { t: 'game', action: { type: 'caught' } });
+    expect(state().anglers[0]?.catch).toBeNull();
+    send(hub, alice, a, { t: 'game', action: { type: 'cast', power: 0.5 } });
+    now += 100;
+    hub.tick();
+    expect(state().anglers[0]?.phase).toBe('sinking');
+  });
+
+  it('1局ごとの乱数を渡すと、どの局も同じ並びの乱数で始まる（E2E で乱数を固定する、#33）', () => {
+    const draws: number[][] = [];
+    const hub = new PlazaHub({
+      tickMs: 0,
+      random: () => 0.5,
+      sessionRandom: () => {
+        let value = 0;
+        return () => {
+          value += 0.1;
+          return value;
+        };
+      },
+      createSession: (context) => {
+        draws.push([context.random(), context.random()]);
+        return countingGame();
+      },
+      rules: { trolley: { minPlayers: 1, maxPlayers: 6, spectators: 0 } },
+    });
+    for (const who of [alice, bob]) {
+      const peer = enter(hub, who);
+      send(hub, who, peer, { t: 'room-enter', game: 'trolley' });
+      send(hub, who, peer, { t: 'room-start' });
+    }
+    expect(draws).toHaveLength(2);
+    expect(draws[1]).toEqual(draws[0]);
+    expect(draws[0]?.[0]).toBeCloseTo(0.1, 10);
   });
 
   it('部屋にいない人は招待できない', () => {

@@ -27,7 +27,7 @@ export interface GameEntry {
   stage: 'board' | 'trolley' | 'plain';
 }
 
-/** 北（奥）にトロッコ、その左右にチェスとチェッカー、東西に準備中の入口。 */
+/** 北（奥）にトロッコ、その左右にチェスとチェッカー、西に準備中の庭、東に灯台の釣り場。 */
 export const gameTable = [
   {
     id: 'trolley',
@@ -67,12 +67,12 @@ export const gameTable = [
     stage: 'plain',
   },
   {
-    id: 'soon-lighthouse',
-    soon: true,
+    // 灯台のそばの釣り場（#33）。1人で遊ぶ（2人でボートに乗るのは #36）。
+    id: 'fishing',
     portal: { x: 26, z: 6 },
-    name: 'portal_soon_lighthouse',
-    lead: 'portal_soon_lead',
-    players: { min: 1, max: 4 },
+    name: 'game_fishing',
+    lead: 'portal_lead_fishing',
+    players: { min: 1, max: 1 },
     spectators: 0,
     stage: 'plain',
   },

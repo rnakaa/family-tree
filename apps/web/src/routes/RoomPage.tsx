@@ -1,11 +1,13 @@
 import {
   avatarColor,
+  type GameId,
   gameRules,
   isGameId,
   ROOM_ID,
   type RoomError,
   type RoomView,
   roomCapacity,
+  soloGame,
 } from '@family-tree/plaza';
 import { useNavigate } from '@tanstack/react-router';
 import { ArrowLeft, Check, Crown, Play, Send, Users } from 'lucide-react';
@@ -34,6 +36,14 @@ const errorText: Record<RoomError, () => string> = {
 
 /** 入れなかったときの知らせ（部屋がない・満員・遊んでいる最中）。 */
 const entryErrors: RoomError[] = ['room-missing', 'room-full', 'room-busy'];
+
+/** 部屋の見出しの下の説明（ゲームを足したら、ここにも1行足す）。 */
+const roomLead: Record<GameId, () => string> = {
+  trolley: m.room_lead_trolley,
+  chess: m.room_lead_duel,
+  checkers: m.room_lead_duel,
+  fishing: m.room_lead_fishing,
+};
 
 /** ログイン中の人を選んで招待する。 */
 function InvitePanel({ room }: { room: RoomView }) {
@@ -189,8 +199,10 @@ export function RoomPage({ game: gameParam, roomId }: { game: string; roomId: st
 
   const [confirm, confirmDialog] = useConfirm();
   const leave = async () => {
-    // 対局の途中で抜けると負けになるので、ひと声かける。
+    // 対局の途中で抜けると負けになるので、ひと声かける（1人で遊ぶゲームは、負けにならない）。
     const inGame =
+      !!gameId &&
+      !soloGame(gameRules[gameId]) &&
       here?.state === 'playing' &&
       here.members.some((member) => member.id === selfId && member.role === 'player') &&
       (game?.state as { status?: string } | undefined)?.status === 'playing';
@@ -285,9 +297,7 @@ export function RoomPage({ game: gameParam, roomId }: { game: string; roomId: st
             {name}
           </h1>
           {gameId && (
-            <p className="mt-1.5 text-sm leading-relaxed text-muted">
-              {gameId === 'trolley' ? m.room_lead_trolley() : m.room_lead_duel()}
-            </p>
+            <p className="mt-1.5 text-sm leading-relaxed text-muted">{roomLead[gameId]()}</p>
           )}
         </header>
 
@@ -347,7 +357,8 @@ export function RoomPage({ game: gameParam, roomId }: { game: string; roomId: st
               <MemberList room={here} selfId={selfId} />
             </div>
 
-            <InvitePanel room={here} />
+            {/* 1人で遊ぶゲームには、誘えない。 */}
+            {!soloGame(rule) && <InvitePanel room={here} />}
           </>
         )}
       </section>

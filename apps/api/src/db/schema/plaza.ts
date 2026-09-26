@@ -1,6 +1,7 @@
 import type { AvatarConfig } from '@family-tree/plaza';
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   check,
   date,
   index,
@@ -269,4 +270,25 @@ export const plazaNotices = pgTable(
     createdAt: created(),
   },
   (table) => [index('plaza_notices_user_idx').on(table.userId, table.createdAt)],
+);
+
+/**
+ * 釣った魚（#33）。図鑑（#34）と、ひろばに飾る魚（#37）のもとになる。
+ * kept：「飾る候補にとっておく」を選んだ魚（はなした魚は false、選んでいなければ null）。
+ */
+export const plazaCatches = pgTable(
+  'plaza_catches',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    species: text('species').notNull(),
+    rarity: text('rarity').notNull(),
+    lengthCm: integer('length_cm').notNull(),
+    weightG: integer('weight_g').notNull(),
+    kept: boolean('kept'),
+    caughtAt: timestamp('caught_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('plaza_catches_user_idx').on(table.userId, table.species)],
 );

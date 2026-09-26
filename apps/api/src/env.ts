@@ -71,6 +71,11 @@ const schema = z.object({
    */
   REALTIME_MODE: z.enum(['embedded', 'separate']).default('embedded'),
 
+  /**
+   * 遊び（釣りなど）の乱数を、1局ごとに同じ並びにする（E2E 用、#33）。本番では使わない。
+   */
+  PLAZA_GAME_SEED: z.coerce.number().int().optional(),
+
   /** OpenTelemetry は既定で無効（要件 4章）。 */
   OTEL_ENABLED: z.stringbool().default(false),
 });

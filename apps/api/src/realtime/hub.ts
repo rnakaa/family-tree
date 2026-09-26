@@ -113,12 +113,19 @@ export interface HubOptions {
   /** 位置を配る間隔。テストでは0にして手で tick() を呼ぶ。 */
   tickMs?: number;
   random?: () => number;
+  /**
+   * 1局ごとの乱数を作る（E2E で遊びの乱数を固定するとき、#33）。
+   * なければ、ひろばと同じ乱数（random）を使う。
+   */
+  sessionRandom?: () => () => number;
   /** 保存し直した見た目を読む（DB）。 */
   loadAvatar?: (userId: string) => Promise<AvatarConfig>;
   /** 部屋で遊ぶゲームを作る。 */
   createSession?: SessionFactory;
   /** ゲームの報酬のコインを払う。 */
   reward?: SessionContext['reward'];
+  /** 釣った魚の記録係（#33）。 */
+  catches?: SessionContext['catches'];
   /** まだ開けていないプレゼント（広場に来たら足元に落とす）。 */
   pendingGifts?: (userId: string) => Promise<GiftDrop[]>;
   /** 実績の数える物の受け取り手（#29）。 */
@@ -148,9 +155,11 @@ export class PlazaHub {
   private readonly timer: ReturnType<typeof setInterval> | null;
   private readonly now: () => number;
   private readonly random: () => number;
+  private readonly sessionRandom: HubOptions['sessionRandom'];
   private readonly loadAvatar: ((userId: string) => Promise<AvatarConfig>) | null;
   private readonly createSession: SessionFactory;
   private readonly reward: SessionContext['reward'];
+  private readonly catches: SessionContext['catches'];
   private readonly pendingGifts: HubOptions['pendingGifts'];
   private readonly loadProfile: HubOptions['loadProfile'];
   private readonly rules: Partial<Record<GameId, GameRule>>;
@@ -162,9 +171,11 @@ export class PlazaHub {
   constructor(options: HubOptions = {}) {
     this.now = options.now ?? Date.now;
     this.random = options.random ?? Math.random;
+    this.sessionRandom = options.sessionRandom;
     this.loadAvatar = options.loadAvatar ?? null;
     this.createSession = options.createSession ?? noGames;
     this.reward = options.reward;
+    this.catches = options.catches;
     this.pendingGifts = options.pendingGifts;
     this.loadProfile = options.loadProfile;
     this.rules = options.rules ?? gameRules;
@@ -643,9 +654,10 @@ export class PlazaHub {
       game: room.game,
       players: players.map((id) => ({ id, name: this.members.get(id)?.info.name ?? '?' })),
       now: this.now,
-      random: this.random,
+      random: this.sessionRandom?.() ?? this.random,
       locale: this.members.get(room.host)?.locale,
       reward: this.reward,
+      catches: this.catches,
     });
     if (!session) {
       this.sendTo(member.peer, { t: 'error', code: 'not-ready' });

@@ -391,7 +391,7 @@ function HedgeArch() {
   );
 }
 
-/** 準備中：小さな灯台。 */
+/** 釣り場の入口（#33）：小さな灯台。 */
 function Lighthouse() {
   const assets = useMemo(() => {
     const stripes = canvasTexture(64, 256, (ctx) => {
@@ -427,7 +427,7 @@ function Lighthouse() {
       <mesh material={assets.gallery} position={[1.5, 0.5, 1.1]}>
         <boxGeometry args={[0.1, 1, 0.1]} />
       </mesh>
-      <Sign text={m.portal_soon()} position={[1.5, 1.05, 1.16]} width={1.1} />
+      <Sign text={m.game_fishing()} position={[1.5, 1.05, 1.16]} width={1.1} />
     </group>
   );
 }
@@ -467,7 +467,7 @@ const models: Partial<Record<PortalId, (palette: PlazaPalette) => ReactNode>> = 
   chess: (palette) => <ChessGate palette={palette} />,
   trolley: () => <TrolleyMine />,
   'soon-garden': () => <HedgeArch />,
-  'soon-lighthouse': () => <Lighthouse />,
+  fishing: () => <Lighthouse />,
 };
 
 /** 入口の前の、立つ場所の輪。近くに来るとふくらんで光る。 */

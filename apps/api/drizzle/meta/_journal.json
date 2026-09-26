@@ -99,6 +99,13 @@
       "when": 1790436446227,
       "tag": "0013_funny_king_bedlam",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1790440703689,
+      "tag": "0014_foamy_tarantula",
+      "breakpoints": true
     }
   ]
 }

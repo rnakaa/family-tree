@@ -15,7 +15,7 @@ describe('ゲームの表（#32）', () => {
   it('入口・遊べるゲーム・人数の決まりは、表から作る', () => {
     expect(portalIds).toEqual(gameTable.map((entry) => entry.id));
     expect(portals.map((spec) => spec.id)).toEqual(portalIds);
-    expect([...gameIds].sort()).toEqual(['checkers', 'chess', 'trolley']);
+    expect([...gameIds].sort()).toEqual(['checkers', 'chess', 'fishing', 'trolley']);
     expect(gameRules.trolley).toEqual({ minPlayers: 2, maxPlayers: 6, spectators: 0 });
     // 準備中の入口は、遊べるゲームではない。
     expect(portals.find((spec) => spec.id === 'soon-garden')?.game).toBeNull();

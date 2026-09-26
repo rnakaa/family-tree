@@ -69,7 +69,6 @@ describe('実績の表（#29）', () => {
         if (step.goal !== 'all' && step.goal !== 'half') continue;
         const goal = goalOf(entry, step, context);
         if (entry.soon === undefined) expect(goal).toBeGreaterThan(0);
-        else if (entry.stat === 'dex') expect(goal).toBeNull();
       }
     }
   });

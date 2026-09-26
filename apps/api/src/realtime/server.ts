@@ -1,9 +1,10 @@
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
-import { PLAZA_WS_PATH } from '@family-tree/plaza';
+import { PLAZA_WS_PATH, seededRandom } from '@family-tree/plaza';
 import { WebSocket, WebSocketServer } from 'ws';
 import { auth, trustedOrigins } from '../auth.js';
 import { getDb } from '../db/index.js';
+import { env, isProduction } from '../env.js';
 import { logger } from '../logger.js';
 import {
   loadProfile,
@@ -14,6 +15,7 @@ import {
   syncCollection,
   track,
 } from '../services/achievements.js';
+import { keepCatch, recordCatch } from '../services/fishing.js';
 import { loadAvatar } from '../services/plaza.js';
 import { subscribe } from '../services/plaza-events.js';
 import { claimReward } from '../services/rewards.js';
@@ -77,8 +79,15 @@ const achievementSink: AchievementSink = {
   flush: (userId) => track(statBuffer.flush(userId)),
 };
 
+/** E2E では、遊びの乱数を1局ごとに同じ並びにする（本番では決して使わない）。 */
+function gameSeed(): number | undefined {
+  return isProduction() ? undefined : env().PLAZA_GAME_SEED;
+}
+
 function createHub(): PlazaHub {
+  const seed = gameSeed();
   return new PlazaHub({
+    sessionRandom: seed === undefined ? undefined : () => seededRandom(seed),
     loadAvatar: async (userId) => (await loadAvatar(getDb(), userId)).avatar,
     createSession: createGameSession,
     pendingGifts: (userId) => unopenedGifts(getDb(), userId),
@@ -87,6 +96,10 @@ function createHub(): PlazaHub {
       // 実績（#29）：遊んだ・勝った・全問正解など。報酬で増えたコインと持ち物も数え直す。
       track(recordGame(getDb(), claim).then(() => syncCollection(getDb(), claim.userId)));
       return reward;
+    },
+    catches: {
+      record: (claim) => recordCatch(getDb(), claim),
+      keep: (userId, catchId, keep) => keepCatch(getDb(), userId, catchId, keep),
     },
     achievements: achievementSink,
     loadProfile: (userId) => loadProfile(getDb(), userId),
