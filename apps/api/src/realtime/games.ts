@@ -30,6 +30,15 @@ export interface SessionContext {
   random: () => number;
   /** 景品のレアな服を1つ贈り、その服を返す（DB）。テストでは渡さない。 */
   award?: (userId: string) => Promise<string | null>;
+  /**
+   * コインの報酬を払い、実際に払った量を返す（1日の上限で削られると少なくなる、#22）。
+   * 同じ key では二度払わない。テストでは渡さない。
+   */
+  reward?: (
+    userId: string,
+    amount: number,
+    options: { key: string; ref: string; counterparty?: string },
+  ) => Promise<number>;
 }
 
 export type SessionFactory = (context: SessionContext) => GameSession | null;

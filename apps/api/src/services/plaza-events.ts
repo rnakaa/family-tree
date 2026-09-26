@@ -11,7 +11,9 @@ export const PLAZA_CHANNEL = 'plaza_events';
 export type PlazaEvent =
   | { kind: 'gift-sent'; gift: GiftDrop }
   | { kind: 'gift-opened'; id: string; to: string; item: string }
-  | { kind: 'item-granted'; to: string; item: string };
+  | { kind: 'item-granted'; to: string; item: string }
+  /** コインの残高が変わった（本人の画面の数を変える、#22）。 */
+  | { kind: 'wallet'; to: string; balance: number; delta: number; reason: string };
 
 export async function publish(event: PlazaEvent): Promise<void> {
   try {

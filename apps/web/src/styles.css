@@ -814,3 +814,26 @@
     animation: none;
   }
 }
+
+/* ひろばのコイン（#22）：増えたぶんが、ふわっと浮かんで消える。 */
+.coin-gain {
+  animation: coin-gain 1.3s var(--ease-out-expo) both;
+}
+@keyframes coin-gain {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .coin-gain {
+    animation: none;
+  }
+}

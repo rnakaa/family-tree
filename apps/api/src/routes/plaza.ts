@@ -1,13 +1,16 @@
 import { parseDecorDate } from '@family-tree/plaza';
 import { avatarInputSchema, giftInputSchema } from '@family-tree/plaza/server';
+import { uuidSchema } from '@family-tree/shared';
 import { Hono } from 'hono';
+import { z } from 'zod';
 import { getDb } from '../db/index.js';
 import { badRequest, notFound } from '../errors.js';
-import { parseBody } from '../http.js';
+import { parseBody, parseQuery } from '../http.js';
 import { errorText } from '../i18n/errors.js';
 import type { AppVariables } from '../middleware/context.js';
 import { currentUser } from '../middleware/context.js';
 import { doc } from '../openapi.js';
+import { coinHistory, walletSummary } from '../services/coins.js';
 import { plazaDecor } from '../services/decor.js';
 import { loadAvatar, saveAvatar } from '../services/plaza.js';
 import { publish } from '../services/plaza-events.js';
@@ -121,4 +124,33 @@ plazaRoutes.get('/plaza/decor', async (c) => {
   const at = date ? parseDecorDate(date) : new Date();
   if (!at) throw badRequest(errorText.decorDate);
   return c.json({ decor: await plazaDecor(getDb(), at, c.get('locale')) });
+});
+
+doc({
+  method: 'get',
+  path: '/api/v1/plaza/wallet',
+  summary: 'コインの残高・今日ゲームでもらった量と1日の上限・次に1日の区切りが変わる時刻',
+  tags: ['plaza'],
+});
+plazaRoutes.get('/plaza/wallet', async (c) => {
+  const user = currentUser(c);
+  return c.json(await walletSummary(getDb(), user.id));
+});
+
+const historyQuery = z.object({
+  cursor: uuidSchema.optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+});
+
+doc({
+  method: 'get',
+  path: '/api/v1/plaza/wallet/history',
+  summary: 'コインの記録（新しい順）。cursor に前のページの next を渡すと続きを読む',
+  tags: ['plaza'],
+  query: historyQuery,
+});
+plazaRoutes.get('/plaza/wallet/history', async (c) => {
+  const user = currentUser(c);
+  const query = parseQuery(c, historyQuery);
+  return c.json(await coinHistory(getDb(), user.id, query));
 });

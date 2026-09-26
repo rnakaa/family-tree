@@ -457,6 +457,22 @@ describe('部屋', () => {
   });
 });
 
+describe('コインの知らせ（#22）', () => {
+  it('残高が変わったら、本人にだけ知らせる（ひろばの外にいても）', () => {
+    const { hub } = setup();
+    const a = enter(hub, alice);
+    const b = new FakePeer();
+    hub.connect(bob, b);
+    send(hub, bob, b, { t: 'where', where: 'away' });
+    hub.onEvent({ kind: 'wallet', to: 'bob', balance: 120, delta: 20, reason: 'daily' });
+    expect(b.last('wallet')).toEqual({ t: 'wallet', balance: 120, delta: 20, reason: 'daily' });
+    expect(a.last('wallet')).toBeUndefined();
+    // つながっていない人には何も送らない。
+    hub.onEvent({ kind: 'wallet', to: 'nobody', balance: 5, delta: 5, reason: 'game' });
+    expect(a.count('wallet')).toBe(0);
+  });
+});
+
 describe('プレゼントの箱', () => {
   const box = (id: string, to: string): GiftDrop => ({
     id,

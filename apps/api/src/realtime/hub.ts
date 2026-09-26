@@ -104,6 +104,8 @@ export interface HubOptions {
   createSession?: SessionFactory;
   /** ゲームの景品などを残す。 */
   award?: SessionContext['award'];
+  /** ゲームの報酬のコインを払う。 */
+  reward?: SessionContext['reward'];
   /** まだ開けていないプレゼント（広場に来たら足元に落とす）。 */
   pendingGifts?: (userId: string) => Promise<GiftDrop[]>;
 }
@@ -130,6 +132,7 @@ export class PlazaHub {
   private readonly loadAvatar: ((userId: string) => Promise<AvatarConfig>) | null;
   private readonly createSession: SessionFactory;
   private readonly award: SessionContext['award'];
+  private readonly reward: SessionContext['reward'];
   private readonly pendingGifts: HubOptions['pendingGifts'];
   /** 広場に落ちていて、まだ開けられていないプレゼントの箱。 */
   private readonly drops = new Map<string, GiftDrop>();
@@ -140,6 +143,7 @@ export class PlazaHub {
     this.loadAvatar = options.loadAvatar ?? null;
     this.createSession = options.createSession ?? noGames;
     this.award = options.award;
+    this.reward = options.reward;
     this.pendingGifts = options.pendingGifts;
     const tickMs = options.tickMs ?? TICK_MS;
     this.timer = tickMs > 0 ? setInterval(() => this.tick(), tickMs) : null;
@@ -352,6 +356,17 @@ export class PlazaHub {
       }
       case 'item-granted':
         return;
+      case 'wallet': {
+        const target = this.members.get(event.to);
+        if (!target) return;
+        this.sendTo(target.peer, {
+          t: 'wallet',
+          balance: event.balance,
+          delta: event.delta,
+          reason: event.reason,
+        });
+        return;
+      }
     }
   }
 
@@ -545,6 +560,7 @@ export class PlazaHub {
       random: this.random,
       locale: this.members.get(room.host)?.locale,
       award: this.award,
+      reward: this.reward,
     });
     if (!session) {
       this.sendTo(member.peer, { t: 'error', code: 'not-ready' });

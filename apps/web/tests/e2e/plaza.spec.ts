@@ -100,3 +100,24 @@ test('吹き出しは右下の欄から変えられ、相手の画面の頭の�
     await context.close();
   }
 });
+
+test('コインの数が出て、ほかのところで増えると、その場で数が変わる（#22）', async ({ page }) => {
+  await enter(page);
+  const badge = page.getByTestId('coin-balance');
+  await expect(badge).toHaveAttribute('data-balance', /\d+/);
+  const before = Number(await badge.getAttribute('data-balance'));
+  // テスト用のアカウントはオーナーなので、手でコインを足せる。
+  // 別のタブや API で増えたときと同じく、サーバーからひろばの画面へ知らせが届く。
+  const me = (await (await page.request.get('/api/v1/me')).json()) as { id: string };
+  const added = await page.request.post(`/api/v1/admin/users/${me.id}/coins`, {
+    data: { delta: 7, note: 'E2E' },
+  });
+  expect(added.ok()).toBe(true);
+  await expect(badge).toHaveAttribute('data-balance', String(before + 7));
+
+  // 押すと、今日の量とコインの記録が開く。
+  await badge.click();
+  await expect(page.getByTestId('coin-panel')).toBeVisible();
+  await expect(page.getByTestId('coin-today')).toContainText('/ 200');
+  await expect(page.getByTestId('coin-entry').first()).toContainText('+7');
+});

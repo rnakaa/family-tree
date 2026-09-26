@@ -10,6 +10,7 @@ import { auth } from '../src/auth.js';
 import { closeDb, getDb, schema } from '../src/db/index.js';
 import { env } from '../src/env.js';
 import { attachRealtime, type RealtimeHandle } from '../src/realtime/server.js';
+import { grantCoins, spendCoins } from '../src/services/coins.js';
 
 /**
  * ひろばの WebSocket を本物のサーバーとセッションで確かめる。
@@ -136,6 +137,25 @@ describe('ひろばの WebSocket', () => {
     const left = await b.next('leave');
     expect(left.id).toBe(welcomeA.self);
     b.socket.close();
+  });
+});
+
+describe('コインの知らせ（#22）', () => {
+  it('別のところでコインが増えたり減ったりすると、ひろばの画面に残高が届く', async () => {
+    const cookie = await signIn('こいん');
+    const me = (await (await api('/me', cookie)).json()) as { id: string };
+    const client = await open({ origin, cookie });
+    await client.next('hello');
+    await grantCoins(getDb(), me.id, 30, 'daily');
+    expect(await client.next('wallet')).toEqual({
+      t: 'wallet',
+      balance: 30,
+      delta: 30,
+      reason: 'daily',
+    });
+    await spendCoins(getDb(), me.id, 12, 'purchase');
+    expect(await client.next('wallet')).toMatchObject({ balance: 18, delta: -12 });
+    client.socket.close();
   });
 });
 

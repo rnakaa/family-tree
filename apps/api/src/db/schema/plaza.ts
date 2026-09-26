@@ -1,7 +1,10 @@
 import type { AvatarConfig } from '@family-tree/plaza';
+import { sql } from 'drizzle-orm';
 import {
+  check,
   date,
   index,
+  integer,
   jsonb,
   pgTable,
   primaryKey,
@@ -75,5 +78,56 @@ export const plazaGifts = pgTable(
   (table) => [
     uniqueIndex('plaza_gifts_one_per_day').on(table.fromUserId, table.giftDay),
     index('plaza_gifts_inbox_idx').on(table.toUserId, table.openedAt),
+  ],
+);
+
+/**
+ * コインの財布（rnakaa/family-tree#22）。1人1つ。アカウントを消したら一緒に消える。
+ * 残高は、台帳（plaza_coin_ledger）の合計と同じになる。上限は economy.ts の WALLET_MAX。
+ */
+export const plazaWallets = pgTable(
+  'plaza_wallets',
+  {
+    userId: text('user_id')
+      .primaryKey()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    balance: integer('balance').notNull().default(0),
+    updatedAt: updated(),
+  },
+  (table) => [
+    check('plaza_wallets_balance_range', sql`${table.balance} >= 0 and ${table.balance} <= 99999`),
+  ],
+);
+
+/**
+ * コインの台帳。すべての出入りを1行ずつ残し、消さない。
+ * 同じ報酬を二度払わないよう、idempotency_key に一意制約を付ける。
+ */
+export const plazaCoinLedger = pgTable(
+  'plaza_coin_ledger',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    /** 増えた（マイナスなら減った）量。上限で削られて0の行もある。 */
+    delta: integer('delta').notNull(),
+    /** daily / game / fishing / achievement / tournament / prize / purchase / gift / refund / admin */
+    reason: text('reason').notNull(),
+    /** 何の報酬か・何を買ったか（部屋のID・品物のIDなど）。 */
+    ref: text('ref'),
+    /** 相手（対局の相手・プレゼントの相手・手で直したオーナー）。 */
+    counterparty: text('counterparty'),
+    /** 1日の上限の組（game など）。上限に数えないものは null。 */
+    capGroup: text('cap_group'),
+    /** どの日のぶんか（上限を数える1日の区切り）。 */
+    day: date('day', { mode: 'string' }).notNull(),
+    idempotencyKey: text('idempotency_key').unique(),
+    balanceAfter: integer('balance_after').notNull(),
+    createdAt: created(),
+  },
+  (table) => [
+    index('plaza_coin_ledger_user_idx').on(table.userId, table.id),
+    index('plaza_coin_ledger_day_idx').on(table.userId, table.day, table.capGroup),
   ],
 );

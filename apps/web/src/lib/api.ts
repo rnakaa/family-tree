@@ -564,7 +564,33 @@ export const api = {
     request<{ gift: GiftDrop }>('/plaza/gifts', { method: 'POST', body: json(input) }),
   openGift: (id: string) =>
     request<{ item: string }>(`/plaza/gifts/${id}/open`, { method: 'POST' }),
+  plazaWallet: () => request<WalletSummary>('/plaza/wallet'),
+  plazaWalletHistory: (cursor?: string) =>
+    request<{ entries: CoinEntry[]; next: string | null }>(
+      cursor
+        ? `/plaza/wallet/history?cursor=${encodeURIComponent(cursor)}`
+        : '/plaza/wallet/history',
+    ),
 };
+
+/** コインの財布（rnakaa/family-tree#22）。 */
+export interface WalletSummary {
+  balance: number;
+  /** 今日ゲームでもらった量と、1日の上限。 */
+  today: { earned: number; cap: number };
+  /** 次に1日の区切りが変わる時刻。 */
+  resetAt: string;
+}
+
+/** コインの記録の1行。 */
+export interface CoinEntry {
+  id: string;
+  delta: number;
+  reason: string;
+  ref: string | null;
+  balanceAfter: number;
+  createdAt: string;
+}
 
 /** 持っている服と、今日のプレゼント（rnakaa/family-tree#8）。 */
 export interface PlazaWardrobe {

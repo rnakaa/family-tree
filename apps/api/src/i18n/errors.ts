@@ -155,6 +155,21 @@ export const errorText = {
     en: 'That gift was not found.',
     ru: 'Подарок не найден.',
   },
+  coinsShort: {
+    ja: 'コインが足りません',
+    en: 'You don’t have enough coins.',
+    ru: 'Недостаточно монет.',
+  },
+  coinAdjust: {
+    ja: 'コインの増減は、-99,999〜99,999 のあいだの0でない数にしてください',
+    en: 'Enter a non-zero amount between -99,999 and 99,999.',
+    ru: 'Укажите ненулевое число от -99 999 до 99 999.',
+  },
+  memberNotFound: {
+    ja: 'そのメンバーは見つかりません',
+    en: 'That member was not found.',
+    ru: 'Участник не найден.',
+  },
   giftSelf: {
     ja: '自分には贈れません',
     en: "You can't send a gift to yourself.",

@@ -1,3 +1,4 @@
+import { WALLET_MAX } from '@family-tree/plaza';
 import { auditEntrySchema, localeSchema, roleSchema, uuidSchema } from '@family-tree/shared';
 import { desc, eq, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
@@ -11,6 +12,7 @@ import type { AppVariables } from '../middleware/context.js';
 import { currentUser, requireRole } from '../middleware/context.js';
 import { doc } from '../openapi.js';
 import { listAudit, recordAudit } from '../services/audit.js';
+import { adjustCoins } from '../services/coins.js';
 import { enqueue } from '../services/queue.js';
 
 export const adminRoutes = new Hono<{ Variables: AppVariables }>();
@@ -143,6 +145,35 @@ adminRoutes.post('/admin/users/:id/reset-link', requireRole('admin'), async (c) 
     entityId: id,
   });
   return c.json({ url, expiresInMinutes: 30 });
+});
+
+const coinAdjust = z.object({
+  delta: z.int().min(-WALLET_MAX).max(WALLET_MAX),
+  /** なぜ増やす（減らす）か。台帳と監査ログに残る。 */
+  note: z.string().max(200).default(''),
+});
+
+doc({
+  method: 'post',
+  path: '/api/v1/admin/users/:id/coins',
+  summary: 'ひろばのコインを手で足す・引く（オーナー。台帳と監査ログに残る）',
+  tags: ['admin'],
+  params: z.object({ id: z.string().min(1) }),
+  body: coinAdjust,
+});
+adminRoutes.post('/admin/users/:id/coins', requireRole('owner'), async (c) => {
+  const actor = currentUser(c);
+  const { id } = parseParams(c, z.object({ id: z.string().min(1) }));
+  const input = await parseBody(c, coinAdjust);
+  if (input.delta === 0) throw badRequest(errorText.coinAdjust);
+  const [target] = await getDb()
+    .select({ id: schema.user.id })
+    .from(schema.user)
+    .where(eq(schema.user.id, id))
+    .limit(1);
+  if (!target) throw notFound(errorText.memberNotFound);
+  const change = await adjustCoins(getDb(), actor, id, input.delta, input.note);
+  return c.json({ balance: change.balance, delta: change.delta });
 });
 
 const auditQuery = z.object({

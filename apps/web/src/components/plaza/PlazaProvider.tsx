@@ -1,4 +1,5 @@
 import type { GameId, OnlineUser, RoomError, RoomView, ServerMessage } from '@family-tree/plaza';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   createContext,
   type ReactNode,
@@ -9,6 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import type { WalletSummary } from '@/lib/api';
 import { type ConnectionStatus, PlazaConnection } from '@/lib/plaza/connection';
 import { PlazaState } from '@/lib/plaza/state';
 
@@ -66,6 +68,7 @@ const FADE_MS = 480;
  * ページを移っても切れないので、招待はどこにいても届く。
  */
 export function PlazaProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [state] = useState(() => new PlazaState());
   const handler = useRef<(message: ServerMessage) => void>(() => {});
   const [connection] = useState(() => new PlazaConnection((message) => handler.current(message)));
@@ -131,6 +134,14 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
           ...list,
           { key: `${message.from.id}-${Date.now()}`, from: message.from },
         ]);
+        return;
+      case 'wallet':
+        // 別のタブや別の画面でコインが増えたり減ったりしても、数をすぐ合わせる。
+        queryClient.setQueryData<WalletSummary>(['plaza-wallet'], (previous) =>
+          previous ? { ...previous, balance: message.balance } : previous,
+        );
+        void queryClient.invalidateQueries({ queryKey: ['plaza-wallet'] });
+        void queryClient.invalidateQueries({ queryKey: ['plaza-wallet-history'] });
         return;
       default:
         return;

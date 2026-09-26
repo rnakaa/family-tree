@@ -42,6 +42,8 @@ import { PlazaScene } from '@/components/plaza/PlazaScene';
 import { eveningPalette, plazaPalette, seasonalPalette } from '@/components/plaza/palette';
 import { detectQuality } from '@/components/plaza/quality';
 import { BubbleEditor } from '@/components/plaza/ui/BubbleEditor';
+import { CoinBadge } from '@/components/plaza/ui/CoinBadge';
+import { CoinPanel } from '@/components/plaza/ui/CoinPanel';
 import { EmoteBar } from '@/components/plaza/ui/EmoteBar';
 import { GiftReveal } from '@/components/plaza/ui/GiftReveal';
 import { GiftSheet } from '@/components/plaza/ui/GiftSheet';
@@ -167,7 +169,7 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
   }, []);
   const [webgl] = useState(supportsWebGL);
   const [hintVisible, setHintVisible] = useState(true);
-  const [panel, setPanel] = useState<'people' | 'places' | null>(null);
+  const [panel, setPanel] = useState<'people' | 'places' | 'coins' | null>(null);
   const [quality] = useState(detectQuality);
   const [labels] = useState(() => new LabelRegistry());
 
@@ -357,6 +359,10 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
               )}
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1">
+              <CoinBadge
+                open={panel === 'coins'}
+                onToggle={() => setPanel((value) => (value === 'coins' ? null : 'coins'))}
+              />
               <button
                 type="button"
                 onClick={() => setPanel((value) => (value === 'people' ? null : 'people'))}
@@ -468,6 +474,7 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
               ))}
             </ul>
           )}
+          {panel === 'coins' && <CoinPanel />}
           {panel === 'people' && (
             <ul className="mt-3 flex max-h-56 flex-col gap-1 overflow-y-auto border-t border-line pt-2">
               {players.map((player) => (
