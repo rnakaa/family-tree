@@ -18,6 +18,8 @@ export interface GameSession {
   tick?(now: number): boolean;
   /** 遊んでいる人が部屋を出た。 */
   leave?(userId: string): void;
+  /** 途中から入れるゲーム（#36）で、遊ぶ人が加わった。状態が変わったら true。 */
+  join?(player: { id: string; name: string }): boolean;
   /** 勝ち負けがついた（もう一回・待合へ戻る、を受け付ける）。 */
   over?(): boolean;
 }
@@ -28,6 +30,8 @@ export interface SessionContext {
   players: { id: string; name: string }[];
   /** 部屋を作った人（ホスト）の言語。クイズはこの言語で出す。 */
   locale?: string;
+  /** いまのホスト（出ていくと、ほかの人に代わる）。 */
+  host?: () => string;
   now: () => number;
   random: () => number;
   /**
@@ -42,6 +46,8 @@ export interface SessionContext {
     keep: (userId: string, catchId: string, keep: boolean) => Promise<void>;
     /** 今日まだ宝箱を開けられるか。 */
     treasureLeft: (userId: string) => Promise<boolean>;
+    /** ボートで沖に出た（#36、実績に数える）。 */
+    boat?: (userIds: string[]) => Promise<void>;
   };
   /** 釣り道具とエサ（#35）：選んである道具を読む・エサを1つ使う。 */
   tackle?: {

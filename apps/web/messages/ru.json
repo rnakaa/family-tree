@@ -957,8 +957,8 @@
   "notice_more": "…и ещё уведомлений: {count}",
   "notice_open_gift": "Открыть",
   "game_fishing": "Рыбалка",
-  "portal_lead_fishing": "Рыбалка у маяка. Можно играть и одному.",
-  "room_lead_fishing": "Рыбачьте в одиночку. Двигайте наживку, чтобы приманить рыбу.",
+  "portal_lead_fishing": "Рыбалка у маяка — одному или с родными.",
+  "room_lead_fishing": "Можно рыбачить одному или позвать родных — они присоединятся в любой момент. Вдвоём и больше можно выйти в море на лодке.",
   "fishing_hint_ready": "Удерживайте, чтобы набрать силу, и отпустите, чтобы забросить",
   "fishing_hint_sinking": "Наживка опускается…",
   "fishing_hint_search": "Двигайте наживку, чтобы приманить рыбу",
@@ -1047,5 +1047,15 @@
   "tackle_bait_count": "Осталось {count}",
   "tackle_store_hint": "Снасти и наживка получше — в магазине, в разделах «Снасти» и «Наживка»",
   "tackle_error": "Не удалось выбрать",
-  "tackle_close": "Закрыть"
+  "tackle_close": "Закрыть",
+  "fishing_boat": "Выйти на лодке",
+  "fishing_shore": "Вернуться к берегу",
+  "fishing_boat_host": "{host} может выйти на лодке",
+  "fishing_boat_alone": "Позовите родных, чтобы выйти в море на лодке",
+  "fishing_on_boat": "В море на лодке",
+  "fishing_help": "Помочь",
+  "fishing_help_hint": "{name} тянет крупную рыбу! Помогите",
+  "fishing_helpers": "Помогли вытащить: {names}",
+  "fishing_helped": "Вы помогли {name} вытащить: {fish}!",
+  "fishing_invite": "Позвать"
 }

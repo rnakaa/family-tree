@@ -535,6 +535,47 @@ describe('部屋', () => {
     expect(draws[0]?.[0]).toBeCloseTo(0.1, 10);
   });
 
+  it('釣り場は途中から入れる：誘われた人は遊ぶ人として加わり、ボートはホストだけが出せる（#36）', () => {
+    let now = 1_000_000;
+    const hub = new PlazaHub({
+      now: () => now,
+      tickMs: 0,
+      random: () => 0.5,
+      createSession: createGameSession,
+    });
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    send(hub, alice, a, { t: 'room-enter', game: 'fishing' });
+    const room = a.last('room')!.room;
+    expect(room.state).toBe('playing');
+    // 部屋の番号を知らずにひろばから入ると、別の釣り場になる（知らない人の釣り場に混ざらない）。
+    const c = enter(hub, carol);
+    send(hub, carol, c, { t: 'room-enter', game: 'fishing' });
+    expect(c.last('room')!.room.id).not.toBe(room.id);
+    // 誘われて部屋の番号で入ると、遊んでいる最中でも、遊ぶ人として加わる。
+    send(hub, bob, b, { t: 'room-enter', game: 'fishing', room: room.id });
+    expect(b.last('error')).toBeUndefined();
+    const members = b.last('room')!.room.members;
+    expect(members.find((member) => member.id === 'bob')?.role).toBe('player');
+    const state = () => {
+      now += 100;
+      hub.tick();
+      return a.last('game')?.state as {
+        anglers: { id: string }[];
+        boat: { x: number } | null;
+      };
+    };
+    expect(state().anglers.map((angler) => angler.id)).toEqual(['alice', 'bob']);
+    // ボートは、ホスト（部屋を作った人）だけが出せる。
+    send(hub, bob, b, { t: 'game', action: { type: 'boat' } });
+    expect(state().boat).toBeNull();
+    send(hub, alice, a, { t: 'game', action: { type: 'boat' } });
+    expect(state().boat).not.toBeNull();
+    // 1人になったら、岸に戻る。
+    send(hub, bob, b, { t: 'where', where: 'plaza' });
+    expect(state()).toMatchObject({ boat: null, anglers: [{ id: 'alice' }] });
+  });
+
   it('部屋にいない人は招待できない', () => {
     const { hub } = setup();
     const a = enter(hub, alice);

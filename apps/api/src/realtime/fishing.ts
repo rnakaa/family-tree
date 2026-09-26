@@ -26,15 +26,20 @@ export function createFishing(context: SessionContext): GameSession | null {
         pond.setTackle(userId, loaded.tackle);
       })
       .catch(() => undefined);
-  for (const player of context.players) {
+  /** 釣る人が加わった（最初の人・途中から入った人）：宝箱と道具を読む。 */
+  const welcome = (userId: string) => {
     void context.catches
-      ?.treasureLeft(player.id)
+      ?.treasureLeft(userId)
       .then((left) => {
-        if (left) treasure.add(player.id);
+        if (left) treasure.add(userId);
       })
       .catch(() => undefined);
-    void loadTackle(player.id);
-  }
+    void loadTackle(userId);
+  };
+  for (const player of context.players) welcome(player.id);
+  pond.onBoat = (userIds) => {
+    void context.catches?.boat?.(userIds).catch(() => undefined);
+  };
   // 投げるたびに、エサを1つ使う。
   pond.onCast = (userId) => {
     const bait = baits.get(userId);
@@ -59,6 +64,7 @@ export function createFishing(context: SessionContext): GameSession | null {
         length: fish.length,
         weight: fish.weight,
         at: context.now(),
+        helpers: fish.helpers,
       })
       .then((record) => pond.setCatch(userId, record))
       .catch(() => undefined);
@@ -69,6 +75,11 @@ export function createFishing(context: SessionContext): GameSession | null {
   return {
     view: () => pond.view(),
     act: (userId, action) => {
+      // ボートを出す・岸に戻るのは、ホストだけ（#36）。
+      if (action.type === 'boat' || action.type === 'shore') {
+        if (context.host && context.host() !== userId) return false;
+        return action.type === 'boat' ? pond.launchBoat() : pond.returnToShore();
+      }
       if (action.type === 'gear') {
         // 画面で道具を選び直した（選んだ物は、持ち物の場所として保存ずみ）。
         void loadTackle(userId);
@@ -83,7 +94,17 @@ export function createFishing(context: SessionContext): GameSession | null {
     },
     // 魚は、いつも動いている。0.1秒ごとに配る。
     tick: () => pond.tick(),
-    leave: () => undefined,
+    // 途中から入った人・出ていった人（#36）。1人になったら岸に戻る。
+    join: (player) => {
+      if (!pond.addAngler(player.id)) return false;
+      welcome(player.id);
+      return true;
+    },
+    leave: (userId) => {
+      treasure.delete(userId);
+      baits.delete(userId);
+      pond.removeAngler(userId);
+    },
     // 1人で遊ぶ釣り場は、出ていくまで終わらない（もう一回・待合へは使わない）。
     over: () => false,
   };

@@ -1,14 +1,18 @@
 import { avatarColor, catalogItem, fishing } from '@family-tree/plaza';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  Anchor,
   BookOpen,
   Coins,
   Crown,
   Gift,
+  HandHelping,
   Redo,
   RefreshCw,
   RotateCcw,
+  Sailboat,
   Sparkles,
+  UserPlus,
   Wand,
   Zap,
 } from 'lucide-react';
@@ -21,10 +25,11 @@ import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 import { Stick } from '../../controls/Joystick';
 import { detectQuality } from '../../quality';
+import { InvitePanel } from '../../room/InvitePanel';
 import { RarityBadge } from '../../ui/Closet';
 import { catalogName, ItemIcon, textOf } from '../../ui/ItemIcon';
 import type { GameViewProps } from '../registry';
-import { type Camera, cameraFor, drawnLength, drawScene, ROD_TIP, type Scene } from './draw';
+import { type Camera, cameraFor, drawnLength, drawScene, type Scene, seatOf } from './draw';
 import { FishDex } from './FishDex';
 import { FishPortrait } from './FishPortrait';
 import { TackleSheetBody, useCurrentBait } from './TackleSheet';
@@ -105,6 +110,8 @@ interface Controls {
 /** 画面の上でなめらかに動かす物（届いた状態のあいだを埋める）。 */
 interface Motion {
   bait: { x: number; y: number } | null;
+  /** いっしょに釣っている人のエサ（#36）。 */
+  others: Map<string, { x: number; y: number }>;
   fish: Map<number, Scene['fish'][number]>;
   /** 投げたエサが飛んでいるところ。 */
   flight: { x: number; start: number } | null;
@@ -118,8 +125,13 @@ export function FishingGame({ room, state: raw, selfId, send }: GameViewProps) {
   const me = state?.anglers.find((angler) => angler.id === selfId) ?? null;
   const phase: Phase = me?.phase ?? 'ready';
   const gear = state?.gear[selfId] ?? fishing.starterGear;
-  const avatar = room.members.find((member) => member.id === selfId)?.avatar;
-  const color = avatar ? avatarColor(avatar) : '#5b7fb8';
+  // 部屋の人の名前と服の色（いっしょに釣る人のエサに添える）。
+  const people = new Map(
+    room.members.map((member) => [
+      member.id,
+      { name: member.name, color: member.avatar ? avatarColor(member.avatar) : '#5b7fb8' },
+    ]),
+  );
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const gaugeRef = useRef<HTMLSpanElement>(null);
@@ -130,6 +142,7 @@ export function FishingGame({ room, state: raw, selfId, send }: GameViewProps) {
   const [charging, setCharging] = useState(false);
   const [dexOpen, setDexOpen] = useState(false);
   const [tackleOpen, setTackleOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
   const currentBait = useCurrentBait();
   const compact = useCompact();
   const queryClient = useQueryClient();
@@ -144,18 +157,20 @@ export function FishingGame({ room, state: raw, selfId, send }: GameViewProps) {
   }).current;
   const motion = useRef<Motion>({
     bait: null,
+    others: new Map(),
     fish: new Map(),
     flight: null,
     splash: null,
     charge: null,
   }).current;
   // 描く係が毎フレーム読む、いちばん新しい状態。
-  const live = useRef({ state, received: performance.now(), selfId, color, gear });
+  const live = useRef({ state, received: performance.now(), selfId, people, gear });
   const offset = useRef(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 名前と色は、部屋の人が変わったときに
   useEffect(() => {
-    live.current = { state, received: performance.now(), selfId, color, gear };
+    live.current = { state, received: performance.now(), selfId, people, gear };
     if (state) offset.current = state.now - Date.now();
-  }, [state, selfId, color, gear]);
+  }, [state, selfId, room.members, gear]);
 
   // 投げたらエサを1つ使うので、少しあとで持ち物を読み直す（残りの数）。
   useEffect(() => {
@@ -201,16 +216,19 @@ export function FishingGame({ room, state: raw, selfId, send }: GameViewProps) {
     let camera: Camera | null = null;
 
     const sceneAt = (now: number, dt: number): Scene => {
-      const { state: current, received, selfId: self, color: coat, gear: tackle } = live.current;
+      const { state: current, received, selfId: self, people: names, gear: tackle } = live.current;
       const angler = current?.anglers.find((entry) => entry.id === self) ?? null;
-      let bait: Scene['bait'] = null;
+      const boat = current?.boat ?? null;
+      const tip = seatOf(0, boat).tip;
+      let bait: { x: number; y: number } | null = null;
       if (motion.flight) {
         const t = (now - motion.flight.start) / FLIGHT_MS;
         if (t < 1) {
-          const lift = Math.sin(Math.PI * t) * (1 + motion.flight.x * 0.12);
+          const span = Math.abs(motion.flight.x - tip.x);
+          const lift = Math.sin(Math.PI * t) * (0.6 + Math.min(span, 30) * 0.12);
           bait = {
-            x: ROD_TIP.x + (motion.flight.x - ROD_TIP.x) * t,
-            y: ROD_TIP.y * (1 - t) - lift,
+            x: tip.x + (motion.flight.x - tip.x) * t,
+            y: tip.y * (1 - t) - lift,
           };
         } else {
           motion.splash = { x: motion.flight.x, at: now };
@@ -265,19 +283,56 @@ export function FishingGame({ room, state: raw, selfId, send }: GameViewProps) {
         const facing = hooked.vx >= 0 ? 1 : -1;
         bait = { x: hooked.x + facing * drawnLength(hooked.length) * 0.42, y: hooked.y };
       }
+      // いっしょに釣っている人（#36）：エサは、届いた位置をなめらかに追う。
+      const others: Scene['anglers'] = [];
+      for (const entry of current?.anglers ?? []) {
+        if (entry.id === self) continue;
+        let shown = motion.others.get(entry.id) ?? null;
+        if (!entry.bait) motion.others.delete(entry.id);
+        else if (!shown) {
+          shown = { ...entry.bait };
+          motion.others.set(entry.id, shown);
+        } else {
+          shown.x = approach(shown.x, entry.bait.x, 12, dt);
+          shown.y = approach(shown.y, entry.bait.y, 12, dt);
+        }
+        const person = names.get(entry.id);
+        others.push({
+          id: entry.id,
+          color: person?.color ?? '#5b7fb8',
+          name: person?.name ?? '?',
+          self: false,
+          bait: entry.bait ? shown : null,
+          phase: entry.phase,
+          progress: entry.progress,
+          running: entry.running,
+        });
+      }
+      const mine = names.get(self);
       return {
-        bait,
+        anglers: [
+          {
+            id: self,
+            color: mine?.color ?? '#5b7fb8',
+            name: mine?.name ?? '',
+            self: true,
+            bait,
+            phase: angler?.phase ?? 'ready',
+            progress: angler?.progress ?? 0,
+            running: angler?.running ?? false,
+          },
+          ...others,
+        ],
         fish: [...motion.fish.values()],
-        phase: angler?.phase ?? 'ready',
-        progress: angler?.progress ?? 0,
-        running: angler?.running ?? false,
         aim:
-          motion.charge !== null ? fishing.castLanding(tackle, powerAt(now - motion.charge)) : null,
+          motion.charge !== null
+            ? fishing.castTarget(tackle, powerAt(now - motion.charge), boat)
+            : null,
         splash:
           motion.splash && now - motion.splash.at < 900
             ? { x: motion.splash.x, ms: now - motion.splash.at }
             : null,
-        color: coat,
+        boat,
       };
     };
 
@@ -320,6 +375,8 @@ export function FishingGame({ room, state: raw, selfId, send }: GameViewProps) {
   // エサが水の中にないときは動かせないので、止まったことだけ送る（送る数を、サーバーの上限より少なく保つ）。
   const lastMove = useRef({ dx: 0, dy: 0 });
   const clicks = useRef(0);
+  // 手伝う（#36）：大物とひっぱり合っている人と、手伝って巻いた回数。
+  const help = useRef<{ target: string | null; clicks: number }>({ target: null, clicks: 0 });
   useEffect(() => {
     const timer = setInterval(() => {
       const water = inWater.has(phaseRef.current);
@@ -337,6 +394,10 @@ export function FishingGame({ room, state: raw, selfId, send }: GameViewProps) {
       if (clicks.current > 0) {
         sendRef.current({ type: 'reel', count: clicks.current });
         clicks.current = 0;
+      }
+      if (help.current.clicks > 0 && help.current.target) {
+        sendRef.current({ type: 'help', target: help.current.target, count: help.current.clicks });
+        help.current.clicks = 0;
       }
     }, 100);
     return () => clearInterval(timer);
@@ -369,7 +430,7 @@ export function FishingGame({ room, state: raw, selfId, send }: GameViewProps) {
       setCharging(false);
       if (phaseRef.current !== 'ready') return;
       motion.flight = {
-        x: fishing.castLanding(live.current.gear, power),
+        x: fishing.castTarget(live.current.gear, power, live.current.state?.boat ?? null),
         start: performance.now(),
       };
       sendRef.current({ type: 'cast', power: Math.round(power * 1000) / 1000 });
@@ -432,6 +493,45 @@ export function FishingGame({ room, state: raw, selfId, send }: GameViewProps) {
     ? Math.max(0, Math.ceil((me.fightEndsAt - serverNow) / 1000))
     : 0;
   const again = () => send({ type: 'again' });
+  // いっしょに釣る（#36）。
+  const isHost = room.host === selfId;
+  const crew = state?.anglers.length ?? 1;
+  const boat = state?.boat ?? null;
+  const hostName = people.get(room.host)?.name ?? '';
+  const helpTarget =
+    phase === 'fight'
+      ? undefined
+      : state?.anglers.find(
+          (angler) => angler.id !== selfId && angler.phase === 'fight' && angler.big,
+        );
+  help.current.target = helpTarget?.id ?? null;
+  const helpLeft = helpTarget?.fightEndsAt
+    ? Math.max(0, Math.ceil((helpTarget.fightEndsAt - serverNow) / 1000))
+    : 0;
+  // 手伝った人が釣り上げたら、しばらく知らせる。
+  const [helped, setHelped] = useState<{ name: string; fish: string } | null>(null);
+  const seenCatches = useRef(new Set<string>());
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 釣れたものが変わったときだけ
+  useEffect(() => {
+    for (const angler of state?.anglers ?? []) {
+      const fishCatch = angler.catch;
+      if (angler.id === selfId || angler.phase !== 'caught' || !fishCatch) continue;
+      const key = `${angler.id}:${angler.phaseAt}`;
+      if (seenCatches.current.has(key)) continue;
+      seenCatches.current.add(key);
+      if (!fishCatch.helpers.includes(selfId)) continue;
+      const species = fishing.fishSpeciesById(fishCatch.species);
+      setHelped({
+        name: people.get(angler.id)?.name ?? '',
+        fish: species ? textOf(species.name) : fishCatch.species,
+      });
+    }
+  }, [state?.anglers.map((angler) => `${angler.id}:${angler.phase}:${angler.phaseAt}`).join()]);
+  useEffect(() => {
+    if (!helped) return;
+    const timer = setTimeout(() => setHelped(null), 5000);
+    return () => clearTimeout(timer);
+  }, [helped]);
   // かかっているのが魚でない（海の底の物に引っかかった）か。
   const hookedId = state?.fish.find((fish) => fish.mode === 'hooked')?.species;
   const hookedSpecies = hookedId ? fishing.fishSpeciesById(hookedId) : undefined;
@@ -473,6 +573,14 @@ export function FishingGame({ room, state: raw, selfId, send }: GameViewProps) {
               </p>
             )}
             {phase === 'fight' && <FightMeter progress={me.progress} secondsLeft={fightLeft} />}
+            {helpTarget && (
+              <FightMeter
+                progress={helpTarget.progress}
+                secondsLeft={helpLeft}
+                label={m.fishing_help_hint({ name: people.get(helpTarget.id)?.name ?? '' })}
+                testId="fishing-help-meter"
+              />
+            )}
             {phase !== 'caught' && phase !== 'escaped' && (
               <p
                 aria-live="polite"
@@ -490,7 +598,93 @@ export function FishingGame({ room, state: raw, selfId, send }: GameViewProps) {
                 {hint}
               </p>
             )}
+            {/* ボート（#36）：2人以上なら、ホストが沖へ出せる。 */}
+            {phase === 'ready' && (
+              <div
+                className="flex flex-wrap items-center justify-center gap-2"
+                data-testid="fishing-crew"
+                data-boat={boat ? 'true' : 'false'}
+                data-crew={crew}
+              >
+                {boat && (
+                  <span className="glass flex items-center gap-1 rounded-full px-3 py-1 text-xs text-ink">
+                    <Anchor className="size-3.5" aria-hidden />
+                    {m.fishing_on_boat()}
+                  </span>
+                )}
+                {isHost && !boat && crew >= fishing.FISHING.boatCrew && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    className="pointer-events-auto"
+                    data-testid="fishing-boat"
+                    onClick={() => send({ type: 'boat' })}
+                  >
+                    <Sailboat className="size-4" aria-hidden />
+                    {m.fishing_boat()}
+                  </Button>
+                )}
+                {isHost && boat && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="pointer-events-auto"
+                    data-testid="fishing-shore"
+                    onClick={() => send({ type: 'shore' })}
+                  >
+                    {m.fishing_shore()}
+                  </Button>
+                )}
+                {!isHost && !boat && crew >= fishing.FISHING.boatCrew && (
+                  <span className="rounded-full bg-black/40 px-3 py-1 text-xs text-white">
+                    {m.fishing_boat_host({ host: hostName })}
+                  </span>
+                )}
+                {crew < fishing.FISHING.boatCrew && (
+                  <>
+                    <span className="rounded-full bg-black/40 px-3 py-1 text-xs text-white">
+                      {m.fishing_boat_alone()}
+                    </span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="pointer-events-auto"
+                      data-testid="fishing-invite-button"
+                      onClick={() => setInviteOpen(true)}
+                    >
+                      <UserPlus className="size-4" aria-hidden />
+                      {m.fishing_invite()}
+                    </Button>
+                  </>
+                )}
+              </div>
+            )}
+            {helped && (
+              <p
+                role="status"
+                data-testid="fishing-helped"
+                className="glass flex animate-rise-in items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium text-ink"
+              >
+                <HandHelping className="size-4 text-accent" aria-hidden />
+                {m.fishing_helped({ name: helped.name, fish: helped.fish })}
+              </p>
+            )}
           </div>
+          <Sheet
+            open={inviteOpen}
+            onOpenChange={setInviteOpen}
+            title={m.fishing_invite()}
+            compact={compact}
+          >
+            <div className="p-5 pt-6" data-testid="fishing-invite">
+              <div className="mb-3 flex items-center justify-end">
+                <Button variant="quiet" size="sm" onClick={() => setInviteOpen(false)}>
+                  {m.tackle_close()}
+                </Button>
+              </div>
+              <InvitePanel room={room} />
+            </div>
+          </Sheet>
 
           {/* 右上：釣り道具と図鑑 */}
           <div className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 flex gap-2 md:top-[5.25rem]">
@@ -610,6 +804,17 @@ export function FishingGame({ room, state: raw, selfId, send }: GameViewProps) {
                 onPress={() => actions.press()}
               />
             )}
+            {helpTarget && (
+              <ActionButton
+                testId="fishing-help"
+                label={m.fishing_help()}
+                icon={<HandHelping className="size-6" aria-hidden />}
+                tone="reel"
+                onPress={() => {
+                  help.current.clicks += 1;
+                }}
+              />
+            )}
             {phase === 'fight' && (
               <ActionButton
                 testId="fishing-reel"
@@ -622,7 +827,13 @@ export function FishingGame({ room, state: raw, selfId, send }: GameViewProps) {
           </div>
 
           {phase === 'caught' && me.catch && (
-            <CatchCard key={me.phaseAt} fishCatch={me.catch} send={send} onAgain={again} />
+            <CatchCard
+              key={me.phaseAt}
+              fishCatch={me.catch}
+              helperNames={me.catch.helpers.map((id) => people.get(id)?.name ?? '?')}
+              send={send}
+              onAgain={again}
+            />
           )}
           {phase === 'escaped' && (
             <div className="pointer-events-none absolute inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-20 flex justify-center px-4 md:bottom-8">
@@ -681,12 +892,22 @@ function ActionButton({
   );
 }
 
-/** ひっぱり合い：どこまで巻けたかと、残りの時間。 */
-function FightMeter({ progress, secondsLeft }: { progress: number; secondsLeft: number }) {
+/** ひっぱり合い：どこまで巻けたかと、残りの時間（手伝うときは、手伝う相手のぶん）。 */
+function FightMeter({
+  progress,
+  secondsLeft,
+  label,
+  testId = 'fishing-fight',
+}: {
+  progress: number;
+  secondsLeft: number;
+  label?: string;
+  testId?: string;
+}) {
   return (
-    <div className="glass w-full max-w-sm rounded-[18px] px-4 py-2.5" data-testid="fishing-fight">
-      <div className="flex justify-between text-xs text-muted">
-        <span>{m.fishing_reeling()}</span>
+    <div className="glass w-full max-w-sm rounded-[18px] px-4 py-2.5" data-testid={testId}>
+      <div className="flex justify-between gap-2 text-xs text-muted">
+        <span>{label ?? m.fishing_reeling()}</span>
         <span className="tabular-nums">{m.fishing_time_left({ seconds: secondsLeft })}</span>
       </div>
       <div
@@ -720,10 +941,13 @@ function weightText(grams: number): string {
  */
 function CatchCard({
   fishCatch,
+  helperNames,
   send,
   onAgain,
 }: {
   fishCatch: fishing.FishCatch;
+  /** 巻くのを手伝ってくれた人の名前（#36）。 */
+  helperNames: string[];
   send: (action: Record<string, unknown>) => void;
   onAgain: () => void;
 }) {
@@ -793,6 +1017,17 @@ function CatchCard({
             ) : (
               <span className="text-xs text-muted">{m.reward_capped()}</span>
             )}
+          </p>
+        )}
+        {helperNames.length > 0 && (
+          <p
+            className="mt-2 flex items-center justify-center gap-1 text-sm text-muted"
+            data-testid="fishing-helpers"
+          >
+            <HandHelping className="size-4 text-accent" aria-hidden />
+            {m.fishing_helpers({
+              names: new Intl.ListFormat(getLocale(), { style: 'short' }).format(helperNames),
+            })}
           </p>
         )}
         {fishCatch.kind === 'junk' && (

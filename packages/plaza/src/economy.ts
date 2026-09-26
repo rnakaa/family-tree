@@ -47,10 +47,13 @@ export const fishingRewards = {
   firstCatch: { common: 10, uncommon: 25, rare: 60, epic: 150, legendary: 400 },
   dailyTarget: 30,
   treasure: { min: 50, max: 200, perDay: 1 },
+  /** 大物を釣り上げるのを手伝った人へのおまけ（#36）。 */
+  helpBonus: 10,
 } as const satisfies {
   firstCatch: Record<FishRarity, number>;
   dailyTarget: number;
   treasure: { min: number; max: number; perDay: number };
+  helpBonus: number;
 };
 
 /** 対決（#41）：申し込みを受けた側に、少しだけおまけ。報酬そのものは対局と同じ。 */

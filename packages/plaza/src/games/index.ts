@@ -21,6 +21,11 @@ export interface GameEntry {
   lead: string;
   /** 遊ぶ人数。max が1なら、1人で遊ぶゲーム（待合を飛ばして、すぐ始まる）。 */
   players: { min: number; max: number };
+  /**
+   * 途中から入れる（#36）。部屋を作った人が入るとすぐ始まり、誘われた人は、遊んでいる最中にも
+   * 遊ぶ人として入れる（出ていっても負けにはならない）。
+   */
+  dropIn?: boolean;
   /** 見ているだけの人を、何人まで入れるか。 */
   spectators: number;
   /** 部屋の床の見た目（board：盤、trolley：線路、plain：何もない床）。 */
@@ -67,14 +72,15 @@ export const gameTable = [
     stage: 'plain',
   },
   {
-    // 灯台のそばの釣り場（#33）。1人で遊ぶ（2人でボートに乗るのは #36）。
+    // 灯台のそばの釣り場（#33）。1人でも遊べ、誘った家族はあとから入れる。2人以上ならボートで沖へ（#36）。
     id: 'fishing',
     portal: { x: 26, z: 6 },
     name: 'game_fishing',
     lead: 'portal_lead_fishing',
-    players: { min: 1, max: 1 },
+    players: { min: 1, max: 4 },
     spectators: 0,
     stage: 'plain',
+    dropIn: true,
   },
 ] as const satisfies readonly GameEntry[];
 
@@ -92,6 +98,8 @@ export interface GameRule {
   maxPlayers: number;
   /** 見ているだけの人を何人まで入れるか。 */
   spectators: number;
+  /** 途中から入れる（部屋を作った人が入るとすぐ始まる、#36）。 */
+  dropIn?: boolean;
 }
 
 /** 遊べるゲームだけ（表から作る。テストでは、ほかの表でも作れる）。 */
@@ -108,6 +116,7 @@ export function rulesOf(table: readonly GameEntry[]): Record<string, GameRule> {
         minPlayers: entry.players.min,
         maxPlayers: entry.players.max,
         spectators: entry.spectators,
+        ...(entry.dropIn ? { dropIn: true } : {}),
       },
     ]),
   );
@@ -133,4 +142,9 @@ export function isGameId(value: string): value is GameId {
 /** 1人で遊ぶゲーム（待合を飛ばして、入ったらすぐ始まる）。 */
 export function soloGame(rule: GameRule): boolean {
   return rule.maxPlayers === 1;
+}
+
+/** 部屋を作った人が入ったら、待合を飛ばして、すぐ始まるゲーム（1人のゲームと、途中から入れるゲーム）。 */
+export function startsAtOnce(rule: GameRule): boolean {
+  return soloGame(rule) || rule.dropIn === true;
 }

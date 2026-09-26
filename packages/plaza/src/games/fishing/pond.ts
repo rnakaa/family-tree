@@ -57,6 +57,16 @@ export const FISHING = {
   runMs: 900,
   /** 走っているあいだの、引く力の倍率。 */
   runPull: 3,
+  /** ボートを出せる人数（#36）。 */
+  boatCrew: 2,
+  /** ボートの場所（沖。岸からの距離 m）。 */
+  boatX: 90,
+  /** ボートからは、ボートのまわりにエサを垂らす（前後 m）。 */
+  boatDrop: 4,
+  /** ボートから、エサを動かせる範囲（前後 m）。 */
+  boatRange: 14,
+  /** 大物（まわりの人が手伝える）：エピック以上か、これより大きい魚（cm）。 */
+  bigFishCm: 80,
 } as const;
 
 /** 道具の強さ（#35：竿・糸・おもり・リールで変わる）。 */
@@ -106,6 +116,25 @@ const starterTackle: Tackle = { gear: starterGear, ...freeBait };
 /** 投げた力（0〜1）から、エサが落ちる場所（岸からの距離 m）。画面の「落ちる場所」のしるしにも使う。 */
 export function castLanding(gear: FishingGear, power: number): number {
   return FISHING.reelInX + 0.4 + clamp(power, 0, 1) * (gear.castDistance - 1);
+}
+
+/** ボート（#36）。沖に浮かび、みんなで乗る。 */
+export interface Boat {
+  x: number;
+  /** 出した時刻（サーバーの時計）。 */
+  since: number;
+}
+
+/** ねらう場所：岸からは竿で投げ、ボートからはボートのまわりに垂らす。 */
+export function castTarget(gear: FishingGear, power: number, boat: Boat | null): number {
+  if (boat) return boat.x + (clamp(power, 0, 1) - 0.5) * 2 * FISHING.boatDrop;
+  return castLanding(gear, power);
+}
+
+/** 大物（まわりの人が手伝える）か。 */
+export function isBigFish(species: FishSpecies, length: number): boolean {
+  if (kindOf(species) !== 'fish') return false;
+  return species.rarity === 'epic' || species.rarity === 'legendary' || length >= FISHING.bigFishCm;
 }
 
 /** 1回巻いたときに進む量。道具が強いほど多く、魚が大きいほど（種類をまたいで、長さで）少ない。 */
@@ -200,6 +229,8 @@ export interface FishCatch {
   record: boolean;
   /** 宝箱の中身（宝箱のときだけ。その日の数を過ぎていたら空っぽで null）。 */
   prize: ChestPrize | null;
+  /** 巻くのを手伝ってくれた人（#36）。 */
+  helpers: string[];
 }
 
 /** サーバーが記録したあとで、釣果に足すもの。 */
@@ -227,6 +258,10 @@ export interface Angler {
   fightEndsAt: number | null;
   /** 魚が急に走って、強く引いている。 */
   running: boolean;
+  /** かかっているのが大物（まわりの人が手伝える、#36）。 */
+  big: boolean;
+  /** いまのひっぱり合いを手伝っている人。 */
+  helpers: string[];
   /** かかっている（食いついている）魚。 */
   fish: number | null;
   catch: FishCatch | null;
@@ -253,6 +288,8 @@ export interface FishingState {
   anglers: Angler[];
   fish: Fish[];
   gear: Record<string, FishingGear>;
+  /** ボートで沖に出ているとき（#36）。 */
+  boat: Boat | null;
 }
 
 interface Input {
@@ -286,6 +323,7 @@ export class FishingPond {
   /** ひっぱり合い（人ごと）。 */
   private readonly fights = new Map<string, Fight>();
   private fish: Fish[] = [];
+  private boat: Boat | null = null;
   private nextFishId = 1;
   private nextSchool = 1;
   private readonly gear: Record<string, FishingGear>;
@@ -302,6 +340,8 @@ export class FishingPond {
   onDecide: ((userId: string, catchId: string, keep: boolean) => void) | null = null;
   /** 投げた（エサを1つ使う）。 */
   onCast: ((userId: string) => void) | null = null;
+  /** ボートで沖に出た（乗った人、#36）。 */
+  onBoat: ((userIds: string[]) => void) | null = null;
 
   constructor(options: {
     players: string[];
@@ -317,24 +357,82 @@ export class FishingPond {
     this.treasure = options.treasure ?? null;
     this.lastTick = this.now();
     this.gear = {};
-    for (const id of options.players) {
-      const tackle = { ...starterTackle, ...options.tackle?.(id) };
-      this.gear[id] = tackle.gear;
-      if (tackle.season) this.seasons.set(id, tackle.season);
-      this.anglers.set(id, {
-        id,
-        phase: 'ready',
-        bait: null,
-        baitType: tackle.bait,
-        lure: tackle.lure,
-        phaseAt: this.now(),
-        progress: 0,
-        fightEndsAt: null,
-        running: false,
-        fish: null,
-        catch: null,
-      });
+    for (const id of options.players) this.addAngler(id, options.tackle?.(id));
+  }
+
+  /** 釣る人を加える（途中から入った人、#36）。もういれば false。 */
+  addAngler(id: string, tackle?: Partial<Tackle>): boolean {
+    if (this.anglers.has(id)) return false;
+    const chosen = { ...starterTackle, ...tackle };
+    this.gear[id] = chosen.gear;
+    if (chosen.season) this.seasons.set(id, chosen.season);
+    this.anglers.set(id, {
+      id,
+      phase: 'ready',
+      bait: null,
+      baitType: chosen.bait,
+      lure: chosen.lure,
+      phaseAt: this.now(),
+      progress: 0,
+      fightEndsAt: null,
+      running: false,
+      big: false,
+      helpers: [],
+      fish: null,
+      catch: null,
+    });
+    this.dirty = true;
+    return true;
+  }
+
+  /** 釣る人が出ていった。ボートに1人しか残らなければ、岸に戻る。 */
+  removeAngler(id: string): boolean {
+    const angler = this.anglers.get(id);
+    if (!angler) return false;
+    const fish = this.fish.find((entry) => entry.id === angler.fish);
+    if (fish) fish.mode = this.swims(fish) ? 'flee' : 'roam';
+    this.anglers.delete(id);
+    this.inputs.delete(id);
+    this.fights.delete(id);
+    delete this.gear[id];
+    this.seasons.delete(id);
+    for (const other of this.anglers.values()) {
+      other.helpers = other.helpers.filter((helper) => helper !== id);
     }
+    if (this.boat && this.anglers.size < FISHING.boatCrew) this.returnToShore();
+    this.dirty = true;
+    return true;
+  }
+
+  /** 全員でボートに乗り、沖へ出る（2人以上のとき）。みんな、投げる前にもどる。 */
+  launchBoat(): boolean {
+    if (this.boat || this.anglers.size < FISHING.boatCrew) return false;
+    this.boat = { x: FISHING.boatX, since: this.now() };
+    this.resetAll();
+    this.onBoat?.([...this.anglers.keys()]);
+    return true;
+  }
+
+  /** 岸に戻る。 */
+  returnToShore(): boolean {
+    if (!this.boat) return false;
+    this.boat = null;
+    this.resetAll();
+    return true;
+  }
+
+  /** 場所を変えたとき：ひっぱり合いは終わり、魚は散り、みんな投げる前にもどる。 */
+  private resetAll(): void {
+    this.fish = [];
+    this.nibbles.clear();
+    for (const angler of this.anglers.values()) {
+      this.endFight(angler);
+      angler.bait = null;
+      angler.catch = null;
+      angler.progress = 0;
+      this.setPhase(angler, 'ready');
+    }
+    this.dirty = true;
   }
 
   view(): FishingState {
@@ -348,6 +446,7 @@ export class FishingPond {
       })),
       fish: this.fish.map((fish) => ({ ...fish })),
       gear: this.gear,
+      boat: this.boat ? { ...this.boat } : null,
     };
   }
 
@@ -365,9 +464,10 @@ export class FishingPond {
     this.dirty = true;
   }
 
-  /** いちばん遠くまで投げられる人の距離（魚が出る範囲）。 */
+  /** 魚が出る範囲（いちばん遠くまで投げられる人の距離。ボートなら、そのまわり）。 */
   private get reach(): number {
-    return Math.max(...Object.values(this.gear).map((gear) => gear.castDistance));
+    if (this.boat) return this.boat.x + FISHING.boatRange;
+    return Math.max(1, ...Object.values(this.gear).map((gear) => gear.castDistance));
   }
 
   private setPhase(angler: Angler, phase: FishingPhase): void {
@@ -384,10 +484,13 @@ export class FishingPond {
     switch (action.type) {
       case 'cast': {
         if (angler.phase !== 'ready') return false;
-        // ねらった所から、竿のぶれのぶんだけ前後する。
-        const aim = castLanding(gear, clamp(action.power, 0, 1));
-        const x = aim * (1 + (this.random() - 0.5) * 2 * gear.scatter);
-        angler.bait = { x: clamp(x, FISHING.reelInX + 0.4, gear.castDistance), y: 0 };
+        // 岸からは、ねらった所から竿のぶれのぶんだけ前後する。ボートからは、まわりに垂らす。
+        const aim = castTarget(gear, clamp(action.power, 0, 1), this.boat);
+        const x = this.boat ? aim : aim * (1 + (this.random() - 0.5) * 2 * gear.scatter);
+        angler.bait = {
+          x: this.boat ? x : clamp(x, FISHING.reelInX + 0.4, gear.castDistance),
+          y: 0,
+        };
         angler.catch = null;
         angler.progress = 0;
         angler.fish = null;
@@ -434,6 +537,29 @@ export class FishingPond {
         this.dirty = true;
         return true;
       }
+      case 'help': {
+        // 大物とひっぱり合っている人を、巻くのを手伝う（#36）。手伝う人のリールの強さで巻ける。
+        const target = typeof action.target === 'string' ? this.anglers.get(action.target) : null;
+        if (!target || target.id === userId || target.phase !== 'fight' || !target.big) {
+          return false;
+        }
+        if (angler.phase === 'fight') return false;
+        const fish = this.fish.find((entry) => entry.id === target.fish);
+        const species = fish ? fishSpeciesById(fish.species) : undefined;
+        const fight = this.fights.get(target.id);
+        if (!fish || !species || !fight) return false;
+        const accepted = this.acceptClicks(userId, Math.floor(clamp(action.count, 0, 100)));
+        if (accepted === 0) return false;
+        fight.progress = Math.min(
+          1,
+          fight.progress + accepted * reelGain(gear, species, fish.length),
+        );
+        target.progress = fight.progress;
+        if (!target.helpers.includes(userId)) target.helpers.push(userId);
+        if (fight.progress >= 1) this.land(target, fish, species);
+        this.dirty = true;
+        return true;
+      }
       case 'decide': {
         const fishCatch = angler.catch;
         if (angler.phase !== 'caught' || !fishCatch?.id || fishCatch.kept !== null) return false;
@@ -472,6 +598,9 @@ export class FishingPond {
   private hookOn(angler: Angler, fish: Fish): void {
     fish.mode = 'hooked';
     angler.fish = fish.id;
+    const species = fishSpeciesById(fish.species);
+    angler.big = !!species && isBigFish(species, fish.length);
+    angler.helpers = [];
     angler.progress = FISHING.fightStart;
     angler.running = false;
     angler.fightEndsAt = this.now() + fightLimit(fish.length);
@@ -485,6 +614,8 @@ export class FishingPond {
     angler.fish = null;
     angler.running = false;
     angler.fightEndsAt = null;
+    angler.big = false;
+    angler.helpers = [];
   }
 
   /** 釣れた（記録はサーバーの係に任せる）。 */
@@ -501,6 +632,7 @@ export class FishingPond {
       kept: null,
       record: false,
       prize: null,
+      helpers: [...angler.helpers],
     };
     this.fish = this.fish.filter((entry) => entry.id !== fish.id);
     this.endFight(angler);
@@ -604,7 +736,11 @@ export class FishingPond {
     if (input.dy < 0) vy = input.dy * gear.reelSpeed;
     else if (input.dy > 0) vy = gear.sinkSpeed + input.dy * gear.reelSpeed;
     const before = { ...bait };
-    bait.x = clamp(bait.x + input.dx * gear.reelSpeed * dt, 0, gear.castDistance);
+    // 岸からは竿のとどく所まで、ボートからは、ボートのまわりだけ動かせる。
+    const [left, right] = this.boat
+      ? [this.boat.x - FISHING.boatRange, this.boat.x + FISHING.boatRange]
+      : [0, gear.castDistance];
+    bait.x = clamp(bait.x + input.dx * gear.reelSpeed * dt, left, right);
     bait.y = clamp(bait.y + vy * dt, 0, Math.max(0.3, floor));
     if (bait.x !== before.x || bait.y !== before.y) this.dirty = true;
     if (
@@ -628,8 +764,9 @@ export class FishingPond {
         return;
       }
     }
-    // 岸まで巻いて水面に出したら、投げ直せる。
-    if (bait.x <= FISHING.reelInX && bait.y <= 0.2 && angler.phase === 'search') {
+    // 岸（ボート）まで巻いて水面に出したら、投げ直せる。
+    const home = this.boat ? Math.abs(bait.x - this.boat.x) <= 1.2 : bait.x <= FISHING.reelInX;
+    if (home && bait.y <= 0.2 && angler.phase === 'search') {
       angler.bait = null;
       this.setPhase(angler, 'ready');
     }

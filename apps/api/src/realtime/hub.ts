@@ -25,8 +25,8 @@ import {
   round2,
   type ServerMessage,
   sanitizeBubble,
-  soloGame,
   spawnPoint,
+  startsAtOnce,
   TICK_MS,
 } from '@family-tree/plaza';
 import { parseClientMessage } from '@family-tree/plaza/server';
@@ -582,18 +582,22 @@ export class PlazaHub {
       this.tracker?.invited(member.info.id);
     }
     room.members.push(member.info.id);
+    const rule = this.ruleOf(game);
+    const seat = this.playerCount(room) < rule.maxPlayers;
+    // 途中から入れるゲーム（#36）は、遊んでいる最中でも、遊ぶ人として加わる。
+    const dropIn = room.state === 'playing' && rule.dropIn === true && seat;
     room.roles.set(
       member.info.id,
-      room.state === 'lobby' && this.playerCount(room) < this.ruleOf(game).maxPlayers
-        ? 'player'
-        : 'spectator',
+      (room.state === 'lobby' && seat) || dropIn ? 'player' : 'spectator',
     );
+    if (dropIn) room.session?.join?.({ id: member.info.id, name: member.info.name });
     member.where = { kind: 'room', roomId: room.id };
     this.broadcastRoom(room);
-    this.sendGame(room, member.peer);
+    if (dropIn) this.broadcastGame(room);
+    else this.sendGame(room, member.peer);
     this.onlineDirty = true;
-    // 1人で遊ぶゲームは、待合を飛ばして、すぐ始める（#32）。
-    if (room.state === 'lobby' && soloGame(this.ruleOf(game)) && room.host === member.info.id) {
+    // 1人で遊ぶゲームと途中から入れるゲームは、待合を飛ばして、すぐ始める（#32・#36）。
+    if (room.state === 'lobby' && startsAtOnce(rule) && room.host === member.info.id) {
       this.startGame(member);
     }
   }
@@ -606,7 +610,8 @@ export class PlazaHub {
   private joinError(room: Room): RoomError | null {
     const rule = this.ruleOf(room.game);
     if (room.members.length >= rule.maxPlayers + rule.spectators) return 'room-full';
-    if (room.state === 'playing' && this.ruleOf(room.game).spectators === 0) return 'room-busy';
+    const dropIn = rule.dropIn === true && this.playerCount(room) < rule.maxPlayers;
+    if (room.state === 'playing' && rule.spectators === 0 && !dropIn) return 'room-busy';
     return null;
   }
 
@@ -660,6 +665,7 @@ export class PlazaHub {
       now: this.now,
       random: this.sessionRandom?.() ?? this.random,
       locale: this.members.get(room.host)?.locale,
+      host: () => room.host,
       reward: this.reward,
       catches: this.catches,
       tackle: this.tackle,

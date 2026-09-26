@@ -767,7 +767,6 @@ export const achievements: Achievement[] = [
       'Вытащить крупную рыбу вдвоём',
     ),
     steps: [step('silver', 1)],
-    soon: 36,
   },
   {
     id: 'offshore',
@@ -778,7 +777,6 @@ export const achievements: Achievement[] = [
     name: t('沖へ', 'Out to sea', 'В открытое море'),
     description: t('ボートで沖に出る', 'Go out to sea on a boat', 'Выйти в море на лодке'),
     steps: [step('bronze', 1)],
-    soon: 36,
   },
   {
     id: 'aquarium',

@@ -957,8 +957,8 @@
   "notice_more": "ほかに{count}件のお知らせがあります",
   "notice_open_gift": "開けに行く",
   "game_fishing": "釣り場",
-  "portal_lead_fishing": "灯台のそばで釣りをします。1人でも遊べます。",
-  "room_lead_fishing": "1人で釣りをします。エサを動かして、魚をさそおう。",
+  "portal_lead_fishing": "灯台のそばで釣りをします。1人でも、家族といっしょでも。",
+  "room_lead_fishing": "1人でも遊べます。家族を誘うと、あとから入れます。2人以上なら、ボートで沖へ出られます。",
   "fishing_hint_ready": "長押しで力をためて、はなすと投げます",
   "fishing_hint_sinking": "エサが沈んでいきます…",
   "fishing_hint_search": "エサを動かして、魚をさそおう",
@@ -1047,5 +1047,15 @@
   "tackle_bait_count": "あと{count}個",
   "tackle_store_hint": "もっといい道具やエサは、お店の「釣り道具」「エサ」にあります",
   "tackle_error": "選べませんでした",
-  "tackle_close": "閉じる"
+  "tackle_close": "閉じる",
+  "fishing_boat": "ボートを出す",
+  "fishing_shore": "岸に戻る",
+  "fishing_boat_host": "{host}がボートを出せます",
+  "fishing_boat_alone": "家族を誘うと、ボートで沖へ出られます",
+  "fishing_on_boat": "ボートで沖にいます",
+  "fishing_help": "手伝う",
+  "fishing_help_hint": "{name}が大物とひっぱり合っています！手伝おう",
+  "fishing_helpers": "{names}が手伝ってくれました",
+  "fishing_helped": "{name}が{fish}を釣り上げるのを手伝った！",
+  "fishing_invite": "誘う"
 }

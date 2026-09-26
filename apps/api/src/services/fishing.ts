@@ -31,6 +31,8 @@ export interface CatchClaim {
   weight: number;
   /** 釣った時刻（サーバーの時計）。 */
   at: number;
+  /** 巻くのを手伝ってくれた人（#36）。 */
+  helpers?: string[];
 }
 
 export interface CatchRecord {
@@ -107,7 +109,43 @@ export async function recordCatch(db: Database, claim: CatchClaim): Promise<Catc
     coins = change.delta;
   }
   await quietly(recordCatchStats(db, claim).then(() => syncCollection(db, claim.userId)));
+  if (claim.kind === 'fish' && claim.helpers?.length) {
+    await rewardHelpers(db, row!.id, claim);
+  }
   return { id: row!.id, first, coins, record, prize };
+}
+
+/**
+ * 大物を釣り上げるのを手伝った人（#36）：少しのコイン（ゲームの1日の上限に数える）と、
+ * 「力を合わせて」の実績。針にかけた人も「力を合わせて」に数える。
+ */
+async function rewardHelpers(db: Database, catchId: string, claim: CatchClaim): Promise<void> {
+  const helpers = [...new Set(claim.helpers)].filter((id) => id !== claim.userId);
+  if (helpers.length === 0) return;
+  for (const helperId of helpers) {
+    await grantCoins(db, helperId, fishingRewards.helpBonus, 'fishing', {
+      key: `fishing:help:${catchId}:${helperId}`,
+      ref: claim.species,
+      capGroup: 'game',
+      now: new Date(claim.at),
+    });
+  }
+  await quietly(
+    Promise.all(
+      [claim.userId, ...helpers].map((userId) =>
+        recordStats(db, userId, [{ key: 'coop_fish', add: 1 }]),
+      ),
+    ).then(() => undefined),
+  );
+}
+
+/** ボートで沖に出た（#36）。乗った人みんなの「沖へ」の実績に数える。 */
+export async function recordBoat(db: Database, userIds: string[]): Promise<void> {
+  await quietly(
+    Promise.all(userIds.map((userId) => recordStats(db, userId, [{ key: 'boat', add: 1 }]))).then(
+      () => undefined,
+    ),
+  );
 }
 
 /** 今日（日本時間）まだ宝箱を開けられるか。 */

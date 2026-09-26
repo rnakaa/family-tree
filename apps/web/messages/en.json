@@ -957,8 +957,8 @@
   "notice_more": "…and {count} more notifications",
   "notice_open_gift": "Go open it",
   "game_fishing": "Fishing spot",
-  "portal_lead_fishing": "Go fishing by the lighthouse. You can play on your own.",
-  "room_lead_fishing": "Fish on your own. Move the bait to lure the fish.",
+  "portal_lead_fishing": "Go fishing by the lighthouse — on your own or with family.",
+  "room_lead_fishing": "Fish on your own, or invite family to join anytime. With two or more, you can take a boat out to sea.",
   "fishing_hint_ready": "Hold to build up power, release to cast",
   "fishing_hint_sinking": "The bait is sinking…",
   "fishing_hint_search": "Move the bait to lure a fish",
@@ -1047,5 +1047,15 @@
   "tackle_bait_count": "{count} left",
   "tackle_store_hint": "Better tackle and bait are in the store under “Tackle” and “Bait”",
   "tackle_error": "Couldn’t change it",
-  "tackle_close": "Close"
+  "tackle_close": "Close",
+  "fishing_boat": "Take the boat out",
+  "fishing_shore": "Back to shore",
+  "fishing_boat_host": "{host} can take the boat out",
+  "fishing_boat_alone": "Invite family to take a boat out to sea",
+  "fishing_on_boat": "Out at sea on the boat",
+  "fishing_help": "Help",
+  "fishing_help_hint": "{name} is fighting a big one! Help reel it in",
+  "fishing_helpers": "{names} helped you reel it in",
+  "fishing_helped": "You helped {name} land a {fish}!",
+  "fishing_invite": "Invite"
 }

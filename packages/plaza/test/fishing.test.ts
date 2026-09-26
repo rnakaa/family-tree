@@ -541,3 +541,125 @@ describe('釣り道具とエサ（#35）', () => {
     }
   });
 });
+
+describe('みんなで沖へ（#36）', () => {
+  /** 2人（a と b）の池。道具は2人とも同じ。 */
+  function crew(gear: FishingGear = starterGear, seed = 36) {
+    let now = 1_000_000;
+    const game = new FishingPond({
+      players: ['a'],
+      now: () => now,
+      random: seededRandom(seed),
+      tackle: () => ({ gear }),
+    });
+    const caught: { user: string; helpers: string[] }[] = [];
+    game.onCatch = (user, fish) => caught.push({ user, helpers: fish.helpers });
+    return {
+      game,
+      caught,
+      advance(ms: number) {
+        for (let left = ms; left > 0; left -= 100) {
+          now += Math.min(100, left);
+          game.tick();
+        }
+      },
+      angler: (id: string) => game.view().anglers.find((entry) => entry.id === id)!,
+    };
+  }
+
+  it('あとから入った人も釣る人になり、1人のときはボートを出せない', () => {
+    const run = crew();
+    expect(run.game.launchBoat()).toBe(false);
+    expect(run.game.addAngler('b', { gear: starterGear })).toBe(true);
+    expect(run.game.addAngler('b')).toBe(false);
+    expect(run.game.view().anglers.map((angler) => angler.id)).toEqual(['a', 'b']);
+    expect(run.game.launchBoat()).toBe(true);
+    const boat = run.game.view().boat!;
+    expect(distanceZoneOf(boat.x)).toBe('offshore');
+  });
+
+  it('ボートからは、岸からとどかない沖にエサを垂らせる。1人になったら岸に戻る', () => {
+    const run = crew();
+    run.game.addAngler('b');
+    run.game.launchBoat();
+    const boat = run.game.view().boat!;
+    run.game.act('a', { type: 'cast', power: 1 });
+    const bait = run.angler('a').bait!;
+    expect(bait.x).toBeCloseTo(boat.x + FISHING.boatDrop, 5);
+    expect(distanceZoneOf(bait.x)).toBe('offshore');
+    // ボートのまわりより遠くへは動かせない。
+    run.game.act('a', { type: 'move', dx: 1, dy: 0 });
+    run.advance(20_000);
+    const moved = run.angler('a').bait;
+    if (moved) expect(moved.x).toBeLessThanOrEqual(boat.x + FISHING.boatRange);
+    // b が出ていくと、1人になるので岸に戻り、みんな投げる前にもどる。
+    run.game.removeAngler('b');
+    expect(run.game.view().boat).toBeNull();
+    expect(run.angler('a')).toMatchObject({ phase: 'ready', bait: null });
+  });
+
+  /** 大物がかかるまで、投げてアワセる（決まった乱数なので、毎回同じ魚）。 */
+  function hookBig(run: ReturnType<typeof crew>): boolean {
+    for (let attempt = 0; attempt < 30; attempt++) {
+      if (run.angler('a').phase !== 'ready') run.game.act('a', { type: 'again' });
+      run.game.act('a', { type: 'cast', power: 0.5 });
+      for (let waited = 0; waited < 60_000 && run.angler('a').phase !== 'bite'; waited += 100) {
+        run.advance(100);
+        if (['missed', 'ready'].includes(run.angler('a').phase)) break;
+      }
+      if (run.angler('a').phase !== 'bite') {
+        run.advance(FISHING.restMs + 200);
+        continue;
+      }
+      run.game.act('a', { type: 'hook' });
+      if (run.angler('a').big) return true;
+      // 大物でなければ、にがして、もう一度。
+      run.advance(fightLimit(200) + 1000);
+    }
+    return false;
+  }
+
+  /** a だけで巻く（help なら b も手伝う）。釣れるまでの時間と、釣れたか。 */
+  function reel(run: ReturnType<typeof crew>, help: boolean): { landed: boolean; ms: number } {
+    let ms = 0;
+    while (run.angler('a').phase === 'fight' && ms < 60_000) {
+      run.game.act('a', { type: 'reel', count: 12 });
+      if (help) run.game.act('b', { type: 'help', target: 'a', count: 12 });
+      run.advance(1000);
+      ms += 1000;
+    }
+    return { landed: run.angler('a').phase === 'caught', ms };
+  }
+
+  it('大物がかかると、ほかの人が手伝える。手伝うと1人のときより早く釣れ、魚は針にかけた人のもの', () => {
+    const deep = tackleFrom({ line: 'line-deep', sinker: 'sinker-deep' }).gear;
+    const make = () => {
+      const run = crew(deep);
+      run.game.addAngler('b', { gear: deep });
+      run.game.launchBoat();
+      return run;
+    };
+    const alone = make();
+    const together = make();
+    expect(hookBig(alone)).toBe(true);
+    expect(hookBig(together)).toBe(true);
+    // 同じ乱数・同じ操作なので、2つの池で同じ大物がかかっている。
+    expect(together.angler('a').progress).toBeCloseTo(alone.angler('a').progress, 8);
+    // 大物でなければ、手伝えない（自分を手伝うこともできない）。
+    expect(together.game.act('a', { type: 'help', target: 'a', count: 5 })).toBe(false);
+
+    const solo = reel(alone, false);
+    const helped = reel(together, true);
+    expect(helped.landed).toBe(true);
+    if (solo.landed) expect(helped.ms).toBeLessThan(solo.ms);
+    expect(together.caught.at(-1)).toEqual({ user: 'a', helpers: ['b'] });
+  });
+
+  it('手伝えるのは、大物とひっぱり合っている人だけ', () => {
+    const run = crew();
+    run.game.addAngler('b');
+    run.game.act('a', { type: 'cast', power: 0.3 });
+    expect(run.game.act('b', { type: 'help', target: 'a', count: 5 })).toBe(false);
+    expect(run.game.act('b', { type: 'help', target: 'nobody', count: 5 })).toBe(false);
+  });
+});

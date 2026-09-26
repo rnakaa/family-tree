@@ -15,7 +15,14 @@ import {
   syncCollection,
   track,
 } from '../services/achievements.js';
-import { keepCatch, loadTackle, recordCatch, treasureLeft, useBait } from '../services/fishing.js';
+import {
+  keepCatch,
+  loadTackle,
+  recordBoat,
+  recordCatch,
+  treasureLeft,
+  useBait,
+} from '../services/fishing.js';
 import { loadAvatar } from '../services/plaza.js';
 import { subscribe } from '../services/plaza-events.js';
 import { claimReward } from '../services/rewards.js';
@@ -101,6 +108,7 @@ function createHub(): PlazaHub {
       record: (claim) => recordCatch(getDb(), claim),
       keep: (userId, catchId, keep) => keepCatch(getDb(), userId, catchId, keep),
       treasureLeft: (userId) => treasureLeft(getDb(), userId),
+      boat: (userIds) => recordBoat(getDb(), userIds),
     },
     tackle: {
       load: (userId) => loadTackle(getDb(), userId),

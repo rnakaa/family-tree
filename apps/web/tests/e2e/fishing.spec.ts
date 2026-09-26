@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { closeStampCard, PLAZA_OPEN_MS } from './helpers';
+import { closeStampCard, PLAZA_OPEN_MS, secondAccount, secondStateFile } from './helpers';
 
 /**
  * 釣り（rnakaa/family-tree#33・#34）：灯台の釣り場に入り、投げて、アワセて、巻いて、1匹釣り、図鑑に載る。
@@ -154,4 +154,132 @@ test('お店で釣り道具とエサが買え、釣り場の「道具」でエ�
 
   // ほかのテストのために、エサの選び方を戻す。
   await page.request.put('/api/v1/plaza/loadout/bait', { data: { itemId: null } });
+});
+
+/** ひろばを開いて、つながるのを待つ。 */
+async function openPlaza(page: Page): Promise<void> {
+  await page.goto('/plaza');
+  await expect(page.locator('[data-plaza-status="open"]')).toBeVisible({ timeout: PLAZA_OPEN_MS });
+  await closeStampCard(page);
+}
+
+/** 食いついた瞬間にアワセる見張り役（画面の中で押す）。 */
+async function watchBites(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    new MutationObserver(() => {
+      const phase = document.querySelector('[data-testid="fishing"]')?.getAttribute('data-phase');
+      if (phase !== 'bite') return;
+      document.querySelector<HTMLButtonElement>('[data-testid="fishing-hook"]')?.click();
+    }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-phase'] });
+  });
+}
+
+test('2人ならボートで沖へ出られ、大物がかかると、もう1人が手伝える（#36）', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(360_000);
+  const context = await browser.newContext({ storageState: secondStateFile });
+  const other = await context.newPage();
+  try {
+    // 1人目が釣り場に入る。1人のときはボートを出せず、誘うボタンが出る。
+    await openPlaza(page);
+    await page.getByRole('button', { name: 'あそび場' }).click();
+    await page.getByRole('button', { name: '釣り場へ歩いていく' }).click();
+    const dialog = page.getByTestId('portal-dialog');
+    await expect(dialog).toBeVisible({ timeout: 30_000 });
+    await dialog.getByRole('button', { name: 'はい' }).click();
+    await page.waitForURL(/\/plaza\/fishing\/[a-z0-9]{6}$/);
+    const roomUrl = page.url();
+    const game = page.getByTestId('fishing');
+    await expect(game).toHaveAttribute('data-phase', 'ready', { timeout: 30_000 });
+    await expect(page.getByTestId('fishing-crew')).toHaveAttribute('data-crew', '1');
+    await expect(page.getByTestId('fishing-boat')).toHaveCount(0);
+
+    // ひろばにいる2人目を誘うと、遊んでいる最中の釣り場に入れる。
+    await openPlaza(other);
+    await page.getByTestId('fishing-invite-button').click();
+    const invite = page.getByTestId('fishing-invite');
+    const candidate = invite
+      .getByTestId('invite-candidate')
+      .filter({ hasText: secondAccount.name });
+    await candidate.getByRole('button', { name: '招待' }).click();
+    await invite.getByRole('button', { name: '閉じる' }).click();
+    const invitation = other.getByTestId('invitation');
+    await expect(invitation).toBeVisible({ timeout: 30_000 });
+    await invitation.getByRole('button', { name: '行く' }).click();
+    await other.waitForURL(roomUrl);
+    const otherGame = other.getByTestId('fishing');
+    await expect(otherGame).toHaveAttribute('data-phase', 'ready', { timeout: 30_000 });
+    await expect(page.getByTestId('fishing-crew')).toHaveAttribute('data-crew', '2');
+
+    // ボートを出せるのはホスト（部屋を作った人）だけ。全員で沖へ出る。
+    await expect(other.getByTestId('fishing-boat')).toHaveCount(0);
+    await page.getByTestId('fishing-boat').click();
+    await expect(page.getByTestId('fishing-crew')).toHaveAttribute('data-boat', 'true');
+    await expect(other.getByTestId('fishing-crew')).toHaveAttribute('data-boat', 'true');
+
+    // 1人目が沖で釣る。大物がかかったら、2人目に「手伝う」が出て、2人で巻く。
+    await watchBites(page);
+    let helpedCatch = false;
+    for (let attempt = 0; attempt < 8 && !helpedCatch; attempt++) {
+      await expect(game).toHaveAttribute('data-phase', 'ready', { timeout: 15_000 });
+      await cast(page);
+      await expect(game).not.toHaveAttribute('data-phase', 'ready');
+      await expect(page.getByTestId('fishing-depth')).toContainText('沖');
+      await expect(game).toHaveAttribute('data-phase', /^(fight|missed|ready)$/, {
+        timeout: 90_000,
+      });
+      if ((await game.getAttribute('data-phase')) !== 'fight') continue;
+      const help = other.getByTestId('fishing-help');
+      const big = await help
+        .waitFor({ timeout: 3000 })
+        .then(() => true)
+        .catch(() => false);
+      // 2人とも、せいいっぱい連打する（数えるのは1秒に12回まで）。
+      // 釣れる・にげられると、ボタンは消えるので、待ちすぎない。
+      const tap = (button: typeof help) =>
+        button
+          .evaluate(
+            (element) => {
+              for (let count = 0; count < 3; count++) (element as HTMLButtonElement).click();
+            },
+            undefined,
+            { timeout: 1000 },
+          )
+          .catch(() => undefined);
+      const reel = page.getByTestId('fishing-reel');
+      while ((await game.getAttribute('data-phase')) === 'fight') {
+        await tap(reel);
+        if (big) await tap(help);
+      }
+      const phase = await game.getAttribute('data-phase');
+      if (phase === 'caught') {
+        const card = page.getByTestId('fishing-catch');
+        await expect(card).toBeVisible();
+        if (big) {
+          await expect(card.getByTestId('fishing-helpers')).toContainText(secondAccount.name);
+          await expect(other.getByTestId('fishing-helped')).toBeVisible();
+          helpedCatch = true;
+        }
+        const keep = card.getByTestId('fishing-keep');
+        const release = card.getByTestId('fishing-release');
+        if (await keep.isVisible().catch(() => false)) await keep.click();
+        else if (await release.isVisible().catch(() => false)) await release.click();
+      }
+      if (['caught', 'escaped'].includes(phase ?? '')) {
+        await page.getByTestId('fishing-again').click();
+      }
+    }
+    expect(helpedCatch).toBe(true);
+
+    // 2人目が岸（ひろば）に戻ると、1人になるので、ボートは岸に戻る。
+    await other.getByTestId('room-leave').click();
+    await other.waitForURL(/\/plaza$/);
+    await expect(page.getByTestId('fishing-crew')).toHaveAttribute('data-boat', 'false', {
+      timeout: 60_000,
+    });
+  } finally {
+    await context.close();
+  }
 });

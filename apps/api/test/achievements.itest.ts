@@ -21,6 +21,7 @@ import { grantCoins, spendCoins, walletSummary } from '../src/services/coins.js'
 import {
   keepCatch,
   loadTackle,
+  recordBoat,
   recordCatch,
   treasureLeft,
   useBait,
@@ -495,5 +496,40 @@ describe('釣り道具とエサ（#35）', () => {
     ).rejects.toMatchObject({ status: 409 });
     await setLoadout(db, who.id, 'reel', 'reel-spin');
     expect((await loadTackle(db, who.id)).tackle.gear.clickPower).toBe(1.15);
+  });
+});
+
+describe('みんなで沖へ（#36）', () => {
+  it('大物を手伝った人には少しのコインが入り、2人とも「力を合わせて」に数える', async () => {
+    const db = getDb();
+    const angler = await account();
+    const helper = await account();
+    await recordCatch(db, {
+      userId: angler.id,
+      species: 'bluefin-tuna',
+      kind: 'fish',
+      rarity: 'epic',
+      length: 180,
+      weight: 116_640,
+      at: Date.now(),
+      helpers: [helper.id],
+    });
+    // 手伝ったおまけ（実績の報酬は別に入る）。
+    const [help] = await db
+      .select({ total: sql<number>`coalesce(sum(${schema.plazaCoinLedger.delta}), 0)::int` })
+      .from(schema.plazaCoinLedger)
+      .where(
+        and(
+          eq(schema.plazaCoinLedger.userId, helper.id),
+          eq(schema.plazaCoinLedger.reason, 'fishing'),
+        ),
+      );
+    expect(help?.total).toBe(10);
+    expect(await stat(angler.id, 'coop_fish')).toBe(1);
+    expect(await stat(helper.id, 'coop_fish')).toBe(1);
+    expect(await tiers(helper.id, 'teamwork')).toEqual(['silver']);
+    // ボートで沖に出ると、乗った人みんなの「沖へ」に数える。
+    await recordBoat(db, [angler.id, helper.id]);
+    expect(await tiers(angler.id, 'offshore')).toEqual(['bronze']);
   });
 });

@@ -24,21 +24,32 @@ export interface SceneFish {
   alpha: number;
 }
 
-export interface Scene {
+/** 釣る人（#36 で、いっしょに釣る人も描く）。 */
+export interface SceneAngler {
+  id: string;
+  /** 服の色（アバターの色）と、名前（ほかの人のエサに添える）。 */
+  color: string;
+  name: string;
+  self: boolean;
   /** エサ（投げる前は null）。 */
   bait: { x: number; y: number } | null;
-  fish: SceneFish[];
   phase: fishing.FishingPhase;
   /** ひっぱり合いの進み具合（0〜1）。 */
   progress: number;
   /** 魚が急に走って、強く引いている。 */
   running: boolean;
+}
+
+export interface Scene {
+  /** 釣る人（自分がいちばん前）。 */
+  anglers: SceneAngler[];
+  fish: SceneFish[];
   /** 力をためているとき：落ちる場所（m）。 */
   aim: number | null;
   /** エサが水に落ちたところ（ms は落ちてからの時間）。 */
   splash: { x: number; ms: number } | null;
-  /** 釣り人の服の色（アバターの色）。 */
-  color: string;
+  /** ボートで沖にいるとき（#36）。 */
+  boat: { x: number } | null;
 }
 
 export interface Camera {
@@ -56,6 +67,7 @@ const waterStops: [number, Rgb][] = [
   [3, hex('#3c95c4')],
   [8, hex('#175a8a')],
   [16, hex('#06233f')],
+  [45, hex('#020a17')],
 ];
 
 function waterColor(depth: number): Rgb {
@@ -79,12 +91,27 @@ function ridge(u: number): number {
   return Math.sin(u * 0.55) * 0.9 + Math.sin(u * 1.37 + 1.3) * 0.45 + Math.sin(u * 3.1) * 0.15;
 }
 
-/** 竿の先（釣り糸の出るところ）。 */
-export const ROD_TIP = { x: 0.35, y: -2.35 };
+/** 釣り人の座る場所と竿の先。岸では桟橋に並び、ボートではボートに並んで座る（#36）。 */
+export function seatOf(
+  index: number,
+  boat: { x: number } | null,
+): { hip: { x: number; y: number }; tip: { x: number; y: number } } {
+  if (boat) {
+    const x = boat.x - 1.9 + index * 1.25;
+    return { hip: { x, y: -0.4 }, tip: { x: x + 1.05, y: -1.7 } };
+  }
+  const x = -0.75 - index * 1.3;
+  return { hip: { x, y: -1.05 }, tip: { x: x + 1.1, y: -2.35 } };
+}
 
-/** カメラの行き先：投げる前は岸と投げられる範囲、投げたあとはエサを真ん中に。 */
+/** カメラの行き先：投げる前は岸と投げられる範囲（ボートならボートのまわり）、投げたあとはエサを真ん中に。 */
 export function cameraFor(scene: Scene, width: number, height: number, reach: number): Camera {
-  if (!scene.bait) {
+  const bait = scene.anglers[0]?.bait ?? null;
+  if (!bait && scene.boat) {
+    const scale = Math.max(14, Math.min(width / 18, height / 7));
+    return { x: scene.boat.x, y: (height * 0.1) / scale, scale };
+  }
+  if (!bait) {
     // 投げる前：桟橋から、とどく所までを横いっぱいに（横長の画面では、奥の灯台も入れる）。
     // 水面は上から4割あたりに置く（空ばかりにならないように）。
     const left = width > height ? 4.5 : 2.2;
@@ -93,7 +120,7 @@ export function cameraFor(scene: Scene, width: number, height: number, reach: nu
   }
   const scale = Math.max(26, Math.min(width, height) / 8.5);
   // 水面の近くでも、空が画面の3分の1を超えないようにする。
-  return { x: scene.bait.x, y: Math.max(scene.bait.y, height / 6 / scale), scale };
+  return { x: bait.x, y: Math.max(bait.y, height / 6 / scale), scale };
 }
 
 export function drawScene(
@@ -190,20 +217,26 @@ export function drawScene(
     ctx.fill();
   }
 
-  // 桟橋と釣り人。
-  if (toX(0) > -1) drawPier(ctx, toX, toY, scale, scene, time);
+  // 桟橋（またはボート）と釣り人。
+  if (scene.boat) drawBoat(ctx, toX, toY, scale, scene.boat, time);
+  else if (toX(0) > -1) drawPier(ctx, toX, toY, scale);
+  for (const [index, angler] of scene.anglers.entries()) {
+    drawAngler(ctx, toX, toY, scale, angler, seatOf(index, scene.boat), time);
+  }
 
   // 落ちる場所のしるし（力をためているとき）。
+  const own = seatOf(0, scene.boat).tip;
   if (scene.aim !== null) {
     const ax = toX(scene.aim);
-    const tipX = toX(ROD_TIP.x);
-    const tipY = toY(ROD_TIP.y);
+    const tipX = toX(own.x);
+    const tipY = toY(own.y);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
     ctx.lineWidth = 2;
     ctx.setLineDash([6, 6]);
     ctx.beginPath();
     ctx.moveTo(tipX, tipY);
-    ctx.quadraticCurveTo((tipX + ax) / 2, tipY - (0.8 + scene.aim * 0.2) * scale, ax, surfaceY);
+    const arc = scene.boat ? 1 : 0.8 + scene.aim * 0.2;
+    ctx.quadraticCurveTo((tipX + ax) / 2, tipY - arc * scale, ax, surfaceY);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.fillStyle = 'rgba(255, 224, 102, 0.9)';
@@ -247,8 +280,12 @@ export function drawScene(
     }
   }
 
-  // 釣り糸とエサ。
-  if (scene.bait) drawLine(ctx, toX, toY, scale, scene, scene.bait, time);
+  // 釣り糸とエサ（ほかの人のぶんも。自分のは、いちばん上に描く）。
+  for (let index = scene.anglers.length - 1; index >= 0; index--) {
+    const angler = scene.anglers[index]!;
+    if (!angler.bait) continue;
+    drawLine(ctx, toX, toY, scale, angler, angler.bait, seatOf(index, scene.boat).tip, time);
+  }
 
   // 魚。
   for (const fish of scene.fish) {
@@ -257,9 +294,10 @@ export function drawScene(
 
   // 深い所では、エサのまわりだけが明るい（エサの目線）。
   const dark = Math.min(0.6, Math.max(0, (camera.y - 2.5) / 12));
-  if (dark > 0.01 && scene.bait) {
-    const cx = toX(scene.bait.x);
-    const cy = toY(scene.bait.y);
+  const focus = scene.anglers[0]?.bait;
+  if (dark > 0.01 && focus) {
+    const cx = toX(focus.x);
+    const cy = toY(focus.y);
     const light = ctx.createRadialGradient(
       cx,
       cy,
@@ -399,8 +437,6 @@ function drawPier(
   toX: (x: number) => number,
   toY: (y: number) => number,
   scale: number,
-  scene: Scene,
-  time: number,
 ): void {
   // 杭と板。
   ctx.fillStyle = '#6b4a2e';
@@ -411,16 +447,59 @@ function drawPier(
   ctx.fillRect(toX(-6), toY(-1), 6.1 * scale, 0.28 * scale);
   ctx.fillStyle = '#a57a52';
   ctx.fillRect(toX(-6), toY(-1), 6.1 * scale, 0.07 * scale);
+}
 
-  // 釣り人（桟橋の先に座って、竿を持つ）。
-  const bob = Math.sin(time / 700) * 0.02;
-  const hip = { x: -0.75, y: -1.05 };
+/** 沖に浮かぶボート（波でゆれる）。 */
+function drawBoat(
+  ctx: CanvasRenderingContext2D,
+  toX: (x: number) => number,
+  toY: (y: number) => number,
+  scale: number,
+  boat: { x: number },
+  time: number,
+): void {
+  const bob = Math.sin(time / 800) * 0.05;
+  const left = toX(boat.x - 2.9);
+  const right = toX(boat.x + 2.9);
+  const top = toY(-0.3 + bob);
+  const bottom = toY(0.45 + bob);
+  ctx.fillStyle = '#b5673b';
+  ctx.beginPath();
+  ctx.moveTo(left - 0.25 * scale, top);
+  ctx.lineTo(right + 0.35 * scale, top - 0.1 * scale);
+  ctx.quadraticCurveTo(right, bottom, toX(boat.x + 1.8), bottom);
+  ctx.lineTo(toX(boat.x - 2.2), bottom);
+  ctx.quadraticCurveTo(left, bottom, left - 0.25 * scale, top);
+  ctx.closePath();
+  ctx.fill();
+  // ふちと、白い線。
+  ctx.fillStyle = '#7a3f22';
+  ctx.fillRect(left - 0.2 * scale, top - 0.08 * scale, right - left + 0.5 * scale, 0.12 * scale);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+  ctx.fillRect(left, top + 0.22 * scale, right - left, 0.06 * scale);
+  // うしろのエンジン。
+  ctx.fillStyle = '#3a3f4a';
+  ctx.fillRect(left - 0.55 * scale, top - 0.35 * scale, 0.35 * scale, 0.9 * scale);
+}
+
+/** 釣り人（座って竿を持つ）。ひっぱり合いでは、竿がしなる。 */
+function drawAngler(
+  ctx: CanvasRenderingContext2D,
+  toX: (x: number) => number,
+  toY: (y: number) => number,
+  scale: number,
+  angler: SceneAngler,
+  seat: { hip: { x: number; y: number }; tip: { x: number; y: number } },
+  time: number,
+): void {
+  const { hip, tip } = seat;
+  const bob = Math.sin(time / 700 + hip.x) * 0.02;
   ctx.fillStyle = '#3a3f55';
   ctx.beginPath();
   ctx.roundRect(toX(hip.x - 0.1), toY(hip.y - 0.1), 0.75 * scale, 0.18 * scale, 0.08 * scale);
   ctx.fill();
   ctx.fillRect(toX(hip.x + 0.52), toY(hip.y - 0.1), 0.16 * scale, 0.6 * scale);
-  ctx.fillStyle = scene.color;
+  ctx.fillStyle = angler.color;
   ctx.beginPath();
   ctx.roundRect(
     toX(hip.x - 0.22),
@@ -442,18 +521,18 @@ function drawPier(
   ctx.beginPath();
   ctx.ellipse(toX(hip.x), toY(hip.y - 1.36 + bob), 0.2 * scale, 0.14 * scale, 0, Math.PI, 0);
   ctx.fill();
-  // 竿（ひっぱり合いでは、しなる）。
+  // 竿。
   const bend =
-    scene.phase === 'fight' ? (scene.running ? 0.6 : 0.35) + Math.sin(time / 90) * 0.06 : 0;
+    angler.phase === 'fight' ? (angler.running ? 0.6 : 0.35) + Math.sin(time / 90) * 0.06 : 0;
   ctx.strokeStyle = '#3b2a1a';
   ctx.lineWidth = Math.max(2, 0.06 * scale);
   ctx.beginPath();
   ctx.moveTo(toX(hip.x + 0.2), toY(hip.y - 0.55 + bob));
   ctx.quadraticCurveTo(
-    toX((hip.x + ROD_TIP.x) / 2 + bend * 0.3),
-    toY((hip.y + ROD_TIP.y) / 2 - 0.4 + bend * 0.2),
-    toX(ROD_TIP.x),
-    toY(ROD_TIP.y + bend),
+    toX((hip.x + tip.x) / 2 + bend * 0.3),
+    toY((hip.y + tip.y) / 2 - 0.4 + bend * 0.2),
+    toX(tip.x),
+    toY(tip.y + bend),
   );
   ctx.stroke();
 }
@@ -463,30 +542,32 @@ function drawLine(
   toX: (x: number) => number,
   toY: (y: number) => number,
   scale: number,
-  scene: Scene,
+  angler: SceneAngler,
   bait: { x: number; y: number },
+  tip: { x: number; y: number },
   time: number,
 ): void {
   const shake =
-    scene.phase === 'bite'
+    angler.phase === 'bite'
       ? Math.sin(time / 28) * 0.08
-      : scene.phase === 'nibble'
+      : angler.phase === 'nibble'
         ? Math.sin(time / 60) * 0.035
         : 0;
   const bx = toX(bait.x + shake);
   const by = toY(bait.y);
-  const tight = scene.phase === 'fight';
-  const tipX = toX(ROD_TIP.x);
-  const tipY = toY(ROD_TIP.y + (tight ? 0.35 : 0));
+  const tight = angler.phase === 'fight';
+  const tipX = toX(tip.x);
+  const tipY = toY(tip.y + (tight ? 0.35 : 0));
   const surfaceY = toY(0);
   // 水面までは、たるんだ糸。水の中では、まっすぐエサへ。ひっぱり合いでは張って、あぶないと赤くなる。
-  const danger = tight ? Math.max(scene.running ? 0.9 : 0, 1 - scene.progress * 2) : 0;
+  const danger = tight ? Math.max(angler.running ? 0.9 : 0, 1 - angler.progress * 2) : 0;
+  const alpha = angler.self ? 0.9 : 0.6;
   ctx.strokeStyle = tight
-    ? css(mix([245, 245, 245], [255, 90, 90], danger))
-    : 'rgba(245, 245, 245, 0.9)';
+    ? css(mix([245, 245, 245], [255, 90, 90], danger), alpha)
+    : `rgba(245, 245, 245, ${alpha})`;
   ctx.lineWidth = tight ? 1.6 : 1.1;
   const underwater = bait.y > 0.05;
-  const entryX = underwater ? toX(bait.x * 0.92 + shake) : bx;
+  const entryX = underwater ? toX(tip.x + (bait.x - tip.x) * 0.92 + shake) : bx;
   ctx.beginPath();
   ctx.moveTo(tipX, tipY);
   if (underwater) {
@@ -497,12 +578,12 @@ function drawLine(
     ctx.quadraticCurveTo((tipX + bx) / 2, Math.max(tipY, by) - (tight ? 0 : 0.8 * scale), bx, by);
   }
   ctx.stroke();
-  // 浮き（水面）。つつかれるとゆれ、食いつかれると沈む。
+  // 浮き（水面）。つつかれるとゆれ、食いつかれると沈む。ほかの人の浮きは、その人の色で、名前を添える。
   if (underwater) {
     const dip =
-      scene.phase === 'bite'
+      angler.phase === 'bite'
         ? 0.18
-        : scene.phase === 'nibble'
+        : angler.phase === 'nibble'
           ? Math.abs(Math.sin(time / 120)) * 0.08
           : 0;
     const fy = surfaceY + dip * scale - 0.05 * scale;
@@ -510,10 +591,23 @@ function drawLine(
     ctx.beginPath();
     ctx.arc(entryX, fy, 0.1 * scale, Math.PI, 0);
     ctx.fill();
-    ctx.fillStyle = '#e5484d';
+    ctx.fillStyle = angler.self ? '#e5484d' : angler.color;
     ctx.beginPath();
     ctx.arc(entryX, fy, 0.1 * scale, 0, Math.PI);
     ctx.fill();
+    if (!angler.self) {
+      ctx.font = `600 ${Math.max(11, Math.round(0.28 * scale))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      const label = angler.name;
+      const width = ctx.measureText(label).width + 12;
+      const ly = fy - 0.45 * scale;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.beginPath();
+      ctx.roundRect(entryX - width / 2, ly - 11, width, 18, 9);
+      ctx.fill();
+      ctx.fillStyle = '#2b2233';
+      ctx.fillText(label, entryX, ly + 3);
+    }
   }
   // おもり・針・ミミズ。
   ctx.fillStyle = '#7d8590';
@@ -538,7 +632,7 @@ function drawLine(
     ctx.fill();
   }
   // 沈んでいるあいだは、泡が上る。
-  if (scene.phase === 'sinking') {
+  if (angler.phase === 'sinking') {
     ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
     for (let bubble = 0; bubble < 4; bubble++) {
       const rise = ((time / 600 + bubble * 0.25) % 1) * 0.9;
@@ -553,7 +647,7 @@ function drawLine(
       ctx.fill();
     }
   }
-  if (scene.phase === 'bite') {
+  if (angler.phase === 'bite' && angler.self) {
     ctx.fillStyle = '#ffe066';
     ctx.strokeStyle = 'rgba(80, 50, 0, 0.6)';
     ctx.lineWidth = 3;
