@@ -176,13 +176,15 @@ const configGroups: { title: () => string; fields: ConfigField[] }[] = [
     fields: (['chess', 'checkers'] as const).flatMap((game) =>
       (['win', 'draw', 'loss'] as const).map((result) => ({
         label: () =>
-          `${game === 'chess' ? m.game_chess() : m.game_checkers()}・${
-            result === 'win'
-              ? m.economy_board_win()
-              : result === 'draw'
-                ? m.economy_board_draw()
-                : m.economy_board_loss()
-          }`,
+          m.economy_board_label({
+            game: game === 'chess' ? m.game_chess() : m.game_checkers(),
+            result:
+              result === 'win'
+                ? m.economy_board_win()
+                : result === 'draw'
+                  ? m.economy_board_draw()
+                  : m.economy_board_loss(),
+          }),
         get: (c: EconomyConfig) => c.board[game][result],
         set: (c: EconomyConfig, v: number) => {
           c.board[game][result] = v;
@@ -654,7 +656,8 @@ export function EconomySection({ me }: { me: SessionUser }) {
                     </span>
                     <span className="text-xs text-muted">
                       {reasonOf(entry.reason).label()}
-                      {entry.ref ? ` · ${entry.ref}` : ''}
+                      {/* 理由（オーナーが書いた文など）は家族のデータなので、訳さない。 */}
+                      {entry.ref && <span translate="no"> · {entry.ref}</span>}
                     </span>
                   </li>
                 ))}

@@ -989,5 +989,6 @@
   "fishing_released": "Released back into the sea",
   "fishing_reeling": "Reeling in",
   "fishing_time_left": "{seconds}s left",
-  "rarity_legendary": "Legendary"
+  "rarity_legendary": "Legendary",
+  "economy_board_label": "{game} · {result}"
 }

@@ -989,5 +989,6 @@
   "fishing_released": "海へ帰しました",
   "fishing_reeling": "巻き上げ",
   "fishing_time_left": "残り{seconds}秒",
-  "rarity_legendary": "伝説"
+  "rarity_legendary": "伝説",
+  "economy_board_label": "{game}・{result}"
 }

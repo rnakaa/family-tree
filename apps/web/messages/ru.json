@@ -989,5 +989,6 @@
   "fishing_released": "Отпустили обратно в море",
   "fishing_reeling": "Вытягивание",
   "fishing_time_left": "Осталось {seconds} с",
-  "rarity_legendary": "Легенда"
+  "rarity_legendary": "Легенда",
+  "economy_board_label": "{game} · {result}"
 }
