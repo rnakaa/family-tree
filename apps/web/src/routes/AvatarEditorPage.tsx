@@ -18,14 +18,23 @@ import {
 } from '@family-tree/plaza';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { ArrowLeft, Dices, PersonStanding, RotateCcw, Scissors, Shirt, Smile } from 'lucide-react';
+import {
+  ArrowLeft,
+  BookOpen,
+  Dices,
+  PersonStanding,
+  RotateCcw,
+  Scissors,
+  Shirt,
+  Smile,
+} from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { EmoteSignal } from '@/components/plaza/avatar/Avatar';
 import type { FacePart } from '@/components/plaza/avatar/face';
 import { AvatarPreview, type PreviewFocus } from '@/components/plaza/editor/AvatarPreview';
 import { drawThumbnail, renderHeadThumbnails } from '@/components/plaza/editor/thumbnails';
 import { usePlaza } from '@/components/plaza/PlazaProvider';
-import { ClosetSlot, GiftInbox } from '@/components/plaza/ui/Closet';
+import { CatalogSlot, ClosetSlot, GiftInbox, itemName } from '@/components/plaza/ui/Closet';
 import { emoteLabel } from '@/components/plaza/ui/EmoteBar';
 import { GiftReveal } from '@/components/plaza/ui/GiftReveal';
 import { Button } from '@/components/ui/button';
@@ -41,7 +50,8 @@ type Section =
   | { kind: 'adjust'; keys: AdjustKey[] }
   | { kind: 'body' }
   | { kind: 'inbox' }
-  | { kind: 'closet'; slot: Slot };
+  | { kind: 'closet'; slot: Slot }
+  | { kind: 'catalog'; slot: Slot };
 
 interface Category {
   id: string;
@@ -155,6 +165,14 @@ const categories: Category[] = [
     focus: 'body',
     thumb: <Shirt />,
     sections: [{ kind: 'inbox' }, ...slots.map((slot) => ({ kind: 'closet' as const, slot }))],
+  },
+  {
+    // 図鑑（#27）：すべての服。持っていない服も試着できる（保存はされない）。
+    id: 'catalog',
+    label: m.avatar_tab_catalog,
+    focus: 'body',
+    thumb: <BookOpen />,
+    sections: slots.map((slot) => ({ kind: 'catalog' as const, slot })),
   },
 ];
 
@@ -420,6 +438,8 @@ export function AvatarEditorPage() {
     },
   });
   const [emote, setEmote] = useState<EmoteSignal | undefined>(undefined);
+  /** 図鑑で試着している、持っていない服（見本に着せるだけ。保存する形には入れない）。 */
+  const [trying, setTrying] = useState<string | null>(null);
   const category = categories.find((entry) => entry.id === categoryId) ?? categories[0]!;
   const { connection, setLocation } = usePlaza();
 
@@ -470,11 +490,26 @@ export function AvatarEditorPage() {
       </div>
     );
   }
+  const tried = trying ? wearItem(trying) : undefined;
+  const preview = tried ? { ...draft, outfit: { ...draft.outfit, [tried.slot]: tried.id } } : draft;
 
   return (
     <div className="plaza-editor fixed inset-0 grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(14rem,40dvh)_minmax(0,1fr)] md:grid-cols-[minmax(0,1fr)_minmax(24rem,30rem)] md:grid-rows-1">
       <div className="relative min-h-0">
-        <AvatarPreview config={draft} focus={category.focus} emote={emote} />
+        <AvatarPreview config={preview} focus={category.focus} emote={emote} />
+        {tried && (
+          <div className="pointer-events-none absolute inset-x-3 top-[calc(max(0.75rem,env(safe-area-inset-top))+2.75rem)] flex justify-center md:top-[8.5rem]">
+            <div
+              className="glass pointer-events-auto flex items-center gap-2 rounded-full py-1.5 pl-4 pr-1.5 text-xs text-ink"
+              data-testid="catalog-trying"
+            >
+              <span>{m.catalog_trying({ name: itemName(tried) })}</span>
+              <Button size="sm" variant="quiet" onClick={() => setTrying(null)}>
+                {m.store_try_stop()}
+              </Button>
+            </div>
+          </div>
+        )}
         <Link
           to="/plaza"
           className="glass absolute left-3 top-[max(0.75rem,env(safe-area-inset-top))] flex items-center gap-1.5 rounded-full py-2 pl-3 pr-4 text-sm text-ink md:top-[5.25rem]"
@@ -518,7 +553,11 @@ export function AvatarEditorPage() {
             <button
               key={entry.id}
               type="button"
-              onClick={() => setCategoryId(entry.id)}
+              onClick={() => {
+                setCategoryId(entry.id);
+                // 図鑑を離れたら、試着もやめる。
+                if (entry.id !== 'catalog') setTrying(null);
+              }}
               aria-pressed={entry.id === category.id}
               className={cn(
                 'flex shrink-0 flex-col items-center gap-1 rounded-[14px] px-2.5 pb-1.5 pt-2 text-[0.6875rem] transition-colors',
@@ -595,6 +634,22 @@ export function AvatarEditorPage() {
                     if (gift) {
                       openGift.mutate({ id, from: gift.from.name, message: gift.message });
                     }
+                  }}
+                />
+              )}
+              {section.kind === 'catalog' && (
+                <CatalogSlot
+                  slot={section.slot}
+                  owned={wardrobe.data?.owned ?? starterItems}
+                  worn={draft.outfit[section.slot]}
+                  trying={trying}
+                  onTry={(id) => {
+                    setTrying((current) => (current === id ? null : id));
+                    react('spin');
+                  }}
+                  onWear={(id) => {
+                    setTrying(null);
+                    update({ ...draft, outfit: { ...draft.outfit, [section.slot]: id } }, 'spin');
                   }}
                 />
               )}

@@ -7,7 +7,6 @@ import {
   giftDay,
   nextGiftAt,
   onSale,
-  rareItems,
   sanitizeBubble,
 } from '@family-tree/plaza';
 import { and, asc, count, desc, eq, isNull, ne, or, type SQL, sql } from 'drizzle-orm';
@@ -20,20 +19,6 @@ import { grantItem, ownedItems } from './inventory.js';
 /**
  * きせかえとプレゼント（rnakaa/family-tree#8）。持ち物そのものは inventory.ts（#24）。
  */
-
-/** ゲームの景品：まだ持っていないレアな服を1つ贈る（全部持っていれば、どれか1つ）。 */
-export async function awardRareItem(
-  db: Database,
-  userId: string,
-  random: () => number = Math.random,
-): Promise<string> {
-  const owned = new Set(await ownedItems(db, userId));
-  const fresh = rareItems.filter((item) => !owned.has(item.id));
-  const pool = fresh.length > 0 ? fresh : rareItems;
-  const item = pool[Math.floor(random() * pool.length)]!;
-  await grantItem(db, userId, item.id, 'reward');
-  return item.id;
-}
 
 export interface GiftStatus {
   /** 今日（日本時間）はもう贈った。 */

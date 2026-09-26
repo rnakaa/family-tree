@@ -1,3 +1,4 @@
+import type { GameReward } from '@family-tree/plaza';
 import { checkers, type Emote } from '@family-tree/plaza';
 import { Canvas } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -298,6 +299,7 @@ export function CheckersGame({ room, state: raw, selfId, send }: GameViewProps) 
           reason={state.reason}
           isHost={isHost}
           send={send}
+          reward={(state as { rewards?: Record<string, GameReward> }).rewards?.[selfId]}
         />
       )}
     </div>

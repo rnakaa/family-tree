@@ -1,5 +1,5 @@
 import { trolley } from '@family-tree/plaza';
-import type { GameSession, SessionContext } from './games.js';
+import { type GameSession, type SessionContext, sessionKey } from './games.js';
 import { pickQuestions } from './trolley-questions.js';
 
 /** トロッコ1回ぶん（rnakaa/family-tree#9）。問題は部屋を作った人の言語で出す。 */
@@ -13,15 +13,23 @@ export function createTrolley(context: SessionContext): GameSession | null {
     random: context.random,
     language,
   });
-  // ゴールしたら、全員にレアな服を1つずつ。届いたものから画面に出す。
-  run.onGoal = (riders) => {
-    if (!context.award) return;
+  // 終わったら、乗っていた全員に報酬（正解の数に応じたコインと、ゴールなら宝箱、#27）。
+  // 届いたものから画面に出す。
+  const key = sessionKey(context, 'trolley');
+  run.onFinish = (riders, correct, goal) => {
+    if (!context.reward) return;
+    const rounds = run.view().rounds;
     for (const id of riders) {
       void context
-        .award(id)
-        .then((item) => {
-          if (item) run.setPrize(id, item);
+        .reward({
+          kind: 'trolley',
+          userId: id,
+          correct,
+          rounds,
+          goal,
+          key: `${key}:${id}`,
         })
+        .then((reward) => run.setReward(id, reward))
         .catch(() => undefined);
     }
   };

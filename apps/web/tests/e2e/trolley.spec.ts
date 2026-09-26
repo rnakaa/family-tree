@@ -57,10 +57,7 @@ async function correctSide(page: Page, round: number): Promise<'left' | 'right'>
 
 const other = (side: 'left' | 'right') => (side === 'left' ? 'right' : 'left');
 
-test('みんなで正しい側へ寄れば5問進んでゴールし、景品のレアな服が持ち物に入る', async ({
-  page,
-  browser,
-}) => {
+test('みんなで正しい側へ寄れば5問進んでゴールし、報酬と宝箱が届く', async ({ page, browser }) => {
   test.setTimeout(240_000);
   const context = await browser.newContext({ storageState: secondStateFile });
   const guest = await context.newPage();
@@ -79,17 +76,20 @@ test('みんなで正しい側へ寄れば5問進んでゴールし、景品の�
     await expect(page.getByTestId('trolley')).toHaveAttribute('data-result', 'goal', {
       timeout: 10_000,
     });
+    // 2人とも報酬（正解の数ぶんのコインと、宝箱）が届く（#27）。1日の上限に届いていたら、そう出る。
     const prizes = page.getByTestId('prize');
     await expect(prizes).toHaveCount(2, { timeout: 15_000 });
-    await expect(prizes.first()).toContainText('レア');
-    const prizeName = await page
-      .locator('[data-testid="prize"][data-self="true"]')
-      .getByTestId('prize-item')
-      .innerText();
+    const mine = page.locator('[data-testid="prize"][data-self="true"]');
+    await expect(mine.getByTestId('reward')).toBeVisible({ timeout: 15_000 });
+    const chest = mine.getByTestId('reward-chest');
+    await expect(chest.or(mine.getByTestId('reward-capped'))).toBeVisible();
 
-    // 景品は持ち物（きせかえ）に入っている。
-    await page.goto('/plaza/avatar?tab=closet');
-    await expect(page.getByRole('button', { name: new RegExp(prizeName) }).first()).toBeVisible();
+    // 宝箱から服が出ていたら、持ち物（きせかえ）に入っている。
+    const item = (await chest.count()) > 0 ? await chest.getAttribute('data-item') : null;
+    if (item) {
+      await page.goto('/plaza/avatar?tab=closet');
+      await expect(page.getByTestId(`wear-${item}`)).toBeVisible();
+    }
   } finally {
     await context.close();
   }

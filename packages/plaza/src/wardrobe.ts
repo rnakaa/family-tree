@@ -372,6 +372,50 @@ export const wearItems: WearItem[] = [
     en: 'Heart balloon',
     ru: 'Шарик-сердце',
   }),
+  // #27 で足した服。メガネを増やし、景品だけのエピック（いちばんレア）を用意した。
+  item('goggles-lime', 'glasses', 'common', 'goggles', '#9ddb7a', {
+    ja: '黄緑のゴーグル',
+    en: 'Lime goggles',
+    ru: 'Салатовые гогглы',
+  }),
+  item('goggles-pink', 'glasses', 'uncommon', 'goggles', '#ff8fb8', {
+    ja: '桃色のゴーグル',
+    en: 'Pink goggles',
+    ru: 'Розовые гогглы',
+  }),
+  item(
+    'crown-crystal',
+    'hat',
+    'epic',
+    'crown',
+    '#b8e6ff',
+    { ja: '氷の王冠', en: 'Crystal crown', ru: 'Хрустальная корона' },
+    { accent: '#ffffff' },
+  ),
+  item('shades-galaxy', 'glasses', 'epic', 'star', '#6b4bd6', {
+    ja: '星空のサングラス',
+    en: 'Galaxy shades',
+    ru: 'Звёздные очки',
+  }),
+  item('wings-fairy', 'accessory', 'epic', 'wings', '#c9f2ff', {
+    ja: '妖精の羽',
+    en: 'Fairy wings',
+    ru: 'Крылья феи',
+  }),
+  item(
+    'cape-galaxy',
+    'accessory',
+    'epic',
+    'cape',
+    '#2f3a6b',
+    { ja: '星空のマント', en: 'Starry cape', ru: 'Звёздная мантия' },
+    { accent: '#f3c24f' },
+  ),
+  item('aurora-top', 'top', 'epic', 'shiny', '#7fe0d0', {
+    ja: 'オーロラのシャツ',
+    en: 'Aurora shirt',
+    ru: 'Рубашка «Северное сияние»',
+  }),
   // 期間限定（#25）。毎年その季節だけ、お店に並ぶ。
   item(
     'flower-crown-sakura',

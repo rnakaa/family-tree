@@ -5,10 +5,10 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { auth, trustedOrigins } from '../auth.js';
 import { getDb } from '../db/index.js';
 import { logger } from '../logger.js';
-import { grantCoins } from '../services/coins.js';
 import { loadAvatar } from '../services/plaza.js';
 import { subscribe } from '../services/plaza-events.js';
-import { awardRareItem, unopenedGifts } from '../services/wardrobe.js';
+import { claimReward } from '../services/rewards.js';
+import { unopenedGifts } from '../services/wardrobe.js';
 import { createGameSession } from './games.js';
 import { PlazaHub, type PlazaUser } from './hub.js';
 
@@ -61,9 +61,7 @@ export function attachRealtime(
     loadAvatar: async (userId) => (await loadAvatar(getDb(), userId)).avatar,
     createSession: createGameSession,
     pendingGifts: (userId) => unopenedGifts(getDb(), userId),
-    award: (userId) => awardRareItem(getDb(), userId),
-    reward: async (userId, amount, options) =>
-      (await grantCoins(getDb(), userId, amount, 'game', { ...options, capGroup: 'game' })).delta,
+    reward: (claim) => claimReward(getDb(), claim),
   }),
   events: typeof subscribe | null = subscribe,
 ): RealtimeHandle {

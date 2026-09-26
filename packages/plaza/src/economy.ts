@@ -161,6 +161,27 @@ export function wearPrice(rarity: ItemRarity, id: string): number | null {
   return priceIn(wearPriceRange[rarity], id);
 }
 
+/* ゲームの報酬 -------------------------------------------------------------- */
+
+/** 宝箱から出たもの（#27）。品が出てももう持っていたら、コインに替える（duplicate）。 */
+export interface ChestPrize {
+  /** 出た品（コインだけのときは null）。 */
+  item: string | null;
+  /** 出たコイン（コインが当たったとき・もう持っていた品のかわり）。 */
+  coins: number;
+  duplicate: boolean;
+}
+
+/** ゲームが終わったときに、1人に届いた報酬（#27）。 */
+export interface GameReward {
+  /** 勝ち負けや正解の数で払ったコイン（1日の上限で削られると少ない）。 */
+  coins: number;
+  /** 今日の報酬の上限（1日の合計・対局の数・同じ相手・トロッコの回数）に届いていた。 */
+  capped: boolean;
+  /** 宝箱の中身（トロッコのゴールだけ。なければ null）。 */
+  chest: ChestPrize | null;
+}
+
 /* 景品の当たり方 ------------------------------------------------------------ */
 
 /** トロッコのゴールの宝箱など。コイン70%・めずらしい20%・レア8%・エピック2%。 */
@@ -177,6 +198,17 @@ export const prizeCoins = { min: 20, max: 50 } as const;
 
 /** もう持っている品が出たときは、その品の値段の2割のコインに替える（替えすぎると入る道になる）。 */
 export const DUPLICATE_REFUND_RATE = 0.2;
+
+/**
+ * 値段の付いていない品（景品だけのレア・エピック）の、めやすの値段。
+ * もう持っている品が景品で出たとき、コインに替える量を決めるのに使う。
+ */
+export const itemValue: Record<ItemRarity, number> = {
+  common: 150,
+  uncommon: 450,
+  rare: 1600,
+  epic: 3000,
+};
 
 export function duplicateRefund(price: number): number {
   return Math.floor(price * DUPLICATE_REFUND_RATE);

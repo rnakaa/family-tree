@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { DAILY_GAME_CAP, WALLET_MAX } from '@family-tree/plaza';
+import { DAILY_GAME_CAP, WALLET_MAX, wearItem, wearItems } from '@family-tree/plaza';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
@@ -14,6 +14,7 @@ import {
   inventory,
   ownedItems,
 } from '../src/services/inventory.js';
+import { claimReward, openChest } from '../src/services/rewards.js';
 
 /**
  * コインの財布と台帳（rnakaa/family-tree#22）を、本物の PostgreSQL で確かめる。
@@ -621,5 +622,94 @@ describe('お店で買って贈る（#26）', () => {
       .from(schema.plazaGifts)
       .where(eq(schema.plazaGifts.toUserId, receiver.id));
     expect(rows.every((row) => row.refundedAt !== null)).toBe(true);
+  });
+});
+
+describe('ゲームの報酬（#27）', () => {
+  const board = (userId: string, opponentId: string, extra: Record<string, unknown> = {}) =>
+    ({
+      kind: 'board',
+      game: 'checkers',
+      userId,
+      opponentId,
+      result: 'win',
+      moves: 30,
+      key: `test:${randomUUID()}`,
+      ...extra,
+    }) as const;
+  /** 決めた順に数を返す（宝箱のくじを思いどおりに引く）。 */
+  const script = (...values: number[]) => {
+    let index = 0;
+    return () => values[Math.min(index++, values.length - 1)]!;
+  };
+
+  it('対局は勝ち負けでコイン。すぐ終わった対局は0。報酬は1日5局、同じ相手とは2局まで', async () => {
+    const who = await account('viewer');
+    const db = getDb();
+    expect(await claimReward(db, board(who.id, 'x', { moves: 3 }))).toEqual({
+      coins: 0,
+      capped: false,
+      chest: null,
+    });
+    const rival = randomUUID();
+    expect((await claimReward(db, board(who.id, rival))).coins).toBe(30);
+    expect((await claimReward(db, board(who.id, rival, { result: 'draw' }))).coins).toBe(15);
+    // 同じ相手とは2局まで。
+    expect(await claimReward(db, board(who.id, rival))).toMatchObject({ coins: 0, capped: true });
+    // ほかの相手となら、合わせて5局まで。
+    for (let round = 0; round < 3; round++) {
+      expect((await claimReward(db, board(who.id, randomUUID()))).coins).toBe(30);
+    }
+    expect(await claimReward(db, board(who.id, randomUUID()))).toMatchObject({
+      coins: 0,
+      capped: true,
+    });
+  });
+
+  it('トロッコは正解の数でコイン、ゴールなら宝箱。報酬は1日5回まで', async () => {
+    const who = await account('viewer');
+    const db = getDb();
+    const trolleyClaim = (correct: number, goal: boolean) =>
+      ({
+        kind: 'trolley',
+        userId: who.id,
+        correct,
+        rounds: 5,
+        goal,
+        key: `test:${randomUUID()}`,
+      }) as const;
+    expect(await claimReward(db, trolleyClaim(3, false))).toEqual({
+      coins: 9,
+      capped: false,
+      chest: null,
+    });
+    // くじが 0.5 ならコイン（20〜50）。
+    const goal = await claimReward(db, trolleyClaim(5, true), script(0.5, 0));
+    expect(goal.coins).toBe(25);
+    expect(goal.chest).toEqual({ item: null, coins: 20, duplicate: false });
+    for (let run = 0; run < 3; run++) await claimReward(db, trolleyClaim(1, false));
+    // 6回目は、コインも宝箱も出ない。
+    expect(await claimReward(db, trolleyClaim(5, true))).toEqual({
+      coins: 0,
+      capped: true,
+      chest: null,
+    });
+  });
+
+  it('宝箱の服は、まだ持っていないものから出る。全部持っていればコインに替える', async () => {
+    const who = await account('viewer');
+    const db = getDb();
+    // 0.8 は「めずらしい」。持っていない、めずらしい服が1着入る。
+    const uncommon = await openChest(db, who.id, `test:${randomUUID()}`, script(0.8, 0));
+    expect(uncommon.duplicate).toBe(false);
+    expect(wearItem(uncommon.item!)?.rarity).toBe('uncommon');
+    expect(await ownedItems(db, who.id)).toContain(uncommon.item);
+    // 0.99 は「エピック」。エピックを全部持っていたら、コインに替える（1日の上限で削られる）。
+    const epics = wearItems.filter((item) => item.rarity === 'epic' && !item.limited);
+    for (const item of epics) await grantItem(db, who.id, item.id, 'reward');
+    const duplicate = await openChest(db, who.id, `test:${randomUUID()}`, script(0.99, 0));
+    expect(duplicate.duplicate).toBe(true);
+    expect(epics.map((item) => item.id)).toContain(duplicate.item);
+    expect(duplicate.coins).toBeGreaterThan(0);
   });
 });

@@ -1,4 +1,4 @@
-import type { GameId } from '@family-tree/plaza';
+import type { GameId, GameResult, GameReward } from '@family-tree/plaza';
 import { createCheckers } from './checkers.js';
 import { createChess } from './chess.js';
 import { createTrolley } from './trolley.js';
@@ -28,17 +28,96 @@ export interface SessionContext {
   locale?: string;
   now: () => number;
   random: () => number;
-  /** 景品のレアな服を1つ贈り、その服を返す（DB）。テストでは渡さない。 */
-  award?: (userId: string) => Promise<string | null>;
   /**
-   * コインの報酬を払い、実際に払った量を返す（1日の上限で削られると少なくなる、#22）。
-   * 同じ key では二度払わない。テストでは渡さない。
+   * ゲームが終わったときの報酬（コインと、トロッコのゴールなら宝箱）を払い、届いたものを返す（#27）。
+   * いくら払うかは、サービスが決めごと（economy.ts）と1日の上限で決める。同じ key では二度払わない。
+   * テストでは渡さない。
    */
-  reward?: (
-    userId: string,
-    amount: number,
-    options: { key: string; ref: string; counterparty?: string },
-  ) => Promise<number>;
+  reward?: (claim: RewardClaim) => Promise<GameReward>;
+}
+
+/** ゲームが終わったときの、1人ぶんの報酬の頼み（#27）。 */
+export type RewardClaim =
+  | {
+      kind: 'board';
+      game: 'chess' | 'checkers';
+      userId: string;
+      opponentId: string;
+      result: GameResult;
+      /** 指した手の数（2人あわせて）。すぐ終わった対局には報酬を出さない。 */
+      moves: number;
+      key: string;
+    }
+  | {
+      kind: 'trolley';
+      userId: string;
+      /** 正解した問題の数。 */
+      correct: number;
+      rounds: number;
+      /** ゴールした（宝箱が開く）。 */
+      goal: boolean;
+      key: string;
+    };
+
+/** このプロセスで作った1局ごとの通し番号（同じ時刻にもう一回が始まっても、鍵がかぶらない）。 */
+let sessionSerial = 0;
+
+/** 1局ごとの報酬の鍵の頭（部屋・始めた時刻・通し番号）。 */
+export function sessionKey(context: SessionContext, game: string): string {
+  sessionSerial += 1;
+  return `${game}:${context.roomId}:${context.now()}:${sessionSerial}`;
+}
+
+/** 2人の対局（チェス・チェッカー）の、終わったときの形。 */
+interface BoardOutcome {
+  status: 'playing' | 'over';
+  white: string;
+  black: string;
+  winner: 'white' | 'black' | null;
+  ply: number;
+}
+
+/**
+ * 2人の対局が終わったら、2人に報酬を頼む（一度だけ）。届いた報酬は rewards() に入り、
+ * changed() が true を返したら、部屋のみんなに配り直す。
+ */
+export function boardRewards(context: SessionContext, game: 'chess' | 'checkers') {
+  const rewards: Record<string, GameReward> = {};
+  const key = sessionKey(context, game);
+  let paid = false;
+  let dirty = false;
+  return {
+    rewards: () => rewards,
+    settle(state: BoardOutcome): void {
+      if (paid || state.status !== 'over' || !context.reward) return;
+      paid = true;
+      for (const color of ['white', 'black'] as const) {
+        const userId = state[color];
+        const result: GameResult =
+          state.winner === null ? 'draw' : state.winner === color ? 'win' : 'loss';
+        void context
+          .reward({
+            kind: 'board',
+            game,
+            userId,
+            opponentId: color === 'white' ? state.black : state.white,
+            result,
+            moves: state.ply,
+            key: `${key}:${userId}`,
+          })
+          .then((reward) => {
+            rewards[userId] = reward;
+            dirty = true;
+          })
+          .catch(() => undefined);
+      }
+    },
+    changed(): boolean {
+      const was = dirty;
+      dirty = false;
+      return was;
+    },
+  };
 }
 
 export type SessionFactory = (context: SessionContext) => GameSession | null;

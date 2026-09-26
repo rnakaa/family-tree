@@ -1,3 +1,4 @@
+import type { GameReward } from '@family-tree/plaza';
 import { chess, type Emote } from '@family-tree/plaza';
 import { Canvas } from '@react-three/fiber';
 import { X } from 'lucide-react';
@@ -355,6 +356,7 @@ export function ChessGame({ room, state: raw, selfId, send }: GameViewProps) {
           reason={state.reason}
           isHost={room.host === selfId}
           send={send}
+          reward={(state as { rewards?: Record<string, GameReward> }).rewards?.[selfId]}
         />
       )}
     </div>

@@ -1,3 +1,4 @@
+import type { GameReward } from '@family-tree/plaza';
 import { type AvatarConfig, avatarColor } from '@family-tree/plaza';
 import { Flag, Handshake, RotateCcw, Undo2 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -5,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
+import { RewardLine } from './Reward';
 
 /**
  * 盤で遊ぶゲーム（チェッカー・チェス）に共通の画面まわり：
@@ -168,6 +170,7 @@ export function ResultCard({
   reason,
   isHost,
   send,
+  reward,
 }: {
   winner: Side | null;
   me: Side | null;
@@ -175,6 +178,8 @@ export function ResultCard({
   reason: string | null;
   isHost: boolean;
   send: (action: Record<string, unknown>) => void;
+  /** 自分に届いた報酬（#27）。観ている人には出さない。 */
+  reward?: GameReward;
 }) {
   const title =
     winner === null
@@ -194,6 +199,11 @@ export function ResultCard({
         <p className="serif text-2xl text-ink">{title}</p>
         {reason && reasonText[reason] && (
           <p className="mt-1 text-sm text-muted">{reasonText[reason]()}</p>
+        )}
+        {me && (
+          <div className="mt-3 flex justify-center">
+            <RewardLine reward={reward} />
+          </div>
         )}
         {isHost ? (
           <div className="mt-4 flex justify-center gap-2">

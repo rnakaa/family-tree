@@ -102,8 +102,6 @@ export interface HubOptions {
   loadAvatar?: (userId: string) => Promise<AvatarConfig>;
   /** 部屋で遊ぶゲームを作る。 */
   createSession?: SessionFactory;
-  /** ゲームの景品などを残す。 */
-  award?: SessionContext['award'];
   /** ゲームの報酬のコインを払う。 */
   reward?: SessionContext['reward'];
   /** まだ開けていないプレゼント（広場に来たら足元に落とす）。 */
@@ -131,7 +129,6 @@ export class PlazaHub {
   private readonly random: () => number;
   private readonly loadAvatar: ((userId: string) => Promise<AvatarConfig>) | null;
   private readonly createSession: SessionFactory;
-  private readonly award: SessionContext['award'];
   private readonly reward: SessionContext['reward'];
   private readonly pendingGifts: HubOptions['pendingGifts'];
   /** 広場に落ちていて、まだ開けられていないプレゼントの箱。 */
@@ -142,7 +139,6 @@ export class PlazaHub {
     this.random = options.random ?? Math.random;
     this.loadAvatar = options.loadAvatar ?? null;
     this.createSession = options.createSession ?? noGames;
-    this.award = options.award;
     this.reward = options.reward;
     this.pendingGifts = options.pendingGifts;
     const tickMs = options.tickMs ?? TICK_MS;
@@ -559,7 +555,6 @@ export class PlazaHub {
       now: this.now,
       random: this.random,
       locale: this.members.get(room.host)?.locale,
-      award: this.award,
       reward: this.reward,
     });
     if (!session) {

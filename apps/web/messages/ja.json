@@ -809,5 +809,15 @@
   "gift_buy_sent": "{name}さんに贈りました！",
   "gift_buy_later": "ひろばにいなくても、次に来たときに箱が届きます。",
   "gift_buy_back": "お店に戻る",
-  "gift_buy_none": "贈れる家族がいません（生きている家族のアカウントだけに贈れます）"
+  "gift_buy_none": "贈れる家族がいません（生きている家族のアカウントだけに贈れます）",
+  "reward_capped": "今日の報酬はここまで",
+  "reward_short_game": "短い対局には報酬が出ません",
+  "chest_coins": "宝箱から{count}コイン",
+  "chest_duplicate": "もう持っていたので{count}コインに",
+  "avatar_tab_catalog": "図鑑",
+  "catalog_owned": "持っています",
+  "catalog_get_store": "お店で{count}コイン",
+  "catalog_get_limited": "期間限定でお店に",
+  "catalog_get_prize": "景品（トロッコの宝箱）",
+  "catalog_trying": "「{name}」を試着中（保存はされません）"
 }

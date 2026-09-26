@@ -809,5 +809,15 @@
   "gift_buy_sent": "Sent to {name}!",
   "gift_buy_later": "Even if they’re not in the plaza, the box will be waiting on their next visit.",
   "gift_buy_back": "Back to the shop",
-  "gift_buy_none": "There’s no one to give to yet (gifts go to living family members with an account)."
+  "gift_buy_none": "There’s no one to give to yet (gifts go to living family members with an account).",
+  "reward_capped": "That’s all the rewards for today",
+  "reward_short_game": "Very short games don’t earn coins",
+  "chest_coins": "{count} coins from the chest",
+  "chest_duplicate": "already owned — {count} coins instead",
+  "avatar_tab_catalog": "Catalog",
+  "catalog_owned": "Owned",
+  "catalog_get_store": "{count} coins at the shop",
+  "catalog_get_limited": "Limited-time at the shop",
+  "catalog_get_prize": "Prize (trolley chest)",
+  "catalog_trying": "Trying on “{name}” (won’t be saved)"
 }

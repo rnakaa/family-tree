@@ -1,4 +1,4 @@
-import { trolley, wearItem } from '@family-tree/plaza';
+import { trolley } from '@family-tree/plaza';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { ChevronLeft, ChevronRight, ChevronsUp, RotateCcw, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -10,7 +10,7 @@ import { getLocale } from '@/paraglide/runtime.js';
 import type { EmoteSignal } from '../../avatar/Avatar';
 import { DustProvider } from '../../avatar/Dust';
 import { detectQuality } from '../../quality';
-import { ItemSwatch, itemName, RarityBadge } from '../../ui/Closet';
+import { RewardLine } from '../Reward';
 import type { GameViewProps } from '../registry';
 import { createMotion, type RiderView, TrolleyScene } from './scene';
 
@@ -610,7 +610,6 @@ function TrolleyResult({
     return () => clearTimeout(timer);
   }, [delay]);
   if (!shown || !state.result) return null;
-  const prizes = Object.entries(state.prizes);
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-4 md:bottom-8">
       <div
@@ -624,40 +623,32 @@ function TrolleyResult({
             {m.trolley_reached({ count: state.round, total: state.rounds })}
           </p>
         )}
-        {state.result === 'goal' && (
+        {state.result !== 'left' && (
           <ul className="mt-3 flex flex-col gap-1.5 text-left">
-            {state.riders.map((rider) => {
-              const item = wearItem(state.prizes[rider.id]);
-              return (
-                <li
-                  key={rider.id}
-                  data-self={rider.id === selfId}
-                  data-testid="prize"
-                  className="flex items-center gap-3 rounded-[14px] bg-surface/70 px-3 py-2"
-                >
-                  {item ? (
-                    <ItemSwatch item={item} size={28} />
-                  ) : (
-                    <span className="size-7 animate-pulse rounded-full bg-sunken" />
-                  )}
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm text-ink">
-                      {names.get(rider.id) ?? '?'}
-                      {rider.id === selfId && (
-                        <span className="ml-1 text-xs text-subtle">{m.plaza_you()}</span>
-                      )}
-                    </span>
-                    <span className="block truncate text-xs text-muted" data-testid="prize-item">
-                      {item ? itemName(item) : m.trolley_prize_wait()}
-                    </span>
+            {state.riders.map((rider) => (
+              <li
+                key={rider.id}
+                data-self={rider.id === selfId}
+                data-testid="prize"
+                className="flex items-center gap-3 rounded-[14px] bg-surface/70 px-3 py-2"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm text-ink">
+                    {names.get(rider.id) ?? '?'}
+                    {rider.id === selfId && (
+                      <span className="ml-1 text-xs text-subtle">{m.plaza_you()}</span>
+                    )}
                   </span>
-                  {item && <RarityBadge rarity={item.rarity} />}
-                </li>
-              );
-            })}
+                  <RewardLine
+                    reward={state.rewards[rider.id]}
+                    showChest={state.result === 'goal'}
+                  />
+                </span>
+              </li>
+            ))}
           </ul>
         )}
-        {state.result === 'goal' && prizes.length > 0 && (
+        {state.result === 'goal' && (
           <p className="mt-2 text-xs text-subtle">{m.trolley_prize_note()}</p>
         )}
         {isHost ? (
