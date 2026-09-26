@@ -168,3 +168,28 @@ export const plazaCoinLedger = pgTable(
     index('plaza_coin_ledger_day_idx').on(table.userId, table.day, table.capGroup),
   ],
 );
+
+/**
+ * ひろば全体にかかる効き目（rnakaa/family-tree#28）。景色チケット・お天気玉を使うと1行できる。
+ * 同時にかかるのは1つだけで、あとから使ったものは、前のが終わる時刻から始まる（starts_at）。
+ * オーナーが取り消すと cancelled_at が入り、あとに並んでいたものが繰り上がる。
+ */
+export const plazaWorldEffects = pgTable(
+  'plaza_world_effects',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    /** scenery（景色）／ weather（お天気）。 */
+    kind: text('kind').notNull(),
+    /** 選んだ景色・お天気（yozakura・rain など）。 */
+    variant: text('variant').notNull(),
+    /** 使った品。 */
+    itemId: text('item_id').notNull(),
+    activatedBy: text('activated_by').references(() => user.id, { onDelete: 'set null' }),
+    startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+    endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelledBy: text('cancelled_by'),
+    createdAt: created(),
+  },
+  (table) => [index('plaza_world_effects_time_idx').on(table.endsAt, table.startsAt)],
+);

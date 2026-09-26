@@ -3,6 +3,7 @@ import {
   BOARD_GAMES_PER_DAY,
   boardGameReward,
   type ChestPrize,
+  catalog,
   catalogItem,
   duplicateRefund,
   type GameReward,
@@ -66,6 +67,13 @@ export async function openChest(
   now: Date = new Date(),
 ): Promise<ChestPrize> {
   const kind = pickPrize(random);
+  if (kind === 'special') {
+    // 特別な品（#28）は数を持てるので、いつも1つ入る（コインに替えることはない）。
+    const specials = catalog.filter((item) => item.kind === 'special');
+    const choice = specials[Math.floor(random() * specials.length)]!;
+    await grantItem(db, userId, choice.id, 'reward', { now });
+    return { item: choice.id, coins: 0, duplicate: false };
+  }
   if (kind === 'coins') {
     const change = await grantCoins(db, userId, amountIn(prizeCoins, random), 'prize', {
       key,

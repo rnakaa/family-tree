@@ -180,6 +180,21 @@ export const errorText = {
     en: 'You can send up to 10 shop gifts a day.',
     ru: 'Можно дарить до 10 покупок в день.',
   },
+  notSpecial: {
+    ja: 'その品は使えません',
+    en: 'That item can’t be used.',
+    ru: 'Этот предмет нельзя использовать.',
+  },
+  effectVariant: {
+    ja: '景色やお天気を選んでください',
+    en: 'Please choose a scenery or weather.',
+    ru: 'Выберите пейзаж или погоду.',
+  },
+  effectNotFound: {
+    ja: 'その効き目は見つかりません（もう終わったかもしれません）',
+    en: 'That effect wasn’t found (it may have already ended).',
+    ru: 'Эффект не найден (возможно, он уже закончился).',
+  },
   notOnSale: {
     ja: 'その品物は、いまお店で売っていません',
     en: 'That item isn’t for sale right now.',

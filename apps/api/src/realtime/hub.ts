@@ -352,6 +352,13 @@ export class PlazaHub {
       }
       case 'item-granted':
         return;
+      case 'world':
+        // 部屋やアバター作りにいる人も、ひろばに戻ったときの飾りが変わるので、つながっている全員へ。
+        this.broadcastAll({ t: 'world' });
+        return;
+      case 'fireworks':
+        this.broadcastPlaza({ t: 'fireworks', by: event.by });
+        return;
       case 'wallet': {
         const target = this.members.get(event.to);
         if (!target) return;
@@ -731,6 +738,11 @@ export class PlazaHub {
 
   private sendTo(peer: Peer, message: ServerMessage): void {
     peer.send(JSON.stringify(message));
+  }
+
+  private broadcastAll(message: ServerMessage): void {
+    const data = JSON.stringify(message);
+    for (const member of this.members.values()) member.peer.send(data);
   }
 
   private broadcastPlaza(message: ServerMessage, except?: string): void {

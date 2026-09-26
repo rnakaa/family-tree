@@ -19,6 +19,36 @@ export function createCameraView(): CameraView {
   return { yaw: 0, pitch: 1.05, distance: 44, wantedDistance: 13, wantedPitch: 0.52 };
 }
 
+/** 空の出来事を見せるときの、見上げる角度と、引く距離。 */
+const GLANCE_PITCH = 0.16;
+const GLANCE_DISTANCE = 15;
+
+/**
+ * 空で何か起きたら（花火・虹、#28）、until の時刻まで、カメラが空を見上げる。
+ * 見上げているあいだに自分で動かしていなければ、終わったら元の向きに戻す。
+ * いつものカメラは地面を見下ろしていて、空が映らないため。
+ */
+export function useSkyGlance(view: CameraView, until: number | null): void {
+  useEffect(() => {
+    if (until === null) return;
+    const wait = until - Date.now();
+    if (wait <= 0) return;
+    const saved = { pitch: view.wantedPitch, distance: view.wantedDistance };
+    const distance = Math.max(view.wantedDistance, GLANCE_DISTANCE);
+    view.wantedPitch = GLANCE_PITCH;
+    view.wantedDistance = distance;
+    const restore = () => {
+      if (view.wantedPitch === GLANCE_PITCH) view.wantedPitch = saved.pitch;
+      if (view.wantedDistance === distance) view.wantedDistance = saved.distance;
+    };
+    const timer = setTimeout(restore, wait);
+    return () => {
+      clearTimeout(timer);
+      restore();
+    };
+  }, [view, until]);
+}
+
 const MIN_DISTANCE = 5;
 const MAX_DISTANCE = 28;
 const TAP_SLOP = 7;

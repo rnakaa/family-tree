@@ -367,7 +367,7 @@ export function StoreSheet({
                   <p className="py-8 text-center text-sm text-muted">{m.loading()}</p>
                 ) : shown.length === 0 ? (
                   <p className="py-8 text-center text-sm text-muted" data-testid="store-empty">
-                    {tab === 'tackle' || tab === 'special' ? m.store_soon() : m.store_empty()}
+                    {tab === 'tackle' ? m.store_soon() : m.store_empty()}
                   </p>
                 ) : (
                   <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">

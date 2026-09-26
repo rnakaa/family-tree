@@ -150,10 +150,11 @@ const plazaRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): { date?: string } =>
     typeof search.date === 'string' ? { date: search.date } : {},
   component: function PlazaScene() {
+    const { me } = plazaRoute.useRouteContext();
     const { date } = plazaRoute.useSearch();
     return (
       <Suspense fallback={<PageFallback />}>
-        <PlazaPage dateOverride={date} />
+        <PlazaPage me={me} dateOverride={date} />
       </Suspense>
     );
   },

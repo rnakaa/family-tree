@@ -1,4 +1,4 @@
-import type { BuildingId, PlazaDecor, PortalId } from '@family-tree/plaza';
+import type { BuildingId, PlazaDecor, PortalId, WeatherVariant } from '@family-tree/plaza';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { useMemo, useRef, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
@@ -12,6 +12,7 @@ import { LabelProjector, type LabelRegistry } from './Labels';
 import type { PlazaPalette } from './palette';
 import type { QualitySettings } from './quality';
 import { MAX_PUSHERS, windUniforms } from './wind';
+import { Fireworks } from './world/Fireworks';
 import { Fountain } from './world/Fountain';
 import { GiftBoxes } from './world/GiftBoxes';
 import { Ground } from './world/Ground';
@@ -21,6 +22,7 @@ import { Buildings, BuildingWatcher, Portals, PortalWatcher } from './world/Port
 import { Butterflies, Clouds, Trees } from './world/Scenery';
 import { SeasonalDecor } from './world/Seasonal';
 import { SkyDome } from './world/SkyDome';
+import { WeatherLayer } from './world/Weather';
 
 /** ほかの人の位置を補間する（アバターより先に動かす）。 */
 function Interpolator({ state }: { state: PlazaState }) {
@@ -121,6 +123,8 @@ export function PlazaScene({
   onTap,
   onNearPortal,
   onNearBuilding,
+  weather,
+  fireworksAt,
 }: {
   state: PlazaState;
   connection: PlazaConnection;
@@ -138,6 +142,10 @@ export function PlazaScene({
   onNearPortal?: (id: PortalId | null) => void;
   /** お店などの建物の前で立ち止まった／離れた。 */
   onNearBuilding?: (id: BuildingId | null) => void;
+  /** お天気玉のお天気（#28）。 */
+  weather?: WeatherVariant | null;
+  /** 花火を打ち上げた時刻（20秒のあいだ上がる、#28）。 */
+  fireworksAt?: number | null;
 }) {
   return (
     <Canvas
@@ -172,6 +180,8 @@ export function PlazaScene({
           newYearBanner={banners.newYear}
         />
       )}
+      {weather && <WeatherLayer variant={weather} scale={quality.quality === 'low' ? 0.4 : 1} />}
+      {fireworksAt && <Fireworks key={fireworksAt} startedAt={fireworksAt} />}
       <Portals palette={palette} state={state} />
       {onNearPortal && <PortalWatcher state={state} onNear={onNearPortal} />}
       <Buildings palette={palette} state={state} />

@@ -1,4 +1,11 @@
-import type { AvatarConfig, GiftDrop, ItemKind, PlazaDecor, Season } from '@family-tree/plaza';
+import type {
+  AvatarConfig,
+  GiftDrop,
+  ItemKind,
+  PlazaDecor,
+  Season,
+  WorldEffect,
+} from '@family-tree/plaza';
 import type {
   Answer,
   AuditEntry,
@@ -555,7 +562,7 @@ export const api = {
   plazaWardrobe: () => request<PlazaWardrobe>('/plaza/wardrobe'),
   /** 広場の季節と誕生日の飾り。date は開発用の日付の切り替え（'YYYY-MM-DD' か 'YYYY-MM-DDTHH'）。 */
   plazaDecor: (date?: string) =>
-    request<{ decor: PlazaDecor }>(
+    request<{ decor: PlazaDecor; now: string }>(
       date ? `/plaza/decor?date=${encodeURIComponent(date)}` : '/plaza/decor',
     ),
   giftRecipients: () =>
@@ -580,6 +587,29 @@ export const api = {
       { method: 'POST', body: json(input) },
     ),
   plazaWallet: () => request<WalletSummary>('/plaza/wallet'),
+  /** 持ち物（数・期限つき）と、身につけている物（#24）。 */
+  plazaInventory: () =>
+    request<{
+      items: { itemId: string; quantity: number; expiresAt: string | null }[];
+      loadout: Record<string, string>;
+    }>('/plaza/inventory'),
+  /** ひろば全体の効き目：いまかかっているものと順番待ち（#28）。 */
+  plazaEffects: (date?: string) =>
+    request<{ active: WorldEffect | null; queue: WorldEffect[] }>(
+      date ? `/plaza/effects?date=${encodeURIComponent(date)}` : '/plaza/effects',
+    ),
+  /** 特別な品を使う（景色・お天気は順番に、花火はその場で、#28）。 */
+  applySpecial: (input: { itemId: string; variant?: string }, date?: string) =>
+    request<{ kind: 'fireworks' } | { kind: 'effect'; effect: WorldEffect; queued: boolean }>(
+      date ? `/plaza/effects?date=${encodeURIComponent(date)}` : '/plaza/effects',
+      { method: 'POST', body: json(input) },
+    ),
+  /** オーナーが効き目を取り消す（#28）。 */
+  cancelEffect: (id: string, date?: string) =>
+    request<{ ok: true }>(
+      date ? `/plaza/effects/${id}?date=${encodeURIComponent(date)}` : `/plaza/effects/${id}`,
+      { method: 'DELETE' },
+    ),
   /** お店の品ぞろえ。date は開発用の日付の切り替え（本番では使われない）。 */
   plazaStore: (date?: string) =>
     request<StoreListing>(date ? `/plaza/store?date=${encodeURIComponent(date)}` : '/plaza/store'),

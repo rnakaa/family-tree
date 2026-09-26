@@ -10,7 +10,7 @@ import { errorText } from '../i18n/errors.js';
  */
 
 /** どうやって手に入れたか。 */
-export type ItemSource = 'gift' | 'reward' | 'purchase' | 'admin';
+export type ItemSource = 'gift' | 'reward' | 'purchase' | 'admin' | 'refund';
 
 export class ItemError extends ApiError {}
 

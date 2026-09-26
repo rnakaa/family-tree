@@ -1,4 +1,4 @@
-import { type ItemRarity, wearPrice } from '../economy.js';
+import { type ItemRarity, prices, wearPrice } from '../economy.js';
 import { type WearItem, wearItems } from '../wardrobe.js';
 
 /**
@@ -84,7 +84,17 @@ export interface BaitCatalogItem extends ItemBase {
   };
 }
 
-export type CatalogItem = WearCatalogItem | BaitCatalogItem;
+/** 特別な品（#28）。使うと、ひろば全体に効き目がかかる（花火はその場だけ）。 */
+export interface SpecialCatalogItem extends ItemBase {
+  kind: 'special';
+  special: {
+    effect: 'scenery' | 'weather' | 'fireworks';
+    /** 効き目の続く時間（花火は0。その場で打ち上げる）。 */
+    hours: number;
+  };
+}
+
+export type CatalogItem = WearCatalogItem | BaitCatalogItem | SpecialCatalogItem;
 
 /**
  * 期間限定の服（#25）。毎年その季節だけお店に並ぶ。値段は economy.ts の prices.limited の範囲。
@@ -207,8 +217,60 @@ const baitCatalog: BaitCatalogItem[] = [
   ),
 ];
 
+/** 特別な品（#28）。値段は economy.ts の prices。宝箱からも出る。 */
+const specialCatalog: SpecialCatalogItem[] = [
+  {
+    id: 'scenery-ticket',
+    kind: 'special',
+    rarity: 'rare',
+    name: { ja: '景色チケット', en: 'Scenery ticket', ru: 'Билет «Пейзаж»' },
+    description: {
+      ja: '7日のあいだ、ひろば全体の景色を変える（夜桜・雪国・南の島・紅葉の山・星降る夜・ランタン祭り）。',
+      en: 'Changes the whole plaza’s scenery for 7 days: night sakura, snow country, tropical island, autumn hills, starry night or lantern festival.',
+      ru: 'На 7 дней меняет пейзаж всей площади: ночная сакура, снежный край, тропический остров, осенние горы, звёздная ночь или праздник фонарей.',
+    },
+    price: prices.sceneryTicket,
+    prizeOnly: false,
+    giftable: true,
+    stackable: true,
+    special: { effect: 'scenery', hours: 24 * 7 },
+  },
+  {
+    id: 'weather-orb',
+    kind: 'special',
+    rarity: 'uncommon',
+    name: { ja: 'お天気玉', en: 'Weather orb', ru: 'Шар погоды' },
+    description: {
+      ja: '1時間、ひろばのお天気を変える（雨・雪・虹）。',
+      en: 'Changes the plaza’s weather for an hour: rain, snow or a rainbow.',
+      ru: 'На час меняет погоду на площади: дождь, снег или радуга.',
+    },
+    price: prices.weatherOrb,
+    prizeOnly: false,
+    giftable: true,
+    stackable: true,
+    special: { effect: 'weather', hours: 1 },
+  },
+  {
+    id: 'fireworks-set',
+    kind: 'special',
+    rarity: 'uncommon',
+    name: { ja: '花火セット', en: 'Fireworks set', ru: 'Набор фейерверков' },
+    description: {
+      ja: 'その場で花火を打ち上げる。そのときひろばにいる家族みんなに見える。',
+      en: 'Launches fireworks right away for everyone in the plaza.',
+      ru: 'Сразу запускает фейерверк для всех, кто сейчас на площади.',
+    },
+    price: prices.fireworks,
+    prizeOnly: false,
+    giftable: true,
+    stackable: true,
+    special: { effect: 'fireworks', hours: 0 },
+  },
+];
+
 /** すべての品物。 */
-export const catalog: CatalogItem[] = [...wearCatalog, ...baitCatalog];
+export const catalog: CatalogItem[] = [...wearCatalog, ...baitCatalog, ...specialCatalog];
 
 const byId = new Map(catalog.map((item) => [item.id, item]));
 

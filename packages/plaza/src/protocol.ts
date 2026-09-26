@@ -74,6 +74,10 @@ export type ServerMessage =
   | { t: 'replaced' }
   /** コインの残高が変わった（本人だけに届く、#22）。 */
   | { t: 'wallet'; balance: number; delta: number; reason: string }
+  /** ひろば全体の効き目（景色・お天気）が変わった。飾りを読み直す（#28）。 */
+  | { t: 'world' }
+  /** 花火が打ち上げられた（打ち上げた人の名前、#28）。 */
+  | { t: 'fireworks'; by: string }
   | { t: 'pong'; ts: number; now: number };
 
 /** 接続を閉じるときの理由（画面が「つなぎ直すか」を決めるのに使う）。 */

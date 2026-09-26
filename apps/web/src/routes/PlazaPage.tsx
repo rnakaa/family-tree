@@ -9,11 +9,15 @@ import {
   routeToBuilding,
   routeToPortal,
   type Season,
+  type WeatherVariant,
   wearItem,
+  weatherVariants,
 } from '@family-tree/plaza';
+import type { SessionUser } from '@family-tree/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
+  Backpack,
   Cake,
   Flower2,
   Gamepad2,
@@ -33,17 +37,24 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
-import { createCameraView } from '@/components/plaza/controls/CameraRig';
+import { createCameraView, useSkyGlance } from '@/components/plaza/controls/CameraRig';
 import { Joystick } from '@/components/plaza/controls/Joystick';
 import { LabelLayer, LabelRegistry } from '@/components/plaza/Labels';
 import { usePlaza } from '@/components/plaza/PlazaProvider';
 import { PlazaScene } from '@/components/plaza/PlazaScene';
-import { eveningPalette, plazaPalette, seasonalPalette } from '@/components/plaza/palette';
+import {
+  eveningPalette,
+  overcastPalette,
+  plazaPalette,
+  seasonalPalette,
+} from '@/components/plaza/palette';
 import { detectQuality } from '@/components/plaza/quality';
+import { BagPanel } from '@/components/plaza/ui/BagPanel';
 import { BubbleEditor } from '@/components/plaza/ui/BubbleEditor';
 import { CoinBadge } from '@/components/plaza/ui/CoinBadge';
 import { CoinPanel } from '@/components/plaza/ui/CoinPanel';
@@ -54,6 +65,8 @@ import { PortalDialog, portalName } from '@/components/plaza/ui/PortalDialog';
 import { StampCard } from '@/components/plaza/ui/StampCard';
 import { StoreDialog } from '@/components/plaza/ui/StoreDialog';
 import { StoreSheet } from '@/components/plaza/ui/StoreSheet';
+import { EffectBanner } from '@/components/plaza/ui/WorldEffect';
+import { FIREWORKS_MS } from '@/components/plaza/world/Fireworks';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/misc';
 import { api, type DailyClaim, type DailyStatus } from '@/lib/api';
@@ -142,10 +155,12 @@ function birthdayNames(decor: PlazaDecor | null): string | null {
  * ひろば。ログインしている家族が、アバターで集まる3Dの広場（rnakaa/family-tree#1）。
  * 季節と誕生日で見た目が変わる（rnakaa/family-tree#10）。dateOverride は開発用の日付。
  */
-export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
-  const { state, connection, status, setLocation, cover, reveal, enterRoom, online } = usePlaza();
+export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?: string }) {
+  const { state, connection, status, setLocation, cover, reveal, enterRoom, online, fireworks } =
+    usePlaza();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const isOwner = me.role === 'owner';
   const view = useRef(createCameraView()).current;
   const dark = useDarkTheme();
   // 今日の飾りはサーバーが日本時間で決める。日付が変わるのに合わせて、ときどき聞き直す。
@@ -158,18 +173,72 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
   const decor = decorQuery.data?.decor ?? null;
   const season = decor?.season ?? null;
   const evening = decor?.evening ?? false;
+  // ひろば全体の効き目（#28）：景色はもう season と evening に入っている。お天気は、ここで降らせる。
+  const effect = decor?.effect ?? null;
+  const weather =
+    effect?.kind === 'weather' && (weatherVariants as readonly string[]).includes(effect.variant)
+      ? (effect.variant as WeatherVariant)
+      : null;
+  const overcast = weather === 'rain' || weather === 'snow';
   const palette = useMemo(() => {
     const base = plazaPalette(dark);
     if (!season) return base;
     const seasonal = seasonalPalette(base, season);
-    return evening ? eveningPalette(seasonal) : seasonal;
-  }, [dark, season, evening]);
+    const lit = evening ? eveningPalette(seasonal) : seasonal;
+    return overcast ? overcastPalette(lit) : lit;
+  }, [dark, season, evening, overcast]);
   const names = birthdayNames(decor);
   const crowned = useMemo(
     () => new Set(decor?.birthdays.flatMap((person) => (person.userId ? [person.userId] : []))),
     [decor],
   );
   const SeasonIcon = season ? seasonIcon[season] : null;
+
+  // 残り時間は、サーバーの時計で数える（画面の時計のずれと、開発用の日付に左右されない）。
+  const serverOffset = decorQuery.data
+    ? Date.parse(decorQuery.data.now) - decorQuery.dataUpdatedAt
+    : 0;
+  const [, tick] = useReducer((count: number) => count + 1, 0);
+  useEffect(() => {
+    if (!effect) return;
+    const timer = setInterval(tick, 30_000);
+    return () => clearInterval(timer);
+  }, [effect]);
+  // 終わる時刻（次の効き目が始まる時刻）に、飾りを読み直す。
+  useEffect(() => {
+    if (!effect) return;
+    const wait = Date.parse(effect.endsAt) - (Date.now() + serverOffset);
+    const timer = setTimeout(
+      () => void queryClient.invalidateQueries({ queryKey: ['plaza-decor'] }),
+      Math.min(Math.max(wait, 0) + 1500, 2 ** 31 - 1),
+    );
+    return () => clearTimeout(timer);
+  }, [effect, serverOffset, queryClient]);
+
+  // 画面の下に、少しのあいだだけ出す知らせ（効き目を使った・花火が上がった）。
+  const [notice, setNotice] = useState<{ text: string; at: number } | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 6000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  // 花火（#28）：だれかが打ち上げたら、みんなの空に上がる。ひろばに来る前の花火は、知らせない。
+  const seenFireworks = useRef(fireworks?.at ?? 0);
+  useEffect(() => {
+    if (!fireworks || fireworks.at <= seenFireworks.current) return;
+    seenFireworks.current = fireworks.at;
+    setNotice({ text: m.fireworks_notice({ name: fireworks.by }), at: fireworks.at });
+  }, [fireworks]);
+  // 花火と虹は空に出るので、そのあいだカメラが空を見上げる（虹は出たときに少しだけ）。
+  useSkyGlance(view, fireworks ? fireworks.at + FIREWORKS_MS : null);
+  const [rainbowGlance, setRainbowGlance] = useState<number | null>(null);
+  const glancedRainbow = useRef<string | null>(null);
+  useEffect(() => {
+    if (weather !== 'rainbow' || !effect || glancedRainbow.current === effect.id) return;
+    glancedRainbow.current = effect.id;
+    setRainbowGlance(Date.now() + 8000);
+  }, [weather, effect]);
+  useSkyGlance(view, rainbowGlance);
 
   // 左上の札の下端。スマホでは、案内をその下に出す（誕生日などで札の高さが変わる）。
   const panelRef = useRef<HTMLDivElement>(null);
@@ -185,7 +254,7 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
   }, []);
   const [webgl] = useState(supportsWebGL);
   const [hintVisible, setHintVisible] = useState(true);
-  const [panel, setPanel] = useState<'people' | 'places' | 'coins' | null>(null);
+  const [panel, setPanel] = useState<'people' | 'places' | 'coins' | 'bag' | null>(null);
   const [quality] = useState(detectQuality);
   const [labels] = useState(() => new LabelRegistry());
 
@@ -389,6 +458,8 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
           newYear: m.plaza_newyear_banner(),
         }}
         crowned={crowned}
+        weather={weather}
+        fireworksAt={fireworks?.at ?? null}
         onTap={() => setHintVisible(false)}
         onNearPortal={onNear}
         onNearBuilding={onNearBuilding}
@@ -483,6 +554,16 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
                 <Gift className="size-3.5" aria-hidden />
                 {m.gift_button()}
               </button>
+              <button
+                type="button"
+                onClick={() => setPanel((value) => (value === 'bag' ? null : 'bag'))}
+                aria-expanded={panel === 'bag'}
+                data-testid="bag-button"
+                className="flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-1 text-xs text-muted transition-colors hover:bg-sunken/70 hover:text-ink"
+              >
+                <Backpack className="size-3.5" aria-hidden />
+                {m.bag_button()}
+              </button>
               <Link
                 to="/plaza/avatar"
                 data-tour="plaza-avatar"
@@ -504,6 +585,14 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
               )}
             </div>
           </div>
+          {effect && (
+            <EffectBanner
+              effect={effect}
+              now={Date.now() + serverOffset}
+              canCancel={isOwner}
+              dateOverride={dateOverride}
+            />
+          )}
           {dateOverride && (
             <div
               className="mt-3 flex flex-wrap items-center gap-1 border-t border-line pt-2 text-xs text-muted"
@@ -579,6 +668,18 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
             </ul>
           )}
           {panel === 'coins' && <CoinPanel />}
+          {panel === 'bag' && (
+            <BagPanel
+              canCancel={isOwner}
+              dateOverride={dateOverride}
+              onNotice={(text) => {
+                // 使ったら一覧を閉じて、変わった景色を見せる。
+                setPanel(null);
+                setHintVisible(false);
+                if (text) setNotice({ text, at: Date.now() });
+              }}
+            />
+          )}
           {panel === 'people' && (
             <ul className="mt-3 flex max-h-56 flex-col gap-1 overflow-y-auto border-t border-line pt-2">
               {players.map((player) => (
@@ -636,6 +737,20 @@ export function PlazaPage({ dateOverride }: { dateOverride?: string }) {
       >
         {coarse ? m.plaza_hint_touch() : m.plaza_hint_desktop()}
       </p>
+
+      {notice && (
+        <p
+          key={notice.at}
+          role="status"
+          data-testid="plaza-notice"
+          className={cn(
+            'glass pointer-events-none absolute bottom-[calc(6.25rem+env(safe-area-inset-bottom))] left-1/2 z-20 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 animate-rise-in rounded-[18px] px-4 py-2 text-center text-sm text-ink md:bottom-6',
+            coarse && 'bottom-auto top-[calc(var(--plaza-panel-bottom)+0.5rem)]',
+          )}
+        >
+          {notice.text}
+        </p>
+      )}
 
       {stamp && (
         <StampCard status={stamp.status} claimed={stamp.claimed} onClose={() => setStamp(null)} />

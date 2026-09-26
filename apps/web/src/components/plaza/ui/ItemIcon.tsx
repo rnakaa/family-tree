@@ -1,5 +1,5 @@
 import type { CatalogItem, ItemText } from '@family-tree/plaza';
-import { Package, Worm } from 'lucide-react';
+import { CloudSun, Package, Sparkles, Ticket, Worm } from 'lucide-react';
 import { getLocale } from '@/paraglide/runtime.js';
 import { ItemSwatch } from './Closet';
 
@@ -14,7 +14,14 @@ export function textOf(text: ItemText): string {
   return text[locale] ?? text.ja;
 }
 
-/** 品物の絵（服は色見本、エサは色の丸に虫、そのほかは箱）。お店とプレゼントで使う。 */
+/** 特別な品の絵と色（景色チケット・お天気玉・花火）。 */
+const specialLooks = {
+  scenery: { Icon: Ticket, background: 'linear-gradient(135deg, #f7a8c4, #6b74d6)' },
+  weather: { Icon: CloudSun, background: 'linear-gradient(135deg, #bfe3ff, #ffe08a)' },
+  fireworks: { Icon: Sparkles, background: 'linear-gradient(135deg, #2b2f5a, #ff6b8f)' },
+} as const;
+
+/** 品物の絵（服は色見本、エサは色の丸に虫、特別な品は印、そのほかは箱）。お店とプレゼントで使う。 */
 export function ItemIcon({ item, size = 56 }: { item: CatalogItem; size?: number }) {
   if (item.kind === 'wear') return <ItemSwatch item={item.wear} size={size} />;
   const icon = { width: size * 0.43, height: size * 0.43 };
@@ -25,6 +32,17 @@ export function ItemIcon({ item, size = 56 }: { item: CatalogItem; size?: number
         style={{ width: size, height: size, background: item.bait.color }}
       >
         <Worm style={icon} className="text-black/55" aria-hidden />
+      </span>
+    );
+  }
+  if (item.kind === 'special') {
+    const { Icon, background } = specialLooks[item.special.effect];
+    return (
+      <span
+        className="grid shrink-0 place-items-center rounded-full shadow-xs ring-1 ring-black/5"
+        style={{ width: size, height: size, background }}
+      >
+        <Icon style={icon} className="text-white drop-shadow-sm" aria-hidden />
       </span>
     );
   }

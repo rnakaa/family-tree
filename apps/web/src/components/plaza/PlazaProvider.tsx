@@ -45,6 +45,8 @@ interface PlazaContext {
   dismissInvitation: (key: string) => void;
   giftNotices: GiftNotice[];
   dismissGiftNotice: (key: string) => void;
+  /** いちばん新しい花火（打ち上げた人と時刻、#28）。 */
+  fireworks: { by: string; at: number } | null;
   setLocation: (location: PlazaLocation) => void;
   /** 入口から入る：部屋ができたら（入れたら）その部屋を返す。 */
   enterRoom: (game: GameId) => Promise<RoomView>;
@@ -80,6 +82,7 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<{ code: RoomError; at: number } | null>(null);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [giftNotices, setGiftNotices] = useState<GiftNotice[]>([]);
+  const [fireworks, setFireworks] = useState<{ by: string; at: number } | null>(null);
   const [dark, setDark] = useState(false);
   const location = useRef<PlazaLocation>({ kind: 'away' });
   const waiting = useRef<{
@@ -135,6 +138,16 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
           { key: `${message.from.id}-${Date.now()}`, from: message.from },
         ]);
         return;
+      case 'world':
+        // ひろば全体の効き目（景色・お天気）が変わった。飾りを読み直す（#28）。
+        // 取り消されたときは、使った品が持ち物に戻るので、持ち物も読み直す。
+        for (const key of ['plaza-decor', 'plaza-effects', 'plaza-inventory']) {
+          void queryClient.invalidateQueries({ queryKey: [key] });
+        }
+        return;
+      case 'fireworks':
+        setFireworks({ by: message.by, at: Date.now() });
+        return;
       case 'wallet':
         // 別のタブや別の画面でコインが増えたり減ったりしても、数をすぐ合わせる。
         queryClient.setQueryData<WalletSummary>(['plaza-wallet'], (previous) =>
@@ -189,6 +202,7 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
       giftNotices,
       dismissGiftNotice: (key) =>
         setGiftNotices((list) => list.filter((entry) => entry.key !== key)),
+      fireworks,
       setLocation: (next) => {
         location.current = next;
         if (next.kind !== 'room') {
@@ -226,6 +240,7 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
       error,
       invitations,
       giftNotices,
+      fireworks,
       sendLocation,
     ],
   );

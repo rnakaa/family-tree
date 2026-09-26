@@ -3,6 +3,7 @@ export * from './bubble.js';
 export * from './catalog/index.js';
 export * from './decor.js';
 export * from './economy.js';
+export * from './effects.js';
 export * as checkers from './games/checkers.js';
 export * as chess from './games/chess.js';
 export * as trolley from './games/trolley.js';

@@ -184,10 +184,13 @@ export interface GameReward {
 
 /* 景品の当たり方 ------------------------------------------------------------ */
 
-/** トロッコのゴールの宝箱など。コイン70%・めずらしい20%・レア8%・エピック2%。 */
+/**
+ * トロッコのゴールの宝箱など。コイン65%・めずらしい服20%・特別な品5%（#28）・レア8%・エピック2%。
+ */
 export const prizeOdds = [
-  { kind: 'coins', weight: 70 },
+  { kind: 'coins', weight: 65 },
   { kind: 'uncommon', weight: 20 },
+  { kind: 'special', weight: 5 },
   { kind: 'rare', weight: 8 },
   { kind: 'epic', weight: 2 },
 ] as const;

@@ -3,6 +3,8 @@
  * 日付の境目は画面の時計に任せず、サーバーが日本時間で決めて返す。
  */
 
+import type { WorldEffect } from './effects.js';
+
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 
 export interface Birthday {
@@ -21,6 +23,11 @@ export interface PlazaDecor {
   /** 夕方から夜（ほたるが飛ぶ）。 */
   evening: boolean;
   birthdays: Birthday[];
+  /**
+   * いまひろば全体にかかっている効き目（景色チケット・お天気玉、#28）。
+   * 景色なら、season と evening はもう差しかえてある。
+   */
+  effect?: WorldEffect | null;
 }
 
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;

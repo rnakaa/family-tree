@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { DAILY_GAME_CAP, WALLET_MAX, wearItem, wearItems } from '@family-tree/plaza';
+import { catalogItem, DAILY_GAME_CAP, WALLET_MAX, wearItem, wearItems } from '@family-tree/plaza';
 import { and, eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { auth } from '../src/auth.js';
 import { closeDb, getDb, schema } from '../src/db/index.js';
@@ -716,5 +716,124 @@ describe('ゲームの報酬（#27）', () => {
     expect(duplicate.duplicate).toBe(true);
     expect(epics.map((item) => item.id)).toContain(duplicate.item);
     expect(duplicate.coins).toBeGreaterThan(0);
+  });
+});
+
+describe('ひろば全体の効き目（#28）', () => {
+  interface Decor {
+    season: string;
+    evening: boolean;
+    effect: {
+      id: string;
+      kind: string;
+      variant: string;
+      by: { name: string } | null;
+      endsAt: string;
+    } | null;
+  }
+  const decorAt = async (who: Account, date: string) =>
+    ((await (await api(`/plaza/decor?date=${date}`, who)).json()) as { decor: Decor }).decor;
+  const use = (who: Account, body: Record<string, unknown>, date: string) =>
+    api(`/plaza/effects?date=${date}`, who, { method: 'POST', body: JSON.stringify(body) });
+
+  beforeEach(async () => {
+    // 効き目は、ひろば全体で1本の順番待ち。前のテストの効き目が残っていると順番がずれる（テスト用のDBだけ）。
+    await getDb().delete(schema.plazaWorldEffects);
+  });
+
+  it('景色チケットを使うと景色が変わり、7日たつと戻る', async () => {
+    const who = await account('viewer');
+    await grantItem(getDb(), who.id, 'scenery-ticket', 'purchase');
+    expect((await decorAt(who, '2140-10-10')).season).toBe('autumn');
+    const used = await use(who, { itemId: 'scenery-ticket', variant: 'yozakura' }, '2140-10-10');
+    expect(used.status).toBe(201);
+    expect(await used.json()).toMatchObject({ kind: 'effect', queued: false });
+
+    const during = await decorAt(who, '2140-10-16');
+    expect(during).toMatchObject({ season: 'spring', evening: true });
+    expect(during.effect).toMatchObject({
+      kind: 'scenery',
+      variant: 'yozakura',
+      by: { name: 'コイン' },
+    });
+    // 7日たつと、いつもの季節に戻る。
+    const after = await decorAt(who, '2140-10-18');
+    expect(after.season).toBe('autumn');
+    expect(after.effect).toBeNull();
+    // チケットは使うとなくなる。
+    expect(
+      (await use(who, { itemId: 'scenery-ticket', variant: 'island' }, '2140-10-18')).status,
+    ).toBe(409);
+  });
+
+  it('2人が続けて使うと、順番に効く。オーナーが取り消すと、次が繰り上がる', async () => {
+    const first = await account('viewer');
+    const second = await account('viewer');
+    for (const who of [first, second])
+      await grantItem(getDb(), who.id, 'scenery-ticket', 'purchase');
+    await use(first, { itemId: 'scenery-ticket', variant: 'snow-country' }, '2141-03-01');
+    const queued = await use(second, { itemId: 'scenery-ticket', variant: 'island' }, '2141-03-01');
+    expect(await queued.json()).toMatchObject({ kind: 'effect', queued: true });
+
+    const listed = (await (await api('/plaza/effects?date=2141-03-02', second)).json()) as {
+      active: { variant: string } | null;
+      queue: { variant: string; startsAt: string }[];
+    };
+    expect(listed.active?.variant).toBe('snow-country');
+    expect(listed.queue.map((effect) => effect.variant)).toEqual(['island']);
+    expect((await decorAt(second, '2141-03-05')).season).toBe('winter');
+    // 1つ目が終わったら、2つ目が始まる。
+    expect((await decorAt(second, '2141-03-09')).effect?.variant).toBe('island');
+
+    // オーナーが1つ目を取り消すと、2つ目がそのときから始まる。
+    const active = (await decorAt(owner, '2141-03-02')).effect!;
+    const cancel = await api(`/plaza/effects/${active.id}?date=2141-03-02`, owner, {
+      method: 'DELETE',
+    });
+    expect(cancel.status).toBe(200);
+    expect((await decorAt(owner, '2141-03-02')).effect?.variant).toBe('island');
+    // 取り消された品は、使った人の持ち物に戻る。
+    expect(
+      (await inventory(getDb(), first.id)).find((row) => row.itemId === 'scenery-ticket')?.quantity,
+    ).toBe(1);
+    // オーナーでなければ取り消せない。
+    const island = (await decorAt(owner, '2141-03-02')).effect!;
+    expect(
+      (await api(`/plaza/effects/${island.id}?date=2141-03-02`, first, { method: 'DELETE' }))
+        .status,
+    ).toBe(403);
+  });
+
+  it('お天気玉は1時間。花火はその場で、順番には入らない。選べない景色や、持っていない品は断る', async () => {
+    const who = await account('viewer');
+    await grantItem(getDb(), who.id, 'weather-orb', 'purchase', { quantity: 2 });
+    await grantItem(getDb(), who.id, 'fireworks-set', 'purchase');
+    expect(
+      (await use(who, { itemId: 'weather-orb', variant: 'sunny' }, '2142-06-01T10')).status,
+    ).toBe(422);
+    expect(
+      (await use(who, { itemId: 'weather-orb', variant: 'rainbow' }, '2142-06-01T10')).status,
+    ).toBe(201);
+    expect((await decorAt(who, '2142-06-01T10')).effect).toMatchObject({
+      kind: 'weather',
+      variant: 'rainbow',
+    });
+    expect((await decorAt(who, '2142-06-01T11')).effect).toBeNull();
+    const fireworks = await use(who, { itemId: 'fireworks-set' }, '2142-06-01T10');
+    expect(await fireworks.json()).toEqual({ kind: 'fireworks' });
+    expect((await use(who, { itemId: 'fireworks-set' }, '2142-06-01T10')).status).toBe(409);
+    expect((await use(who, { itemId: 'straw-hat' }, '2142-06-01T10')).status).toBe(422);
+  });
+
+  it('宝箱からは、特別な品も出る', async () => {
+    const who = await account('viewer');
+    const script = (...values: number[]) => {
+      let index = 0;
+      return () => values[Math.min(index++, values.length - 1)]!;
+    };
+    // 0.87 は「特別な品」。
+    const prize = await openChest(getDb(), who.id, `test:${randomUUID()}`, script(0.87, 0));
+    expect(prize.item && catalogItem(prize.item)?.kind).toBe('special');
+    expect(await ownedItems(getDb(), who.id)).toContain(prize.item);
   });
 });

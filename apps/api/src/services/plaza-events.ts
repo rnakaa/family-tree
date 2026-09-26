@@ -13,7 +13,11 @@ export type PlazaEvent =
   | { kind: 'gift-opened'; id: string; to: string; item: string }
   | { kind: 'item-granted'; to: string; item: string }
   /** コインの残高が変わった（本人の画面の数を変える、#22）。 */
-  | { kind: 'wallet'; to: string; balance: number; delta: number; reason: string };
+  | { kind: 'wallet'; to: string; balance: number; delta: number; reason: string }
+  /** ひろば全体の効き目（景色・お天気）が変わった（#28）。 */
+  | { kind: 'world' }
+  /** 花火が打ち上げられた（#28）。 */
+  | { kind: 'fireworks'; by: string };
 
 export async function publish(event: PlazaEvent): Promise<void> {
   try {
