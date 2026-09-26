@@ -141,6 +141,15 @@ export function TrolleyGame({ room, state: raw, selfId, send }: GameViewProps) {
 
   // 乗っている人（アバター・位置・身ぶり）。
   const riderViews = useRef(new Map<string, RiderView>());
+  // 「もう一回」では画面を作り直さないので、新しい回が始まったら、立ち位置をサーバーの並び
+  // （はじめの横一列）から作り直す。前の回の位置のままだと、同じ場所を選んでも動かず位置が
+  // 送られないため、サーバーでは別の側に数えられてしまう。
+  const lastStatus = useRef(state?.status);
+  if (state && lastStatus.current === 'over' && state.status === 'playing') {
+    riderViews.current.clear();
+    controls.target = null;
+  }
+  lastStatus.current = state?.status;
   const riders: RiderView[] = [];
   for (const [index, rider] of (state?.riders ?? []).entries()) {
     let view = riderViews.current.get(rider.id);
@@ -235,7 +244,8 @@ export function TrolleyGame({ room, state: raw, selfId, send }: GameViewProps) {
     for (const rider of stateRef.current?.riders ?? []) {
       const seen = seenHops.current.get(rider.id);
       seenHops.current.set(rider.id, rider.hopAt);
-      if (seen !== undefined && rider.hopAt !== seen && rider.id !== selfId) {
+      // 新しい回では跳ねた時刻が0に戻るので、増えたときだけ跳ねる。
+      if (seen !== undefined && rider.hopAt > seen && rider.id !== selfId) {
         signals.current.set(rider.id, { e: 'jump', at: performance.now() });
       }
     }

@@ -113,9 +113,15 @@ test('間違えた道はマグマへ落ち、半々に分かれると岩に激�
     });
     await expect(page.getByTestId('game-result')).toContainText('マグマに落ちてしまった');
 
-    // もう一回。こんどは左右に分かれる。
+    // もう一回。前の回の立ち位置は持ち越さず、はじめの並び（左右に1人ずつ）から始まる。
+    // どちらの画面でも同じ数に見えること（見た目とサーバーの数え方がずれていないこと）。
     await page.getByTestId('rematch').click();
     const next = await correctSide(page, 0);
+    for (const view of [page, guest]) {
+      await expect(view.getByTestId('side-left')).toContainText('1人');
+      await expect(view.getByTestId('side-right')).toContainText('1人');
+    }
+    // こんどは左右に分かれる。
     await page.getByTestId(`side-${next}`).click();
     await guest.getByTestId(`side-${other(next)}`).click();
     await expect(page.getByTestId('trolley')).toHaveAttribute('data-outcome', 'tie', {
