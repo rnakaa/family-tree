@@ -11,7 +11,8 @@
     "typecheck": "pnpm paraglide && tsc --noEmit",
     "test": "pnpm paraglide && vitest run",
     "e2e": "playwright test",
-    "check:i18n": "tsx scripts/check-i18n.ts"
+    "check:i18n": "tsx scripts/check-i18n.ts",
+    "screenshots": "tsx scripts/screenshots.ts"
   },
   "dependencies": {
     "@family-tree/plaza": "workspace:*",
