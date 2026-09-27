@@ -640,6 +640,18 @@ export const api = {
   fishingDex: () => request<FishingDex>('/plaza/fishing/dex'),
   /** みんなの水槽（#37）：魚を飾っている人の区画。 */
   plazaAquarium: () => request<{ sections: AquariumSection[] }>('/plaza/aquarium'),
+  /** 持っているペットと名前、連れて歩いているペット（#44）。 */
+  plazaPets: () =>
+    request<{
+      pets: { itemId: string; species: string; name: string | null }[];
+      walking: string | null;
+    }>('/plaza/pets'),
+  /** ペットに名前を付ける（空なら消す、#44）。 */
+  namePet: (itemId: string, name: string) =>
+    request<{ itemId: string; name: string | null }>(`/plaza/pets/${itemId}/name`, {
+      method: 'PUT',
+      body: json({ name }),
+    }),
   /** 今日のおみくじ（まだなら null）と、1回の値段（#43）。 */
   omikuji: () => request<{ today: FortuneResult | null; price: number }>('/plaza/omikuji'),
   /** 噴水にコインを投げる。今日の1回目なら、おみくじを引く（#43）。 */

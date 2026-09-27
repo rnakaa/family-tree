@@ -18,7 +18,10 @@ import {
   type MoveMode,
   newRoomId,
   type OnlineUser,
+  PAT_COOLDOWN_MS,
+  PAT_REACH,
   type PlayerInfo,
+  type PlayerPet,
   type PoseTuple,
   portalExit,
   type RoomError,
@@ -61,12 +64,15 @@ export interface PlazaUser {
   /** 名札の称号と、飾る実績（#29）。 */
   title?: string | null;
   badges?: AchievementBadge[];
+  /** 連れて歩いているペット（#44）。 */
+  pet?: PlayerPet | null;
 }
 
-/** 名札の飾り（#29）。 */
+/** 名札の飾り（#29）と、連れて歩いているペット（#44）。 */
 export interface PlazaProfile {
   title: string | null;
   badges: AchievementBadge[];
+  pet?: PlayerPet | null;
 }
 
 type Where = { kind: 'away' } | { kind: 'plaza' } | { kind: 'room'; roomId: string };
@@ -93,6 +99,8 @@ interface Member {
   dropped: number;
   lastEmoteAt: number;
   lastBubbleAt: number;
+  /** 最後に、ほかの人のペットをなでた時刻（#44）。 */
+  lastPatAt: number;
   invitedAt: Map<string, number>;
 }
 
@@ -262,6 +270,7 @@ export class PlazaHub {
         bubble: previous?.info.bubble ?? null,
         title: user.title ?? null,
         badges: user.badges ?? [],
+        pet: user.pet ?? null,
       },
       peer,
       where: { kind: 'away' },
@@ -278,6 +287,7 @@ export class PlazaHub {
       dropped: 0,
       lastEmoteAt: 0,
       lastBubbleAt: 0,
+      lastPatAt: 0,
       invitedAt: new Map(),
     };
     this.members.set(user.id, member);
@@ -400,6 +410,17 @@ export class PlazaHub {
       case 'tournament-enter':
         void this.enterTournament(member, message.id);
         return;
+      case 'pat': {
+        // ほかの人のペットをなでる（#44）。ペットは持ち主のすぐそばにいるので、持ち主の近くで。
+        const now = this.now();
+        const owner = this.members.get(message.owner);
+        if (!inPlaza || !owner || owner === member || owner.where.kind !== 'plaza') return;
+        if (!owner.info.pet || now - member.lastPatAt < PAT_COOLDOWN_MS) return;
+        if (Math.hypot(owner.x - member.x, owner.z - member.z) > PAT_REACH + 1.5) return;
+        member.lastPatAt = now;
+        this.broadcastPlaza({ t: 'pat', by: member.info.id, owner: owner.info.id });
+        return;
+      }
       case 'game':
         this.play(member, message.action);
         return;
@@ -556,9 +577,16 @@ export class PlazaHub {
     if (!this.loadProfile) return;
     const profile = await this.loadProfile(member.info.id).catch(() => null);
     if (!profile || this.members.get(member.info.id) !== member) return;
-    member.info = { ...member.info, title: profile.title, badges: profile.badges };
+    const pet = profile.pet ?? null;
+    member.info = { ...member.info, title: profile.title, badges: profile.badges, pet };
     if (member.where.kind === 'plaza') {
-      this.broadcastPlaza({ t: 'profile', id: member.info.id, ...profile });
+      this.broadcastPlaza({
+        t: 'profile',
+        id: member.info.id,
+        title: profile.title,
+        badges: profile.badges,
+        pet,
+      });
     }
   }
 

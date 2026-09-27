@@ -6,13 +6,14 @@ import {
   weatherVariants,
 } from '@family-tree/plaza';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Sparkles } from 'lucide-react';
+import { PawPrint, Pencil, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ApiError, api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
+import { usePlaza } from '../PlazaProvider';
 import { RarityBadge } from './Closet';
 import { catalogName, ItemIcon } from './ItemIcon';
 import { CancelEffect, effectName, spanText } from './WorldEffect';
@@ -186,6 +187,7 @@ export function BagPanel({
 }) {
   const inventory = useQuery({ queryKey: ['plaza-inventory'], queryFn: api.plazaInventory });
   const [using, setUsing] = useState<string | null>(null);
+  const pets = usePets();
   const items = (inventory.data?.items ?? []).flatMap((row) => {
     const item = catalogItem(row.itemId);
     return item && item.kind !== 'wear' ? [{ row, item }] : [];
@@ -225,10 +227,24 @@ export function BagPanel({
                   {m.bag_use()}
                 </Button>
               )}
+              {item.kind === 'pet' && (
+                <Button
+                  size="sm"
+                  variant={pets.walking === item.id ? 'primary' : 'outline'}
+                  aria-pressed={pets.walking === item.id}
+                  disabled={pets.busy}
+                  onClick={() => pets.walk(pets.walking === item.id ? null : item.id)}
+                  data-testid="bag-pet-walk"
+                >
+                  <PawPrint className="size-3.5" aria-hidden />
+                  {pets.walking === item.id ? m.pet_walking() : m.pet_walk()}
+                </Button>
+              )}
             </li>
           ))}
         </ul>
       )}
+      {items.some(({ item }) => item.kind === 'pet') && <PetNames pets={pets} />}
       {chosen?.kind === 'special' && (
         <UseSpecial
           key={chosen.id}
@@ -243,5 +259,98 @@ export function BagPanel({
       )}
       <EffectQueue canCancel={canCancel} dateOverride={dateOverride} />
     </div>
+  );
+}
+
+/** ペット（#44）：連れて歩く1匹と、名前。変えたら、ひろばのみんなの画面にも届ける。 */
+function usePets() {
+  const queryClient = useQueryClient();
+  const { connection } = usePlaza();
+  const query = useQuery({ queryKey: ['plaza-pets'], queryFn: api.plazaPets });
+  const changed = () => {
+    void queryClient.invalidateQueries({ queryKey: ['plaza-pets'] });
+    connection.send({ t: 'profile' });
+  };
+  const walk = useMutation({
+    mutationFn: (itemId: string | null) => api.setLoadout('pet', itemId),
+    onSuccess: changed,
+  });
+  const rename = useMutation({
+    mutationFn: ({ itemId, name }: { itemId: string; name: string }) => api.namePet(itemId, name),
+    onSuccess: changed,
+  });
+  return {
+    list: query.data?.pets ?? [],
+    walking: query.data?.walking ?? null,
+    busy: walk.isPending || rename.isPending,
+    walk: (itemId: string | null) => walk.mutate(itemId),
+    rename: (itemId: string, name: string) => rename.mutate({ itemId, name }),
+  };
+}
+
+/** ペットの名前（名札の下に小さく出る）。 */
+function PetNames({ pets }: { pets: ReturnType<typeof usePets> }) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  return (
+    <ul className="mt-2 flex flex-col gap-1 border-t border-line pt-2" data-testid="bag-pets">
+      {pets.list.map((pet) => {
+        const item = catalogItem(pet.itemId);
+        return (
+          <li
+            key={pet.itemId}
+            className="flex items-center gap-2 text-sm text-ink"
+            data-item={pet.itemId}
+          >
+            <PawPrint className="size-4 shrink-0 text-accent" aria-hidden />
+            {editing === pet.itemId ? (
+              <form
+                className="flex min-w-0 flex-1 items-center gap-1.5"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  pets.rename(pet.itemId, draft);
+                  setEditing(null);
+                }}
+              >
+                <input
+                  value={draft}
+                  maxLength={20}
+                  aria-label={m.pet_name_label()}
+                  data-testid="bag-pet-name-input"
+                  onChange={(event) => setDraft(event.target.value)}
+                  className="min-w-0 flex-1 rounded-[10px] bg-surface px-2 py-1 text-sm"
+                />
+                <Button size="sm" variant="primary" type="submit" data-testid="bag-pet-name-save">
+                  {m.pet_name_save()}
+                </Button>
+              </form>
+            ) : (
+              <>
+                <span className="min-w-0 flex-1 truncate">
+                  {item ? catalogName(item) : pet.itemId}
+                  {pet.name && (
+                    <span className="ml-1.5 text-muted" translate="no">
+                      「{pet.name}」
+                    </span>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  aria-label={m.pet_name_label()}
+                  data-testid="bag-pet-name"
+                  onClick={() => {
+                    setDraft(pet.name ?? '');
+                    setEditing(pet.itemId);
+                  }}
+                  className="grid size-8 place-items-center rounded-full text-muted hover:bg-sunken"
+                >
+                  <Pencil className="size-3.5" aria-hidden />
+                </button>
+              </>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

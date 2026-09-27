@@ -250,6 +250,11 @@ export const errorText = {
     en: 'You can only move a tournament that hasn’t started, to a future time.',
     ru: 'Перенести можно только ещё не начавшийся турнир и только на будущее время.',
   },
+  petNotOwned: {
+    ja: 'そのペットは持っていません',
+    en: 'You don’t have that pet.',
+    ru: 'У вас нет такого питомца.',
+  },
   tankFull: {
     ja: '水槽は、もういちばん大きくなっています',
     en: 'Your tank is already as big as it gets.',

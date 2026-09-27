@@ -4,6 +4,7 @@ import {
   Disc3,
   Fish,
   Package,
+  PawPrint,
   Sparkles,
   Spline,
   Ticket,
@@ -58,6 +59,21 @@ export function ItemIcon({ item, size = 56 }: { item: CatalogItem; size?: number
         style={{ width: size, height: size, background: item.tackle.color }}
       >
         <Icon style={icon} className="text-white drop-shadow-sm" aria-hidden />
+      </span>
+    );
+  }
+  if (item.kind === 'pet') {
+    // おとものペット（#44）：体の色の丸に、足あと。
+    return (
+      <span
+        className="grid shrink-0 place-items-center rounded-full shadow-xs ring-1 ring-black/5"
+        style={{
+          width: size,
+          height: size,
+          background: `linear-gradient(135deg, ${item.pet.accent}, ${item.pet.color})`,
+        }}
+      >
+        <PawPrint style={icon} className="text-white drop-shadow-sm" aria-hidden />
       </span>
     );
   }

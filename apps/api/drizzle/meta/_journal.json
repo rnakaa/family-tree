@@ -141,6 +141,13 @@
       "when": 1790497547411,
       "tag": "0019_smiling_vision",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1790498832025,
+      "tag": "0020_wise_punisher",
+      "breakpoints": true
     }
   ]
 }

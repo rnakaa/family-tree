@@ -1,6 +1,7 @@
 import {
   avatarColor,
   type BuildingId,
+  catalogItem,
   type Emote,
   FIREWORKS_SET_MS,
   type FireworksOccasion,
@@ -9,10 +10,12 @@ import {
   type GameId,
   nearestSeat,
   newYearCountdown,
+  PAT_REACH,
   type PlazaDecor,
   type PortalId,
   parseDecorDate,
   portals,
+  resolvePosition,
   routeToBuilding,
   routeToFountain,
   routeToPortal,
@@ -37,6 +40,7 @@ import {
   Gift,
   Hourglass,
   Leaf,
+  PawPrint,
   PersonStanding,
   RefreshCw,
   Shirt,
@@ -80,12 +84,14 @@ import { EmoteBar } from '@/components/plaza/ui/EmoteBar';
 import { FortuneCard } from '@/components/plaza/ui/FortuneCard';
 import { GiftReveal } from '@/components/plaza/ui/GiftReveal';
 import { GiftSheet } from '@/components/plaza/ui/GiftSheet';
+import { catalogName } from '@/components/plaza/ui/ItemIcon';
 import { PlayerCard } from '@/components/plaza/ui/PlayerCard';
 import { PortalDialog } from '@/components/plaza/ui/PortalDialog';
 import { StampCard } from '@/components/plaza/ui/StampCard';
 import { AquariumDialog, BoardDialog, StoreDialog } from '@/components/plaza/ui/StoreDialog';
 import { StoreSheet } from '@/components/plaza/ui/StoreSheet';
 import { EffectBanner } from '@/components/plaza/ui/WorldEffect';
+import { petSpots } from '@/components/plaza/world/Pet';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/misc';
 import {
@@ -688,6 +694,40 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
     return () => clearTimeout(timer);
   }, [fortuneShown]);
 
+  // おとものペット（#44）：ほかの人のペットを押すか、近くで「なでる」。自分のペットがなでられたら知らせる。
+  const [nearPet, setNearPet] = useState<string | null>(null);
+  const petLabel = (owner: string) => {
+    const pet = state.players.get(owner)?.pet;
+    if (!pet) return '';
+    if (pet.name) return pet.name;
+    const item = catalogItem(pet.item);
+    return item ? catalogName(item) : '';
+  };
+  const patPet = (owner: string) => {
+    const self = state.selfId ? state.poses.get(state.selfId) : undefined;
+    const spot = petSpots.get(owner);
+    if (!self || !spot) return;
+    if (Math.hypot(spot.x - self.x, spot.z - self.z) <= PAT_REACH - 0.5) {
+      connection.send({ t: 'pat', owner });
+      return;
+    }
+    // 遠ければ、そばまで歩いていく（着いたら「なでる」が出る）。
+    state.walkTo([resolvePosition(spot.x + 0.6, spot.z + 0.6)]);
+    setHintVisible(false);
+  };
+  const patted = state.patted;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: なでられた時だけ
+  useEffect(() => {
+    if (!patted || !state.selfId) return;
+    setNotice({
+      text: m.pet_patted({
+        name: state.players.get(patted.by)?.name ?? '',
+        pet: petLabel(state.selfId),
+      }),
+      at: Date.now(),
+    });
+  }, [patted]);
+
   const enter = async (game: GameId) => {
     setEntering(true);
     await cover();
@@ -761,6 +801,8 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
         boardPapers={boardPapers}
         coinTossAt={tossAt}
         onNearFountain={setNearFountain}
+        onPet={patPet}
+        onNearPet={setNearPet}
       />
       <LabelLayer state={state} registry={labels} />
 
@@ -1396,6 +1438,17 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
       )}
 
       <EmoteBar onEmote={emote}>
+        {nearPet && !seated && (
+          <button
+            type="button"
+            onClick={() => patPet(nearPet)}
+            data-testid="pet-pat"
+            className="glass flex h-12 max-w-[11rem] animate-rise-in items-center gap-2 rounded-full pl-3.5 pr-4 text-sm font-medium text-ink shadow-float transition-transform active:scale-95 [&_svg]:size-5"
+          >
+            <PawPrint className="shrink-0 text-accent" aria-hidden />
+            <span className="truncate">{m.pet_pat({ name: petLabel(nearPet) })}</span>
+          </button>
+        )}
         {nearFountain && !seated && (
           <button
             type="button"

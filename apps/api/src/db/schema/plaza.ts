@@ -427,3 +427,17 @@ export const plazaFortunes = pgTable(
   },
   (table) => [primaryKey({ columns: [table.userId, table.day] })],
 );
+
+/** ペットの名前（#44）。持っているペットごとに1つ。名札の下に小さく出す。 */
+export const plazaPetNames = pgTable(
+  'plaza_pet_names',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    itemId: text('item_id').notNull(),
+    name: text('name').notNull(),
+    updatedAt: updated(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.itemId] })],
+);

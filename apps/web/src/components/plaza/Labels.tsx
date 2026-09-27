@@ -65,6 +65,12 @@ export function LabelLayer({ state, registry }: { state: PlazaState; registry: L
             })}
             {player.name}
           </div>
+          {/* 連れて歩いているペットの名前（#44）。 */}
+          {player.pet?.name && (
+            <div className="plaza-pet-name" data-testid="plaza-pet-name" translate="no">
+              🐾 {player.pet.name}
+            </div>
+          )}
         </div>
       ))}
     </div>

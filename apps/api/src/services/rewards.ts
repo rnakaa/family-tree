@@ -7,6 +7,7 @@ import {
   duplicateRefund,
   type GameReward,
   itemValue,
+  petItems,
   pickPrize,
   prizeCoins,
   trolleyReward,
@@ -82,7 +83,11 @@ export async function openChest(
     });
     return { item: null, coins: change.delta, duplicate: false };
   }
-  const pool = wearItems.filter((item) => item.rarity === kind && !item.limited);
+  // 景品だけのペット（レアのきつね・エピックのドラゴン、#44）も、服と一緒に入っている。
+  const pool = [
+    ...wearItems.filter((item) => item.rarity === kind && !item.limited),
+    ...petItems.filter((item) => item.rarity === kind && item.prizeOnly),
+  ];
   const owned = new Set(await ownedItems(db, userId, now));
   const fresh = pool.filter((item) => !owned.has(item.id));
   const from = fresh.length > 0 ? fresh : pool;

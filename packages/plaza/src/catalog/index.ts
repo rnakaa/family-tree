@@ -10,6 +10,7 @@ import {
 } from '../economy.js';
 import type { FishingGear } from '../games/fishing/pond.js';
 import type { BaitId } from '../games/fishing/species.js';
+import type { PetSpecies } from '../pets.js';
 import { type WearItem, wearItems } from '../wardrobe.js';
 
 /**
@@ -144,6 +145,17 @@ export interface AquariumSlotCatalogItem extends ItemBase {
   kind: 'aquarium-slot';
 }
 
+/** おとものペット（#44）。1匹を連れて歩ける（持ち物の場所 pet）。 */
+export interface PetCatalogItem extends ItemBase {
+  kind: 'pet';
+  pet: {
+    species: PetSpecies;
+    /** 体の色と、差し色（耳・しっぽの先など）。 */
+    color: string;
+    accent: string;
+  };
+}
+
 /** トーナメントの優勝トロフィー（#42）。優勝するたびに1つふえる。売らない・贈れない。 */
 export interface TrophyCatalogItem extends ItemBase {
   kind: 'trophy';
@@ -155,7 +167,8 @@ export type CatalogItem =
   | TackleCatalogItem
   | SpecialCatalogItem
   | AquariumSlotCatalogItem
-  | TrophyCatalogItem;
+  | TrophyCatalogItem
+  | PetCatalogItem;
 
 export function isTackle(item: CatalogItem): item is TackleCatalogItem {
   return (
@@ -646,6 +659,103 @@ const aquariumCatalog: AquariumSlotCatalogItem[] = [
   },
 ];
 
+/** おとものペット（#44）。レア（きつね）とエピック（ドラゴン）は、宝箱の景品だけ。 */
+function pet(
+  id: string,
+  species: PetSpecies,
+  rarity: ItemRarity,
+  name: ItemText,
+  colors: { color: string; accent: string },
+): PetCatalogItem {
+  const prize = rarity === 'rare' || rarity === 'epic';
+  return {
+    id,
+    kind: 'pet',
+    rarity,
+    name,
+    description: {
+      ja: 'あとをついてくる、おともの動物。持ち物から、連れて歩くペットを選べる。',
+      en: 'A little companion that follows you. Choose which pet walks with you in your bag.',
+      ru: 'Маленький спутник, который ходит за вами. Выберите питомца в сумке.',
+    },
+    price: prize ? null : rarity === 'common' ? prices.pets.common : prices.pets.uncommon,
+    prizeOnly: prize,
+    giftable: !prize,
+    stackable: false,
+    pet: { species, ...colors },
+  };
+}
+
+const petCatalog: PetCatalogItem[] = [
+  pet(
+    'pet-cat',
+    'cat',
+    'common',
+    { ja: 'ねこ', en: 'Cat', ru: 'Кошка' },
+    {
+      color: '#f2a65a',
+      accent: '#fff1e0',
+    },
+  ),
+  pet(
+    'pet-dog',
+    'dog',
+    'common',
+    { ja: 'いぬ', en: 'Dog', ru: 'Собака' },
+    {
+      color: '#c8915f',
+      accent: '#6b4a2f',
+    },
+  ),
+  pet(
+    'pet-chick',
+    'chick',
+    'common',
+    { ja: 'ひよこ', en: 'Chick', ru: 'Цыплёнок' },
+    {
+      color: '#ffd84d',
+      accent: '#ff9f1c',
+    },
+  ),
+  pet(
+    'pet-rabbit',
+    'rabbit',
+    'common',
+    { ja: 'うさぎ', en: 'Rabbit', ru: 'Кролик' },
+    {
+      color: '#f4f1ec',
+      accent: '#f7b6c2',
+    },
+  ),
+  pet(
+    'pet-penguin',
+    'penguin',
+    'uncommon',
+    { ja: 'ペンギン', en: 'Penguin', ru: 'Пингвин' },
+    {
+      color: '#2f3a4a',
+      accent: '#ffb000',
+    },
+  ),
+  pet(
+    'pet-fox',
+    'fox',
+    'rare',
+    { ja: 'きつね', en: 'Fox', ru: 'Лиса' },
+    {
+      color: '#e8762d',
+      accent: '#fff7ee',
+    },
+  ),
+  pet(
+    'pet-dragon',
+    'dragon',
+    'epic',
+    { ja: '小さなドラゴン', en: 'Little dragon', ru: 'Маленький дракон' },
+    { color: '#4fbf8a', accent: '#ffd35c' },
+  ),
+];
+
 /** トーナメントの景品（#42）。 */
 const trophyCatalog: TrophyCatalogItem[] = [
   {
@@ -672,7 +782,15 @@ export const catalog: CatalogItem[] = [
   ...specialCatalog,
   ...aquariumCatalog,
   ...trophyCatalog,
+  ...petCatalog,
 ];
+
+/** ペットの品物（#44）。 */
+export const petItems: PetCatalogItem[] = petCatalog;
+
+export function isPet(item: CatalogItem | undefined): item is PetCatalogItem {
+  return item?.kind === 'pet';
+}
 
 /** 水槽の拡張の、次の値段（もう最大なら null）。持っている数で上がる。 */
 export function tankExpansionPrice(owned: number): number | null {

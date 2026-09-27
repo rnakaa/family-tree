@@ -3,6 +3,7 @@ import type { AvatarConfig } from './avatar.js';
 import type { DuelGame, DuelView } from './duels.js';
 import type { GameId } from './games/index.js';
 import type { Notice } from './notices.js';
+import type { PlayerPet } from './pets.js';
 import type { OnlineUser, RoomError, RoomView } from './rooms.js';
 import type { GiftDrop } from './wardrobe.js';
 
@@ -31,6 +32,8 @@ export interface PlayerInfo {
   title?: string | null;
   /** 名札の横に飾る実績（3つまで、#29）。 */
   badges?: AchievementBadge[];
+  /** 連れて歩いているペット（#44）。 */
+  pet?: PlayerPet | null;
 }
 
 /** 身ぶり。手を振る・ジャンプ・くるっと回る・うなずく・おどる。 */
@@ -66,6 +69,8 @@ export type ClientMessage =
   | { t: 'duel-cancel'; id: string }
   /** トーナメントの自分の試合の部屋へ入る（#42）。 */
   | { t: 'tournament-enter'; id: string }
+  /** ほかの人のペットをなでる（近くにいるときだけ、#44）。 */
+  | { t: 'pat'; owner: string }
   /** ゲームの一手。中身はゲームごとに確かめる。 */
   | { t: 'game'; action: Record<string, unknown> }
   | { t: 'ping'; ts: number };
@@ -86,7 +91,16 @@ export type ServerMessage =
   | { t: 'bubble'; id: string; text: string | null }
   | { t: 'avatar'; id: string; avatar: AvatarConfig }
   /** 名札の飾りが変わった（#29）。 */
-  | { t: 'profile'; id: string; title: string | null; badges: AchievementBadge[] }
+  | {
+      t: 'profile';
+      id: string;
+      title: string | null;
+      badges: AchievementBadge[];
+      /** 連れて歩いているペット（#44）。 */
+      pet?: PlayerPet | null;
+    }
+  /** だれかが、ほかの人のペットをなでた（#44）。 */
+  | { t: 'pat'; by: string; owner: string }
   /** 本人への知らせ（招待・プレゼント・実績など、#31）。 */
   | { t: 'notice'; notice: Notice }
   /** 行けない場所へ動こうとしたときに、正しい位置へ戻す。 */

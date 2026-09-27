@@ -207,6 +207,8 @@ export const prices = {
   weatherOrb: 250,
   /** 噴水のおみくじ。 */
   omikuji: 10,
+  /** おとものペット（#44）。レア・エピックは売らない（景品だけ）。 */
+  pets: { common: 500, uncommon: 1200 },
 } as const;
 
 /** 飾れる魚の数（最初と、いちばん多いとき）。 */

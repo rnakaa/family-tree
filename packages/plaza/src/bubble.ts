@@ -11,8 +11,8 @@ const segmenter =
     ? new Intl.Segmenter('ja', { granularity: 'grapheme' })
     : null;
 
-/** 改行・制御文字・文字の向きを変える記号（表示を乱すもの）。 */
-const UNSAFE = /[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu;
+/** 表示を乱す文字（改行・制御文字・文字の向きを変える記号）。吹き出しとペットの名前で使う。 */
+export const UNSAFE_TEXT = /[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu;
 
 /** 見た目の1文字ずつ（絵文字の組み合わせを途中で切らない）。 */
 export function graphemes(text: string): string[] {
@@ -25,7 +25,7 @@ export function graphemes(text: string): string[] {
  * 空白はまとめ、40字で切る。何も残らなければ null（吹き出しを消す）。
  */
 export function sanitizeBubble(input: string): string | null {
-  const cleaned = input.replace(UNSAFE, ' ').replace(/\s+/g, ' ').trim();
+  const cleaned = input.replace(UNSAFE_TEXT, ' ').replace(/\s+/g, ' ').trim();
   if (!cleaned) return null;
   return graphemes(cleaned).slice(0, BUBBLE_MAX).join('').trim() || null;
 }

@@ -37,6 +37,7 @@ import { inventory, loadout, ownedItems, setLoadout } from '../services/inventor
 import { versusRecord } from '../services/matches.js';
 import { listNotices, markGiftNoticeRead, markRead, notify } from '../services/notices.js';
 import { omikujiPrice, throwCoin, todaysFortune } from '../services/omikuji.js';
+import { listPets, namePet } from '../services/pets.js';
 import { loadAvatar, saveAvatar } from '../services/plaza.js';
 import { publish } from '../services/plaza-events.js';
 import { MAX_PACKS, purchase, storeListing } from '../services/store.js';
@@ -427,6 +428,33 @@ plazaRoutes.get('/plaza/matches/versus/:userId', async (c) => {
   const user = currentUser(c);
   const { userId } = parseParams(c, z.object({ userId: z.string().min(1).max(64) }));
   return c.json(await versusRecord(getDb(), user.id, userId));
+});
+
+doc({
+  method: 'get',
+  path: '/api/v1/plaza/pets',
+  summary: '持っているペットと名前、連れて歩いているペット（#44）',
+  tags: ['plaza'],
+});
+plazaRoutes.get('/plaza/pets', async (c) => {
+  const user = currentUser(c);
+  return c.json(await listPets(getDb(), user.id));
+});
+
+const petNameInput = z.object({ name: z.string().max(100) });
+
+doc({
+  method: 'put',
+  path: '/api/v1/plaza/pets/{itemId}/name',
+  summary: 'ペットに名前を付ける（空なら消す、10字まで、#44）',
+  tags: ['plaza'],
+  body: petNameInput,
+});
+plazaRoutes.put('/plaza/pets/:itemId/name', async (c) => {
+  const user = currentUser(c);
+  const { itemId } = parseParams(c, z.object({ itemId: z.string().min(1).max(64) }));
+  const { name } = await parseBody(c, petNameInput);
+  return c.json(await namePet(getDb(), user.id, itemId, name));
 });
 
 doc({

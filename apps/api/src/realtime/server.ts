@@ -24,6 +24,7 @@ import {
   useBait,
 } from '../services/fishing.js';
 import { recordMatch } from '../services/matches.js';
+import { loadPet } from '../services/pets.js';
 import { loadAvatar } from '../services/plaza.js';
 import { subscribe } from '../services/plaza-events.js';
 import { claimReward } from '../services/rewards.js';
@@ -65,13 +66,14 @@ export async function authenticate(request: IncomingMessage): Promise<PlazaUser 
   const raw = session.user as Record<string, unknown>;
   if (raw.disabledAt) return null;
   const name = session.user.name?.trim() || session.user.email.split('@')[0] || '?';
-  const [{ avatar }, profile] = await Promise.all([
+  const [{ avatar }, profile, pet] = await Promise.all([
     loadAvatar(getDb(), session.user.id),
-    // 名札の飾り（#29）は読めなくても、ひろばには入れる。
+    // 名札の飾り（#29）とペット（#44）は読めなくても、ひろばには入れる。
     loadProfile(getDb(), session.user.id).catch(() => ({ title: null, badges: [] })),
+    loadPet(getDb(), session.user.id).catch(() => null),
   ]);
   const locale = typeof raw.locale === 'string' ? raw.locale : undefined;
-  return { id: session.user.id, name, avatar, locale, ...profile };
+  return { id: session.user.id, name, avatar, locale, ...profile, pet };
 }
 
 /** ひろばの細かい出来事で増える、実績の数える物（#29）。10秒ごとに、まとめて書く。 */
@@ -117,7 +119,10 @@ function createHub(): PlazaHub {
       useBait: (userId, itemId) => useBait(getDb(), userId, itemId),
     },
     achievements: achievementSink,
-    loadProfile: (userId) => loadProfile(getDb(), userId),
+    loadProfile: async (userId) => ({
+      ...(await loadProfile(getDb(), userId)),
+      pet: await loadPet(getDb(), userId).catch(() => null),
+    }),
     // トーナメントの試合（#42）。
     tournaments: {
       enter: (userId, id) => enterTournamentMatch(getDb(), userId, id),

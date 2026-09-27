@@ -50,6 +50,7 @@ const clientMessage = z.discriminatedUnion('t', [
   z.object({ t: z.literal('duel-answer'), id: z.string().min(1).max(64), accept: z.boolean() }),
   z.object({ t: z.literal('duel-cancel'), id: z.string().min(1).max(64) }),
   z.object({ t: z.literal('tournament-enter'), id: z.string().uuid() }),
+  z.object({ t: z.literal('pat'), owner: z.string().min(1).max(64) }),
   z.object({ t: z.literal('game'), action: z.record(z.string(), z.unknown()) }),
   z.object({ t: z.literal('ping'), ts: z.number().finite() }),
 ]);

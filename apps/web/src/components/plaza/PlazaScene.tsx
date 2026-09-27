@@ -21,6 +21,7 @@ import { Fountain } from './world/Fountain';
 import { GiftBoxes } from './world/GiftBoxes';
 import { Ground } from './world/Ground';
 import { Meadow } from './world/Meadow';
+import { Pet, PetWatcher } from './world/Pet';
 import { PlazaSquare } from './world/PlazaSquare';
 import { Buildings, BuildingWatcher, Portals, PortalWatcher } from './world/Portals';
 import { Butterflies, Clouds, Trees } from './world/Scenery';
@@ -39,10 +40,12 @@ function Players({
   state,
   crowned,
   onPlayer,
+  onPet,
 }: {
   state: PlazaState;
   crowned: ReadonlySet<string>;
   onPlayer?: (id: string) => void;
+  onPet?: (owner: string) => void;
 }) {
   useSyncExternalStore(state.subscribe, state.getVersion);
   return (
@@ -50,17 +53,30 @@ function Players({
       {state.list().map((player) => {
         const pose = state.poses.get(player.id);
         if (!pose) return null;
+        const other = player.id !== state.selfId;
         return (
-          <Avatar
-            key={player.id}
-            config={player.avatar}
-            pose={pose}
-            self={player.id === state.selfId}
-            signal={() => state.emotes.get(player.id)}
-            neighbors={() => state.poses.values()}
-            crowned={crowned.has(player.id)}
-            onTap={onPlayer && player.id !== state.selfId ? () => onPlayer(player.id) : undefined}
-          />
+          <group key={player.id}>
+            <Avatar
+              config={player.avatar}
+              pose={pose}
+              self={!other}
+              signal={() => state.emotes.get(player.id)}
+              neighbors={() => state.poses.values()}
+              crowned={crowned.has(player.id)}
+              onTap={onPlayer && other ? () => onPlayer(player.id) : undefined}
+            />
+            {/* おとものペット（#44）。位置は持ち主から、この画面で作る。 */}
+            {player.pet && (
+              <Pet
+                key={player.pet.item}
+                ownerId={player.id}
+                pet={player.pet}
+                owner={pose}
+                patAt={() => state.pats.get(player.id) ?? null}
+                onTap={onPet && other ? () => onPet(player.id) : undefined}
+              />
+            )}
+          </group>
         );
       })}
     </>
@@ -147,6 +163,8 @@ export function PlazaScene({
   boardPapers = 0,
   coinTossAt = null,
   onNearFountain,
+  onPet,
+  onNearPet,
 }: {
   state: PlazaState;
   connection: PlazaConnection;
@@ -181,6 +199,9 @@ export function PlazaScene({
   /** 噴水にコインを投げた時刻と、噴水の近くにいるか（#43）。 */
   coinTossAt?: number | null;
   onNearFountain?: (near: boolean) => void;
+  /** ほかの人のペットを押した・近くにいる（なでる、#44）。 */
+  onPet?: (owner: string) => void;
+  onNearPet?: (owner: string | null) => void;
 }) {
   return (
     <Canvas
@@ -230,13 +251,14 @@ export function PlazaScene({
       {onNearBuilding && <BuildingWatcher state={state} onNear={onNearBuilding} />}
       {onNearSeat && <SeatWatcher state={state} onNear={onNearSeat} />}
       {onNearFountain && <FountainWatcher state={state} onNear={onNearFountain} />}
+      {onNearPet && <PetWatcher state={state} onNear={onNearPet} />}
       <CoinToss state={state} tossedAt={coinTossAt} />
       <TargetMarker state={state} />
       <GiftBoxes state={state} />
       <DustProvider>
         <Interpolator state={state} />
         <LocalPlayer state={state} connection={connection} view={view} />
-        <Players state={state} crowned={crowned} onPlayer={onPlayer} />
+        <Players state={state} crowned={crowned} onPlayer={onPlayer} onPet={onPet} />
       </DustProvider>
       <CameraRig state={state} view={view} onTap={onTap} />
       <LabelProjector state={state} registry={labels} />

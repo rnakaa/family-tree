@@ -627,6 +627,49 @@ describe('トーナメントの試合の部屋（#42）', () => {
   });
 });
 
+describe('おとものペット（#44）', () => {
+  const withPet = (who: PlazaUser): PlazaUser => ({
+    ...who,
+    pet: { item: 'pet-cat', species: 'cat', name: 'たま' },
+  });
+
+  it('連れて歩いているペットは、みんなに見える。近くにいれば、ほかの人のペットをなでられる', () => {
+    const { hub, advance } = setup();
+    const a = enter(hub, withPet(alice));
+    const b = enter(hub, bob);
+    expect(b.last('welcome')!.players.find((player) => player.id === 'alice')?.pet).toEqual({
+      item: 'pet-cat',
+      species: 'cat',
+      name: 'たま',
+    });
+    // 入ってきた場所は同じなので、近い。なでると、みんなに届く。
+    send(hub, bob, b, { t: 'pat', owner: 'alice' });
+    expect(a.last('pat')).toEqual({ t: 'pat', by: 'bob', owner: 'alice' });
+    // 続けてなでるのは、少しあけてから。
+    send(hub, bob, b, { t: 'pat', owner: 'alice' });
+    expect(a.count('pat')).toBe(1);
+    advance(2000);
+    send(hub, bob, b, { t: 'pat', owner: 'alice' });
+    expect(a.count('pat')).toBe(2);
+    // ペットのいない人・自分のペットは、なでられない。
+    advance(2000);
+    send(hub, alice, a, { t: 'pat', owner: 'bob' });
+    send(hub, alice, a, { t: 'pat', owner: 'alice' });
+    expect(a.count('pat')).toBe(2);
+  });
+
+  it('遠くからは、なでられない', () => {
+    const { hub, advance } = setup();
+    const a = enter(hub, withPet(alice));
+    const b = enter(hub, bob);
+    const start = b.last('welcome')!.poses.find((pose) => pose[0] === 'bob')!;
+    walk(hub, bob, b, advance, { x: start[1], z: start[2] }, { x: start[1] + 8, z: start[2] - 8 });
+    advance(2000);
+    send(hub, bob, b, { t: 'pat', owner: 'alice' });
+    expect(a.count('pat')).toBe(0);
+  });
+});
+
 describe('身ぶりと見た目と吹き出し', () => {
   it('身ぶりはほかの人にだけ届き、続けて出しすぎると間引く', () => {
     const { hub, advance } = setup();
@@ -1282,7 +1325,7 @@ describe('実績の出来事（#29）', () => {
     const b = enter(hub, bob);
     send(hub, alice, a, { t: 'profile' });
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(b.last('profile')).toEqual({ t: 'profile', id: 'alice', ...profile });
+    expect(b.last('profile')).toEqual({ t: 'profile', id: 'alice', ...profile, pet: null });
     const notice = {
       id: 'n1',
       kind: 'achievement' as const,

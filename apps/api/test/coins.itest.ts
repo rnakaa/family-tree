@@ -3,6 +3,7 @@ import {
   catalogItem,
   DAILY_GAME_CAP,
   DUEL_ACCEPT_BONUS,
+  petItems,
   WALLET_MAX,
   wearItem,
   wearItems,
@@ -733,8 +734,13 @@ describe('ゲームの報酬（#27）', () => {
     expect(uncommon.duplicate).toBe(false);
     expect(wearItem(uncommon.item!)?.rarity).toBe('uncommon');
     expect(await ownedItems(db, who.id)).toContain(uncommon.item);
-    // 0.99 は「エピック」。エピックを全部持っていたら、コインに替える（1日の上限で削られる）。
-    const epics = wearItems.filter((item) => item.rarity === 'epic' && !item.limited);
+    // 0.99 は「エピック」。エピックの服と、景品だけのペット（小さなドラゴン、#44）を全部持っていたら、
+    // コインに替える（1日の上限で削られる）。
+    const epics = [
+      ...wearItems.filter((item) => item.rarity === 'epic' && !item.limited),
+      ...petItems.filter((item) => item.rarity === 'epic' && item.prizeOnly),
+    ];
+    expect(epics.map((item) => item.id)).toContain('pet-dragon');
     for (const item of epics) await grantItem(db, who.id, item.id, 'reward');
     const duplicate = await openChest(db, who.id, `test:${randomUUID()}`, script(0.99, 0));
     expect(duplicate.duplicate).toBe(true);

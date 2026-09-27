@@ -7,9 +7,11 @@ import {
   itemKinds,
   loadoutSlots,
   onSale,
+  petItems,
   windowLastDay,
 } from '../src/catalog/index.js';
 import { itemRarities, prices, wearPriceRange } from '../src/economy.js';
+import { petSpecies, sanitizePetName } from '../src/pets.js';
 import { giftableItems, rareItems, starterItems, wearItems } from '../src/wardrobe.js';
 
 describe('品物の表（#24）', () => {
@@ -115,5 +117,31 @@ describe('品物の表（#24）', () => {
     expect(fitsLoadout('bait', catalogItem('bait-worm')!)).toBe(true);
     expect(fitsLoadout('rod', catalogItem('bait-worm')!)).toBe(false);
     expect(fitsLoadout('bait', catalogItem(wearItems[0]!.id)!)).toBe(false);
+  });
+});
+
+describe('おとものペット（#44）', () => {
+  it('ねこ・いぬ・ひよこ・うさぎ・ペンギンはお店で売り、きつねとドラゴンは景品だけ', () => {
+    const species = petItems.map((item) => item.pet.species).sort();
+    expect(species).toEqual([...petSpecies].sort());
+    for (const item of petItems) {
+      expect(item.stackable).toBe(false);
+      if (item.rarity === 'rare' || item.rarity === 'epic') {
+        expect(item.prizeOnly).toBe(true);
+        expect(item.price).toBeNull();
+      } else {
+        expect(item.prizeOnly).toBe(false);
+        expect(item.price).toBeGreaterThan(0);
+      }
+    }
+    expect(petItems.find((item) => item.pet.species === 'fox')?.rarity).toBe('rare');
+    expect(petItems.find((item) => item.pet.species === 'dragon')?.rarity).toBe('epic');
+  });
+
+  it('名前は整えて、10字まで。何も残らなければ null', () => {
+    expect(sanitizePetName('  ポチ  ')).toBe('ポチ');
+    expect(sanitizePetName('ぽ\nち')).toBe('ぽ ち');
+    expect(sanitizePetName('あいうえおかきくけこさしす')).toBe('あいうえおかきくけこ');
+    expect(sanitizePetName('   ')).toBeNull();
   });
 });

@@ -98,6 +98,10 @@ export class PlazaState {
   readonly emotes = new Map<string, { e: Emote | 'hop'; at: number }>();
   /** 広場に落ちているプレゼントの箱。 */
   readonly gifts = new Map<string, GiftBox>();
+  /** ペットがなでられた時刻（持ち主の id ごと、#44）。 */
+  readonly pats = new Map<string, number>();
+  /** 自分のペットが、最後にだれかになでられた（知らせを出す）。 */
+  patted: { by: string; at: number } | null = null;
 
   private readonly tracks = new Map<string, Sample[]>();
   private clockOffset: number | null = null;
@@ -210,11 +214,26 @@ export class PlazaState {
         return;
       }
       case 'profile': {
-        // 名札の称号と、飾る実績（#29）。
+        // 名札の称号と、飾る実績（#29）、連れて歩いているペット（#44）。
         const player = this.players.get(message.id);
         if (!player) return;
-        this.players.set(message.id, { ...player, title: message.title, badges: message.badges });
+        this.players.set(message.id, {
+          ...player,
+          title: message.title,
+          badges: message.badges,
+          ...(message.pet !== undefined ? { pet: message.pet } : {}),
+        });
         this.changed();
+        return;
+      }
+      case 'pat': {
+        // だれかが、ペットをなでた（#44）。なでた人はうなずき、ペットは跳ねる。
+        this.pats.set(message.owner, performance.now());
+        this.playEmote(message.by, 'nod');
+        if (message.owner === this.selfId) {
+          this.patted = { by: message.by, at: performance.now() };
+          this.changed();
+        }
         return;
       }
       case 'pong':
