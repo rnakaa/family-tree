@@ -14,38 +14,57 @@ export interface CameraView {
   /** 引いて始めて、寄っていく（入ってきたときの演出）。 */
   wantedDistance: number;
   wantedPitch: number;
+  /** 空を見上げているあいだ：重なっている数と、見上げる前の角度と距離（戻すため）。 */
+  glance?: { count: number; pitch: number; distance: number; glanceDistance: number };
 }
 
 export function createCameraView(): CameraView {
   return { yaw: 0, pitch: 1.05, distance: 44, wantedDistance: 13, wantedPitch: 0.52 };
 }
 
-/** 空の出来事を見せるときの、見上げる角度と、引く距離。 */
-const GLANCE_PITCH = 0.16;
+/** 空の出来事を見せるときの、見上げる角度（ほぼ水平。画面の上半分が空になる）と、引く距離。 */
+const GLANCE_PITCH = 0.06;
 const GLANCE_DISTANCE = 15;
 
 /**
- * 空で何か起きたら（花火・虹、#28）、until の時刻まで、カメラが空を見上げる。
+ * 空で何か起きたら（花火・虹、#28・#40）、until の時刻まで、カメラが空を見上げる
+ * （until が Infinity なら、やめるまで）。
  * 見上げているあいだに自分で動かしていなければ、終わったら元の向きに戻す。
  * いつものカメラは地面を見下ろしていて、空が映らないため。
+ * いくつか重なっても、最後の1つが終わったときに、最初の向きへ戻す。
  */
 export function useSkyGlance(view: CameraView, until: number | null): void {
   useEffect(() => {
     if (until === null) return;
     const wait = until - Date.now();
     if (wait <= 0) return;
-    const saved = { pitch: view.wantedPitch, distance: view.wantedDistance };
-    const distance = Math.max(view.wantedDistance, GLANCE_DISTANCE);
-    view.wantedPitch = GLANCE_PITCH;
-    view.wantedDistance = distance;
-    const restore = () => {
-      if (view.wantedPitch === GLANCE_PITCH) view.wantedPitch = saved.pitch;
-      if (view.wantedDistance === distance) view.wantedDistance = saved.distance;
+    if (!view.glance) {
+      const glanceDistance = Math.max(view.wantedDistance, GLANCE_DISTANCE);
+      view.glance = {
+        count: 0,
+        pitch: view.wantedPitch,
+        distance: view.wantedDistance,
+        glanceDistance,
+      };
+      view.wantedPitch = GLANCE_PITCH;
+      view.wantedDistance = glanceDistance;
+    }
+    view.glance.count++;
+    let ended = false;
+    const end = () => {
+      const glance = view.glance;
+      if (ended || !glance) return;
+      ended = true;
+      glance.count--;
+      if (glance.count > 0) return;
+      view.glance = undefined;
+      if (view.wantedPitch === GLANCE_PITCH) view.wantedPitch = glance.pitch;
+      if (view.wantedDistance === glance.glanceDistance) view.wantedDistance = glance.distance;
     };
-    const timer = setTimeout(restore, wait);
+    const timer = Number.isFinite(wait) ? setTimeout(end, wait) : null;
     return () => {
-      clearTimeout(timer);
-      restore();
+      if (timer) clearTimeout(timer);
+      end();
     };
   }, [view, until]);
 }

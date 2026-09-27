@@ -101,19 +101,24 @@ export function decorFor(now: Date, candidates: BirthdayCandidate[]): PlazaDecor
 }
 
 /**
- * 開発用：'YYYY-MM-DD'（と、あれば 'THH'）の日付を、日本時間のその日のその時刻にする。
+ * 開発用：'YYYY-MM-DD'（と、あれば 'THH'、'THH:MM'、'THH:MM:SS'）の日付を、
+ * 日本時間のその日のその時刻にする（花火のカウントダウンを試すときは、秒まで、#40）。
  * 形がおかしければ null。
  */
 export function parseDecorDate(text: string): Date | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}))?$/.exec(text);
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2})(?::(\d{2})(?::(\d{2}))?)?)?$/.exec(text);
   if (!match) return null;
-  const [, y, m, d, h] = match;
+  const [, y, m, d, h, min, sec] = match;
   const year = Number(y);
   const month = Number(m);
   const day = Number(d);
   const hour = h === undefined ? 12 : Number(h);
-  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23) return null;
-  const utc = Date.UTC(year, month - 1, day, hour) - JST_OFFSET_MS;
+  const minute = min === undefined ? 0 : Number(min);
+  const second = sec === undefined ? 0 : Number(sec);
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
+    return null;
+  }
+  const utc = Date.UTC(year, month - 1, day, hour, minute, second) - JST_OFFSET_MS;
   const check = jstParts(new Date(utc));
   if (check.month !== month || check.day !== day) return null;
   return new Date(utc);

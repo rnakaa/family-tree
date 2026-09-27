@@ -14,7 +14,7 @@ import type { PlazaPalette } from './palette';
 import type { QualitySettings } from './quality';
 import { MAX_PUSHERS, windUniforms } from './wind';
 import { AquariumTank } from './world/Aquarium';
-import { Fireworks } from './world/Fireworks';
+import { Fireworks, type FireworksProps } from './world/Fireworks';
 import { Fountain } from './world/Fountain';
 import { GiftBoxes } from './world/GiftBoxes';
 import { Ground } from './world/Ground';
@@ -127,7 +127,7 @@ export function PlazaScene({
   onNearPortal,
   onNearBuilding,
   weather,
-  fireworksAt,
+  fireworks,
   aquarium = [],
   onAquariumFish,
   onBench,
@@ -151,8 +151,8 @@ export function PlazaScene({
   onNearBuilding?: (id: BuildingId | null) => void;
   /** お天気玉のお天気（#28）。 */
   weather?: WeatherVariant | null;
-  /** 花火を打ち上げた時刻（20秒のあいだ上がる、#28）。 */
-  fireworksAt?: number | null;
+  /** 花火（大みそか・誕生日の夜・花火セット、#28・#40）。上がらないときは null。 */
+  fireworks?: FireworksProps | null;
   /** みんなの水槽に飾った魚（#37）と、魚を押したとき。 */
   aquarium?: AquariumSection[];
   onAquariumFish?: (section: AquariumSection, fish: DisplayedFish) => void;
@@ -194,7 +194,7 @@ export function PlazaScene({
         />
       )}
       {weather && <WeatherLayer variant={weather} scale={quality.quality === 'low' ? 0.4 : 1} />}
-      {fireworksAt && <Fireworks key={fireworksAt} startedAt={fireworksAt} />}
+      {fireworks && <Fireworks {...fireworks} quality={quality.quality} night={palette.night} />}
       <Portals palette={palette} state={state} />
       {onNearPortal && <PortalWatcher state={state} onNear={onNearPortal} />}
       <Buildings

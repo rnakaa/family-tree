@@ -89,4 +89,12 @@ describe('開発用の日付の切り替え', () => {
     expect(parseDecorDate('2026-02-30')).toBeNull();
     expect(parseDecorDate('someday')).toBeNull();
   });
+
+  it('分と秒まで決められる（花火のカウントダウンを試す、#40）', () => {
+    expect(parseDecorDate('2026-12-31T23:59:50')?.toISOString()).toBe('2026-12-31T14:59:50.000Z');
+    expect(parseDecorDate('2026-12-31T23:59')?.toISOString()).toBe('2026-12-31T14:59:00.000Z');
+    expect(parseDecorDate('2026-12-31T23:60')).toBeNull();
+    expect(parseDecorDate('2026-12-31T23:59:61')).toBeNull();
+    expect(parseDecorDate('2026-12-31T23:5')).toBeNull();
+  });
 });

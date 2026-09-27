@@ -5,6 +5,7 @@ export * from './catalog/index.js';
 export * from './decor.js';
 export * from './economy.js';
 export * from './effects.js';
+export * from './fireworks.js';
 export * as checkers from './games/checkers.js';
 export * as chess from './games/chess.js';
 export * as fishing from './games/fishing/index.js';

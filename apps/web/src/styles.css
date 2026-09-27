@@ -75,6 +75,7 @@
   --animate-shimmer: shimmer 1.6s linear infinite;
   --animate-pulse-ring: pulse-ring 2.4s var(--ease-out-expo) infinite;
   --animate-bounce-once: bounce-once 900ms var(--ease-spring) both;
+  --animate-count-pop: count-pop 950ms var(--ease-out-expo) both;
 
   @keyframes fade-in {
     from {
@@ -105,6 +106,24 @@
     }
     to {
       background-position: -200% 0;
+    }
+  }
+  /* 大みそかのカウントダウンの数字（#40）：大きく出て、すっと縮みながら消える。 */
+  @keyframes count-pop {
+    from {
+      opacity: 0;
+      transform: scale(1.6);
+    }
+    20% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    80% {
+      opacity: 1;
+    }
+    to {
+      opacity: 0.2;
+      transform: scale(0.92);
     }
   }
   @keyframes pulse-ring {

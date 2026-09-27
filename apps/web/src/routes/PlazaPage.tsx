@@ -2,10 +2,15 @@ import {
   avatarColor,
   type BuildingId,
   type Emote,
+  FIREWORKS_SET_MS,
+  type FireworksOccasion,
+  fireworksShow,
   type GameId,
   nearestSeat,
+  newYearCountdown,
   type PlazaDecor,
   type PortalId,
+  parseDecorDate,
   portals,
   routeToBuilding,
   routeToPortal,
@@ -74,7 +79,6 @@ import { StampCard } from '@/components/plaza/ui/StampCard';
 import { AquariumDialog, StoreDialog } from '@/components/plaza/ui/StoreDialog';
 import { StoreSheet } from '@/components/plaza/ui/StoreSheet';
 import { EffectBanner } from '@/components/plaza/ui/WorldEffect';
-import { FIREWORKS_MS } from '@/components/plaza/world/Fireworks';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/misc';
 import {
@@ -85,6 +89,7 @@ import {
   type DisplayedFish,
 } from '@/lib/api';
 import { portalName } from '@/lib/games';
+import { useReducedMotion } from '@/lib/media';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
@@ -155,6 +160,8 @@ function trialDates(year: number): { label: () => string; date: string }[] {
     { label: m.plaza_season_summer, date: `${year}-08-10T19` },
     { label: m.plaza_season_autumn, date: `${year}-10-20` },
     { label: m.plaza_season_winter, date: `${year}-12-25` },
+    // 大みそか：少し待つと、カウントダウンと0時の花火（#40）。
+    { label: m.plaza_new_years_eve, date: `${year}-12-31T23:59:40` },
     { label: m.plaza_new_year, date: `${year + 1}-01-01` },
   ];
 }
@@ -195,13 +202,48 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
       ? (effect.variant as WeatherVariant)
       : null;
   const overcast = weather === 'rain' || weather === 'snow';
+
+  // 花火（#40）：ひろばの時計で、いつ上がるかを決める（開発用の日付なら、その日のその時刻から進む）。
+  const clockBase = useMemo(() => {
+    const at = dateOverride ? parseDecorDate(dateOverride) : null;
+    return at ? { at: at.getTime(), since: Date.now() } : null;
+  }, [dateOverride]);
+  const clock = useCallback(
+    () => (clockBase ? clockBase.at + (Date.now() - clockBase.since) : state.serverNow()),
+    [clockBase, state],
+  );
+  const birthday = (decor?.birthdays.length ?? 0) > 0;
+  const [show, setShow] = useState<{
+    occasion: Exclude<FireworksOccasion, 'set'> | null;
+    live: boolean;
+    countdown: number | null;
+  }>({ occasion: null, live: false, countdown: null });
+  useEffect(() => {
+    const update = () => {
+      const now = clock();
+      const next = { ...fireworksShow(now, birthday), countdown: newYearCountdown(now) };
+      setShow((current) =>
+        current.occasion === next.occasion &&
+        current.live === next.live &&
+        current.countdown === next.countdown
+          ? current
+          : next,
+      );
+    };
+    update();
+    const timer = setInterval(update, 250);
+    return () => clearInterval(timer);
+  }, [clock, birthday]);
+  // 花火の夜は、街灯のともる夜の空にする（夕方の空では、花火が目立たないため）。
+  const fireworksNight = show.occasion !== null;
+
   const palette = useMemo(() => {
-    const base = plazaPalette(dark);
+    const base = plazaPalette(dark || fireworksNight);
     if (!season) return base;
     const seasonal = seasonalPalette(base, season);
     const lit = evening ? eveningPalette(seasonal) : seasonal;
     return overcast ? overcastPalette(lit) : lit;
-  }, [dark, season, evening, overcast]);
+  }, [dark, fireworksNight, season, evening, overcast]);
   const names = birthdayNames(decor);
   const crowned = useMemo(
     () => new Set(decor?.birthdays.flatMap((person) => (person.userId ? [person.userId] : []))),
@@ -245,7 +287,52 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
     setNotice({ text: m.fireworks_notice({ name: fireworks.by }), at: fireworks.at });
   }, [fireworks]);
   // 花火と虹は空に出るので、そのあいだカメラが空を見上げる（虹は出たときに少しだけ）。
-  useSkyGlance(view, fireworks ? fireworks.at + FIREWORKS_MS : null);
+  useSkyGlance(view, fireworks ? fireworks.at + FIREWORKS_SET_MS : null);
+  // 花火セットが上がっているあいだ（と、火の粉が消えるまで）だけ、花火を描く。
+  const [setLive, setSetLive] = useState(false);
+  useEffect(() => {
+    if (!fireworks) return;
+    const wait = fireworks.at + FIREWORKS_SET_MS + 6000 - Date.now();
+    if (wait <= 0) return;
+    setSetLive(true);
+    const timer = setTimeout(() => setSetLive(false), wait);
+    return () => clearTimeout(timer);
+  }, [fireworks]);
+  // 大みそかと誕生日の夜の花火（#40）。始まったら一度だけ知らせる。
+  const announced = useRef<string | null>(null);
+  useEffect(() => {
+    if (!show.live || !show.occasion || announced.current === show.occasion) return;
+    announced.current = show.occasion;
+    // 0時は「あけましておめでとう」が出るので、知らせは重ねない。
+    if (show.countdown !== null) return;
+    setNotice({
+      text:
+        show.occasion === 'new-year'
+          ? m.fireworks_new_year_eve()
+          : m.fireworks_birthday({ names: birthdayNames(decor) ?? '' }),
+      at: Date.now(),
+    });
+  }, [show.live, show.occasion, show.countdown, decor]);
+  // 「花火を見上げる」：いつものカメラは地面を見下ろしていて、空が映らないため。
+  const [lookUp, setLookUp] = useState(false);
+  useEffect(() => {
+    if (!show.occasion) setLookUp(false);
+  }, [show.occasion]);
+  useSkyGlance(view, lookUp ? Number.POSITIVE_INFINITY : null);
+  // カウントダウンが始まったら、0時の1分あとまで空を見上げる。
+  const [countdownGlance, setCountdownGlance] = useState<number | null>(null);
+  useEffect(() => {
+    if (show.countdown === null || countdownGlance !== null) return;
+    setCountdownGlance(Date.now() + show.countdown * 1000 + 60_000);
+  }, [show.countdown, countdownGlance]);
+  useSkyGlance(view, countdownGlance);
+  const calm = useReducedMotion();
+  const pageRef = useRef<HTMLDivElement>(null);
+  const bursts = useRef(0);
+  const countBurst = useCallback(() => {
+    bursts.current++;
+    pageRef.current?.setAttribute('data-fireworks-bursts', String(bursts.current));
+  }, []);
   const [rainbowGlance, setRainbowGlance] = useState<number | null>(null);
   const glancedRainbow = useRef<string | null>(null);
   useEffect(() => {
@@ -495,8 +582,11 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
 
   return (
     <div
+      ref={pageRef}
       className="plaza-page fixed inset-0 overflow-hidden"
       data-plaza-status={status}
+      data-fireworks={show.occasion ?? 'none'}
+      data-fireworks-live={show.live}
       data-avatar={avatar.data ? (avatar.data.saved ? 'saved' : 'none') : 'loading'}
       data-daily={dailyState}
       data-seated={seated}
@@ -516,7 +606,17 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
         }}
         crowned={crowned}
         weather={weather}
-        fireworksAt={fireworks?.at ?? null}
+        fireworks={
+          show.occasion !== null || setLive
+            ? {
+                clock,
+                birthday,
+                setAt: setLive && fireworks ? fireworks.at : null,
+                calm,
+                onBurst: countBurst,
+              }
+            : null
+        }
         onTap={() => setHintVisible(false)}
         onNearPortal={onNear}
         onNearBuilding={onNearBuilding}
@@ -856,6 +956,46 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
 
       {stamp && (
         <StampCard status={stamp.status} claimed={stamp.claimed} onClose={() => setStamp(null)} />
+      )}
+
+      {/* 大みそかのカウントダウンと「あけましておめでとう」（#40）。 */}
+      {show.countdown !== null && (
+        <div
+          className="pointer-events-none absolute inset-x-0 top-[16vh] z-20 flex justify-center px-6 md:top-[18vh]"
+          data-testid="new-year-countdown"
+          data-count={show.countdown}
+        >
+          {show.countdown > 0 ? (
+            <span
+              key={show.countdown}
+              aria-hidden
+              className="serif animate-count-pop text-[8rem] leading-none text-white [text-shadow:0_4px_28px_rgb(0_0_0/0.45)] md:text-[11rem]"
+            >
+              {show.countdown}
+            </span>
+          ) : (
+            <p
+              role="status"
+              className="serif animate-pop-in text-center text-5xl leading-tight text-white [text-shadow:0_4px_28px_rgb(0_0_0/0.45)] md:text-6xl"
+            >
+              {m.plaza_happy_new_year()}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* 花火を見上げる（#40）。見上げたままなら、合間にも出しておく（やめられるように）。 */}
+      {(show.live || lookUp) && (
+        <button
+          type="button"
+          onClick={() => setLookUp((value) => !value)}
+          aria-pressed={lookUp}
+          data-testid="fireworks-look"
+          className="glass absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-20 flex animate-rise-in items-center gap-2 rounded-full px-4 py-2 text-sm font-medium text-ink shadow-float md:right-6 md:top-[5.25rem]"
+        >
+          <Sparkles className="size-4 text-accent" aria-hidden />
+          {lookUp ? m.fireworks_look_down() : m.fireworks_look_up()}
+        </button>
       )}
 
       {showPrompt && !asking && !storeOpen && (
