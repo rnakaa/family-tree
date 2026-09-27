@@ -264,6 +264,10 @@ test('2人ならボートで沖へ出られ、大物がかかると、もう1人
         }
         const keep = card.getByTestId('fishing-keep');
         const release = card.getByTestId('fishing-release');
+        // とっておくか選べるのは、釣れた魚の記録が終わってから（はずれ・宝箱なら、すぐ次へ）。
+        await expect(keep.or(release).or(page.getByTestId('fishing-again')).first()).toBeVisible({
+          timeout: 30_000,
+        });
         if (await keep.isVisible().catch(() => false)) await keep.click();
         else if (await release.isVisible().catch(() => false)) await release.click();
       }

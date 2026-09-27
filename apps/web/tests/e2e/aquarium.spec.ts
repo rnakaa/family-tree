@@ -54,6 +54,10 @@ async function catchAndKeep(page: Page): Promise<string> {
       const card = page.getByTestId('fishing-catch');
       const species = (await card.getAttribute('data-species')) ?? '';
       const keep = card.getByTestId('fishing-keep');
+      // とっておくか選べるのは、釣れた魚の記録が終わってから。
+      await expect(
+        keep.or(card.getByTestId('fishing-release')).or(page.getByTestId('fishing-again')).first(),
+      ).toBeVisible({ timeout: 30_000 });
       if (await keep.isVisible().catch(() => false)) {
         await keep.click();
         await expect(card.getByTestId('fishing-decided')).toBeVisible();
@@ -61,8 +65,9 @@ async function catchAndKeep(page: Page): Promise<string> {
         await page.waitForURL(/\/plaza$/);
         return species;
       }
-      // とっておけない魚（ウミガメなど）なら、はなして、もう一度。
-      await card.getByTestId('fishing-release').click();
+      // とっておけない魚（ウミガメなど）なら、はなして、もう一度（はずれなら、そのまま次へ）。
+      const release = card.getByTestId('fishing-release');
+      if (await release.isVisible().catch(() => false)) await release.click();
     }
     if (['caught', 'escaped'].includes(phase ?? '')) {
       await page.getByTestId('fishing-again').click();
