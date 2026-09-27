@@ -80,16 +80,15 @@ jobs:
         # pipefail つき。pg_dump が失敗したら、そこで止める（空のバックアップで中身を消さない）。
         shell: bash
         run: |
-          # サーバー（postgres:17）と同じ版の pg_dump を使う。Ubuntu の既定の版（16）では、
-          # 版の違いで pg_dump が止まる。
-          sudo apt-get update && sudo apt-get install -y postgresql-client-17
-          export PATH="/usr/lib/postgresql/17/bin:$PATH"
-          pg_dump --version
+          # データベースのコンテナの中の pg_dump と psql を使う（いつもサーバーと同じ版になる。
+          # CI の Ubuntu の pg_dump は 16 で、postgres:17 とは版の違いで止まる）。
+          pg() { docker exec -i "${{ job.services.postgres.id }}" "$@"; }
+          pg pg_dump --version
           mkdir -p backups
-          pg_dump --no-owner --no-privileges "$DATABASE_URL" | gzip > backups/ci.sql.gz
-          psql "$DATABASE_URL" -c 'drop schema public cascade; create schema public;'
-          gunzip -c backups/ci.sql.gz | psql "$DATABASE_URL" -v ON_ERROR_STOP=1 >/dev/null
-          test "$(psql "$DATABASE_URL" -t -A -c 'select count(*) from persons')" -gt 100
+          pg pg_dump -U family --no-owner --no-privileges family_tree | gzip > backups/ci.sql.gz
+          pg psql -U family -d family_tree -c 'drop schema public cascade; create schema public;'
+          gunzip -c backups/ci.sql.gz | pg psql -U family -d family_tree -v ON_ERROR_STOP=1 >/dev/null
+          test "$(pg psql -U family -d family_tree -t -A -c 'select count(*) from persons')" -gt 100
       - name: APIの疎通テスト
         run: pnpm --filter @family-tree/api test:integration
 
