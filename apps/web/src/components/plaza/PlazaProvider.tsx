@@ -124,6 +124,12 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
           void queryClient.invalidateQueries({ queryKey: [key] });
         }
         return;
+      case 'aquarium':
+        // ひろばの水槽の魚が飾りかえられた（#37）。
+        for (const key of ['plaza-aquarium', 'plaza-tank']) {
+          void queryClient.invalidateQueries({ queryKey: [key] });
+        }
+        return;
       case 'fireworks':
         setFireworks({ by: message.by, at: Date.now() });
         return;

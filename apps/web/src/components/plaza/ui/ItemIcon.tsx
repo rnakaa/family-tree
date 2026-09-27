@@ -2,6 +2,7 @@ import { type CatalogItem, type ItemText, isTackle } from '@family-tree/plaza';
 import {
   CloudSun,
   Disc3,
+  Fish,
   Package,
   Sparkles,
   Spline,
@@ -57,6 +58,21 @@ export function ItemIcon({ item, size = 56 }: { item: CatalogItem; size?: number
         style={{ width: size, height: size, background: item.tackle.color }}
       >
         <Icon style={icon} className="text-white drop-shadow-sm" aria-hidden />
+      </span>
+    );
+  }
+  if (item.kind === 'aquarium-slot') {
+    // 水槽の拡張（#37）。
+    return (
+      <span
+        className="grid shrink-0 place-items-center rounded-full shadow-xs ring-1 ring-black/5"
+        style={{
+          width: size,
+          height: size,
+          background: 'linear-gradient(135deg, #9be3ff, #2f7fb8)',
+        }}
+      >
+        <Fish style={icon} className="text-white drop-shadow-sm" aria-hidden />
       </span>
     );
   }

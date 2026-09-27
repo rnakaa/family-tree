@@ -1057,5 +1057,22 @@
   "fishing_help_hint": "{name} is fighting a big one! Help reel it in",
   "fishing_helpers": "{names} helped you reel it in",
   "fishing_helped": "You helped {name} land a {fish}!",
-  "fishing_invite": "Invite"
+  "fishing_invite": "Invite",
+  "aquarium_name": "Family aquarium",
+  "aquarium_question": "Look at the aquarium?",
+  "aquarium_lead": "Display fish you caught and kept in your own section. Everyone can see them.",
+  "aquarium_mine": "Your section",
+  "aquarium_everyone": "Everyone’s sections",
+  "aquarium_count": "{count} / {capacity} fish",
+  "aquarium_empty_slot": "Empty",
+  "aquarium_choose": "Choose a fish to display",
+  "aquarium_remove": "Take out",
+  "aquarium_no_candidates": "No fish to display yet. Catch one at the fishing spot and choose “Keep”.",
+  "aquarium_expand_hint": "Buy a “Tank expansion” in the store to display more fish (up to 10).",
+  "aquarium_caught_by": "Caught by {name}",
+  "aquarium_empty": "Nobody has put any fish on display yet.",
+  "aquarium_more": "{count} more sections are shown here",
+  "aquarium_open": "View the aquarium",
+  "aquarium_close": "Close",
+  "aquarium_error": "Couldn’t put that fish on display"
 }

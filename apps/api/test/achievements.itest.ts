@@ -17,6 +17,7 @@ import {
   saveProfile,
   syncCollection,
 } from '../src/services/achievements.js';
+import { aquarium, displayFish, myTank } from '../src/services/aquarium.js';
 import { grantCoins, spendCoins, walletSummary } from '../src/services/coins.js';
 import {
   keepCatch,
@@ -27,7 +28,7 @@ import {
   useBait,
 } from '../src/services/fishing.js';
 import { grantItem, setLoadout } from '../src/services/inventory.js';
-import { purchase } from '../src/services/store.js';
+import { purchase, storeListing } from '../src/services/store.js';
 
 /**
  * ひろばの実績（rnakaa/family-tree#29）を、本物の PostgreSQL で確かめる。
@@ -531,5 +532,80 @@ describe('みんなで沖へ（#36）', () => {
     // ボートで沖に出ると、乗った人みんなの「沖へ」に数える。
     await recordBoat(db, [angler.id, helper.id]);
     expect(await tiers(angler.id, 'offshore')).toEqual(['bronze']);
+  });
+});
+
+describe('みんなの水槽（#37）', () => {
+  /** とっておいた（または、はなした）魚を1匹つくる。 */
+  async function caught(userId: string, species: string, length: number, keep: boolean) {
+    const db = getDb();
+    const record = await recordCatch(db, {
+      userId,
+      species,
+      kind: 'fish',
+      rarity: 'common',
+      length,
+      weight: length * 10,
+      at: Date.now(),
+    });
+    await keepCatch(db, userId, record.id, keep);
+    return record.id;
+  }
+
+  it('とっておいた自分の魚を区画に飾れて、みんなの水槽に名前つきで出る。飾りかえ・外すこともできる', async () => {
+    const db = getDb();
+    const who = await account();
+    const other = await account();
+    const goby = await caught(who.id, 'goby', 12, true);
+    const released = await caught(who.id, 'sardine', 15, false);
+    const theirs = await caught(other.id, 'wrasse', 20, true);
+
+    const before = await myTank(db, who.id);
+    expect(before.capacity).toBe(5);
+    expect(before.candidates.map((entry) => entry.catchId)).toEqual([goby]);
+
+    const shown = await displayFish(db, who.id, 0, goby);
+    expect(shown.displayed).toMatchObject([{ slot: 0, catchId: goby, species: 'goby' }]);
+    expect(shown.candidates).toEqual([]);
+    const section = (await aquarium(db)).find((entry) => entry.userId === who.id);
+    expect(section).toMatchObject({ capacity: 5, fish: [{ slot: 0, species: 'goby' }] });
+    expect(await stat(who.id, 'aquarium')).toBe(1);
+
+    // 同じ魚をほかの区画へ動かすと、前の区画は空く。
+    const moved = await displayFish(db, who.id, 3, goby);
+    expect(moved.displayed.map((fish) => fish.slot)).toEqual([3]);
+    // はなした魚・ほかの人の魚・区画の外は、飾れない。
+    await expect(displayFish(db, who.id, 1, released)).rejects.toMatchObject({ status: 409 });
+    await expect(displayFish(db, who.id, 1, theirs)).rejects.toMatchObject({ status: 409 });
+    await expect(displayFish(db, who.id, 5, goby)).rejects.toMatchObject({ status: 422 });
+    // 外すと、また候補にもどる。
+    const cleared = await displayFish(db, who.id, 3, null);
+    expect(cleared.displayed).toEqual([]);
+    expect(cleared.candidates.map((entry) => entry.catchId)).toEqual([goby]);
+  });
+
+  it('水槽の拡張を買うと飾れる数が1つふえ、買うたびに値段が上がる。最大の10匹になったら、もう買えない', async () => {
+    const db = getDb();
+    const who = await account();
+    await grantCoins(db, who.id, 30_000, 'admin', { key: `test:tank:${who.id}` });
+    const priceNow = async () =>
+      (await storeListing(db, who.id)).items.find((entry) => entry.itemId === 'aquarium-slot')
+        ?.price;
+    expect(await priceNow()).toBe(8000);
+    const first = await purchase(db, who.id, {
+      itemId: 'aquarium-slot',
+      quantity: 1,
+      key: `buy:${randomUUID()}`,
+    });
+    expect(first.spent).toBe(8000);
+    expect((await myTank(db, who.id)).capacity).toBe(6);
+    expect(await priceNow()).toBe(12_000);
+    // 残りの拡張を持たせて、最大（10匹）にする。
+    await grantItem(db, who.id, 'aquarium-slot', 'admin', { quantity: 4 });
+    expect((await myTank(db, who.id)).capacity).toBe(10);
+    expect(await priceNow()).toBeUndefined();
+    await expect(
+      purchase(db, who.id, { itemId: 'aquarium-slot', quantity: 1, key: `buy:${randomUUID()}` }),
+    ).rejects.toMatchObject({ status: 409 });
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { catalog, isTackle, priceOf } from '../src/catalog';
+import { catalog, isTackle, priceOf, tankCapacity, tankExpansionPrice } from '../src/catalog';
 import { defaultEconomyConfig, prices } from '../src/economy';
 import {
   baitIds,
@@ -661,5 +661,22 @@ describe('みんなで沖へ（#36）', () => {
     run.game.act('a', { type: 'cast', power: 0.3 });
     expect(run.game.act('b', { type: 'help', target: 'a', count: 5 })).toBe(false);
     expect(run.game.act('b', { type: 'help', target: 'nobody', count: 5 })).toBe(false);
+  });
+});
+
+describe('みんなの水槽（#37）', () => {
+  it('飾れるのは最初5匹、拡張1つで1匹ふえて最大10匹。拡張は買うたびに値段が上がる', () => {
+    expect(tankCapacity(0)).toBe(5);
+    expect(tankCapacity(1)).toBe(6);
+    expect(tankCapacity(99)).toBe(10);
+    const steps = [0, 1, 2, 3, 4].map(tankExpansionPrice);
+    expect(steps).toEqual([...prices.tankExpansions]);
+    expect([...steps].sort((a, b) => a! - b!)).toEqual(steps);
+    expect(tankExpansionPrice(5)).toBeNull();
+    expect(catalog.find((item) => item.id === 'aquarium-slot')).toMatchObject({
+      kind: 'aquarium-slot',
+      stackable: true,
+      giftable: false,
+    });
   });
 });

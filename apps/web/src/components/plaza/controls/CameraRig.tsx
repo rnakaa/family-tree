@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { PlazaState } from '@/lib/plaza/state';
 import { damp, dampAngle } from '../avatar/motion';
+import { type Tappable, tappables } from '../world/tappables';
 
 /** カメラの向きと距離。キー操作の向きもこれを基準にする。 */
 export interface CameraView {
@@ -111,6 +112,13 @@ export function CameraRig({
         -((clientY - rect.top) / rect.height) * 2 + 1,
       );
       raycaster.setFromCamera(ndc, camera);
+      // 水槽の魚など、押せる物が先にあれば、歩かずにそれを押す（#37）。
+      const tapped = raycaster.intersectObjects([...tappables], false)[0];
+      const onTapObject = (tapped?.object.userData as Partial<Tappable> | undefined)?.onTap;
+      if (onTapObject) {
+        onTapObject();
+        return;
+      }
       const portal = portalAt(raycaster.ray);
       const self = state.selfId ? state.poses.get(state.selfId) : undefined;
       const hit = new THREE.Vector3();

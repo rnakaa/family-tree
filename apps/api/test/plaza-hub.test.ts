@@ -576,6 +576,16 @@ describe('部屋', () => {
     expect(state()).toMatchObject({ boat: null, anglers: [{ id: 'alice' }] });
   });
 
+  it('水槽の魚が飾りかえられたら、どの画面にいる人にも知らせる（#37）', () => {
+    const { hub } = setup();
+    const a = enter(hub, alice);
+    const b = new FakePeer();
+    hub.connect(bob, b);
+    hub.onEvent({ kind: 'aquarium' });
+    expect(a.count('aquarium')).toBe(1);
+    expect(b.count('aquarium')).toBe(1);
+  });
+
   it('部屋にいない人は招待できない', () => {
     const { hub } = setup();
     const a = enter(hub, alice);

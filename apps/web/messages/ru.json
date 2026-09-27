@@ -1057,5 +1057,22 @@
   "fishing_help_hint": "{name} тянет крупную рыбу! Помогите",
   "fishing_helpers": "Помогли вытащить: {names}",
   "fishing_helped": "Вы помогли {name} вытащить: {fish}!",
-  "fishing_invite": "Позвать"
+  "fishing_invite": "Позвать",
+  "aquarium_name": "Общий аквариум",
+  "aquarium_question": "Посмотреть аквариум?",
+  "aquarium_lead": "Выставляйте в своём отсеке пойманных и оставленных рыб. Их увидят все.",
+  "aquarium_mine": "Ваш отсек",
+  "aquarium_everyone": "Отсеки всех",
+  "aquarium_count": "{count} / {capacity} рыб",
+  "aquarium_empty_slot": "Пусто",
+  "aquarium_choose": "Выберите рыбу",
+  "aquarium_remove": "Убрать",
+  "aquarium_no_candidates": "Пока некого выставить. Поймайте рыбу и нажмите «Оставить».",
+  "aquarium_expand_hint": "Купите «Расширение аквариума» в магазине, чтобы выставить больше рыб (до 10).",
+  "aquarium_caught_by": "Поймал(а): {name}",
+  "aquarium_empty": "Пока никто не выставил рыбу.",
+  "aquarium_more": "Ещё отсеков: {count} — они здесь",
+  "aquarium_open": "Открыть аквариум",
+  "aquarium_close": "Закрыть",
+  "aquarium_error": "Не удалось выставить рыбу"
 }

@@ -84,7 +84,7 @@ function archGeometry(width: number, height: number): THREE.ShapeGeometry {
   return geometry;
 }
 
-function Sign({
+export function Sign({
   text,
   position,
   width = 1.7,
@@ -645,18 +645,29 @@ function StoreStall({ palette }: { palette: PlazaPalette }) {
   );
 }
 
-const buildingModels: Record<BuildingId, (palette: PlazaPalette) => ReactNode> = {
+const buildingModels: Partial<Record<BuildingId, (palette: PlazaPalette) => ReactNode>> = {
   store: (palette) => <StoreStall palette={palette} />,
 };
 
-/** 広場のまわりの建物（お店など、#25）。入口とちがい、中へは移らない。 */
-export function Buildings({ palette, state }: { palette: PlazaPalette; state: PlazaState }) {
+/**
+ * 広場のまわりの建物（お店など、#25）。入口とちがい、中へは移らない。
+ * 中身がデータで変わる建物（みんなの水槽、#37）は、models で形を渡す。
+ */
+export function Buildings({
+  palette,
+  state,
+  models = {},
+}: {
+  palette: PlazaPalette;
+  state: PlazaState;
+  models?: Partial<Record<BuildingId, ReactNode>>;
+}) {
   return (
     <group>
       {buildings.map((spec) => (
         <group key={spec.id}>
           <group position={[spec.body.x, 0, spec.body.z]} rotation={[0, spec.rotation, 0]}>
-            {buildingModels[spec.id](palette)}
+            {models[spec.id] ?? buildingModels[spec.id]?.(palette)}
           </group>
           <TriggerRing trigger={spec.trigger} color="#ffe1b8" state={state} />
         </group>

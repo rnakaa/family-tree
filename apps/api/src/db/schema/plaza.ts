@@ -275,6 +275,7 @@ export const plazaNotices = pgTable(
 /**
  * 釣った魚（#33）。図鑑（#34）と、ひろばに飾る魚（#37）のもとになる。
  * kept：「飾る候補にとっておく」を選んだ魚（はなした魚は false、選んでいなければ null）。
+ * displaySlot：ひろばの水槽の、自分の区画のどこに飾っているか（0から。飾っていなければ null）。
  */
 export const plazaCatches = pgTable(
   'plaza_catches',
@@ -288,7 +289,14 @@ export const plazaCatches = pgTable(
     lengthCm: integer('length_cm').notNull(),
     weightG: integer('weight_g').notNull(),
     kept: boolean('kept'),
+    displaySlot: integer('display_slot'),
     caughtAt: timestamp('caught_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index('plaza_catches_user_idx').on(table.userId, table.species)],
+  (table) => [
+    index('plaza_catches_user_idx').on(table.userId, table.species),
+    // 1つの区画には1匹だけ。
+    uniqueIndex('plaza_catches_display_idx')
+      .on(table.userId, table.displaySlot)
+      .where(sql`${table.displaySlot} is not null`),
+  ],
 );

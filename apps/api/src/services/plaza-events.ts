@@ -18,6 +18,8 @@ export type PlazaEvent =
   | { kind: 'world' }
   /** 花火が打ち上げられた（#28）。 */
   | { kind: 'fireworks'; by: string }
+  /** ひろばの水槽の魚が飾りかえられた（#37）。 */
+  | { kind: 'aquarium' }
   /** 本人への知らせ（プレゼント・実績など、#31）。つながっていれば、どの画面にも届ける。 */
   | { kind: 'notice'; to: string; notice: Notice };
 

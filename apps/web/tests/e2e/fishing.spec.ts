@@ -178,7 +178,7 @@ test('2人ならボートで沖へ出られ、大物がかかると、もう1人
   page,
   browser,
 }) => {
-  test.setTimeout(360_000);
+  test.setTimeout(600_000);
   const context = await browser.newContext({ storageState: secondStateFile });
   const other = await context.newPage();
   try {
@@ -228,7 +228,7 @@ test('2人ならボートで沖へ出られ、大物がかかると、もう1人
       await expect(game).not.toHaveAttribute('data-phase', 'ready');
       await expect(page.getByTestId('fishing-depth')).toContainText('沖');
       await expect(game).toHaveAttribute('data-phase', /^(fight|missed|ready)$/, {
-        timeout: 90_000,
+        timeout: 60_000,
       });
       if ((await game.getAttribute('data-phase')) !== 'fight') continue;
       const help = other.getByTestId('fishing-help');

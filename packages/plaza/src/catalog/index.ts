@@ -1,5 +1,13 @@
 import type { Season } from '../decor.js';
-import { type EconomyConfig, type ItemRarity, prices, scaledPrice, wearPrice } from '../economy.js';
+import {
+  type EconomyConfig,
+  FISH_TANK_BASE,
+  FISH_TANK_MAX,
+  type ItemRarity,
+  prices,
+  scaledPrice,
+  wearPrice,
+} from '../economy.js';
 import type { FishingGear } from '../games/fishing/pond.js';
 import type { BaitId } from '../games/fishing/species.js';
 import { type WearItem, wearItems } from '../wardrobe.js';
@@ -127,11 +135,20 @@ export interface TackleCatalogItem extends ItemBase {
   };
 }
 
+/**
+ * 水槽の拡張（#37）。買うたびに、ひろばの水槽に飾れる魚が1匹増える（最初は5匹、最大10匹）。
+ * 値段は、持っている数で上がる（economy.ts の prices.tankExpansions）。
+ */
+export interface AquariumSlotCatalogItem extends ItemBase {
+  kind: 'aquarium-slot';
+}
+
 export type CatalogItem =
   | WearCatalogItem
   | BaitCatalogItem
   | TackleCatalogItem
-  | SpecialCatalogItem;
+  | SpecialCatalogItem
+  | AquariumSlotCatalogItem;
 
 export function isTackle(item: CatalogItem): item is TackleCatalogItem {
   return (
@@ -603,12 +620,42 @@ const specialCatalog: SpecialCatalogItem[] = [
 ];
 
 /** すべての品物。 */
+/** 水槽の拡張（#37）。値段は、いま持っている数で決まる（tankExpansionPrice）。 */
+const aquariumCatalog: AquariumSlotCatalogItem[] = [
+  {
+    id: 'aquarium-slot',
+    kind: 'aquarium-slot',
+    rarity: 'rare',
+    name: { ja: '水槽の拡張', en: 'Tank expansion', ru: 'Расширение аквариума' },
+    description: {
+      ja: 'ひろばの水槽に飾れる魚が、1匹ふえる（最大10匹まで）。買うたびに値段が上がる。',
+      en: 'Display one more fish in the plaza aquarium (up to 10). The price rises with each one.',
+      ru: 'Ещё одна рыба в аквариуме на площади (до 10). С каждой покупкой цена растёт.',
+    },
+    price: prices.tankExpansions[0],
+    prizeOnly: false,
+    giftable: false,
+    stackable: true,
+  },
+];
+
 export const catalog: CatalogItem[] = [
   ...wearCatalog,
   ...baitCatalog,
   ...tackleCatalog,
   ...specialCatalog,
+  ...aquariumCatalog,
 ];
+
+/** 水槽の拡張の、次の値段（もう最大なら null）。持っている数で上がる。 */
+export function tankExpansionPrice(owned: number): number | null {
+  return prices.tankExpansions[Math.max(0, Math.floor(owned))] ?? null;
+}
+
+/** 飾れる魚の数（最初は5匹、拡張1つで+1、最大10匹）。 */
+export function tankCapacity(expansions: number): number {
+  return Math.min(FISH_TANK_MAX, FISH_TANK_BASE + Math.max(0, Math.floor(expansions)));
+}
 
 const byId = new Map(catalog.map((item) => [item.id, item]));
 

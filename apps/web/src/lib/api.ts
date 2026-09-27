@@ -634,6 +634,13 @@ export const api = {
   /** ひろばの実績（#29）。 */
   plazaAchievements: () => request<AchievementStatus>('/plaza/achievements'),
   fishingDex: () => request<FishingDex>('/plaza/fishing/dex'),
+  /** みんなの水槽（#37）：魚を飾っている人の区画。 */
+  plazaAquarium: () => request<{ sections: AquariumSection[] }>('/plaza/aquarium'),
+  /** 自分の区画（#37）：飾れる数・飾っている魚・飾れる候補。 */
+  myTank: () => request<MyTank>('/plaza/aquarium/mine'),
+  /** 自分の区画に魚を飾る（null で外す、#37）。 */
+  displayFish: (slot: number, catchId: string | null) =>
+    request<MyTank>(`/plaza/aquarium/slots/${slot}`, { method: 'PUT', body: json({ catchId }) }),
   /** 名札の飾り（飾る実績3つまでと、称号）を変える（#29）。 */
   savePlazaProfile: (input: { badges: string[]; title: string | null }) =>
     request<PlazaProfile>('/plaza/profile', { method: 'PUT', body: json(input) }),
@@ -710,6 +717,30 @@ export interface EconomyOverview {
     perDay: readonly [number, number];
     priceScale: readonly [number, number];
   };
+}
+
+/** 水槽に飾った魚（#37）。 */
+export interface DisplayedFish {
+  slot: number;
+  catchId: string;
+  species: string;
+  length: number;
+  weight: number;
+  caughtAt: string;
+}
+
+/** みんなの水槽の、1人ぶんの区画。 */
+export interface AquariumSection {
+  userId: string;
+  name: string;
+  capacity: number;
+  fish: DisplayedFish[];
+}
+
+export interface MyTank {
+  capacity: number;
+  displayed: DisplayedFish[];
+  candidates: Omit<DisplayedFish, 'slot'>[];
 }
 
 /** 釣りの図鑑（#34）：自分が釣った種類と、家族の記録。 */

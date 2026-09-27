@@ -1057,5 +1057,22 @@
   "fishing_help_hint": "{name}が大物とひっぱり合っています！手伝おう",
   "fishing_helpers": "{names}が手伝ってくれました",
   "fishing_helped": "{name}が{fish}を釣り上げるのを手伝った！",
-  "fishing_invite": "誘う"
+  "fishing_invite": "誘う",
+  "aquarium_name": "みんなの水槽",
+  "aquarium_question": "水槽を見ますか？",
+  "aquarium_lead": "釣ってとっておいた魚を、自分の区画に飾れます。飾った魚は、みんなが見られます。",
+  "aquarium_mine": "自分の区画",
+  "aquarium_everyone": "みんなの区画",
+  "aquarium_count": "{count} / {capacity}匹",
+  "aquarium_empty_slot": "空き",
+  "aquarium_choose": "飾る魚を選ぶ",
+  "aquarium_remove": "外す",
+  "aquarium_no_candidates": "飾れる魚がいません。釣り場で魚を釣って「とっておく」と、ここに出ます。",
+  "aquarium_expand_hint": "お店の「水槽の拡張」で、飾れる数をふやせます（最大10匹）。",
+  "aquarium_caught_by": "{name}が釣った",
+  "aquarium_empty": "まだ、だれも魚を飾っていません。",
+  "aquarium_more": "ほかの{count}人の区画は、この画面で見られます",
+  "aquarium_open": "水槽を見る",
+  "aquarium_close": "閉じる",
+  "aquarium_error": "飾れませんでした"
 }

@@ -421,6 +421,10 @@ export class PlazaHub {
         // 部屋やアバター作りにいる人も、ひろばに戻ったときの飾りが変わるので、つながっている全員へ。
         this.broadcastAll({ t: 'world' });
         return;
+      case 'aquarium':
+        // ひろばの水槽の魚が飾りかえられた（#37）。どの画面にいても、次に見るときに新しくなるよう全員へ。
+        this.broadcastAll({ t: 'aquarium' });
+        return;
       case 'fireworks':
         this.broadcastPlaza({ t: 'fireworks', by: event.by });
         return;

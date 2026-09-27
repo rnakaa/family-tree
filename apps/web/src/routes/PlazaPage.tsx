@@ -19,6 +19,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import {
   Backpack,
   Cake,
+  Fish,
   Flower2,
   Gamepad2,
   Gift,
@@ -56,6 +57,7 @@ import {
   seasonalPalette,
 } from '@/components/plaza/palette';
 import { detectQuality } from '@/components/plaza/quality';
+import { AquariumFishCard, AquariumSheet } from '@/components/plaza/ui/AquariumSheet';
 import { BagPanel } from '@/components/plaza/ui/BagPanel';
 import { BubbleEditor } from '@/components/plaza/ui/BubbleEditor';
 import { CoinBadge } from '@/components/plaza/ui/CoinBadge';
@@ -65,13 +67,19 @@ import { GiftReveal } from '@/components/plaza/ui/GiftReveal';
 import { GiftSheet } from '@/components/plaza/ui/GiftSheet';
 import { PortalDialog } from '@/components/plaza/ui/PortalDialog';
 import { StampCard } from '@/components/plaza/ui/StampCard';
-import { StoreDialog } from '@/components/plaza/ui/StoreDialog';
+import { AquariumDialog, StoreDialog } from '@/components/plaza/ui/StoreDialog';
 import { StoreSheet } from '@/components/plaza/ui/StoreSheet';
 import { EffectBanner } from '@/components/plaza/ui/WorldEffect';
 import { FIREWORKS_MS } from '@/components/plaza/world/Fireworks';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/misc';
-import { api, type DailyClaim, type DailyStatus } from '@/lib/api';
+import {
+  type AquariumSection,
+  api,
+  type DailyClaim,
+  type DailyStatus,
+  type DisplayedFish,
+} from '@/lib/api';
 import { portalName } from '@/lib/games';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
@@ -387,6 +395,13 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
   const [nearBuilding, setNearBuilding] = useState<BuildingId | null>(null);
   const [declinedBuilding, setDeclinedBuilding] = useState<BuildingId | null>(null);
   const [storeOpen, setStoreOpen] = useState(false);
+  // みんなの水槽（#37）：前に立つと「水槽を見ますか？」。魚を押すとカード。
+  const aquariumQuery = useQuery({ queryKey: ['plaza-aquarium'], queryFn: api.plazaAquarium });
+  const [aquariumOpen, setAquariumOpen] = useState(false);
+  const [fishCard, setFishCard] = useState<{
+    section: AquariumSection;
+    fish: DisplayedFish;
+  } | null>(null);
   const [storeVisited, setStoreVisited] = useState(storeRemembered);
   const onNearBuilding = useCallback((id: BuildingId | null) => {
     setNearBuilding(id);
@@ -394,6 +409,8 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
   }, []);
   const askingStore =
     nearBuilding === 'store' && declinedBuilding !== 'store' && !storeOpen && !asking;
+  const askingAquarium =
+    nearBuilding === 'aquarium' && declinedBuilding !== 'aquarium' && !aquariumOpen && !asking;
   const openStore = () => {
     setStoreOpen(true);
     setPanel(null);
@@ -466,6 +483,8 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
         onTap={() => setHintVisible(false)}
         onNearPortal={onNear}
         onNearBuilding={onNearBuilding}
+        aquarium={aquariumQuery.data?.sections ?? []}
+        onAquariumFish={(section, fish) => setFishCard({ section, fish })}
       />
       <LabelLayer state={state} registry={labels} />
 
@@ -684,6 +703,18 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
                   <span className="truncate">{m.store_name()}</span>
                 </button>
               </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => walkToBuilding('aquarium')}
+                  aria-label={m.plaza_walk_to({ name: m.aquarium_name() })}
+                  data-testid="walk-aquarium"
+                  className="flex w-full items-center gap-2 rounded-[12px] px-2 py-1.5 text-left text-sm text-ink transition-colors hover:bg-sunken/70"
+                >
+                  <Fish className="size-4 shrink-0 text-accent" aria-hidden />
+                  <span className="truncate">{m.aquarium_name()}</span>
+                </button>
+              </li>
             </ul>
           )}
           {panel === 'coins' && <CoinPanel />}
@@ -867,6 +898,27 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
       )}
 
       {askingStore && <StoreDialog onYes={openStore} onNo={() => setDeclinedBuilding('store')} />}
+      {askingAquarium && (
+        <AquariumDialog
+          onYes={() => {
+            setAquariumOpen(true);
+            setPanel(null);
+          }}
+          onNo={() => setDeclinedBuilding('aquarium')}
+        />
+      )}
+      <AquariumSheet
+        open={aquariumOpen}
+        onOpenChange={setAquariumOpen}
+        compact={coarse || typeof window === 'undefined' || window.innerWidth < 768}
+      />
+      {fishCard && (
+        <AquariumFishCard
+          section={fishCard.section}
+          fish={fishCard.fish}
+          onClose={() => setFishCard(null)}
+        />
+      )}
       {storeOpen && (
         <StoreSheet
           avatar={avatar.data?.avatar ?? null}

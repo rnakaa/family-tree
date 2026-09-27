@@ -85,6 +85,8 @@ export type ServerMessage =
   | { t: 'wallet'; balance: number; delta: number; reason: string }
   /** ひろば全体の効き目（景色・お天気）が変わった。飾りを読み直す（#28）。 */
   | { t: 'world' }
+  /** ひろばの水槽の魚が飾りかえられた（#37）。水槽を読み直す。 */
+  | { t: 'aquarium' }
   /** 花火が打ち上げられた（打ち上げた人の名前、#28）。 */
   | { t: 'fireworks'; by: string }
   | { t: 'pong'; ts: number; now: number };

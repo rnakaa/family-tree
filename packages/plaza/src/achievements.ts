@@ -787,7 +787,6 @@ export const achievements: Achievement[] = [
     name: t('水族館', 'Aquarium', 'Аквариум'),
     description: t('ひろばに魚を飾る', 'Display fish in the plaza', 'Выставить рыб на площади'),
     steps: [step('silver', 5), step('gold', 10)],
-    soon: 37,
   },
   {
     id: 'boot',

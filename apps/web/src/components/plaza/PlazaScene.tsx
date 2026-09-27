@@ -2,6 +2,7 @@ import type { BuildingId, PlazaDecor, PortalId, WeatherVariant } from '@family-t
 import { Canvas, useFrame } from '@react-three/fiber';
 import { useMemo, useRef, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
+import type { AquariumSection, DisplayedFish } from '@/lib/api';
 import type { PlazaConnection } from '@/lib/plaza/connection';
 import type { PlazaState } from '@/lib/plaza/state';
 import { Avatar } from './avatar/Avatar';
@@ -12,6 +13,7 @@ import { LabelProjector, type LabelRegistry } from './Labels';
 import type { PlazaPalette } from './palette';
 import type { QualitySettings } from './quality';
 import { MAX_PUSHERS, windUniforms } from './wind';
+import { AquariumTank } from './world/Aquarium';
 import { Fireworks } from './world/Fireworks';
 import { Fountain } from './world/Fountain';
 import { GiftBoxes } from './world/GiftBoxes';
@@ -125,6 +127,8 @@ export function PlazaScene({
   onNearBuilding,
   weather,
   fireworksAt,
+  aquarium = [],
+  onAquariumFish,
 }: {
   state: PlazaState;
   connection: PlazaConnection;
@@ -146,6 +150,9 @@ export function PlazaScene({
   weather?: WeatherVariant | null;
   /** 花火を打ち上げた時刻（20秒のあいだ上がる、#28）。 */
   fireworksAt?: number | null;
+  /** みんなの水槽に飾った魚（#37）と、魚を押したとき。 */
+  aquarium?: AquariumSection[];
+  onAquariumFish?: (section: AquariumSection, fish: DisplayedFish) => void;
 }) {
   return (
     <Canvas
@@ -184,7 +191,11 @@ export function PlazaScene({
       {fireworksAt && <Fireworks key={fireworksAt} startedAt={fireworksAt} />}
       <Portals palette={palette} state={state} />
       {onNearPortal && <PortalWatcher state={state} onNear={onNearPortal} />}
-      <Buildings palette={palette} state={state} />
+      <Buildings
+        palette={palette}
+        state={state}
+        models={{ aquarium: <AquariumTank sections={aquarium} onFish={onAquariumFish} /> }}
+      />
       {onNearBuilding && <BuildingWatcher state={state} onNear={onNearBuilding} />}
       <TargetMarker state={state} />
       <GiftBoxes state={state} />
