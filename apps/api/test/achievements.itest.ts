@@ -9,6 +9,7 @@ import { env } from '../src/env.js';
 import type { RewardClaim } from '../src/realtime/games.js';
 import {
   evaluate,
+  presenceUpdates,
   recordGame,
   recordGift,
   recordStats,
@@ -169,6 +170,17 @@ describe('出来事ごとの実績（#29）', () => {
       key: `test:${randomUUID()}`,
       ...extra,
     }) as RewardClaim;
+
+  it('大みそかの花火の時間にひろばにいると「年越し」に数える（#40）', async () => {
+    const who = await account();
+    const keys = async (iso: string) =>
+      (await presenceUpdates(getDb(), who.id, new Date(iso))).map((update) => update.key);
+    // 日本時間の12月31日23時30分・1月1日0時10分は花火の時間。1月1日1時は終わっている。
+    expect(await keys('2140-12-31T14:30:00Z')).toContain('nye_fireworks');
+    expect(await keys('2140-12-31T15:10:00Z')).toContain('nye_fireworks');
+    expect(await keys('2140-12-31T16:00:00Z')).not.toContain('nye_fireworks');
+    expect(await keys('2140-12-30T14:30:00Z')).not.toContain('nye_fireworks');
+  });
 
   it('対局：初勝利・連勝・無傷の勝利・成り上がり・電光石火。すぐ終わった対局は数えない', async () => {
     const who = await account();

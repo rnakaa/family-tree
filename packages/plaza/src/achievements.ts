@@ -912,7 +912,6 @@ export const achievements: Achievement[] = [
       'Посмотреть новогодний салют',
     ),
     steps: [step('gold', 1)],
-    soon: 40,
   },
   {
     id: 'my-birthday',
