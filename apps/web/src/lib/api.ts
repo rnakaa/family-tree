@@ -3,6 +3,7 @@ import type {
   AchievementTier,
   AvatarConfig,
   EconomyConfig,
+  FortuneResult,
   GiftDrop,
   ItemKind,
   ItemRarity,
@@ -639,6 +640,14 @@ export const api = {
   fishingDex: () => request<FishingDex>('/plaza/fishing/dex'),
   /** みんなの水槽（#37）：魚を飾っている人の区画。 */
   plazaAquarium: () => request<{ sections: AquariumSection[] }>('/plaza/aquarium'),
+  /** 今日のおみくじ（まだなら null）と、1回の値段（#43）。 */
+  omikuji: () => request<{ today: FortuneResult | null; price: number }>('/plaza/omikuji'),
+  /** 噴水にコインを投げる。今日の1回目なら、おみくじを引く（#43）。 */
+  throwCoin: () =>
+    request<{ fortune: FortuneResult; repeat: boolean; price: number; balance: number }>(
+      '/plaza/omikuji',
+      { method: 'POST' },
+    ),
   /** 掲示板のトーナメント（#42）。 */
   tournaments: () => request<{ tournaments: TournamentView[] }>('/plaza/tournaments'),
   /** 「トーナメントをやろう」と貼り出す（#42）。 */

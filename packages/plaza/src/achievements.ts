@@ -94,6 +94,7 @@ export const statKinds = {
   benches: 'set',
   treasures: 'count',
   daikichi_streak: 'max',
+  fountain_coins: 'count',
 } as const satisfies Record<string, 'count' | 'max' | 'set'>;
 export type StatKey = keyof typeof statKinds;
 export type StatKind = (typeof statKinds)[StatKey];
@@ -1001,6 +1002,21 @@ export const achievements: Achievement[] = [
     steps: [step('silver', 100)],
   },
   {
+    id: 'wishing-coins',
+    category: 'secret',
+    icon: 'coins',
+    stat: 'fountain_coins',
+    unit: 'times',
+    secret: true,
+    name: t('願いごとの噴水', 'Wishing fountain', 'Фонтан желаний'),
+    description: t(
+      '噴水にコインを投げる',
+      'Toss coins into the fountain',
+      'Бросать монетки в фонтан',
+    ),
+    steps: [step('bronze', 10), step('gold', 100)],
+  },
+  {
     id: 'fountain-edge',
     category: 'secret',
     icon: 'droplet',
@@ -1056,7 +1072,6 @@ export const achievements: Achievement[] = [
       'Несколько раз подряд вытянуть «большую удачу»',
     ),
     steps: [step('gold', 3)],
-    soon: 43,
   },
 ];
 

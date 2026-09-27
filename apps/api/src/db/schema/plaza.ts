@@ -409,3 +409,21 @@ export const plazaTournamentMatches = pgTable(
     ),
   ],
 );
+
+/**
+ * 噴水のおみくじ（#43）。その日（日本時間）の1回目に投げたときの結果だけを残す。
+ * message は、ひとことの番号（packages/plaza の omikuji.ts）。
+ */
+export const plazaFortunes = pgTable(
+  'plaza_fortunes',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    day: date('day', { mode: 'string' }).notNull(),
+    fortune: text('fortune').notNull(),
+    message: integer('message').notNull(),
+    createdAt: created(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.day] })],
+);

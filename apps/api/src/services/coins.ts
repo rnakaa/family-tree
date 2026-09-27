@@ -23,6 +23,8 @@ export type CoinReason =
   | 'tournament'
   | 'prize'
   | 'purchase'
+  /** 噴水のおみくじ（#43）。 */
+  | 'omikuji'
   | 'gift'
   | 'refund'
   | 'admin';

@@ -31,6 +31,7 @@ const reasons: Record<string, { label: () => string; color: string }> = {
   admin: { label: m.economy_reason_admin, color: '#6b7280' },
   refund: { label: m.economy_reason_refund, color: '#10b981' },
   purchase: { label: m.economy_reason_purchase, color: '#ef4444' },
+  omikuji: { label: m.economy_reason_omikuji, color: '#c9971c' },
   gift: { label: m.economy_reason_gift, color: '#f59e0b' },
 };
 

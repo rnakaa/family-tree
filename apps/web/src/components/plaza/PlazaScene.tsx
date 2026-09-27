@@ -15,6 +15,7 @@ import type { QualitySettings } from './quality';
 import { MAX_PUSHERS, windUniforms } from './wind';
 import { AquariumTank } from './world/Aquarium';
 import { BulletinBoard } from './world/Board';
+import { CoinToss, FountainWatcher } from './world/CoinToss';
 import { Fireworks, type FireworksProps } from './world/Fireworks';
 import { Fountain } from './world/Fountain';
 import { GiftBoxes } from './world/GiftBoxes';
@@ -144,6 +145,8 @@ export function PlazaScene({
   onNearSeat,
   onPlayer,
   boardPapers = 0,
+  coinTossAt = null,
+  onNearFountain,
 }: {
   state: PlazaState;
   connection: PlazaConnection;
@@ -175,6 +178,9 @@ export function PlazaScene({
   onPlayer?: (id: string) => void;
   /** 掲示板に貼ってある紙の数（募集中・開催中のトーナメント、#42）。 */
   boardPapers?: number;
+  /** 噴水にコインを投げた時刻と、噴水の近くにいるか（#43）。 */
+  coinTossAt?: number | null;
+  onNearFountain?: (near: boolean) => void;
 }) {
   return (
     <Canvas
@@ -223,6 +229,8 @@ export function PlazaScene({
       />
       {onNearBuilding && <BuildingWatcher state={state} onNear={onNearBuilding} />}
       {onNearSeat && <SeatWatcher state={state} onNear={onNearSeat} />}
+      {onNearFountain && <FountainWatcher state={state} onNear={onNearFountain} />}
+      <CoinToss state={state} tossedAt={coinTossAt} />
       <TargetMarker state={state} />
       <GiftBoxes state={state} />
       <DustProvider>

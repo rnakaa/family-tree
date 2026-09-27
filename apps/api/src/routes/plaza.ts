@@ -36,6 +36,7 @@ import { fishingDex } from '../services/fishing.js';
 import { inventory, loadout, ownedItems, setLoadout } from '../services/inventory.js';
 import { versusRecord } from '../services/matches.js';
 import { listNotices, markGiftNoticeRead, markRead, notify } from '../services/notices.js';
+import { omikujiPrice, throwCoin, todaysFortune } from '../services/omikuji.js';
 import { loadAvatar, saveAvatar } from '../services/plaza.js';
 import { publish } from '../services/plaza-events.js';
 import { MAX_PACKS, purchase, storeListing } from '../services/store.js';
@@ -426,6 +427,32 @@ plazaRoutes.get('/plaza/matches/versus/:userId', async (c) => {
   const user = currentUser(c);
   const { userId } = parseParams(c, z.object({ userId: z.string().min(1).max(64) }));
   return c.json(await versusRecord(getDb(), user.id, userId));
+});
+
+doc({
+  method: 'get',
+  path: '/api/v1/plaza/omikuji',
+  summary: '今日のおみくじ（まだなら null）と、1回の値段（#43）',
+  tags: ['plaza'],
+});
+plazaRoutes.get('/plaza/omikuji', async (c) => {
+  const user = currentUser(c);
+  const [today, price] = await Promise.all([
+    todaysFortune(getDb(), user.id),
+    omikujiPrice(getDb()),
+  ]);
+  return c.json({ today, price });
+});
+
+doc({
+  method: 'post',
+  path: '/api/v1/plaza/omikuji',
+  summary: '噴水にコインを投げる。今日の1回目なら、おみくじを引く（#43）',
+  tags: ['plaza'],
+});
+plazaRoutes.post('/plaza/omikuji', async (c) => {
+  const user = currentUser(c);
+  return c.json(await throwCoin(getDb(), user.id), 201);
 });
 
 doc({

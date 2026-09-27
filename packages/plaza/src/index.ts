@@ -13,6 +13,7 @@ export * as fishing from './games/fishing/index.js';
 export * from './games/index.js';
 export * as trolley from './games/trolley.js';
 export * from './notices.js';
+export * from './omikuji.js';
 export * from './protocol.js';
 export * from './random.js';
 export * from './rooms.js';

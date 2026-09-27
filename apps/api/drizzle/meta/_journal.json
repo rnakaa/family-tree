@@ -134,6 +134,13 @@
       "when": 1790485818070,
       "tag": "0018_previous_stepford_cuckoos",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1790497547411,
+      "tag": "0019_smiling_vision",
+      "breakpoints": true
     }
   ]
 }

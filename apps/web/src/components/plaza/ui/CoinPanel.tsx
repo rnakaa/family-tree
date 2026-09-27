@@ -14,6 +14,7 @@ const reasonLabel: Record<string, () => string> = {
   tournament: m.coins_reason_tournament,
   prize: m.coins_reason_prize,
   purchase: m.coins_reason_purchase,
+  omikuji: m.coins_reason_omikuji,
   gift: m.coins_reason_gift,
   refund: m.coins_reason_refund,
   admin: m.coins_reason_admin,

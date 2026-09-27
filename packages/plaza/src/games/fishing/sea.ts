@@ -110,6 +110,8 @@ export interface Spot {
   lure?: number;
   /** その季節の魚がよく寄ってくるエサ（桜えびなど）。 */
   baitSeason?: Season;
+  /** 今日のおみくじのおまけ（場所のめずらしさに少し足す、#43）。 */
+  luck?: number;
 }
 
 /** その季節のエサを付けていると、その季節の魚が寄ってきやすい。 */
@@ -122,7 +124,9 @@ export const SEASON_BAIT_BONUS = 1.5;
 export function pickSpecies(spot: Spot, random: () => number): FishSpecies | null {
   const candidates = fishSpecies.filter((species) => livesAt(species, spot.x, spot.y, spot.clock));
   if (candidates.length === 0) return null;
-  const odds = rarityOdds(richnessAt(spot.x, spot.y) + ((spot.lure ?? 1) - 1) * 0.6);
+  const odds = rarityOdds(
+    richnessAt(spot.x, spot.y) + ((spot.lure ?? 1) - 1) * 0.6 + (spot.luck ?? 0),
+  );
   const perRarity = new Map<FishRarity, number>();
   for (const species of candidates) {
     perRarity.set(species.rarity, (perRarity.get(species.rarity) ?? 0) + 1);

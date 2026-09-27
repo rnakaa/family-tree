@@ -494,7 +494,8 @@ function aroundObstacles(a: Vec2, b: Vec2, depth = 0): Vec2[] {
     // 線がかすめる側へよける（真ん中を通るなら、進む向きの右へ）。
     const length = Math.sqrt(length2);
     const [nx, nz] = gap > 1e-3 ? [px / gap, pz / gap] : [dz / length, -dx / length];
-    const aside = { x: core.x + nx * (minimum + 0.45), z: core.z + nz * (minimum + 0.45) };
+    // よける点も、立てる所へ直しておく（ほかの物や、カプセルの別のところにめり込まないように）。
+    const aside = resolvePosition(core.x + nx * (minimum + 0.45), core.z + nz * (minimum + 0.45));
     return [...aroundObstacles(a, aside, depth + 1), ...aroundObstacles(aside, b, depth + 1)];
   }
   return [b];
@@ -518,6 +519,14 @@ export function routeToBuilding(from: Vec2, id: BuildingId): Vec2[] {
     return routeInside(from, { x: spec.trigger.x, z: spec.trigger.z });
   }
   return routeTo(from, spec);
+}
+
+/** 噴水のふちの前（コインを投げる所、#43）までの道順。いまいる方から、まっすぐ近づく。 */
+export function routeToFountain(from: Vec2): Vec2[] {
+  const r = Math.hypot(from.x, from.z) || 1;
+  const reach = FOUNTAIN_RADIUS + AVATAR_RADIUS + 0.9;
+  const goal = resolvePosition((from.x / r) * reach, (from.z / r) * reach);
+  return routeInside(from, goal);
 }
 
 /** 広場の中の行き先までの道順。噴水とほかの物をよける。 */

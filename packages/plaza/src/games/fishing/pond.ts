@@ -106,6 +106,8 @@ export interface Tackle {
   lure: number;
   /** その季節の魚がよく寄ってくるエサ（桜えびなど）。 */
   season?: Season;
+  /** 今日のおみくじのおまけ（めずらしい魚が少しだけ出やすい、#43）。 */
+  luck?: number;
 }
 
 /** エサを持っていないときの、ただのミミズ（いくらでも使えるが、魚は寄りにくい）。 */
@@ -329,6 +331,8 @@ export class FishingPond {
   private readonly gear: Record<string, FishingGear>;
   /** エサの季節（桜えびなど）。 */
   private readonly seasons = new Map<string, Season>();
+  /** 釣る人ごとの、今日のおみくじのおまけ（#43）。 */
+  private readonly luck = new Map<string, number>();
   private readonly now: () => number;
   private readonly random: () => number;
   private readonly treasure: ((userId: string) => boolean) | null;
@@ -366,6 +370,7 @@ export class FishingPond {
     const chosen = { ...starterTackle, ...tackle };
     this.gear[id] = chosen.gear;
     if (chosen.season) this.seasons.set(id, chosen.season);
+    if (chosen.luck) this.luck.set(id, chosen.luck);
     this.anglers.set(id, {
       id,
       phase: 'ready',
@@ -455,6 +460,7 @@ export class FishingPond {
     const angler = this.anglers.get(userId);
     if (!angler) return;
     if (tackle.gear) this.gear[userId] = tackle.gear;
+    if (tackle.luck !== undefined) this.luck.set(userId, tackle.luck);
     if (tackle.bait) angler.baitType = tackle.bait;
     if (tackle.lure !== undefined) angler.lure = tackle.lure;
     if (tackle.bait || tackle.lure !== undefined) {
@@ -812,6 +818,7 @@ export class FishingPond {
           bait: angler.baitType,
           lure: angler.lure,
           baitSeason: this.seasons.get(angler.id),
+          luck: this.luck.get(angler.id),
         },
         this.random,
       );

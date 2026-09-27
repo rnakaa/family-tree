@@ -15,6 +15,7 @@ import {
   portals,
   resolvePosition,
   routeToBuilding,
+  routeToFountain,
   routeToPortal,
   routeToSeat,
   SEAT_REACH,
@@ -222,6 +223,30 @@ describe('ベンチの席（#39）', () => {
     expect(nearestSeat(near, (ref) => ref.bench !== 0, { bench: 0 })).toBeNull();
     // 遠すぎれば無し。
     expect(nearestSeat({ x: 0, z: 0 }, () => true, { within: 2 })).toBeNull();
+  });
+});
+
+describe('噴水のふち（#43）', () => {
+  it('広場のどこからでも、何にもぶつからずに噴水のそばまで行ける', () => {
+    const random = seededRandom(43);
+    const starts = [
+      ...Array.from({ length: 60 }, () => {
+        const angle = random() * Math.PI * 2;
+        const r = 4.5 + random() * 7;
+        return resolvePosition(Math.cos(angle) * r, Math.sin(angle) * r);
+      }),
+      ...portals.map((spec) => portalExit(spec.id)!),
+    ];
+    for (const from of starts) {
+      const route = routeToFountain(from);
+      const goal = route.at(-1)!;
+      expect(Math.hypot(goal.x, goal.z)).toBeLessThan(FOUNTAIN_RADIUS + 2.2);
+      let at: { x: number; z: number } = from;
+      for (const point of route) {
+        expect(blocked(at, point), `(${from.x}, ${from.z})`).toBe(false);
+        at = point;
+      }
+    }
   });
 });
 

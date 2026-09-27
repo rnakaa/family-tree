@@ -382,13 +382,26 @@ export async function recordGift(
 
 /** 連勝を数える。勝ったら1つ増やし、それ以外は0に戻す。いまの連勝を返す。 */
 async function updateStreak(db: Database, userId: string, won: boolean): Promise<number> {
+  return updateRun(db, userId, STREAK_NOW, won);
+}
+
+/**
+ * 続けて起きた回数を数える（連勝・大吉が続いた回数など）。起きたら1つ増やし、それ以外は0に戻す。
+ * いまの回数を返す（いちばん多かった回数は、呼んだ側が max で残す）。
+ */
+export async function updateRun(
+  db: Database,
+  userId: string,
+  key: string,
+  hit: boolean,
+): Promise<number> {
   const [row] = await db
     .insert(stats)
-    .values({ userId, key: STREAK_NOW, value: won ? 1 : 0 })
+    .values({ userId, key, value: hit ? 1 : 0 })
     .onConflictDoUpdate({
       target: [stats.userId, stats.key],
       set: {
-        value: won ? sql`${stats.value} + 1` : sql`0`,
+        value: hit ? sql`${stats.value} + 1` : sql`0`,
         updatedAt: new Date(),
       },
     })

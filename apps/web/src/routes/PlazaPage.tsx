@@ -4,6 +4,7 @@ import {
   type Emote,
   FIREWORKS_SET_MS,
   type FireworksOccasion,
+  type FortuneResult,
   fireworksShow,
   type GameId,
   nearestSeat,
@@ -13,6 +14,7 @@ import {
   parseDecorDate,
   portals,
   routeToBuilding,
+  routeToFountain,
   routeToPortal,
   type Season,
   type SeatRef,
@@ -28,6 +30,7 @@ import {
   Backpack,
   Cake,
   ClipboardList,
+  Coins,
   Fish,
   Flower2,
   Gamepad2,
@@ -74,6 +77,7 @@ import { BubbleEditor } from '@/components/plaza/ui/BubbleEditor';
 import { CoinBadge } from '@/components/plaza/ui/CoinBadge';
 import { CoinPanel } from '@/components/plaza/ui/CoinPanel';
 import { EmoteBar } from '@/components/plaza/ui/EmoteBar';
+import { FortuneCard } from '@/components/plaza/ui/FortuneCard';
 import { GiftReveal } from '@/components/plaza/ui/GiftReveal';
 import { GiftSheet } from '@/components/plaza/ui/GiftSheet';
 import { PlayerCard } from '@/components/plaza/ui/PlayerCard';
@@ -85,6 +89,7 @@ import { EffectBanner } from '@/components/plaza/ui/WorldEffect';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/misc';
 import {
+  ApiError,
   type AquariumSection,
   api,
   type DailyClaim,
@@ -646,6 +651,43 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
     if (text) setNotice({ text, at: Date.now() });
   }, [duelResult, state]);
 
+  // 噴水のおみくじ（#43）：噴水の近くで「コインを投げる」。今日の1回目で、おみくじが決まる。
+  const [nearFountain, setNearFountain] = useState(false);
+  const omikuji = useQuery({
+    queryKey: ['plaza-omikuji'],
+    queryFn: api.omikuji,
+    staleTime: 60_000,
+  });
+  const [tossAt, setTossAt] = useState<number | null>(null);
+  const [fortuneShown, setFortuneShown] = useState<{
+    fortune: FortuneResult;
+    repeat: boolean;
+  } | null>(null);
+  const toss = useMutation({
+    mutationFn: api.throwCoin,
+    onSuccess: (result) => {
+      setTossAt(Date.now());
+      // 投げる身ぶり（みんなの画面でも、手を振って見える）。
+      emote('wave');
+      setFortuneShown(null);
+      setTimeout(() => setFortuneShown({ fortune: result.fortune, repeat: result.repeat }), 1100);
+      queryClient.setQueryData<{ today: FortuneResult | null; price: number }>(
+        ['plaza-omikuji'],
+        (previous) => (previous ? { ...previous, today: result.fortune } : previous),
+      );
+    },
+    onError: (error) =>
+      setNotice({
+        text: error instanceof ApiError ? error.message : m.board_error(),
+        at: Date.now(),
+      }),
+  });
+  useEffect(() => {
+    if (!fortuneShown) return;
+    const timer = setTimeout(() => setFortuneShown(null), 20_000);
+    return () => clearTimeout(timer);
+  }, [fortuneShown]);
+
   const enter = async (game: GameId) => {
     setEntering(true);
     await cover();
@@ -717,6 +759,8 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
         onNearSeat={setNearSeat}
         onPlayer={openCard}
         boardPapers={boardPapers}
+        coinTossAt={tossAt}
+        onNearFountain={setNearFountain}
       />
       <LabelLayer state={state} registry={labels} />
 
@@ -962,6 +1006,23 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
                       {boardPapers}
                     </span>
                   )}
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const self = state.selfId ? state.poses.get(state.selfId) : undefined;
+                    if (!self) return;
+                    state.walkTo(routeToFountain(self));
+                    setPanel(null);
+                    setHintVisible(false);
+                  }}
+                  data-testid="walk-fountain"
+                  className="flex w-full items-center gap-2 rounded-[12px] px-2 py-1.5 text-left text-sm text-ink transition-colors hover:bg-sunken/70"
+                >
+                  <Coins className="size-4 shrink-0 text-accent" aria-hidden />
+                  <span className="truncate">{m.plaza_walk_fountain()}</span>
                 </button>
               </li>
               <li>
@@ -1311,6 +1372,13 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
         onOpenChange={setAquariumOpen}
         compact={coarse || typeof window === 'undefined' || window.innerWidth < 768}
       />
+      {fortuneShown && (
+        <FortuneCard
+          fortune={fortuneShown.fortune}
+          repeat={fortuneShown.repeat}
+          onClose={() => setFortuneShown(null)}
+        />
+      )}
       {fishCard && (
         <AquariumFishCard
           section={fishCard.section}
@@ -1328,6 +1396,18 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
       )}
 
       <EmoteBar onEmote={emote}>
+        {nearFountain && !seated && (
+          <button
+            type="button"
+            onClick={() => toss.mutate()}
+            disabled={toss.isPending}
+            data-testid="fountain-toss"
+            className="glass flex h-12 animate-rise-in items-center gap-2 rounded-full pl-3.5 pr-4 text-sm font-medium text-ink shadow-float transition-transform active:scale-95 disabled:opacity-60 [&_svg]:size-5"
+          >
+            <Coins className="text-[#c9971c]" aria-hidden />
+            {m.plaza_toss_coin({ price: omikuji.data?.price ?? 10 })}
+          </button>
+        )}
         {(seated || nearSeat) && (
           <button
             type="button"

@@ -11,6 +11,7 @@ import { type Database, schema } from '../db/index.js';
 import { quietly, recordStats, type StatUpdate, syncCollection } from './achievements.js';
 import { coinDay, grantCoins } from './coins.js';
 import { consumeItem, ItemError, inventory, loadout, ownedItems } from './inventory.js';
+import { todaysLuck } from './omikuji.js';
 import { openChest } from './rewards.js';
 
 /**
@@ -214,13 +215,17 @@ export async function loadTackle(
   const count = baitId ? (items.find((row) => row.itemId === baitId)?.quantity ?? 0) : 0;
   const bait = baitId && count > 0 ? { itemId: baitId, count } : null;
   return {
-    tackle: fishing.tackleFrom({
-      rod: pick(choice.rod),
-      line: pick(choice.line),
-      sinker: pick(choice.sinker),
-      reel: pick(choice.reel),
-      bait: bait?.itemId,
-    }),
+    tackle: {
+      ...fishing.tackleFrom({
+        rod: pick(choice.rod),
+        line: pick(choice.line),
+        sinker: pick(choice.sinker),
+        reel: pick(choice.reel),
+        bait: bait?.itemId,
+      }),
+      // 今日のおみくじのおまけ（#43）。
+      luck: await todaysLuck(db, userId, now),
+    },
     bait,
   };
 }
