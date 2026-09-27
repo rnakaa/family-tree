@@ -18,6 +18,7 @@ import {
   Fish,
   Flag,
   Flame,
+  Flower2,
   Footprints,
   Gem,
   Gift,
@@ -48,6 +49,7 @@ import {
   ShoppingBag,
   Smile,
   Sparkles,
+  Sprout,
   Stamp,
   Star,
   Sun,
@@ -122,6 +124,8 @@ const icons: Record<AchievementIcon, LucideIcon> = {
   droplet: Droplet,
   gem: Gem,
   clover: Clover,
+  sprout: Sprout,
+  flower: Flower2,
 };
 
 /** 段階の名前（銅・銀・金・虹）。 */

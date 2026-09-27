@@ -10,6 +10,7 @@ import {
 } from '../economy.js';
 import type { FishingGear } from '../games/fishing/pond.js';
 import type { BaitId } from '../games/fishing/species.js';
+import { type FlowerId, flowers } from '../garden.js';
 import type { PetSpecies } from '../pets.js';
 import { type WearItem, wearItems } from '../wardrobe.js';
 
@@ -28,6 +29,7 @@ export const itemKinds = [
   'bait',
   'special',
   'pet',
+  'seed',
   'emote',
   'title',
   'aquarium-slot',
@@ -161,6 +163,15 @@ export interface TrophyCatalogItem extends ItemBase {
   kind: 'trophy';
 }
 
+/**
+ * 花の種（#45）。みんなの花壇に1つまくと、1つ減る。最初の種（野の花）は品物ではなく、
+ * いくらでもまける（garden.ts の FREE_FLOWER）。
+ */
+export interface SeedCatalogItem extends ItemBase {
+  kind: 'seed';
+  seed: { flower: FlowerId };
+}
+
 export type CatalogItem =
   | WearCatalogItem
   | BaitCatalogItem
@@ -168,7 +179,8 @@ export type CatalogItem =
   | SpecialCatalogItem
   | AquariumSlotCatalogItem
   | TrophyCatalogItem
-  | PetCatalogItem;
+  | PetCatalogItem
+  | SeedCatalogItem;
 
 export function isTackle(item: CatalogItem): item is TackleCatalogItem {
   return (
@@ -775,6 +787,97 @@ const trophyCatalog: TrophyCatalogItem[] = [
   },
 ];
 
+function seed(
+  flower: Exclude<FlowerId, 'wild'>,
+  rarity: ItemRarity,
+  price: number,
+  name: ItemText,
+  description: ItemText,
+): SeedCatalogItem {
+  return {
+    id: `seed-${flower}`,
+    kind: 'seed',
+    rarity,
+    name,
+    description,
+    price,
+    prizeOnly: false,
+    giftable: true,
+    stackable: true,
+    seed: { flower },
+  };
+}
+
+/** 花の種（#45）。1つずつ売る。値段は economy.ts の prices.seeds の範囲。 */
+const seedCatalog: SeedCatalogItem[] = [
+  seed(
+    'tulip',
+    'common',
+    60,
+    { ja: 'チューリップの種', en: 'Tulip bulb', ru: 'Луковица тюльпана' },
+    {
+      ja: `みんなの花壇にまく。赤・黄・ピンク・白のチューリップが、水やり${flowers.tulip.days}日で咲く。`,
+      en: `Plant it in a family flower bed. Red, yellow, pink or white tulips bloom after ${flowers.tulip.days} days of watering.`,
+      ru: `Посадите на семейной клумбе. Тюльпаны зацветут после ${flowers.tulip.days} дней полива.`,
+    },
+  ),
+  seed(
+    'cosmos',
+    'common',
+    60,
+    { ja: 'コスモスの種', en: 'Cosmos seeds', ru: 'Семена космеи' },
+    {
+      ja: `風にゆれる、ピンクと白のコスモス。水やり${flowers.cosmos.days}日で咲く。`,
+      en: `Pink and white cosmos that sway in the wind. Blooms after ${flowers.cosmos.days} days of watering.`,
+      ru: `Розовая и белая космея, качающаяся на ветру. Цветёт после ${flowers.cosmos.days} дней полива.`,
+    },
+  ),
+  seed(
+    'sunflower',
+    'common',
+    80,
+    { ja: 'ひまわりの種', en: 'Sunflower seeds', ru: 'Семена подсолнуха' },
+    {
+      ja: `背の高い、大きなひまわり。水やり${flowers.sunflower.days}日で咲く。`,
+      en: `Tall, big sunflowers. Bloom after ${flowers.sunflower.days} days of watering.`,
+      ru: `Высокие большие подсолнухи. Цветут после ${flowers.sunflower.days} дней полива.`,
+    },
+  ),
+  seed(
+    'hydrangea',
+    'uncommon',
+    150,
+    { ja: 'あじさいの苗', en: 'Hydrangea seedling', ru: 'Саженец гортензии' },
+    {
+      ja: `青・むらさき・ピンクの、まるいあじさい。水やり${flowers.hydrangea.days}日で咲く。`,
+      en: `Round hydrangeas in blue, purple and pink. Bloom after ${flowers.hydrangea.days} days of watering.`,
+      ru: `Круглые гортензии: голубые, фиолетовые и розовые. Цветут после ${flowers.hydrangea.days} дней полива.`,
+    },
+  ),
+  seed(
+    'rose',
+    'uncommon',
+    200,
+    { ja: 'バラの苗', en: 'Rose seedling', ru: 'Саженец розы' },
+    {
+      ja: `花びらの重なった、赤とピンクのバラ。水やり${flowers.rose.days}日で咲く。`,
+      en: `Layered red and pink roses. Bloom after ${flowers.rose.days} days of watering.`,
+      ru: `Пышные красные и розовые розы. Цветут после ${flowers.rose.days} дней полива.`,
+    },
+  ),
+  seed(
+    'moonflower',
+    'uncommon',
+    250,
+    { ja: '月下美人の苗', en: 'Moonflower seedling', ru: 'Саженец лунного цветка' },
+    {
+      ja: `白い花が、夜になるとほんのり光る。水やり${flowers.moonflower.days}日で咲く。`,
+      en: `White flowers that softly glow at night. Bloom after ${flowers.moonflower.days} days of watering.`,
+      ru: `Белые цветы, которые мягко светятся ночью. Цветут после ${flowers.moonflower.days} дней полива.`,
+    },
+  ),
+];
+
 export const catalog: CatalogItem[] = [
   ...wearCatalog,
   ...baitCatalog,
@@ -783,6 +886,7 @@ export const catalog: CatalogItem[] = [
   ...aquariumCatalog,
   ...trophyCatalog,
   ...petCatalog,
+  ...seedCatalog,
 ];
 
 /** ペットの品物（#44）。 */
@@ -790,6 +894,14 @@ export const petItems: PetCatalogItem[] = petCatalog;
 
 export function isPet(item: CatalogItem | undefined): item is PetCatalogItem {
   return item?.kind === 'pet';
+}
+
+/** 花の種（#45）。 */
+export const seedItems: SeedCatalogItem[] = seedCatalog;
+
+/** その花の種の品物（最初の種・野の花は品物がないので undefined）。 */
+export function seedItemOf(flower: FlowerId): SeedCatalogItem | undefined {
+  return seedCatalog.find((item) => item.seed.flower === flower);
 }
 
 /** 水槽の拡張の、次の値段（もう最大なら null）。持っている数で上がる。 */
@@ -810,7 +922,7 @@ export function priceOf(item: CatalogItem, config: EconomyConfig): number | null
   const scale =
     item.kind === 'wear'
       ? config.priceScale.wear
-      : item.kind === 'bait'
+      : item.kind === 'bait' || item.kind === 'seed'
         ? config.priceScale.bait
         : isTackle(item)
           ? config.priceScale.tackle

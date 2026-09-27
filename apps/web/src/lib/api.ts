@@ -4,6 +4,8 @@ import type {
   AvatarConfig,
   EconomyConfig,
   FortuneResult,
+  GardenBed,
+  GardenView,
   GiftDrop,
   ItemKind,
   ItemRarity,
@@ -652,6 +654,21 @@ export const api = {
       method: 'PUT',
       body: json({ name }),
     }),
+  /** みんなの花壇（#45）。date は開発用の日付（本番では使われない）。 */
+  plazaGarden: (date?: string) =>
+    request<GardenView>(date ? `/plaza/garden?date=${encodeURIComponent(date)}` : '/plaza/garden'),
+  /** 花壇に水をやる（1つの花壇に1日1回、#45）。 */
+  waterBed: (personId: string, date?: string) =>
+    request<{ bed: GardenBed; bloomed: boolean; woke: boolean }>(
+      `/plaza/garden/${personId}/water${date ? `?date=${encodeURIComponent(date)}` : ''}`,
+      { method: 'POST' },
+    ),
+  /** 花壇に種をまく（植えかえも、#45）。 */
+  plantSeed: (personId: string, flower: string, date?: string) =>
+    request<{ bed: GardenBed }>(
+      `/plaza/garden/${personId}/plant${date ? `?date=${encodeURIComponent(date)}` : ''}`,
+      { method: 'POST', body: json({ flower }) },
+    ),
   /** 今日のおみくじ（まだなら null）と、1回の値段（#43）。 */
   omikuji: () => request<{ today: FortuneResult | null; price: number }>('/plaza/omikuji'),
   /** 噴水にコインを投げる。今日の1回目なら、おみくじを引く（#43）。 */

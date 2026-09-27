@@ -12,6 +12,7 @@ export * as chess from './games/chess.js';
 export * as fishing from './games/fishing/index.js';
 export * from './games/index.js';
 export * as trolley from './games/trolley.js';
+export * from './garden.js';
 export * from './notices.js';
 export * from './omikuji.js';
 export * from './pets.js';

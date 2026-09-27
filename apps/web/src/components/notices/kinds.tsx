@@ -1,5 +1,11 @@
-import { achievementById, type Notice, type NoticeKind, noticeRules } from '@family-tree/plaza';
-import { Gift, Mail, Swords, Trophy } from 'lucide-react';
+import {
+  achievementById,
+  flowers,
+  type Notice,
+  type NoticeKind,
+  noticeRules,
+} from '@family-tree/plaza';
+import { Gift, Mail, Sprout, Swords, Trophy } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { AchievementBadgeIcon, tierLabel } from '@/components/plaza/achievements/AchievementIcon';
 import { textOf } from '@/components/plaza/ui/ItemIcon';
@@ -11,6 +17,7 @@ import { getLocale } from '@/paraglide/runtime.js';
 export type NoticeTarget =
   | { to: '/plaza' }
   | { to: '/plaza/achievements' }
+  | { to: '/plaza/garden' }
   | { to: '/plaza/$game/$roomId'; params: { game: string; roomId: string } };
 
 type NoticeOf<K extends NoticeKind> = Extract<Notice, { kind: K }>;
@@ -125,6 +132,27 @@ export const noticeViews: { [K in NoticeKind]: NoticeView<K> } = {
     },
     target: () => ({ to: '/plaza' }),
     action: m.tournament_notice_go,
+  },
+  garden: {
+    testId: 'garden-notice',
+    icon: () => (
+      <span
+        className={`${round} bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300`}
+      >
+        <Sprout className="size-5" aria-hidden />
+      </span>
+    ),
+    caption: () => m.garden_notice_caption(),
+    text: (notice) => {
+      const { event, by, person, flower, own } = notice.payload;
+      const name = textOf(flowers[flower].name);
+      if (event === 'watered') return m.garden_notice_watered({ name: by.name });
+      return own
+        ? m.garden_notice_bloomed_own({ flower: name })
+        : m.garden_notice_bloomed({ person: person.name, flower: name });
+    },
+    target: () => ({ to: '/plaza/garden' }),
+    action: m.garden_notice_go,
   },
   achievement: {
     testId: 'achievement-notice',

@@ -358,15 +358,44 @@ function TrolleyMine() {
   );
 }
 
-/** 準備中：生け垣のアーチ。 */
-function HedgeArch() {
+/** みんなの花壇の入口（#45）：花の咲いた生け垣のアーチと、看板。 */
+function GardenGate() {
   const assets = useMemo(
     () => ({
       hedge: toon('#5f9f55'),
-      flower: toon('#ffb7d0'),
+      flowers: ['#ffb7d0', '#ffd66e', '#ffffff', '#c7a6ff', '#ff8f7a'].map((color) => toon(color)),
       wood: toon('#a77a52'),
+      soil: toon('#7a5236'),
+      leaf: toon('#6fbf5f'),
     }),
     [],
+  );
+  useEffect(
+    () => () => {
+      assets.hedge.dispose();
+      assets.wood.dispose();
+      assets.soil.dispose();
+      assets.leaf.dispose();
+      for (const material of assets.flowers) material.dispose();
+    },
+    [assets],
+  );
+  // アーチに咲く花（生け垣のまわりに、ぐるりと）。
+  const blossoms = useMemo(
+    () =>
+      Array.from({ length: 16 }, (_, index) => {
+        const angle = (index / 15) * Math.PI;
+        const side = index % 2 === 0 ? 0.3 : -0.3;
+        return {
+          position: [Math.cos(angle) * 1.05, 1.45 + Math.sin(angle) * 1.05, side] as [
+            number,
+            number,
+            number,
+          ],
+          material: assets.flowers[index % assets.flowers.length]!,
+        };
+      }),
+    [assets],
   );
   return (
     <group>
@@ -378,15 +407,43 @@ function HedgeArch() {
           <boxGeometry args={[0.66, 1.45, 0.66]} />
         </mesh>
       ))}
-      {[-0.7, -0.2, 0.3, 0.8, 1.2, -1.2].map((x, index) => (
-        <mesh key={x} material={assets.flower} position={[x, 1.5 + Math.sin(index) * 0.8, 0.3]}>
+      {blossoms.map((blossom) => (
+        <mesh
+          key={blossom.position.join(',')}
+          material={blossom.material}
+          position={blossom.position}
+        >
           <sphereGeometry args={[0.1, 10, 8]} />
         </mesh>
       ))}
-      <mesh material={assets.wood} position={[1.8, 0.5, 1.2]}>
+      {/* 入口の両わきの、小さな花壇。 */}
+      {[-1.9, 1.9].map((x) => (
+        <group key={x} position={[x, 0, 0.9]}>
+          <mesh material={assets.wood} position={[0, 0.12, 0]}>
+            <boxGeometry args={[0.9, 0.24, 0.6]} />
+          </mesh>
+          <mesh material={assets.soil} position={[0, 0.25, 0]}>
+            <boxGeometry args={[0.8, 0.04, 0.5]} />
+          </mesh>
+          {[-0.25, 0, 0.25].map((dx, index) => (
+            <group key={dx} position={[dx, 0.27, 0]}>
+              <mesh material={assets.leaf} position={[0, 0.12, 0]}>
+                <cylinderGeometry args={[0.015, 0.015, 0.24, 5]} />
+              </mesh>
+              <mesh
+                material={assets.flowers[(index + (x > 0 ? 2 : 0)) % assets.flowers.length]!}
+                position={[0, 0.27, 0]}
+              >
+                <sphereGeometry args={[0.07, 10, 8]} />
+              </mesh>
+            </group>
+          ))}
+        </group>
+      ))}
+      <mesh material={assets.wood} position={[1.8, 0.5, 1.6]}>
         <boxGeometry args={[0.1, 1, 0.1]} />
       </mesh>
-      <Sign text={m.portal_soon()} position={[1.8, 1.05, 1.26]} width={1.1} />
+      <Sign text={m.place_garden()} position={[1.8, 1.05, 1.66]} width={1.4} />
     </group>
   );
 }
@@ -466,7 +523,7 @@ const models: Partial<Record<PortalId, (palette: PlazaPalette) => ReactNode>> = 
   checkers: (palette) => <CheckersDoor palette={palette} />,
   chess: (palette) => <ChessGate palette={palette} />,
   trolley: () => <TrolleyMine />,
-  'soon-garden': () => <HedgeArch />,
+  garden: () => <GardenGate />,
   fishing: () => <Lighthouse />,
 };
 

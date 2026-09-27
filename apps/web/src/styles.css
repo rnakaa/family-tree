@@ -998,3 +998,57 @@
     animation: none;
   }
 }
+
+/* みんなの花壇（#45）。 */
+.garden-page {
+  background: #cfe5b4;
+  /* 横にすべらせてページを変えるので、指の動きは画面の係が受け取る（一覧だけは縦に動かせる）。 */
+  touch-action: none;
+}
+.garden-page .garden-scroll {
+  touch-action: pan-y;
+}
+:root[data-theme="dark"] .garden-page {
+  background: #2b3160;
+}
+.garden-canvas,
+.garden-canvas canvas {
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
+}
+/* 花壇の名札。杭の上に、毎フレーム動かす（押すと、その花壇を選ぶ）。 */
+.garden-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 11rem;
+  padding: 0.22rem 0.6rem 0.24rem;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.9);
+  color: #2b2233;
+  font: 600 0.8125rem / 1.2 var(--font-sans);
+  white-space: nowrap;
+  box-shadow: 0 2px 10px -3px rgb(40 30 60 / 0.35);
+  pointer-events: auto;
+  will-change: transform, opacity;
+  transition:
+    box-shadow 150ms ease-out,
+    background-color 150ms ease-out;
+}
+.garden-tag--mine {
+  background: var(--color-accent);
+  color: #fff;
+}
+.garden-tag--selected {
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 0 4px var(--color-accent),
+    0 4px 14px -4px rgb(40 30 60 / 0.45);
+}
+:root[data-theme="dark"] .garden-tag:not(.garden-tag--mine) {
+  background: rgb(33 37 68 / 0.9);
+  color: #f3f0ff;
+}

@@ -95,6 +95,10 @@ export const statKinds = {
   treasures: 'count',
   daikichi_streak: 'max',
   fountain_coins: 'count',
+  garden_plants: 'count',
+  garden_waters: 'count',
+  garden_beds: 'set',
+  garden_blooms: 'count',
 } as const satisfies Record<string, 'count' | 'max' | 'set'>;
 export type StatKey = keyof typeof statKinds;
 export type StatKind = (typeof statKinds)[StatKey];
@@ -179,7 +183,9 @@ export type AchievementIcon =
   | 'rotate-cw'
   | 'droplet'
   | 'gem'
-  | 'clover';
+  | 'clover'
+  | 'sprout'
+  | 'flower';
 
 export interface AchievementStep {
   tier: AchievementTier;
@@ -272,6 +278,20 @@ export const achievements: Achievement[] = [
     unit: 'times',
     name: t('ひと休み', 'Take a break', 'Передышка'),
     description: t('ベンチに座る', 'Sit on a bench', 'Посидеть на скамейке'),
+    steps: [step('bronze', 1)],
+  },
+  {
+    id: 'first-seed',
+    category: 'first',
+    icon: 'sprout',
+    stat: 'garden_plants',
+    unit: 'times',
+    name: t('種まき', 'Sowing', 'Посев'),
+    description: t(
+      'みんなの花壇に、種をまく',
+      'Plant a seed in the family garden',
+      'Посадить семена в семейном саду',
+    ),
     steps: [step('bronze', 1)],
   },
   {
@@ -453,6 +473,52 @@ export const achievements: Achievement[] = [
       'Позвать кого-нибудь в игровую комнату или прийти по приглашению',
     ),
     steps: [step('bronze', 1)],
+  },
+  {
+    id: 'watering',
+    category: 'social',
+    icon: 'droplets',
+    stat: 'garden_waters',
+    unit: 'times',
+    name: t('水やり', 'Watering', 'Полив'),
+    description: t(
+      'みんなの花壇で、花に水をやる',
+      'Water the flowers in the family garden',
+      'Поливать цветы в семейном саду',
+    ),
+    steps: [
+      step('bronze', 1),
+      step('silver', 30),
+      step('gold', 200, t('みどりの手', 'Green thumb', 'Зелёные руки')),
+    ],
+  },
+  {
+    id: 'garden-round',
+    category: 'social',
+    icon: 'sprout',
+    stat: 'garden_beds',
+    unit: 'people',
+    name: t('花壇めぐり', 'Garden round', 'Обход клумб'),
+    description: t(
+      'いろいろな家族の花壇に、水をやる',
+      'Water the flower beds of many family members',
+      'Поливать клумбы многих родных',
+    ),
+    steps: [step('bronze', 3), step('silver', 10), step('gold', 20)],
+  },
+  {
+    id: 'in-bloom',
+    category: 'social',
+    icon: 'flower',
+    stat: 'garden_blooms',
+    unit: 'times',
+    name: t('花ざかり', 'In full bloom', 'В полном цвету'),
+    description: t(
+      '自分がまいた種の花を、みんなの水やりで咲かせる',
+      'See a flower you planted bloom with everyone’s watering',
+      'Увидеть, как посаженный вами цветок расцвёл благодаря общему поливу',
+    ),
+    steps: [step('bronze', 1), step('silver', 5), step('gold', 20)],
   },
 
   /* ゲーム ------------------------------------------------------------------ */

@@ -16,6 +16,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { uuidv7 } from 'uuidv7';
 import { user } from './auth.js';
+import { persons } from './genealogy.js';
 
 const created = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 const updated = () =>
@@ -440,4 +441,36 @@ export const plazaPetNames = pgTable(
     updatedAt: updated(),
   },
   (table) => [primaryKey({ columns: [table.userId, table.itemId] })],
+);
+
+/**
+ * みんなの花壇（#45）。家系図の生きている人1人ずつの花壇に、植えてある花（空いている花壇は行がない）。
+ * 植えかえると、植えた時刻からあとの水やりだけを数える。
+ */
+export const plazaGardenBeds = pgTable('plaza_garden_beds', {
+  personId: uuid('person_id')
+    .primaryKey()
+    .references(() => persons.id, { onDelete: 'cascade' }),
+  flower: text('flower').notNull(),
+  plantedBy: text('planted_by').references(() => user.id, { onDelete: 'set null' }),
+  plantedAt: timestamp('planted_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 花壇への水やり（#45）。1人が1つの花壇に、1日（日本時間）1回。 */
+export const plazaGardenWaterings = pgTable(
+  'plaza_garden_waterings',
+  {
+    personId: uuid('person_id')
+      .notNull()
+      .references(() => persons.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    day: date('day', { mode: 'string' }).notNull(),
+    wateredAt: timestamp('watered_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.personId, table.userId, table.day] }),
+    index('plaza_garden_waterings_day_idx').on(table.day),
+  ],
 );

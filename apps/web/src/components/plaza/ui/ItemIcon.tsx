@@ -1,4 +1,4 @@
-import { type CatalogItem, type ItemText, isTackle } from '@family-tree/plaza';
+import { type CatalogItem, flowers, type ItemText, isTackle } from '@family-tree/plaza';
 import {
   CloudSun,
   Disc3,
@@ -7,6 +7,7 @@ import {
   PawPrint,
   Sparkles,
   Spline,
+  Sprout,
   Ticket,
   Wand,
   Weight,
@@ -74,6 +75,22 @@ export function ItemIcon({ item, size = 56 }: { item: CatalogItem; size?: number
         }}
       >
         <PawPrint style={icon} className="text-white drop-shadow-sm" aria-hidden />
+      </span>
+    );
+  }
+  if (item.kind === 'seed') {
+    // 花の種（#45）：その花の色の丸に、芽。
+    const flower = flowers[item.seed.flower];
+    return (
+      <span
+        className="grid shrink-0 place-items-center rounded-full shadow-xs ring-1 ring-black/5"
+        style={{
+          width: size,
+          height: size,
+          background: `linear-gradient(135deg, ${flower.petals[0]}, ${flower.petals[1] ?? flower.center})`,
+        }}
+      >
+        <Sprout style={icon} className="text-emerald-800/80 drop-shadow-sm" aria-hidden />
       </span>
     );
   }

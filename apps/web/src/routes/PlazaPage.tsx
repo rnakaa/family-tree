@@ -103,7 +103,7 @@ import {
   type DisplayedFish,
 } from '@/lib/api';
 import { duelGameName, gameName as gameNameOf, portalName } from '@/lib/games';
-import { useReducedMotion } from '@/lib/media';
+import { useDarkTheme, useReducedMotion } from '@/lib/media';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
@@ -115,22 +115,6 @@ function supportsWebGL(): boolean {
   } catch {
     return false;
   }
-}
-
-/** いまのテーマが暗いか（切り替えにもついていく）。 */
-function useDarkTheme(): boolean {
-  const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark');
-  useEffect(() => {
-    const observer = new MutationObserver(() =>
-      setDark(document.documentElement.dataset.theme === 'dark'),
-    );
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['data-theme'],
-    });
-    return () => observer.disconnect();
-  }, []);
-  return dark;
 }
 
 const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
@@ -728,6 +712,13 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
     });
   }, [patted]);
 
+  // みんなの花壇（#45）：部屋は作らず、暗くしてから花壇の画面へ移る（戻ると、入口の前に立っている）。
+  const enterPlace = async () => {
+    setEntering(true);
+    await cover();
+    await navigate({ to: '/plaza/garden', search: dateOverride ? { date: dateOverride } : {} });
+  };
+
   const enter = async (game: GameId) => {
     setEntering(true);
     await cover();
@@ -995,13 +986,15 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
                     data-testid={`walk-${spec.id}`}
                     className="flex w-full items-center gap-2 rounded-[12px] px-2 py-1.5 text-left text-sm text-ink transition-colors hover:bg-sunken/70"
                   >
-                    {spec.game ? (
+                    {spec.place ? (
+                      <Flower2 className="size-4 shrink-0 text-accent" aria-hidden />
+                    ) : spec.game ? (
                       <Gamepad2 className="size-4 shrink-0 text-accent" aria-hidden />
                     ) : (
                       <Hourglass className="size-4 shrink-0 text-subtle" aria-hidden />
                     )}
                     <span className="truncate">{portalName(spec.id)}</span>
-                    {!spec.game && (
+                    {!spec.game && !spec.place && (
                       <span className="ml-auto shrink-0 text-xs text-subtle">
                         {m.portal_soon()}
                       </span>
@@ -1379,7 +1372,7 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
       {asking && !entering && (
         <PortalDialog
           spec={asking}
-          onYes={() => asking.game && void enter(asking.game)}
+          onYes={() => (asking.place ? void enterPlace() : asking.game && void enter(asking.game))}
           onNo={() => setDeclined(asking.id)}
         />
       )}

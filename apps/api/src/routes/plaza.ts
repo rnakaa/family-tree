@@ -33,6 +33,7 @@ import { plazaDecor } from '../services/decor.js';
 import { economyConfig } from '../services/economy-config.js';
 import { applySpecial, cancelEffect, upcomingEffects } from '../services/effects.js';
 import { fishingDex } from '../services/fishing.js';
+import { gardenView, plantSeed, waterBed } from '../services/garden.js';
 import { inventory, loadout, ownedItems, setLoadout } from '../services/inventory.js';
 import { versusRecord } from '../services/matches.js';
 import { listNotices, markGiftNoticeRead, markRead, notify } from '../services/notices.js';
@@ -670,4 +671,52 @@ plazaRoutes.delete('/plaza/effects/:id', requireRole('owner'), async (c) => {
   await cancelEffect(getDb(), user, id, dailyNow(c));
   await publish({ kind: 'world' });
   return c.json({ ok: true });
+});
+
+doc({
+  method: 'get',
+  path: '/api/v1/plaza/garden',
+  summary:
+    'みんなの花壇（#45）：生きている家族1人ずつの花壇・育ち方・今日の水やり・まける種。開発用に date で別の日を見られる',
+  tags: ['plaza'],
+});
+plazaRoutes.get('/plaza/garden', async (c) => {
+  const user = currentUser(c);
+  return c.json(await gardenView(getDb(), user.id, dailyNow(c), c.get('locale')));
+});
+
+const bedParams = z.object({ personId: uuidSchema });
+
+doc({
+  method: 'post',
+  path: '/api/v1/plaza/garden/{personId}/water',
+  summary:
+    '花壇に水をやる（1つの花壇に1人1日1回。持ち主に知らせ、咲いたら持ち主と植えた人に知らせる、#45）',
+  tags: ['plaza'],
+});
+plazaRoutes.post('/plaza/garden/:personId/water', async (c) => {
+  const user = currentUser(c);
+  const { personId } = parseParams(c, bedParams);
+  const name = user.name?.trim() || user.email.split('@')[0] || '?';
+  return c.json(
+    await waterBed(getDb(), { id: user.id, name }, personId, dailyNow(c), c.get('locale')),
+  );
+});
+
+const plantInput = z.object({ flower: z.string().min(1).max(32) });
+
+doc({
+  method: 'post',
+  path: '/api/v1/plaza/garden/{personId}/plant',
+  summary:
+    '種をまく（空いている花壇にはだれでも。植えかえは持ち主と植えた人だけ。お店の種は1つ使う、#45）',
+  tags: ['plaza'],
+  body: plantInput,
+});
+plazaRoutes.post('/plaza/garden/:personId/plant', async (c) => {
+  const user = currentUser(c);
+  const { personId } = parseParams(c, bedParams);
+  const { flower } = await parseBody(c, plantInput);
+  const bed = await plantSeed(getDb(), user.id, personId, flower, dailyNow(c), c.get('locale'));
+  return c.json({ bed });
 });

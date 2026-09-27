@@ -1,4 +1,10 @@
-import { type GameEntry, type GameId, gameTable, type PortalId } from './games/index.js';
+import {
+  type GameEntry,
+  type GameId,
+  gameTable,
+  type PlaceId,
+  type PortalId,
+} from './games/index.js';
 import { seededRandom } from './random.js';
 
 /**
@@ -46,7 +52,10 @@ export const PLAZA_WS_PATH = '/api/v1/plaza/ws';
 
 export interface PortalSpec extends Vec2 {
   id: PortalId;
+  /** 遊べるゲーム（準備中の入口と、入ると移る場所は null）。 */
   game: GameId | null;
+  /** 入ると移る場所（みんなの花壇、#45）。ゲームの入口は null。 */
+  place: PlaceId | null;
   /** 入口の正面が広場の真ん中を向く角度（Y軸まわり）。 */
   rotation: number;
   /** この円の中に立つと「入りますか？」を出す。 */
@@ -99,16 +108,27 @@ function footprint(
   };
 }
 
-function portal(id: PortalId, game: GameId | null, x: number, z: number, size = 1.7): PortalSpec {
-  return { id, game, ...footprint(x, z, size) };
+function portal(
+  id: PortalId,
+  game: GameId | null,
+  place: PlaceId | null,
+  x: number,
+  z: number,
+  size = 1.7,
+): PortalSpec {
+  return { id, game, place, ...footprint(x, z, size) };
 }
 
-/** ゲームの表から入口を作る（`soon` の入口は、まだ遊べない「準備中」）。 */
+/**
+ * ゲームの表から入口を作る（`soon` の入口は、まだ遊べない「準備中」。`place` の入口は、
+ * 入ると、ゲームの部屋ではなく、その場所の画面へ移る）。
+ */
 export function portalsOf(table: readonly GameEntry[]): PortalSpec[] {
   return table.map((entry) =>
     portal(
       entry.id as PortalId,
-      entry.soon ? null : (entry.id as GameId),
+      entry.soon || entry.place ? null : (entry.id as GameId),
+      entry.place ?? null,
       entry.portal.x,
       entry.portal.z,
       entry.portal.size,

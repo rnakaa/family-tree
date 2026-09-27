@@ -20,13 +20,14 @@ import { LimitedBadge, RarityBadge } from './Closet';
 import { GiftBuyForm } from './GiftBuyForm';
 import { ItemIcon, textOf } from './ItemIcon';
 
-type Tab = 'picks' | 'wear' | 'tackle' | 'bait' | 'pet' | 'special';
+type Tab = 'picks' | 'wear' | 'tackle' | 'bait' | 'seed' | 'pet' | 'special';
 
 const tabLabel: Record<Tab, () => string> = {
   picks: m.store_tab_picks,
   wear: m.store_tab_wear,
   tackle: m.store_tab_tackle,
   bait: m.store_tab_bait,
+  seed: m.store_tab_seed,
   pet: m.store_tab_pet,
   special: m.store_tab_special,
 };
@@ -45,6 +46,8 @@ function tabOf(kind: ItemKind): Tab {
       return 'tackle';
     case 'pet':
       return 'pet';
+    case 'seed':
+      return 'seed';
     default:
       return 'special';
   }
