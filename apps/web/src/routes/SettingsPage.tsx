@@ -200,6 +200,17 @@ export function SettingsPage({ me }: { me: SessionUser }) {
                 }
               />
             </div>
+            {/* ひろばのお知らせメール（トーナメントの開催決定など、#42）。 */}
+            <div className="px-5 py-3" data-testid="settings-notify-plaza">
+              <Toggle
+                label={m.settings_notify_plaza()}
+                description={m.settings_notify_plaza_hint()}
+                checked={me.notifyPlaza ?? true}
+                onCheckedChange={(checked) =>
+                  savePreferences.mutate({ notifyPlaza: checked } as never)
+                }
+              />
+            </div>
           </Section>
 
           <AccountSection me={me} />

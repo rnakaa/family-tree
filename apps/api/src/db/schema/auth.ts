@@ -33,6 +33,8 @@ export const user = pgTable(
     calendarPreference: text('calendarPreference').notNull().default('gregorian'),
     /** 誕生日・命日のお知らせメール。 */
     notifyAnniversaries: boolean('notifyAnniversaries').notNull().default(false),
+    /** ひろばのお知らせメール（トーナメントの開催決定など、#42）。 */
+    notifyPlaza: boolean('notifyPlaza').notNull().default(true),
     disabledAt: timestamp('disabledAt', { withTimezone: true }),
   },
   (table) => [index('user_person_idx').on(table.personId)],

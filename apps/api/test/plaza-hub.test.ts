@@ -577,6 +577,56 @@ describe('対決の申し込み（#41）', () => {
   });
 });
 
+describe('トーナメントの試合の部屋（#42）', () => {
+  it('遊べる試合があれば2人だけの部屋を作り、2人がそろうと始まる。結果はトーナメントとして記録する', async () => {
+    let now = 1_000_000;
+    const results: MatchResult[] = [];
+    const tournament = '0190a000-0000-7000-8000-000000000001';
+    const hub = new PlazaHub({
+      now: () => now,
+      tickMs: 0,
+      random: () => 0.5,
+      createSession: createGameSession,
+      matches: {
+        record: async (result) => {
+          results.push(result);
+        },
+      },
+      tournaments: {
+        enter: async (userId, id) =>
+          id === tournament && userId !== 'carol'
+            ? { match: 'bracket-1', game: 'chess', players: ['alice', 'bob'] }
+            : null,
+      },
+    });
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    const c = enter(hub, carol);
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    send(hub, alice, a, { t: 'tournament-enter', id: tournament });
+    send(hub, bob, b, { t: 'tournament-enter', id: tournament });
+    send(hub, carol, c, { t: 'tournament-enter', id: tournament });
+    await settle();
+    const room = a.last('tournament-room')!;
+    expect(room).toMatchObject({ game: 'chess' });
+    expect(b.last('tournament-room')!.room).toBe(room.room);
+    expect(c.last('tournament-room')).toEqual({ t: 'tournament-room', game: null, room: null });
+    send(hub, alice, a, { t: 'room-enter', game: 'chess', room: room.room! });
+    send(hub, bob, b, { t: 'room-enter', game: 'chess', room: room.room! });
+    expect(b.last('room')!.room).toMatchObject({ kind: 'tournament', state: 'playing' });
+    // ほかの人は入れない。
+    send(hub, carol, c, { t: 'room-enter', game: 'chess', room: room.room! });
+    expect(c.last('error')?.code).toBe('room-full');
+    now += 1000;
+    send(hub, bob, b, { t: 'game', action: { type: 'resign' } });
+    expect(results[0]).toMatchObject({
+      kind: 'tournament',
+      winnerId: 'alice',
+      tournament: { id: tournament, match: 'bracket-1' },
+    });
+  });
+});
+
 describe('身ぶりと見た目と吹き出し', () => {
   it('身ぶりはほかの人にだけ届き、続けて出しすぎると間引く', () => {
     const { hub, advance } = setup();

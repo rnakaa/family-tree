@@ -635,7 +635,6 @@ export const achievements: Achievement[] = [
       'Занять первое или второе место в турнире',
     ),
     steps: [step('silver', 1)],
-    soon: 42,
   },
   {
     id: 'tournament-winner',
@@ -646,7 +645,6 @@ export const achievements: Achievement[] = [
     name: t('優勝', 'Champion', 'Чемпион'),
     description: t('トーナメントで優勝する', 'Win a tournament', 'Выиграть турнир'),
     steps: [step('gold', 1), step('rainbow', 3, t('チャンピオン', 'Champion', 'Чемпион'))],
-    soon: 42,
   },
 
   /* 釣り -------------------------------------------------------------------- */

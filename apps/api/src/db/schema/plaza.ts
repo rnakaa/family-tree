@@ -322,3 +322,90 @@ export const plazaMatches = pgTable(
     check('plaza_matches_kind', sql`${table.kind} in ('casual', 'duel', 'tournament')`),
   ],
 );
+
+/**
+ * トーナメント（#42）。掲示板に貼り出し、参加したい人（票）が決めた人数に届いたら開催が決まる。
+ * candidates は開く日時の候補（1〜3個）。開催が決まったら startsAt に1つ選ぶ。
+ */
+export const plazaTournaments = pgTable(
+  'plaza_tournaments',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    game: text('game').notNull(),
+    size: integer('size').notNull(),
+    mode: text('mode').notNull(),
+    roundHours: integer('round_hours').notNull().default(48),
+    note: text('note').notNull().default(''),
+    organizerId: text('organizer_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    candidates: timestamp('candidates', { withTimezone: true }).array().notNull(),
+    state: text('state').notNull().default('recruiting'),
+    startsAt: timestamp('starts_at', { withTimezone: true }),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+    winnerId: text('winner_id'),
+    createdAt: created(),
+  },
+  (table) => [
+    index('plaza_tournaments_state_idx').on(table.state),
+    check(
+      'plaza_tournaments_state',
+      sql`${table.state} in ('recruiting', 'decided', 'running', 'finished', 'cancelled', 'expired')`,
+    ),
+    check('plaza_tournaments_mode', sql`${table.mode} in ('gathering', 'deadline')`),
+    check('plaza_tournaments_size', sql`${table.size} between 2 and 8`),
+  ],
+);
+
+/** トーナメントに参加したい人（票）。available は、来られる日時の候補の番号。 */
+export const plazaTournamentEntries = pgTable(
+  'plaza_tournament_entries',
+  {
+    tournamentId: uuid('tournament_id')
+      .notNull()
+      .references(() => plazaTournaments.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    available: integer('available').array().notNull(),
+    joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.tournamentId, table.userId] })],
+);
+
+/**
+ * 組み合わせの表の1試合（#42）。round は1から、slot はその回戦の上から0。
+ * 不戦勝は state が bye。遊べるようになったら open と期限（deadline）。came は部屋に来た人。
+ */
+export const plazaTournamentMatches = pgTable(
+  'plaza_tournament_matches',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    tournamentId: uuid('tournament_id')
+      .notNull()
+      .references(() => plazaTournaments.id, { onDelete: 'cascade' }),
+    round: integer('round').notNull(),
+    slot: integer('slot').notNull(),
+    playerA: text('player_a'),
+    playerB: text('player_b'),
+    winnerId: text('winner_id'),
+    state: text('state').notNull().default('waiting'),
+    deadline: timestamp('deadline', { withTimezone: true }),
+    came: text('came').array().notNull().default(sql`'{}'::text[]`),
+    /** 2人とも来たまま期限が来たので、一度だけ期限をのばした。 */
+    extended: boolean('extended').notNull().default(false),
+    matchId: uuid('match_id'),
+  },
+  (table) => [
+    uniqueIndex('plaza_tournament_matches_slot_idx').on(
+      table.tournamentId,
+      table.round,
+      table.slot,
+    ),
+    check(
+      'plaza_tournament_matches_state',
+      sql`${table.state} in ('waiting', 'open', 'done', 'bye')`,
+    ),
+  ],
+);

@@ -3,6 +3,13 @@ import { duelGames } from './duels.js';
 import { gameIds } from './games/index.js';
 import { type ClientMessage, emotes } from './protocol.js';
 import { ROOM_ID } from './rooms.js';
+import {
+  TOURNAMENT_MAX_CANDIDATES,
+  TOURNAMENT_MAX_SIZE,
+  TOURNAMENT_MIN_SIZE,
+  TOURNAMENT_NOTE_MAX,
+  tournamentModes,
+} from './tournaments.js';
 import { giftWraps } from './wardrobe.js';
 
 /**
@@ -42,6 +49,7 @@ const clientMessage = z.discriminatedUnion('t', [
   z.object({ t: z.literal('duel'), to: z.string().min(1).max(64), game: z.enum(duelGames) }),
   z.object({ t: z.literal('duel-answer'), id: z.string().min(1).max(64), accept: z.boolean() }),
   z.object({ t: z.literal('duel-cancel'), id: z.string().min(1).max(64) }),
+  z.object({ t: z.literal('tournament-enter'), id: z.string().uuid() }),
   z.object({ t: z.literal('game'), action: z.record(z.string(), z.unknown()) }),
   z.object({ t: z.literal('ping'), ts: z.number().finite() }),
 ]);
@@ -79,4 +87,35 @@ export const giftBuySchema = z.object({
   message: z.string().max(200).optional(),
   wrap: z.enum(giftWraps).nullish(),
   idempotencyKey: z.string().min(8).max(64),
+});
+
+/** トーナメントを貼り出す（#42）。日時の候補が先の日時かは、サーバーが確かめる。 */
+export const tournamentInputSchema = z.object({
+  game: z.enum(duelGames),
+  size: z.number().int().min(TOURNAMENT_MIN_SIZE).max(TOURNAMENT_MAX_SIZE),
+  mode: z.enum(tournamentModes),
+  roundHours: z.number().int().min(1).max(168).default(48),
+  note: z.string().max(TOURNAMENT_NOTE_MAX).default(''),
+  candidates: z
+    .array(z.iso.datetime({ offset: true }))
+    .min(1)
+    .max(TOURNAMENT_MAX_CANDIDATES),
+});
+
+/** 「参加したい」：来られる日時の候補の番号。 */
+export const tournamentEntrySchema = z.object({
+  available: z
+    .array(
+      z
+        .number()
+        .int()
+        .min(0)
+        .max(TOURNAMENT_MAX_CANDIDATES - 1),
+    )
+    .max(3),
+});
+
+/** 日時を変える（オーナー）。 */
+export const tournamentRescheduleSchema = z.object({
+  startsAt: z.iso.datetime({ offset: true }),
 });

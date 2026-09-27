@@ -59,6 +59,26 @@ function facingCenter(x: number, z: number): number {
   return Math.atan2(-x, -z);
 }
 
+/** 広場の中に置く物（掲示板など）：真ん中を向き、すぐ前に立つと反応する。 */
+function nearFountain(
+  degrees: number,
+  radius: number,
+  size: number,
+): Vec2 & { rotation: number; trigger: Circle; body: Circle } {
+  const angle = (degrees / 180) * Math.PI;
+  const ux = Math.cos(angle);
+  const uz = Math.sin(angle);
+  const x = ux * radius;
+  const z = uz * radius;
+  return {
+    x,
+    z,
+    rotation: facingCenter(x, z),
+    trigger: { x: x - ux * (size + 0.9), z: z - uz * (size + 0.9), r: 1.1 },
+    body: { x, z, r: size },
+  };
+}
+
 /** 入口や建物の置き方：正面が広場の真ん中を向き、手前に立つと反応して、奥に建物がある。 */
 function footprint(
   x: number,
@@ -100,7 +120,7 @@ export function portalsOf(table: readonly GameEntry[]): PortalSpec[] {
 export const portals: PortalSpec[] = portalsOf(gameTable);
 
 /** 広場のまわりの建物（#25）。ゲームの入口とは別で、中へは移らず、前に立つと画面が開く。 */
-export const buildingIds = ['store', 'aquarium'] as const;
+export const buildingIds = ['store', 'aquarium', 'board'] as const;
 export type BuildingId = (typeof buildingIds)[number];
 
 export interface BuildingSpec extends Vec2 {
@@ -119,6 +139,8 @@ export interface BuildingSpec extends Vec2 {
 export const buildings: BuildingSpec[] = [
   { id: 'store', ...footprint(9.8, -21.9, 1.8) },
   { id: 'aquarium', ...footprint(21, 17, 2.4) },
+  // 噴水の近くの掲示板（#42）。広場の中なので、前に立つ所は掲示板のすぐ前にする。
+  { id: 'board', ...nearFountain(150, 8.2, 0.75) },
 ];
 
 /** 広場から続く小道の行き先（入口と建物）。 */
@@ -490,14 +512,16 @@ export function routeToPortal(from: Vec2, id: PortalId): Vec2[] {
 /** 建物（お店など）の前までの道順。 */
 export function routeToBuilding(from: Vec2, id: BuildingId): Vec2[] {
   const spec = buildings.find((candidate) => candidate.id === id);
-  return spec ? routeTo(from, spec) : [];
+  if (!spec) return [];
+  // 広場の中の物（掲示板、#42）は、噴水とほかの物をよけて、すぐ前まで。
+  if (Math.hypot(spec.x, spec.z) < PLAZA_RADIUS) {
+    return routeInside(from, { x: spec.trigger.x, z: spec.trigger.z });
+  }
+  return routeTo(from, spec);
 }
 
-/** ベンチの席の前（立つ位置）までの道順（#39）。噴水とほかの物をよける。 */
-export function routeToSeat(from: Vec2, ref: SeatRef): Vec2[] {
-  const spot = standSpot(ref);
-  if (!spot) return [];
-  const goal = { x: spot.x, z: spot.z };
+/** 広場の中の行き先までの道順。噴水とほかの物をよける。 */
+function routeInside(from: Vec2, goal: Vec2): Vec2[] {
   const route: Vec2[] = [];
   let previous = from;
   for (const point of [...aroundFountain(from, goal), goal]) {
@@ -505,6 +529,12 @@ export function routeToSeat(from: Vec2, ref: SeatRef): Vec2[] {
     previous = point;
   }
   return route;
+}
+
+/** ベンチの席の前（立つ位置）までの道順（#39）。噴水とほかの物をよける。 */
+export function routeToSeat(from: Vec2, ref: SeatRef): Vec2[] {
+  const spot = standSpot(ref);
+  return spot ? routeInside(from, { x: spot.x, z: spot.z }) : [];
 }
 
 function routeTo(from: Vec2, spec: Vec2 & { trigger: Circle }): Vec2[] {

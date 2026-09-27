@@ -64,6 +64,8 @@ export type ClientMessage =
   | { t: 'duel-answer'; id: string; accept: boolean }
   /** 自分の申し込みを取り消す。 */
   | { t: 'duel-cancel'; id: string }
+  /** トーナメントの自分の試合の部屋へ入る（#42）。 */
+  | { t: 'tournament-enter'; id: string }
   /** ゲームの一手。中身はゲームごとに確かめる。 */
   | { t: 'game'; action: Record<string, unknown> }
   | { t: 'ping'; ts: number };
@@ -103,10 +105,14 @@ export type ServerMessage =
   | { t: 'world' }
   /** ひろばの水槽の魚が飾りかえられた（#37）。水槽を読み直す。 */
   | { t: 'aquarium' }
-  /** 花火が打ち上げられた（打ち上げた人の名前、#28）。 */
-  | { t: 'fireworks'; by: string }
+  /** 花火が打ち上げられた（打ち上げた人の名前、#28）。トーナメントの優勝なら、優勝した人（#42）。 */
+  | { t: 'fireworks'; by: string; reason?: 'tournament' }
   /** 対決の申し込みが動いた（申し込んだ人と、申し込まれた人に届く、#41）。 */
   | { t: 'duel'; duel: DuelView }
+  /** トーナメントの試合の部屋（#42）。入れる試合がなければ room は null。 */
+  | { t: 'tournament-room'; game: GameId | null; room: string | null }
+  /** 掲示板のトーナメントが動いた（読み直す、#42）。 */
+  | { t: 'tournament' }
   | { t: 'pong'; ts: number; now: number };
 
 /** 接続を閉じるときの理由（画面が「つなぎ直すか」を決めるのに使う）。 */

@@ -39,8 +39,8 @@ interface PlazaContext {
   room: RoomView | null;
   game: { room: string; state: unknown } | null;
   error: { code: RoomError; at: number } | null;
-  /** いちばん新しい花火（打ち上げた人と時刻、#28）。 */
-  fireworks: { by: string; at: number } | null;
+  /** いちばん新しい花火（打ち上げた人と時刻、#28）。トーナメントの優勝なら reason（#42）。 */
+  fireworks: { by: string; at: number; reason?: 'tournament' } | null;
   /** 自分が申し込んで、返事を待っている対決（#41）。 */
   outgoingDuel: DuelView | null;
   /** 終わった申し込み（ことわられた・時間切れなど）。画面が知らせを出す。 */
@@ -48,6 +48,8 @@ interface PlazaContext {
   /** 対決を申し込む・自分の申し込みを取り消す。 */
   challenge: (to: string, game: DuelGame) => void;
   cancelDuel: () => void;
+  /** トーナメントの試合の部屋へ入ろうとしたが、遊べる試合がなかった時刻（#42）。 */
+  tournamentMiss: number | null;
   setLocation: (location: PlazaLocation) => void;
   /** 入口から入る：部屋ができたら（入れたら）その部屋を返す。 */
   enterRoom: (game: GameId) => Promise<RoomView>;
@@ -82,9 +84,14 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
   const [room, setRoom] = useState<RoomView | null>(null);
   const [game, setGame] = useState<{ room: string; state: unknown } | null>(null);
   const [error, setError] = useState<{ code: RoomError; at: number } | null>(null);
-  const [fireworks, setFireworks] = useState<{ by: string; at: number } | null>(null);
+  const [fireworks, setFireworks] = useState<{
+    by: string;
+    at: number;
+    reason?: 'tournament';
+  } | null>(null);
   const [outgoingDuel, setOutgoingDuel] = useState<DuelView | null>(null);
   const [duelResult, setDuelResult] = useState<{ duel: DuelView; at: number } | null>(null);
+  const [tournamentMiss, setTournamentMiss] = useState<number | null>(null);
   const navigate = useNavigate();
   const [dark, setDark] = useState(false);
   const location = useRef<PlazaLocation>({ kind: 'away' });
@@ -150,8 +157,24 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
         }
         return;
       case 'fireworks':
-        setFireworks({ by: message.by, at: Date.now() });
+        setFireworks({ by: message.by, at: Date.now(), reason: message.reason });
         return;
+      case 'tournament':
+        // 掲示板のトーナメントが動いた（#42）。
+        void queryClient.invalidateQueries({ queryKey: ['plaza-tournaments'] });
+        return;
+      case 'tournament-room': {
+        // トーナメントの自分の試合の部屋へ（#42）。遊べる試合がなければ、掲示板に出す。
+        const { game: tournamentGame, room: roomId } = message;
+        if (!tournamentGame || !roomId) {
+          setTournamentMiss(Date.now());
+          return;
+        }
+        void cover().then(() =>
+          navigate({ to: '/plaza/$game/$roomId', params: { game: tournamentGame, roomId } }),
+        );
+        return;
+      }
       case 'duel': {
         // 対決の申し込み（#41）。受けたら、2人とも部屋へ移る。
         const duel = message.duel;
@@ -234,6 +257,7 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
       outgoingDuel,
       duelResult,
       challenge: (to, duelGame) => connection.send({ t: 'duel', to, game: duelGame }),
+      tournamentMiss,
       cancelDuel: () => {
         if (outgoingDuel) connection.send({ t: 'duel-cancel', id: outgoingDuel.id });
       },
@@ -271,6 +295,7 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
       fireworks,
       outgoingDuel,
       duelResult,
+      tournamentMiss,
       cover,
       sendLocation,
     ],

@@ -14,6 +14,7 @@ import type { PlazaPalette } from './palette';
 import type { QualitySettings } from './quality';
 import { MAX_PUSHERS, windUniforms } from './wind';
 import { AquariumTank } from './world/Aquarium';
+import { BulletinBoard } from './world/Board';
 import { Fireworks, type FireworksProps } from './world/Fireworks';
 import { Fountain } from './world/Fountain';
 import { GiftBoxes } from './world/GiftBoxes';
@@ -142,6 +143,7 @@ export function PlazaScene({
   onBench,
   onNearSeat,
   onPlayer,
+  boardPapers = 0,
 }: {
   state: PlazaState;
   connection: PlazaConnection;
@@ -171,6 +173,8 @@ export function PlazaScene({
   onNearSeat?: (seat: SeatRef | null) => void;
   /** ほかの人のアバターを押した（その人のカードを出す、#41）。 */
   onPlayer?: (id: string) => void;
+  /** 掲示板に貼ってある紙の数（募集中・開催中のトーナメント、#42）。 */
+  boardPapers?: number;
 }) {
   return (
     <Canvas
@@ -212,7 +216,10 @@ export function PlazaScene({
       <Buildings
         palette={palette}
         state={state}
-        models={{ aquarium: <AquariumTank sections={aquarium} onFish={onAquariumFish} /> }}
+        models={{
+          aquarium: <AquariumTank sections={aquarium} onFish={onAquariumFish} />,
+          board: <BulletinBoard palette={palette} papers={boardPapers} />,
+        }}
       />
       {onNearBuilding && <BuildingWatcher state={state} onNear={onNearBuilding} />}
       {onNearSeat && <SeatWatcher state={state} onNear={onNearSeat} />}

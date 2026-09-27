@@ -1,4 +1,4 @@
-import { Fish, Store } from 'lucide-react';
+import { ClipboardList, Fish, Store } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import * as m from '@/paraglide/messages.js';
@@ -25,6 +25,20 @@ export function AquariumDialog({ onYes, onNo }: { onYes: () => void; onNo: () =>
       question={m.aquarium_question()}
       lead={m.aquarium_lead()}
       testId="aquarium"
+      onYes={onYes}
+      onNo={onNo}
+    />
+  );
+}
+
+/** 噴水のそばの掲示板の前に立ったときの「掲示板を見ますか？」（#42）。 */
+export function BoardDialog({ onYes, onNo }: { onYes: () => void; onNo: () => void }) {
+  return (
+    <BuildingDialog
+      icon={<ClipboardList aria-hidden />}
+      question={m.board_question()}
+      lead={m.board_lead_short()}
+      testId="board"
       onYes={onYes}
       onNo={onNo}
     />

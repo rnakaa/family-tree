@@ -36,6 +36,36 @@ export async function sendMail(message: MailMessage): Promise<void> {
   }
 }
 
+/** トーナメントの開催決定（#42）のメールに入れること。 */
+export interface TournamentMail {
+  game: 'checkers' | 'chess' | 'fishing';
+  startsAt: Date;
+  mode: 'gathering' | 'deadline';
+  /** それぞれ遊ぶときの、1回戦ごとの期限（時間）。 */
+  hours: number;
+  entrants: string[];
+  url: string;
+}
+
+/** 日時は、いまはひろばの時計（日本時間）で書く。地域の時刻は #38 で。 */
+function tournamentWhen(locale: Locale, at: Date): string {
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: 'full',
+    timeStyle: 'short',
+    timeZone: 'Asia/Tokyo',
+  }).format(at);
+}
+
+function listOf(locale: Locale, names: string[]): string {
+  return new Intl.ListFormat(locale, { type: 'conjunction' }).format(names);
+}
+
+const tournamentGames = {
+  ja: { checkers: 'チェッカー', chess: 'チェス', fishing: '釣りの勝負' },
+  en: { checkers: 'Checkers', chess: 'Chess', fishing: 'Fishing contest' },
+  ru: { checkers: 'Шашки', chess: 'Шахматы', fishing: 'Рыболовное состязание' },
+} as const;
+
 /** 受信者の言語でメールを組み立てる（要件 6章）。 */
 const templates = {
   ja: {
@@ -71,6 +101,29 @@ const templates = {
       subject: `${familyName}：バックアップに失敗しました`,
       text: ['自動バックアップに失敗しました。', '', reason].join('\n'),
     }),
+    tournamentDecided: (familyName: string, info: TournamentMail) => ({
+      subject: `${familyName}：トーナメントの開催が決まりました（${tournamentGames.ja[info.game]}）`,
+      text: [
+        'ひろばの掲示板のトーナメントに、参加する人がそろいました。開催が決まりました。',
+        '',
+        `ゲーム：${tournamentGames.ja[info.game]}`,
+        `日時：${tournamentWhen('ja', info.startsAt)}（日本時間）`,
+        `進め方：${
+          info.mode === 'gathering'
+            ? 'この日時に、みんなで集まって遊びます'
+            : `この日時から、1回戦ごとに${info.hours}時間以内に、それぞれ遊びます`
+        }`,
+        `参加する人：${listOf(
+          'ja',
+          info.entrants.map((name) => `${name}さん`),
+        )}`,
+        '',
+        'ひろばの噴水のそばの掲示板から、自分の試合の部屋に入れます。',
+        info.url,
+        '',
+        'このお知らせを止めるときは、設定の「ひろばのお知らせをメールで受け取る」を切ってください（参加する人には届きます）。',
+      ].join('\n'),
+    }),
   },
   ru: {
     invitation: (familyName: string, url: string, inviter: string) => ({
@@ -105,6 +158,26 @@ const templates = {
       subject: `${familyName}: не удалось создать резервную копию`,
       text: ['Запланированная резервная копия не создана.', '', reason].join('\n'),
     }),
+    tournamentDecided: (familyName: string, info: TournamentMail) => ({
+      subject: `${familyName}: турнир состоится (${tournamentGames.ru[info.game]})`,
+      text: [
+        'Для турнира с доски объявлений на площади набралось достаточно участников. Турнир состоится.',
+        '',
+        `Игра: ${tournamentGames.ru[info.game]}`,
+        `Когда: ${tournamentWhen('ru', info.startsAt)} (по японскому времени)`,
+        `Как играем: ${
+          info.mode === 'gathering'
+            ? 'собираемся все вместе в это время'
+            : `с этого времени каждый круг нужно сыграть в течение ${info.hours} ч`
+        }`,
+        `Участники: ${listOf('ru', info.entrants)}`,
+        '',
+        'Войти в комнату своего матча можно с доски объявлений у фонтана на площади.',
+        info.url,
+        '',
+        'Чтобы не получать такие письма, выключите в настройках «Письма о новостях площади» (участникам письмо придёт всё равно).',
+      ].join('\n'),
+    }),
   },
   en: {
     invitation: (familyName: string, url: string, inviter: string) => ({
@@ -138,6 +211,26 @@ const templates = {
     backupFailed: (familyName: string, reason: string) => ({
       subject: `${familyName}: backup failed`,
       text: ['The scheduled backup did not complete.', '', reason].join('\n'),
+    }),
+    tournamentDecided: (familyName: string, info: TournamentMail) => ({
+      subject: `${familyName}: a tournament is on (${tournamentGames.en[info.game]})`,
+      text: [
+        'Enough people signed up for a tournament on the plaza board, so it’s going ahead.',
+        '',
+        `Game: ${tournamentGames.en[info.game]}`,
+        `When: ${tournamentWhen('en', info.startsAt)} (Japan time)`,
+        `How: ${
+          info.mode === 'gathering'
+            ? 'everyone meets up at this time to play'
+            : `from this time, play each round within ${info.hours} hours`
+        }`,
+        `Players: ${listOf('en', info.entrants)}`,
+        '',
+        'Go to the board by the fountain in the plaza to enter your match room.',
+        info.url,
+        '',
+        'To stop these emails, turn off “Plaza news by email” in Settings (players still get this one).',
+      ].join('\n'),
     }),
   },
 } as const;

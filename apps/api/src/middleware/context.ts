@@ -37,6 +37,7 @@ export const withSession: MiddlewareHandler<{ Variables: AppVariables }> = async
       textSize: (raw.textSize as AuthUser['textSize']) ?? 'normal',
       calendarPreference: (raw.calendarPreference as AuthUser['calendarPreference']) ?? 'gregorian',
       notifyAnniversaries: Boolean(raw.notifyAnniversaries),
+      notifyPlaza: raw.notifyPlaza !== false,
     });
     c.set('sessionId', session.session.id);
   } else {

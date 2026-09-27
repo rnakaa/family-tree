@@ -1,6 +1,7 @@
 import type { AchievementTier } from './achievements.js';
 import type { DuelGame } from './duels.js';
 import type { GameId } from './games/index.js';
+import type { TournamentGame } from './tournaments.js';
 
 /**
  * 知らせ（rnakaa/family-tree#31）。形は { id, kind, payload, createdAt } にそろえ、
@@ -20,6 +21,16 @@ export interface NoticePayloads {
   achievement: { id: string; tier: AchievementTier; coins: number };
   /** 対決を申し込まれた（その場かぎり、#41）。知らせの id は申し込みの id。 */
   duel: { from: { id: string; name: string }; game: DuelGame; expiresAt: number };
+  /**
+   * トーナメント（#42）：開催が決まった・自分の試合が始められる・優勝者が決まった・取り消された。
+   */
+  tournament: {
+    tournamentId: string;
+    game: TournamentGame;
+    event: 'decided' | 'open' | 'won' | 'cancelled' | 'moved';
+    startsAt: string | null;
+    winner: { id: string; name: string } | null;
+  };
 }
 
 export type NoticeKind = keyof NoticePayloads;
@@ -50,6 +61,7 @@ export const noticeRules: Record<NoticeKind, NoticeRule> = {
   invite: { keep: false, everywhere: true, ms: 30_000 },
   achievement: { keep: true, everywhere: false, ms: 7_000 },
   duel: { keep: false, everywhere: true, ms: 60_000 },
+  tournament: { keep: true, everywhere: true, ms: 12_000 },
 };
 
 export const noticeKinds = Object.keys(noticeRules) as NoticeKind[];

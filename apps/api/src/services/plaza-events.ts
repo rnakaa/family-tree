@@ -16,8 +16,10 @@ export type PlazaEvent =
   | { kind: 'wallet'; to: string; balance: number; delta: number; reason: string }
   /** ひろば全体の効き目（景色・お天気）が変わった（#28）。 */
   | { kind: 'world' }
-  /** 花火が打ち上げられた（#28）。 */
-  | { kind: 'fireworks'; by: string }
+  /** 花火が打ち上げられた（#28）。トーナメントの優勝なら、優勝した人（#42）。 */
+  | { kind: 'fireworks'; by: string; reason?: 'tournament' }
+  /** 掲示板のトーナメントが動いた（#42）。 */
+  | { kind: 'tournament' }
   /** ひろばの水槽の魚が飾りかえられた（#37）。 */
   | { kind: 'aquarium' }
   /** 本人への知らせ（プレゼント・実績など、#31）。つながっていれば、どの画面にも届ける。 */

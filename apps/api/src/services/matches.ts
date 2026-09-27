@@ -4,6 +4,7 @@ import { type Database, schema } from '../db/index.js';
 import { recordStats } from './achievements.js';
 import { coinDay, grantCoins } from './coins.js';
 import { economyConfig } from './economy-config.js';
+import { recordTournamentResult } from './tournaments.js';
 
 /**
  * 勝負の記録（rnakaa/family-tree#41）。ふだんの対局・対決・トーナメント（#42）の勝ち負けを残し、
@@ -33,6 +34,8 @@ export interface MatchResult {
   counted: boolean;
   /** 対決なら、申し込んだ人と、受けた人。 */
   duel?: { challenger: string; accepter: string };
+  /** トーナメントの試合なら、トーナメントと、組み合わせの表の試合（#42）。 */
+  tournament?: { id: string; match: string };
 }
 
 /** 勝負を1つ記録する。対決なら、実績とおまけも。記録の id と、払ったおまけを返す。 */
@@ -47,12 +50,21 @@ export async function recordMatch(
       playerIds: result.playerIds,
       winnerId: result.winnerId,
       kind: result.kind,
-      tournamentId: result.tournamentId ?? null,
+      tournamentId: result.tournament?.id ?? result.tournamentId ?? null,
       startedAt: result.startedAt,
       endedAt: result.endedAt,
     })
     .returning({ id: table.id });
   const id = row!.id;
+  // トーナメントの試合は、勝った人を表に入れる（引き分けなら、もう一回）。
+  if (result.tournament && result.winnerId) {
+    await recordTournamentResult(db, {
+      tournamentId: result.tournament.id,
+      match: result.tournament.match,
+      winnerId: result.winnerId,
+      matchId: id,
+    });
+  }
   if (result.kind !== 'duel' || !result.counted) return { id, bonus: 0 };
   if (result.winnerId) await recordStats(db, result.winnerId, [{ key: 'duel_wins', add: 1 }]);
   const bonus = result.duel ? await payAcceptBonus(db, result.duel, id, result.endedAt) : 0;

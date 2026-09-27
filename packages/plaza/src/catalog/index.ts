@@ -30,6 +30,7 @@ export const itemKinds = [
   'emote',
   'title',
   'aquarium-slot',
+  'trophy',
 ] as const;
 export type ItemKind = (typeof itemKinds)[number];
 
@@ -143,12 +144,18 @@ export interface AquariumSlotCatalogItem extends ItemBase {
   kind: 'aquarium-slot';
 }
 
+/** トーナメントの優勝トロフィー（#42）。優勝するたびに1つふえる。売らない・贈れない。 */
+export interface TrophyCatalogItem extends ItemBase {
+  kind: 'trophy';
+}
+
 export type CatalogItem =
   | WearCatalogItem
   | BaitCatalogItem
   | TackleCatalogItem
   | SpecialCatalogItem
-  | AquariumSlotCatalogItem;
+  | AquariumSlotCatalogItem
+  | TrophyCatalogItem;
 
 export function isTackle(item: CatalogItem): item is TackleCatalogItem {
   return (
@@ -639,12 +646,32 @@ const aquariumCatalog: AquariumSlotCatalogItem[] = [
   },
 ];
 
+/** トーナメントの景品（#42）。 */
+const trophyCatalog: TrophyCatalogItem[] = [
+  {
+    id: 'trophy',
+    kind: 'trophy',
+    rarity: 'epic',
+    name: { ja: '優勝トロフィー', en: 'Champion trophy', ru: 'Кубок победителя' },
+    description: {
+      ja: 'トーナメントで優勝した印。優勝するたびに1つふえる。',
+      en: 'Proof of a tournament win. You get one more for every win.',
+      ru: 'Знак победы в турнире. За каждую победу — ещё один.',
+    },
+    price: null,
+    prizeOnly: true,
+    giftable: false,
+    stackable: true,
+  },
+];
+
 export const catalog: CatalogItem[] = [
   ...wearCatalog,
   ...baitCatalog,
   ...tackleCatalog,
   ...specialCatalog,
   ...aquariumCatalog,
+  ...trophyCatalog,
 ];
 
 /** 水槽の拡張の、次の値段（もう最大なら null）。持っている数で上がる。 */

@@ -105,6 +105,8 @@ interface Room {
   kind: MatchKind;
   /** 対決なら、申し込んだ人と受けた人。 */
   duel?: { challenger: string; accepter: string };
+  /** トーナメントの試合なら、トーナメントと、組み合わせの表の試合（#42）。 */
+  tournament?: { id: string; match: string };
   /** いまの1局を始めた時刻（勝負の記録に使う）。 */
   startedAt: number;
   /** 入った順。前から遊ぶ人の枠を埋め、あふれた人は見る人になる。 */
@@ -167,6 +169,13 @@ export interface HubOptions {
   rules?: Partial<Record<GameId, GameRule>>;
   /** 勝負の記録係（#41）。 */
   matches?: { record: (result: MatchResult) => Promise<unknown> };
+  /** トーナメント（#42）：自分の遊べる試合を探して、来たことにする。 */
+  tournaments?: {
+    enter: (
+      userId: string,
+      tournamentId: string,
+    ) => Promise<{ match: string; game: GameId; players: [string, string] } | null>;
+  };
 }
 
 function normalizeAngle(value: number): number {
@@ -196,6 +205,7 @@ export class PlazaHub {
   private readonly tackle: SessionContext['tackle'];
   private readonly pendingGifts: HubOptions['pendingGifts'];
   private readonly matches: HubOptions['matches'];
+  private readonly tournaments: HubOptions['tournaments'];
   private readonly loadProfile: HubOptions['loadProfile'];
   private readonly rules: Partial<Record<GameId, GameRule>>;
   /** ひろばでの動きから、実績の数える物を出す（#29）。 */
@@ -206,6 +216,8 @@ export class PlazaHub {
   private readonly seated = new Map<string, string>();
   /** 返事を待っている対決の申し込み（#41）。 */
   private readonly duels = new Map<string, Duel>();
+  /** トーナメントの試合（組み合わせの表の試合）と、その部屋（#42）。 */
+  private readonly tournamentRooms = new Map<string, string>();
 
   constructor(options: HubOptions = {}) {
     this.now = options.now ?? Date.now;
@@ -218,6 +230,7 @@ export class PlazaHub {
     this.tackle = options.tackle;
     this.pendingGifts = options.pendingGifts;
     this.matches = options.matches;
+    this.tournaments = options.tournaments;
     this.loadProfile = options.loadProfile;
     this.rules = options.rules ?? gameRules;
     this.tracker = options.achievements ? new PlazaTracker(options.achievements) : null;
@@ -384,6 +397,9 @@ export class PlazaHub {
         if (duel?.from.id === member.info.id) this.endDuel(duel, 'cancelled');
         return;
       }
+      case 'tournament-enter':
+        void this.enterTournament(member, message.id);
+        return;
       case 'game':
         this.play(member, message.action);
         return;
@@ -485,7 +501,15 @@ export class PlazaHub {
         this.broadcastAll({ t: 'aquarium' });
         return;
       case 'fireworks':
-        this.broadcastPlaza({ t: 'fireworks', by: event.by });
+        this.broadcastPlaza({
+          t: 'fireworks',
+          by: event.by,
+          ...(event.reason ? { reason: event.reason } : {}),
+        });
+        return;
+      case 'tournament':
+        // 掲示板のトーナメントが動いた（#42）。部屋にいる人も、次に掲示板を見るときのために全員へ。
+        this.broadcastAll({ t: 'tournament' });
         return;
       case 'wallet': {
         const target = this.members.get(event.to);
@@ -644,8 +668,8 @@ export class PlazaHub {
       }
       room.awaySince.delete(member.info.id);
       member.where = { kind: 'room', roomId: room.id };
-      // 対決の部屋は、2人がそろったら、すぐに始まる（#41）。
-      if (room.kind === 'duel' && room.state === 'lobby' && room.awaySince.size === 0) {
+      // 対決とトーナメントの部屋は、2人がそろったら、すぐに始まる（#41・#42）。
+      if (room.kind !== 'casual' && room.state === 'lobby' && room.awaySince.size === 0) {
         this.beginSession(room);
       }
       this.broadcastRoom(room);
@@ -654,8 +678,8 @@ export class PlazaHub {
       return;
     }
     if (room) {
-      // 対決の部屋には、2人のほかは入れない（#41）。
-      const error = room.kind === 'duel' ? 'room-full' : this.joinError(room);
+      // 対決とトーナメントの部屋には、2人のほかは入れない（#41・#42）。
+      const error = room.kind !== 'casual' ? 'room-full' : this.joinError(room);
       if (error) {
         this.sendTo(member.peer, { t: 'error', code: error });
         return;
@@ -810,6 +834,7 @@ export class PlazaHub {
             endedAt: new Date(this.now()),
             counted: result.counted,
             duel: room.duel,
+            tournament: room.tournament,
           })
           .catch(() => undefined);
       },
@@ -848,8 +873,8 @@ export class PlazaHub {
 
   private invite(member: Member, targets: string[]): void {
     const room = this.roomOf(member);
-    // 対決の部屋は2人だけ（#41）。
-    if (!room || room.kind === 'duel') return;
+    // 対決とトーナメントの部屋は2人だけ（#41・#42）。
+    if (room?.kind !== 'casual') return;
     const now = this.now();
     let sent = false;
     for (const id of new Set(targets)) {
@@ -1003,6 +1028,43 @@ export class PlazaHub {
     this.tracker?.dueled(member.info.id);
   }
 
+  /**
+   * トーナメントの自分の試合の部屋へ（#42）。遊べる試合があれば、2人だけの部屋を作り
+   * （もうあれば、その部屋）、部屋の名前を返す。2人がそろうと始まる。
+   */
+  private async enterTournament(member: Member, tournamentId: string): Promise<void> {
+    const found = await this.tournaments?.enter(member.info.id, tournamentId).catch(() => null);
+    // 待っているあいだに、切れた・入れ替わった。
+    if (this.members.get(member.info.id) !== member) return;
+    if (!found) {
+      this.sendTo(member.peer, { t: 'tournament-room', game: null, room: null });
+      return;
+    }
+    const existing = this.tournamentRooms.get(found.match);
+    let room = existing ? this.rooms.get(existing) : undefined;
+    if (!room) {
+      let roomId = newRoomId();
+      while (this.rooms.has(roomId)) roomId = newRoomId();
+      const now = this.now();
+      room = {
+        id: roomId,
+        game: found.game,
+        host: found.players[0],
+        state: 'lobby',
+        kind: 'tournament',
+        tournament: { id: tournamentId, match: found.match },
+        startedAt: 0,
+        members: [...found.players],
+        roles: new Map(found.players.map((id) => [id, 'player' as const])),
+        awaySince: new Map(found.players.map((id) => [id, now])),
+        session: null,
+      };
+      this.rooms.set(roomId, room);
+      this.tournamentRooms.set(found.match, roomId);
+    }
+    this.sendTo(member.peer, { t: 'tournament-room', game: found.game, room: room.id });
+  }
+
   /** 申し込みを終わりにして、2人に知らせる。 */
   private endDuel(duel: Duel, state: DuelState): void {
     if (!this.duels.delete(duel.id)) return;
@@ -1123,6 +1185,7 @@ export class PlazaHub {
     this.rooms.clear();
     this.seated.clear();
     this.duels.clear();
+    this.tournamentRooms.clear();
   }
 
   private onlineUsers(): OnlineUser[] {

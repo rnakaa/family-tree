@@ -8,6 +8,7 @@ import { mailTemplates, sendMail } from './services/mail.js';
 import { processPhoto } from './services/photo-processing.js';
 import { getBoss, queues, stopQueue } from './services/queue.js';
 import { siteFamilyName } from './services/site.js';
+import { advanceTournaments } from './services/tournaments.js';
 
 /**
  * メール送信・画像処理・GEDCOM取込・誕生日通知・バックアップを担当する。
@@ -41,9 +42,13 @@ async function main(): Promise<void> {
     }
   });
 
-  // 毎日深夜3時にバックアップ、朝8時に記念日のお知らせ。
+  await boss.work(queues['tournament.tick'], async () => {
+    await advanceTournaments(getDb());
+  });
+  // 毎日深夜3時にバックアップ、朝8時に記念日のお知らせ。トーナメントは1分ごとに進める（#42）。
   await boss.schedule(queues['backup.run'], '0 3 * * *', {}, { tz: 'Asia/Tokyo' });
   await boss.schedule(queues['anniversary.notify'], '0 8 * * *', {}, { tz: 'Asia/Tokyo' });
+  await boss.schedule(queues['tournament.tick'], '* * * * *', {}, { tz: 'Asia/Tokyo' });
 
   logger.info('Workerを起動しました');
 }

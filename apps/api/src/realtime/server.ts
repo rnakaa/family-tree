@@ -27,6 +27,7 @@ import { recordMatch } from '../services/matches.js';
 import { loadAvatar } from '../services/plaza.js';
 import { subscribe } from '../services/plaza-events.js';
 import { claimReward } from '../services/rewards.js';
+import { enterTournamentMatch } from '../services/tournaments.js';
 import { unopenedGifts } from '../services/wardrobe.js';
 import { createGameSession } from './games.js';
 import { PlazaHub, type PlazaUser } from './hub.js';
@@ -117,6 +118,10 @@ function createHub(): PlazaHub {
     },
     achievements: achievementSink,
     loadProfile: (userId) => loadProfile(getDb(), userId),
+    // トーナメントの試合（#42）。
+    tournaments: {
+      enter: (userId, id) => enterTournamentMatch(getDb(), userId, id),
+    },
     // 勝負の記録（#41）。対決のおまけでコインが増えたら、実績のコインも数え直す。
     matches: {
       record: (result) =>

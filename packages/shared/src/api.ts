@@ -25,6 +25,8 @@ export const sessionUserSchema = z.object({
   calendarPreference: z.enum(['gregorian', 'wareki']).default('gregorian'),
   /** 誕生日・命日のお知らせメール。 */
   notifyAnniversaries: z.boolean().default(false),
+  /** ひろばのお知らせメール（トーナメントの開催決定など、#42）。 */
+  notifyPlaza: z.boolean().default(true),
 });
 export type SessionUser = z.infer<typeof sessionUserSchema>;
 
@@ -35,6 +37,7 @@ export const updateMeSchema = z.object({
   textSize: z.enum(['normal', 'large']).optional(),
   calendarPreference: z.enum(['gregorian', 'wareki']).optional(),
   notifyAnniversaries: z.boolean().optional(),
+  notifyPlaza: z.boolean().optional(),
 });
 export type UpdateMeInput = z.infer<typeof updateMeSchema>;
 

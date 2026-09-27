@@ -1,10 +1,11 @@
 import { achievementById, type Notice, type NoticeKind, noticeRules } from '@family-tree/plaza';
-import { Gift, Mail, Swords } from 'lucide-react';
+import { Gift, Mail, Swords, Trophy } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { AchievementBadgeIcon, tierLabel } from '@/components/plaza/achievements/AchievementIcon';
 import { textOf } from '@/components/plaza/ui/ItemIcon';
 import { duelGameName, gameName } from '@/lib/games';
 import * as m from '@/paraglide/messages.js';
+import { getLocale } from '@/paraglide/runtime.js';
 
 /** 知らせを押したときに行く場所。 */
 export type NoticeTarget =
@@ -88,6 +89,42 @@ export const noticeViews: { [K in NoticeKind]: NoticeView<K> } = {
     target: () => null,
     action: m.duel_accept,
     answer: { yes: m.duel_accept, no: m.duel_decline },
+  },
+  tournament: {
+    testId: 'tournament-notice',
+    icon: () => (
+      <span className={`${round} bg-accent-soft text-accent`}>
+        <Trophy className="size-5" aria-hidden />
+      </span>
+    ),
+    caption: () => m.tournament_notice_caption(),
+    text: (notice) => {
+      const { event, game, startsAt, winner } = notice.payload;
+      const name = duelGameName(game);
+      const when = startsAt
+        ? new Intl.DateTimeFormat(getLocale(), {
+            month: 'short',
+            day: 'numeric',
+            weekday: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+          }).format(new Date(startsAt))
+        : '';
+      switch (event) {
+        case 'decided':
+          return m.tournament_notice_decided({ game: name, when });
+        case 'open':
+          return m.tournament_notice_open({ game: name });
+        case 'won':
+          return m.tournament_notice_won({ game: name, name: winner?.name ?? '' });
+        case 'moved':
+          return m.tournament_notice_moved({ game: name, when });
+        case 'cancelled':
+          return m.tournament_notice_cancelled({ game: name });
+      }
+    },
+    target: () => ({ to: '/plaza' }),
+    action: m.tournament_notice_go,
   },
   achievement: {
     testId: 'achievement-notice',

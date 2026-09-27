@@ -1,5 +1,12 @@
 import { loadoutSlots, parseDecorDate, wearItem } from '@family-tree/plaza';
-import { avatarInputSchema, giftBuySchema, giftInputSchema } from '@family-tree/plaza/server';
+import {
+  avatarInputSchema,
+  giftBuySchema,
+  giftInputSchema,
+  tournamentEntrySchema,
+  tournamentInputSchema,
+  tournamentRescheduleSchema,
+} from '@family-tree/plaza/server';
 import { uuidSchema } from '@family-tree/shared';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -32,6 +39,14 @@ import { listNotices, markGiftNoticeRead, markRead, notify } from '../services/n
 import { loadAvatar, saveAvatar } from '../services/plaza.js';
 import { publish } from '../services/plaza-events.js';
 import { MAX_PACKS, purchase, storeListing } from '../services/store.js';
+import {
+  cancelTournament,
+  createTournament,
+  joinTournament,
+  leaveTournament,
+  listTournaments,
+  rescheduleTournament,
+} from '../services/tournaments.js';
 import {
   buyGift,
   giftRecipients,
@@ -411,6 +426,84 @@ plazaRoutes.get('/plaza/matches/versus/:userId', async (c) => {
   const user = currentUser(c);
   const { userId } = parseParams(c, z.object({ userId: z.string().min(1).max(64) }));
   return c.json(await versusRecord(getDb(), user.id, userId));
+});
+
+doc({
+  method: 'get',
+  path: '/api/v1/plaza/tournaments',
+  summary: '掲示板のトーナメント（募集中・開催決定・開催中と、最近終わったもの、#42）',
+  tags: ['plaza'],
+});
+plazaRoutes.get('/plaza/tournaments', async (c) => {
+  currentUser(c);
+  return c.json({ tournaments: await listTournaments(getDb()) });
+});
+
+doc({
+  method: 'post',
+  path: '/api/v1/plaza/tournaments',
+  summary: '「トーナメントをやろう」と貼り出す（1人1つまで、#42）',
+  tags: ['plaza'],
+  body: tournamentInputSchema,
+});
+plazaRoutes.post('/plaza/tournaments', async (c) => {
+  const user = currentUser(c);
+  const input = await parseBody(c, tournamentInputSchema);
+  return c.json(await createTournament(getDb(), user.id, input), 201);
+});
+
+const tournamentParams = z.object({ id: uuidSchema });
+
+doc({
+  method: 'post',
+  path: '/api/v1/plaza/tournaments/{id}/entry',
+  summary: '「参加したい」（票）。人数がそろったら開催が決まり、全員にメールが届く（#42）',
+  tags: ['plaza'],
+  body: tournamentEntrySchema,
+});
+plazaRoutes.post('/plaza/tournaments/:id/entry', async (c) => {
+  const user = currentUser(c);
+  const { id } = parseParams(c, tournamentParams);
+  const { available } = await parseBody(c, tournamentEntrySchema);
+  return c.json(await joinTournament(getDb(), user.id, id, available));
+});
+
+doc({
+  method: 'delete',
+  path: '/api/v1/plaza/tournaments/{id}/entry',
+  summary: '参加をやめる（募集中だけ、#42）',
+  tags: ['plaza'],
+});
+plazaRoutes.delete('/plaza/tournaments/:id/entry', async (c) => {
+  const user = currentUser(c);
+  const { id } = parseParams(c, tournamentParams);
+  return c.json(await leaveTournament(getDb(), user.id, id));
+});
+
+doc({
+  method: 'post',
+  path: '/api/v1/plaza/tournaments/{id}/cancel',
+  summary: '取り消す（募集中なら貼った人、始まってからはオーナー、#42）',
+  tags: ['plaza'],
+});
+plazaRoutes.post('/plaza/tournaments/:id/cancel', async (c) => {
+  const user = currentUser(c);
+  const { id } = parseParams(c, tournamentParams);
+  return c.json(await cancelTournament(getDb(), user, id));
+});
+
+doc({
+  method: 'patch',
+  path: '/api/v1/plaza/tournaments/{id}',
+  summary: '日時を変える（オーナー。始まる前だけ、#42）',
+  tags: ['plaza'],
+  body: tournamentRescheduleSchema,
+});
+plazaRoutes.patch('/plaza/tournaments/:id', async (c) => {
+  const user = currentUser(c);
+  const { id } = parseParams(c, tournamentParams);
+  const { startsAt } = await parseBody(c, tournamentRescheduleSchema);
+  return c.json(await rescheduleTournament(getDb(), user, id, new Date(startsAt)));
 });
 
 doc({

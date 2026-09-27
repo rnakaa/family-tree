@@ -27,6 +27,7 @@ import {
   Armchair,
   Backpack,
   Cake,
+  ClipboardList,
   Fish,
   Flower2,
   Gamepad2,
@@ -68,6 +69,7 @@ import {
 import { detectQuality } from '@/components/plaza/quality';
 import { AquariumFishCard, AquariumSheet } from '@/components/plaza/ui/AquariumSheet';
 import { BagPanel } from '@/components/plaza/ui/BagPanel';
+import { BoardSheet } from '@/components/plaza/ui/BoardSheet';
 import { BubbleEditor } from '@/components/plaza/ui/BubbleEditor';
 import { CoinBadge } from '@/components/plaza/ui/CoinBadge';
 import { CoinPanel } from '@/components/plaza/ui/CoinPanel';
@@ -77,7 +79,7 @@ import { GiftSheet } from '@/components/plaza/ui/GiftSheet';
 import { PlayerCard } from '@/components/plaza/ui/PlayerCard';
 import { PortalDialog } from '@/components/plaza/ui/PortalDialog';
 import { StampCard } from '@/components/plaza/ui/StampCard';
-import { AquariumDialog, StoreDialog } from '@/components/plaza/ui/StoreDialog';
+import { AquariumDialog, BoardDialog, StoreDialog } from '@/components/plaza/ui/StoreDialog';
 import { StoreSheet } from '@/components/plaza/ui/StoreSheet';
 import { EffectBanner } from '@/components/plaza/ui/WorldEffect';
 import { Button } from '@/components/ui/button';
@@ -298,7 +300,13 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
   useEffect(() => {
     if (!fireworks || fireworks.at <= seenFireworks.current) return;
     seenFireworks.current = fireworks.at;
-    setNotice({ text: m.fireworks_notice({ name: fireworks.by }), at: fireworks.at });
+    setNotice({
+      text:
+        fireworks.reason === 'tournament'
+          ? m.fireworks_tournament({ name: fireworks.by })
+          : m.fireworks_notice({ name: fireworks.by }),
+      at: fireworks.at,
+    });
   }, [fireworks]);
   // 花火と虹は空に出るので、そのあいだカメラが空を見上げる（虹は出たときに少しだけ）。
   useSkyGlance(view, fireworks ? fireworks.at + FIREWORKS_SET_MS : null);
@@ -516,6 +524,18 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
     nearBuilding === 'store' && declinedBuilding !== 'store' && !storeOpen && !asking;
   const askingAquarium =
     nearBuilding === 'aquarium' && declinedBuilding !== 'aquarium' && !aquariumOpen && !asking;
+  // 噴水のそばの掲示板（#42）：トーナメントの募集と組み合わせ。
+  const [boardOpen, setBoardOpen] = useState(false);
+  const askingBoard =
+    nearBuilding === 'board' && declinedBuilding !== 'board' && !boardOpen && !asking;
+  const tournamentsQuery = useQuery({
+    queryKey: ['plaza-tournaments'],
+    queryFn: api.tournaments,
+    staleTime: 60_000,
+  });
+  const boardPapers = (tournamentsQuery.data?.tournaments ?? []).filter((tournament) =>
+    ['recruiting', 'decided', 'running'].includes(tournament.state),
+  ).length;
   const openStore = () => {
     setStoreOpen(true);
     setPanel(null);
@@ -696,6 +716,7 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
         onBench={onBench}
         onNearSeat={setNearSeat}
         onPlayer={openCard}
+        boardPapers={boardPapers}
       />
       <LabelLayer state={state} registry={labels} />
 
@@ -924,6 +945,23 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
                 >
                   <Fish className="size-4 shrink-0 text-accent" aria-hidden />
                   <span className="truncate">{m.aquarium_name()}</span>
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => walkToBuilding('board')}
+                  aria-label={m.plaza_walk_to({ name: m.board_name() })}
+                  data-testid="walk-board"
+                  className="flex w-full items-center gap-2 rounded-[12px] px-2 py-1.5 text-left text-sm text-ink transition-colors hover:bg-sunken/70"
+                >
+                  <ClipboardList className="size-4 shrink-0 text-accent" aria-hidden />
+                  <span className="truncate">{m.board_name()}</span>
+                  {boardPapers > 0 && (
+                    <span className="ml-auto shrink-0 rounded-full bg-accent-soft px-1.5 text-xs tabular-nums text-accent">
+                      {boardPapers}
+                    </span>
+                  )}
                 </button>
               </li>
               <li>
@@ -1253,6 +1291,21 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
           onNo={() => setDeclinedBuilding('aquarium')}
         />
       )}
+      {askingBoard && (
+        <BoardDialog
+          onYes={() => {
+            setBoardOpen(true);
+            setPanel(null);
+          }}
+          onNo={() => setDeclinedBuilding('board')}
+        />
+      )}
+      <BoardSheet
+        open={boardOpen}
+        onOpenChange={setBoardOpen}
+        compact={coarse || typeof window === 'undefined' || window.innerWidth < 768}
+        me={me}
+      />
       <AquariumSheet
         open={aquariumOpen}
         onOpenChange={setAquariumOpen}

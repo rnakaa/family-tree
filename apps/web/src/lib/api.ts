@@ -9,6 +9,8 @@ import type {
   Notice,
   PlazaDecor,
   Season,
+  TournamentInput,
+  TournamentView,
   VersusRecord,
   WorldEffect,
 } from '@family-tree/plaza';
@@ -637,6 +639,27 @@ export const api = {
   fishingDex: () => request<FishingDex>('/plaza/fishing/dex'),
   /** みんなの水槽（#37）：魚を飾っている人の区画。 */
   plazaAquarium: () => request<{ sections: AquariumSection[] }>('/plaza/aquarium'),
+  /** 掲示板のトーナメント（#42）。 */
+  tournaments: () => request<{ tournaments: TournamentView[] }>('/plaza/tournaments'),
+  /** 「トーナメントをやろう」と貼り出す（#42）。 */
+  createTournament: (input: TournamentInput) =>
+    request<TournamentView>('/plaza/tournaments', { method: 'POST', body: json(input) }),
+  /** 「参加したい」（票）。来られる日時の候補を選ぶ（#42）。 */
+  joinTournament: (id: string, available: number[]) =>
+    request<{ tournament: TournamentView; decided: boolean }>(`/plaza/tournaments/${id}/entry`, {
+      method: 'POST',
+      body: json({ available }),
+    }),
+  leaveTournament: (id: string) =>
+    request<TournamentView>(`/plaza/tournaments/${id}/entry`, { method: 'DELETE' }),
+  cancelTournament: (id: string) =>
+    request<TournamentView>(`/plaza/tournaments/${id}/cancel`, { method: 'POST' }),
+  /** 日時を変える（オーナー、#42）。 */
+  rescheduleTournament: (id: string, startsAt: string) =>
+    request<TournamentView>(`/plaza/tournaments/${id}`, {
+      method: 'PATCH',
+      body: json({ startsAt }),
+    }),
   /** 自分とその人の、これまでの成績（#41）。 */
   versus: (userId: string) =>
     request<VersusRecord>(`/plaza/matches/versus/${encodeURIComponent(userId)}`),

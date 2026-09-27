@@ -220,6 +220,36 @@ export const errorText = {
     en: 'You can only display fish you caught and kept.',
     ru: 'Выставлять можно только своих рыб, которых вы оставили.',
   },
+  tournamentActive: {
+    ja: 'もう貼り出しているトーナメントがあります（1人1つまで）',
+    en: 'You already have a tournament on the board (one at a time).',
+    ru: 'У вас уже есть турнир на доске (не больше одного).',
+  },
+  tournamentCandidates: {
+    ja: '開く日時の候補を、これから先の日時で1〜3個選んでください',
+    en: 'Choose one to three future dates and times for the tournament.',
+    ru: 'Выберите от одной до трёх будущих дат и времени для турнира.',
+  },
+  tournamentClosed: {
+    ja: 'このトーナメントは、もう参加を受け付けていません',
+    en: 'This tournament is no longer taking entries.',
+    ru: 'В этот турнир больше не принимают участников.',
+  },
+  tournamentOrganizer: {
+    ja: '貼り出した人は、参加をやめられません（取り消すことはできます）',
+    en: 'The organizer can’t leave (but can cancel the tournament).',
+    ru: 'Организатор не может выйти (но может отменить турнир).',
+  },
+  tournamentCancel: {
+    ja: '取り消せるのは、募集中なら貼り出した人、始まってからはオーナーだけです',
+    en: 'Only the organizer (while recruiting) or the owner can cancel this.',
+    ru: 'Отменить может только организатор (пока идёт набор) или владелец.',
+  },
+  tournamentReschedule: {
+    ja: '日時を変えられるのは、始まる前のトーナメントで、これから先の日時だけです',
+    en: 'You can only move a tournament that hasn’t started, to a future time.',
+    ru: 'Перенести можно только ещё не начавшийся турнир и только на будущее время.',
+  },
   tankFull: {
     ja: '水槽は、もういちばん大きくなっています',
     en: 'Your tank is already as big as it gets.',

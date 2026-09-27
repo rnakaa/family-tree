@@ -150,7 +150,8 @@ export function RoomPage({ game: gameParam, roomId }: { game: string; roomId: st
   const View = gameId ? gameViews[gameId] : undefined;
   const playing = here?.state === 'playing';
   // 対決の部屋（2人だけ、#41）は、2人がそろうと、すぐに始まる。
-  const duel = here?.kind === 'duel';
+  // トーナメントの試合の部屋（#42）も、2人だけで、そろうとすぐに始まる。
+  const duel = here?.kind === 'duel' || here?.kind === 'tournament';
 
   return (
     <div
@@ -220,7 +221,11 @@ export function RoomPage({ game: gameParam, roomId }: { game: string; roomId: st
       >
         <header>
           <p className="eyebrow">
-            {duel ? `${m.duel_room_label()} · ` : ''}
+            {here?.kind === 'tournament'
+              ? `${m.board_room_label()} · `
+              : duel
+                ? `${m.duel_room_label()} · `
+                : ''}
             {m.room_code({ code: roomId })}
           </p>
           <h1 className="serif mt-1 text-3xl leading-tight text-ink" data-testid="room-title">

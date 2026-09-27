@@ -195,6 +195,7 @@ export const auth = betterAuth({
       textSize: { type: 'string', defaultValue: 'normal', input: true },
       calendarPreference: { type: 'string', defaultValue: 'gregorian', input: true },
       notifyAnniversaries: { type: 'boolean', defaultValue: false, input: true },
+      notifyPlaza: { type: 'boolean', defaultValue: true, input: true },
       disabledAt: { type: 'date', required: false, input: false },
     },
   },
@@ -274,4 +275,5 @@ export interface AuthUser {
   textSize: 'normal' | 'large';
   calendarPreference: 'gregorian' | 'wareki';
   notifyAnniversaries: boolean;
+  notifyPlaza: boolean;
 }

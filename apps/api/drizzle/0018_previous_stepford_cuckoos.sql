@@ -1,0 +1,1 @@
+ALTER TABLE "plaza_tournament_matches" ADD COLUMN "extended" boolean DEFAULT false NOT NULL;
