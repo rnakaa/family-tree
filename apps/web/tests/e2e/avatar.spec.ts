@@ -38,3 +38,20 @@ test('おまかせで見た目が変わり、元に戻せる', async ({ page }) 
   await reset.click();
   await expect(reset).toBeDisabled();
 });
+
+test('図鑑では、持っていない服も全部、試着できる（保存はされない）（#27）', async ({ page }) => {
+  test.slow();
+  await page.goto('/plaza/avatar?tab=catalog');
+  const missing = page.locator('[data-testid^="catalog-"][data-owned="false"]');
+  await expect(missing.first()).toBeVisible({ timeout: 30_000 });
+  const count = await missing.count();
+  for (let index = 0; index < count; index++) {
+    const tile = missing.nth(index);
+    await tile.click();
+    await expect(tile).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('catalog-trying')).toBeVisible();
+  }
+  // 試着をやめると、見本も元の服に戻る。
+  await page.getByTestId('catalog-trying').getByRole('button', { name: '試着をやめる' }).click();
+  await expect(page.getByTestId('catalog-trying')).toBeHidden();
+});

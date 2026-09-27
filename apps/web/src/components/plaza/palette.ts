@@ -160,3 +160,22 @@ export function eveningPalette(base: PlazaPalette): PlazaPalette {
     lampGlow: 0.75,
   };
 }
+
+/**
+ * 雨や雪の日（お天気玉、#28）。空を灰色がかった色にして、日ざしを弱め、霧を近くする。
+ * 夜（暗いテーマ・夕方）は、もともと暗いので、空の色はそのままにする。
+ */
+export function overcastPalette(base: PlazaPalette): PlazaPalette {
+  const dark = base.night || base.lampGlow > 0.5;
+  return {
+    ...base,
+    skyTop: dark ? base.skyTop : '#8f9bac',
+    skyHorizon: dark ? base.skyHorizon : '#cdd3da',
+    sun: dark ? base.sun : '#e6e9ee',
+    fog: dark ? base.fog : '#c6ccd4',
+    fogNear: Math.min(base.fogNear, 32),
+    fogFar: Math.min(base.fogFar, 150),
+    hemiIntensity: base.hemiIntensity * 0.9,
+    sunIntensity: base.sunIntensity * 0.55,
+  };
+}

@@ -1,12 +1,16 @@
+import { familyNameFor } from '@family-tree/shared/pure';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useRouterState } from '@tanstack/react-router';
 import { CalendarRange, Flower2, Globe2, Network, Search, Settings } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { ReactNode } from 'react';
+import { NoticeBell } from '@/components/notices/NoticeBell';
+import { useNotices } from '@/components/notices/NoticeProvider';
 import { Hint, Kbd } from '@/components/ui/misc';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
+import { getLocale } from '@/paraglide/runtime.js';
 import { BrandMark } from './BrandMark';
 import { useCommandPalette } from './CommandPalette';
 
@@ -33,7 +37,10 @@ export function NavBar() {
   const path = useCurrentPath();
   const palette = useCommandPalette();
   const settings = useQuery({ queryKey: ['settings'], queryFn: api.settings, staleTime: 300_000 });
-  const familyName = settings.data?.familyName ?? m.app_name();
+  // 一族の名前をまだ決めていなければ、その言語の既定の名前にする。
+  const familyName = settings.data
+    ? familyNameFor(settings.data.familyName, getLocale())
+    : m.app_name();
 
   return (
     <>
@@ -63,6 +70,7 @@ export function NavBar() {
                 to={tab.to}
                 search={tab.to === '/' ? { person: undefined } : undefined}
                 aria-current={active ? 'page' : undefined}
+                data-tour={tourName(tab.to)}
                 className={cn(
                   'relative flex min-h-10 items-center gap-2 rounded-[12px] px-3.5 text-sm transition-colors [&_svg]:size-4',
                   active ? 'text-ink' : 'text-muted hover:text-ink',
@@ -93,6 +101,7 @@ export function NavBar() {
             type="button"
             onClick={palette.open}
             aria-label={m.search()}
+            data-tour="search"
             className="flex min-h-10 items-center gap-2.5 rounded-[12px] pl-3 pr-2 text-sm text-muted transition-colors hover:bg-sunken/70 hover:text-ink"
           >
             <Search className="size-4" aria-hidden />
@@ -102,10 +111,12 @@ export function NavBar() {
               <Kbd>K</Kbd>
             </span>
           </button>
+          <NoticeBell className="grid size-10 place-items-center rounded-[12px] text-muted transition-colors hover:bg-sunken/70 hover:text-ink" />
           <Hint label={m.settings()} side="bottom">
             <Link
               to="/settings"
               aria-label={m.settings()}
+              data-tour="nav-settings"
               className={cn(
                 'grid size-10 place-items-center rounded-[12px] transition-colors hover:bg-sunken/70',
                 path.startsWith('/settings') ? 'bg-surface text-ink shadow-xs' : 'text-muted',
@@ -130,6 +141,7 @@ export function NavBar() {
           type="button"
           onClick={palette.open}
           aria-label={m.search()}
+          data-tour="search"
           className="flex flex-col items-center justify-center gap-0.5 py-1.5 text-muted"
         >
           <span className="grid size-9 place-items-center rounded-full bg-ink text-paper shadow-soft">
@@ -152,11 +164,13 @@ function MobileTab({
   path: string;
 }) {
   const active = tab.to === '/' ? path === '/' : path.startsWith(tab.to);
+  const unread = useNotices().inbox?.unread ?? 0;
   return (
     <Link
       to={tab.to}
       search={tab.to === '/' ? { person: undefined } : undefined}
       aria-current={active ? 'page' : undefined}
+      data-tour={tourName(tab.to)}
       className={cn(
         'relative flex flex-col items-center justify-center gap-0.5 rounded-[16px] py-1.5 text-[0.6875rem] transition-colors [&_svg]:size-5',
         active ? 'text-ink' : 'text-muted',
@@ -172,8 +186,26 @@ function MobileTab({
       )}
       <span className={cn('relative', active && 'text-accent')} aria-hidden>
         {tab.icon}
+        {tab.to === '/plaza' && unread > 0 && (
+          <span
+            className="absolute -right-1 -top-0.5 size-2 rounded-full bg-danger ring-2 ring-[var(--color-surface)]"
+            data-testid="notice-dot"
+          />
+        )}
       </span>
       <span className="relative font-medium">{tab.label()}</span>
     </Link>
   );
+}
+
+/** 案内ツアー（#18）の目印の名前。PCの上のナビと、スマホの下のナビで同じ名前を付ける。 */
+function tourName(to: string): string {
+  const names: Record<string, string> = {
+    '/': 'nav-tree',
+    '/timeline': 'nav-timeline',
+    '/map': 'nav-map',
+    '/plaza': 'nav-plaza',
+    '/settings': 'nav-settings',
+  };
+  return names[to] ?? '';
 }

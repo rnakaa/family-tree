@@ -2,7 +2,7 @@ import { GIFT_MESSAGE_MAX, giftableItems } from '@family-tree/plaza';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Gift, PartyPopper } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/field';
 import { Spinner } from '@/components/ui/misc';
@@ -29,11 +29,14 @@ export function GiftSheet({
   open,
   onOpenChange,
   online,
+  initialTo = null,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** いま広場にいる人（相手を選ぶときに印をつける）。 */
   online: Set<string>;
+  /** はじめから選んでおく相手（その人のカードから開いたとき、#41）。 */
+  initialTo?: string | null;
 }) {
   const queryClient = useQueryClient();
   const wardrobe = useQuery({
@@ -47,6 +50,9 @@ export function GiftSheet({
     enabled: open,
   });
   const [to, setTo] = useState<string | null>(null);
+  useEffect(() => {
+    if (open && initialTo) setTo(initialTo);
+  }, [open, initialTo]);
   const [item, setItem] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [sentTo, setSentTo] = useState<string | null>(null);

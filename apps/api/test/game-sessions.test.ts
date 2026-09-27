@@ -2,11 +2,12 @@ import {
   checkers,
   type chess,
   defaultAvatar,
+  type GameReward,
   type ServerMessage,
   trolley,
 } from '@family-tree/plaza';
 import { describe, expect, it } from 'vitest';
-import { createGameSession } from '../src/realtime/games';
+import { createGameSession, type RewardClaim } from '../src/realtime/games';
 import { type Peer, PlazaHub, type PlazaUser } from '../src/realtime/hub';
 import { pickQuestions, questionBank } from '../src/realtime/trolley-questions';
 
@@ -25,8 +26,17 @@ class FakePeer implements Peer {
 
 const user = (id: string): PlazaUser => ({ id, name: id, avatar: defaultAvatar(id) });
 
-function start(random = 0.2, game: 'checkers' | 'chess' = 'checkers') {
-  const hub = new PlazaHub({ tickMs: 0, random: () => random, createSession: createGameSession });
+function start(
+  random = 0.2,
+  game: 'checkers' | 'chess' = 'checkers',
+  reward?: (claim: RewardClaim) => Promise<GameReward>,
+) {
+  const hub = new PlazaHub({
+    tickMs: 0,
+    random: () => random,
+    createSession: createGameSession,
+    reward,
+  });
   const peers = new Map<string, FakePeer>();
   for (const id of ['alice', 'bob']) {
     const peer = new FakePeer();
@@ -123,18 +133,87 @@ describe('チェスの対局（サーバー）', () => {
   });
 });
 
+describe('対局の報酬（#27）', () => {
+  /** 報酬を頼まれたら記録し、勝ちは40・引き分けは20・負けは10を返す（本物は DB で払う）。 */
+  function payer() {
+    const claims: RewardClaim[] = [];
+    const reward = async (claim: RewardClaim): Promise<GameReward> => {
+      claims.push(claim);
+      const coins = claim.kind === 'board' ? { win: 40, draw: 20, loss: 10 }[claim.result] : 0;
+      return { coins, capped: false, chest: null };
+    };
+    return { claims, reward };
+  }
+
+  it('チェッカーで投了すると、勝った人と負けた人に、指した手の数つきで報酬を頼む', async () => {
+    const { claims, reward } = payer();
+    const { hub, send, state } = start(0.2, 'checkers', reward);
+    const { black, white } = state();
+    const [move] = checkers.legalMoves(checkers.decode(state().board), 'black');
+    send(black, { t: 'game', action: { type: 'move', path: move!.path } });
+    send(white, { t: 'game', action: { type: 'resign' } });
+    expect(claims).toHaveLength(2);
+    expect(claims.find((claim) => claim.userId === black)).toMatchObject({
+      kind: 'board',
+      game: 'checkers',
+      result: 'win',
+      opponentId: white,
+      moves: 1,
+    });
+    expect(claims.find((claim) => claim.userId === white)).toMatchObject({ result: 'loss' });
+    // 届いた報酬は、次の配り直しで部屋のみんなに見える。
+    await Promise.resolve();
+    hub.tick();
+    const seen = state() as checkers.CheckersState & { rewards: Record<string, GameReward> };
+    expect(seen.rewards[black]?.coins).toBe(40);
+    expect(seen.rewards[white]?.coins).toBe(10);
+  });
+
+  it('チェスのチェックメイトでも報酬を頼み、もう一回の局では別の鍵で頼む', async () => {
+    const { claims, reward } = payer();
+    const { send, peers } = start(0.7, 'chess', reward);
+    const first = peers.get('alice')!.last('game')!.state as chess.ChessState;
+    const moves: [string, string, string][] = [
+      [first.white, 'f2', 'f3'],
+      [first.black, 'e7', 'e5'],
+      [first.white, 'g2', 'g4'],
+      [first.black, 'd8', 'h4'],
+    ];
+    for (const [who, from, to] of moves) {
+      send(who, { t: 'game', action: { type: 'move', from, to } });
+    }
+    expect(claims.find((claim) => claim.userId === first.black)).toMatchObject({
+      game: 'chess',
+      result: 'win',
+      moves: 4,
+    });
+    // 終わったあとに何を送っても、二度は頼まない。
+    send(first.white, { t: 'game', action: { type: 'resign' } });
+    expect(claims).toHaveLength(2);
+    send('alice', { t: 'game', action: { type: 'rematch' } });
+    const second = peers.get('alice')!.last('game')!.state as chess.ChessState;
+    send(second.white, { t: 'game', action: { type: 'resign' } });
+    expect(claims).toHaveLength(4);
+    expect(new Set(claims.map((claim) => claim.key)).size).toBe(4);
+  });
+});
+
 describe('トロッコ（サーバー）', () => {
   function board(locale = 'en') {
     let now = 1_000;
-    const awarded: string[] = [];
+    const claims: RewardClaim[] = [];
     const hub = new PlazaHub({
       tickMs: 0,
       now: () => now,
       random: () => 0.3,
       createSession: createGameSession,
-      award: async (id) => {
-        awarded.push(id);
-        return 'crown-gold';
+      reward: async (claim) => {
+        claims.push(claim);
+        return {
+          coins: 25,
+          capped: false,
+          chest: { item: 'crown-gold', coins: 0, duplicate: false },
+        };
       },
     });
     const peers = new Map<string, FakePeer>();
@@ -154,7 +233,7 @@ describe('トロッコ（サーバー）', () => {
       now += ms;
       hub.tick();
     };
-    return { send, view, advance, awarded };
+    return { send, view, advance, claims };
   }
 
   it('問題はホストの言語で出て、動いた位置は10分の1秒ごとにまとめて配る', () => {
@@ -168,8 +247,8 @@ describe('トロッコ（サーバー）', () => {
     expect(view().riders.find((rider) => rider.id === 'alice')!.x).toBe(-0.7);
   });
 
-  it('5問とも正しい側へ寄ればゴールし、全員が景品をもらう', async () => {
-    const { send, view, advance, awarded } = board();
+  it('5問とも正しい側へ寄ればゴールし、全員に正解の数ぶんの報酬と宝箱を頼む', async () => {
+    const { send, view, advance, claims } = board();
     advance(trolley.INTRO_MS);
     for (let round = 0; round < trolley.ROUNDS; round++) {
       const x = view().answer === 'left' ? -0.8 : 0.8;
@@ -183,8 +262,15 @@ describe('トロッコ（サーバー）', () => {
     await Promise.resolve();
     await Promise.resolve();
     advance(100);
-    expect(awarded.sort()).toEqual(['alice', 'bob']);
-    expect(view().prizes).toEqual({ alice: 'crown-gold', bob: 'crown-gold' });
+    expect(claims.map((claim) => claim.userId).sort()).toEqual(['alice', 'bob']);
+    expect(claims[0]).toMatchObject({ kind: 'trolley', correct: 5, rounds: 5, goal: true });
+    // 部屋とゲームの回ごとに鍵がちがう（同じ報酬を二度払わない）。
+    expect(new Set(claims.map((claim) => claim.key)).size).toBe(2);
+    expect(view().rewards.alice).toEqual({
+      coins: 25,
+      capped: false,
+      chest: { item: 'crown-gold', coins: 0, duplicate: false },
+    });
   });
 });
 

@@ -1,8 +1,11 @@
+import { type AchievementTier, achievementById, SITTING, titleOf } from '@family-tree/plaza';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useMemo, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
 import type { PlazaState } from '@/lib/plaza/state';
+import { AchievementBadgeIcon } from './achievements/AchievementIcon';
 import { headTop } from './avatar/Avatar';
+import { textOf } from './ui/ItemIcon';
 
 /**
  * 頭の上の名前札（M3 では吹き出しもここに出す）。
@@ -15,6 +18,14 @@ export class LabelRegistry {
     if (element) this.elements.set(id, element);
     else this.elements.delete(id);
   }
+}
+
+/** 称号（`実績のid:段階`）を、画面の言語の文に。 */
+function titleText(key: string | null | undefined): string | null {
+  if (!key) return null;
+  const [id, tier] = key.split(':');
+  const text = id && tier ? titleOf(id, tier as AchievementTier) : null;
+  return text ? textOf(text) : null;
 }
 
 export function LabelLayer({ state, registry }: { state: PlazaState; registry: LabelRegistry }) {
@@ -34,9 +45,32 @@ export function LabelLayer({ state, registry }: { state: PlazaState; registry: L
               {player.bubble}
             </div>
           )}
+          {/* 名札の称号と、飾った実績（#29）。 */}
+          {titleText(player.title) && (
+            <div className="plaza-title" data-testid="plaza-title">
+              {titleText(player.title)}
+            </div>
+          )}
           <div className={player.id === state.selfId ? 'plaza-tag plaza-tag--self' : 'plaza-tag'}>
+            {player.badges?.map((badge) => {
+              const achievement = achievementById(badge.id);
+              return achievement ? (
+                <AchievementBadgeIcon
+                  key={badge.id}
+                  icon={achievement.icon}
+                  tier={badge.tier}
+                  size={16}
+                />
+              ) : null;
+            })}
             {player.name}
           </div>
+          {/* 連れて歩いているペットの名前（#44）。 */}
+          {player.pet?.name && (
+            <div className="plaza-pet-name" data-testid="plaza-pet-name" translate="no">
+              🐾 {player.pet.name}
+            </div>
+          )}
         </div>
       ))}
     </div>
@@ -73,6 +107,9 @@ export function LabelProjector({
         behind || far ? '0' : distance > 40 ? String((60 - distance) / 20) : '1';
       element.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%) scale(${scale.toFixed(3)})`;
       element.style.zIndex = String(10000 - Math.round(distance * 10));
+      // ベンチに座っているか（#39、E2E がほかの人の画面で確かめる）。
+      const sitting = pose.mode === SITTING ? 'true' : 'false';
+      if (element.dataset.sitting !== sitting) element.dataset.sitting = sitting;
     }
   });
   return null;

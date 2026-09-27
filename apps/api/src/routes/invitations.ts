@@ -13,12 +13,14 @@ import { getDb, schema } from '../db/index.js';
 import { env } from '../env.js';
 import { badRequest, notFound } from '../errors.js';
 import { parseBody, parseParams, parseQuery } from '../http.js';
+import { errorText } from '../i18n/errors.js';
 import type { AppVariables } from '../middleware/context.js';
-import { currentUser, requireRole } from '../middleware/context.js';
+import { currentLocale, currentUser, requireRole } from '../middleware/context.js';
 import { doc } from '../openapi.js';
 import { recordAudit } from '../services/audit.js';
 import { mailTemplates } from '../services/mail.js';
 import { enqueue } from '../services/queue.js';
+import { siteFamilyName } from '../services/site.js';
 
 export const invitationRoutes = new Hono<{ Variables: AppVariables }>();
 
@@ -39,7 +41,7 @@ invitationRoutes.post('/invitations', requireRole('editor'), async (c) => {
   const input = await parseBody(c, createInvitationSchema);
   // 編集者は閲覧者しか招待できない。権限の引き上げは管理者だけ。
   if (user.role === 'editor' && input.role !== 'viewer') {
-    throw badRequest('編集者が招待できるのは閲覧者だけです');
+    throw badRequest(errorText.editorInvitesViewers);
   }
   const token = newToken();
   const expiresAt = new Date(Date.now() + INVITE_DAYS * 24 * 60 * 60 * 1000);
@@ -60,7 +62,7 @@ invitationRoutes.post('/invitations', requireRole('editor'), async (c) => {
   const url = `${env().APP_URL}/invite/${token}`;
   if (input.sendEmail && input.email) {
     const template = mailTemplates(input.locale).invitation(
-      env().FAMILY_NAME,
+      await siteFamilyName(input.locale),
       url,
       user.name ?? '',
     );
@@ -123,13 +125,13 @@ doc({
 invitationRoutes.get('/invitations/lookup', async (c) => {
   const { token } = parseQuery(c, lookupQuery);
   const invitation = await findValidInvitation(token);
-  if (!invitation) throw notFound('この招待リンクは使えません。もう一度送ってもらってください');
+  if (!invitation) throw notFound(errorText.inviteInvalid);
   return c.json({
     email: invitation.email,
     role: invitation.role,
     personId: invitation.personId,
     locale: invitation.locale,
-    familyName: env().FAMILY_NAME,
+    familyName: await siteFamilyName(currentLocale(c)),
     expiresAt: invitation.expiresAt,
   });
 });
@@ -146,18 +148,21 @@ doc({
 invitationRoutes.post('/invitations/accept', async (c) => {
   const input = await parseBody(c, acceptInvitationSchema);
   const invitation = await findValidInvitation(input.token);
-  if (!invitation) throw badRequest('この招待リンクは使えません。もう一度送ってもらってください');
+  if (!invitation) throw badRequest(errorText.inviteInvalid);
   if (invitation.email && invitation.email.toLowerCase() !== input.email.toLowerCase()) {
-    throw badRequest('招待されたメールアドレスと違います');
+    throw badRequest(errorText.inviteEmailMismatch);
   }
 
+  // アカウントの言語は、招待を受けたときに見ていた画面の言語にする（招待した人が選んだ言語より、
+  // 本人がいま読んでいる言語を優先する）。
+  const locale = currentLocale(c);
   // HTTPの /sign-up は塞いであるので、招待を確認したこのサーバー側の経路だけがユーザーを作れる。
   const result = await auth.api.signUpEmail({
     body: {
       email: input.email,
       password: input.password,
       name: input.name,
-      locale: invitation.locale,
+      locale,
     },
   });
 
@@ -167,7 +172,7 @@ invitationRoutes.post('/invitations/accept', async (c) => {
     .where(eq(schema.invitations.id, invitation.id));
   await getDb()
     .update(schema.user)
-    .set({ role: invitation.role, personId: invitation.personId, locale: invitation.locale })
+    .set({ role: invitation.role, personId: invitation.personId, locale })
     .where(eq(schema.user.id, result.user.id));
 
   return c.json({ ok: true, email: input.email }, 201);

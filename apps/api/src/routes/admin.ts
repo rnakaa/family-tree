@@ -1,3 +1,4 @@
+import { defaultEconomyConfig, economyConfigLimits, WALLET_MAX } from '@family-tree/plaza';
 import { auditEntrySchema, localeSchema, roleSchema, uuidSchema } from '@family-tree/shared';
 import { desc, eq, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
@@ -6,11 +7,21 @@ import { createResetLink } from '../auth.js';
 import { getDb, schema } from '../db/index.js';
 import { badRequest, notFound } from '../errors.js';
 import { parseBody, parseParams, parseQuery } from '../http.js';
+import { errorText } from '../i18n/errors.js';
 import type { AppVariables } from '../middleware/context.js';
 import { currentUser, requireRole } from '../middleware/context.js';
 import { doc } from '../openapi.js';
 import { listAudit, recordAudit } from '../services/audit.js';
+import { adjustCoins } from '../services/coins.js';
+import {
+  economyConfig,
+  economyConfigSchema,
+  saveEconomyConfig,
+} from '../services/economy-config.js';
+import { economyReport } from '../services/economy-report.js';
+import { adjustItems } from '../services/inventory.js';
 import { enqueue } from '../services/queue.js';
+import { refundGiftsTo } from '../services/wardrobe.js';
 
 export const adminRoutes = new Hono<{ Variables: AppVariables }>();
 
@@ -98,9 +109,9 @@ adminRoutes.patch('/admin/users/:id', requireRole('admin'), async (c) => {
   const input = await parseBody(c, userPatch);
   // オーナーを作れるのはオーナーだけ。自分の権限は下げられない。
   if (input.role === 'owner' && actor.role !== 'owner')
-    throw badRequest('オーナーを増やせるのはオーナーだけです');
+    throw badRequest(errorText.ownerOnlyAddsOwner);
   if (id === actor.id && input.role && input.role !== actor.role) {
-    throw badRequest('自分の権限は変えられません');
+    throw badRequest(errorText.ownRole);
   }
   const patch: Record<string, unknown> = {};
   if (input.role) patch.role = input.role;
@@ -112,7 +123,11 @@ adminRoutes.patch('/admin/users/:id', requireRole('admin'), async (c) => {
     .where(eq(schema.user.id, id))
     .returning();
   if (!updated) throw notFound();
-  if (input.disabled) await getDb().delete(schema.session).where(eq(schema.session.userId, id));
+  if (input.disabled) {
+    await getDb().delete(schema.session).where(eq(schema.session.userId, id));
+    // 止めた人あての、まだ開けられていない「買った贈り物」は、贈った人にコインを返す（#26）。
+    await refundGiftsTo(getDb(), id);
+  }
   await recordAudit(getDb(), actor, {
     action: 'update',
     entityType: 'user',
@@ -135,13 +150,97 @@ adminRoutes.post('/admin/users/:id/reset-link', requireRole('admin'), async (c) 
   const [target] = await getDb().select().from(schema.user).where(eq(schema.user.id, id)).limit(1);
   if (!target) throw notFound();
   const url = await createResetLink(target.email);
-  if (!url) throw badRequest('再設定リンクを作れませんでした');
+  if (!url) throw badRequest(errorText.resetLinkFailed);
   await recordAudit(getDb(), actor, {
     action: 'update',
     entityType: 'user_reset_link',
     entityId: id,
   });
   return c.json({ url, expiresInMinutes: 30 });
+});
+
+const coinAdjust = z.object({
+  delta: z.int().min(-WALLET_MAX).max(WALLET_MAX),
+  /** なぜ増やす（減らす）か。台帳と監査ログに残る。 */
+  note: z.string().max(200).default(''),
+});
+
+doc({
+  method: 'post',
+  path: '/api/v1/admin/users/:id/coins',
+  summary: 'ひろばのコインを手で足す・引く（オーナー。台帳と監査ログに残る）',
+  tags: ['admin'],
+  params: z.object({ id: z.string().min(1) }),
+  body: coinAdjust,
+});
+adminRoutes.post('/admin/users/:id/coins', requireRole('owner'), async (c) => {
+  const actor = currentUser(c);
+  const { id } = parseParams(c, z.object({ id: z.string().min(1) }));
+  const input = await parseBody(c, coinAdjust);
+  if (input.delta === 0) throw badRequest(errorText.coinAdjust);
+  const [target] = await getDb()
+    .select({ id: schema.user.id })
+    .from(schema.user)
+    .where(eq(schema.user.id, id))
+    .limit(1);
+  if (!target) throw notFound(errorText.memberNotFound);
+  const change = await adjustCoins(getDb(), actor, id, input.delta, input.note);
+  return c.json({ balance: change.balance, delta: change.delta });
+});
+
+const itemAdjust = z.object({
+  itemId: z.string().min(1).max(64),
+  /** 足す数（マイナスで引く）。 */
+  delta: z.int().min(-999).max(999),
+  /** なぜ足す（引く）か。監査ログに残る。 */
+  note: z.string().max(200).default(''),
+});
+
+doc({
+  method: 'post',
+  path: '/api/v1/admin/users/:id/items',
+  summary: 'ひろばの品物を手で足す・引く（オーナー。監査ログに残る、#30）',
+  tags: ['admin'],
+  params: z.object({ id: z.string().min(1) }),
+  body: itemAdjust,
+});
+adminRoutes.post('/admin/users/:id/items', requireRole('owner'), async (c) => {
+  const actor = currentUser(c);
+  const { id } = parseParams(c, z.object({ id: z.string().min(1) }));
+  const input = await parseBody(c, itemAdjust);
+  const [target] = await getDb()
+    .select({ id: schema.user.id })
+    .from(schema.user)
+    .where(eq(schema.user.id, id))
+    .limit(1);
+  if (!target) throw notFound(errorText.memberNotFound);
+  return c.json(await adjustItems(getDb(), actor, id, input.itemId, input.delta, input.note));
+});
+
+doc({
+  method: 'get',
+  path: '/api/v1/admin/plaza/economy',
+  summary:
+    'ひろばの経済の様子（#30）：出回っているコイン・30日の出入り・残高の中央値と上位・レア度ごとの品・大きな出入りと、いまの設定',
+  tags: ['admin'],
+});
+adminRoutes.get('/admin/plaza/economy', requireRole('admin'), async (c) => {
+  const db = getDb();
+  const [report, config] = await Promise.all([economyReport(db), economyConfig(db)]);
+  return c.json({ report, config, defaults: defaultEconomyConfig, limits: economyConfigLimits });
+});
+
+doc({
+  method: 'put',
+  path: '/api/v1/admin/plaza/config',
+  summary: 'ひろばの報酬・1日の上限・値段の倍率を変える（オーナー。監査ログに残る、#30）',
+  tags: ['admin'],
+  body: economyConfigSchema,
+});
+adminRoutes.put('/admin/plaza/config', requireRole('owner'), async (c) => {
+  const actor = currentUser(c);
+  const input = await parseBody(c, economyConfigSchema);
+  return c.json({ config: await saveEconomyConfig(getDb(), actor, input) });
 });
 
 const auditQuery = z.object({
@@ -179,13 +278,13 @@ adminRoutes.post('/audit/:id/revert', requireRole('editor'), async (c) => {
     .from(schema.auditLog)
     .where(eq(schema.auditLog.id, id))
     .limit(1);
-  if (!entry) throw notFound('その履歴は見つかりません');
-  if (entry.revertedAt) throw badRequest('この変更はすでに元に戻されています');
+  if (!entry) throw notFound(errorText.historyNotFound);
+  if (entry.revertedAt) throw badRequest(errorText.alreadyReverted);
   if (entry.entityType !== 'person' && entry.entityType !== 'union') {
-    throw badRequest('この種類の変更は元に戻せません');
+    throw badRequest(errorText.notRevertible);
   }
   const before = entry.before as Record<string, unknown> | null;
-  if (!before) throw badRequest('元に戻すための記録がありません');
+  if (!before) throw badRequest(errorText.revertMissing);
 
   const table = entry.entityType === 'person' ? schema.persons : schema.unions;
   const {

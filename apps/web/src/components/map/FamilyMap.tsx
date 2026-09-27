@@ -25,7 +25,7 @@ export type MapMode = 'globe' | 'flat' | 'relief';
 export interface MapLayers {
   birth: boolean;
   grave: boolean;
-  lineage: boolean;
+  living: boolean;
   life: boolean;
 }
 
@@ -37,24 +37,6 @@ export interface FamilyMapApi {
 // MapLibre は描画の下ごしらえを Web Worker で行う。worker の場所を実行時に探す作りなので、
 // Vite にまとめてもらった worker を明示的に渡す（渡さないと開発でも本番でも見つからない）。
 setWorkerUrl(maplibreWorkerUrl);
-
-/** 線の「流れ」を出す破線の並び。少しずつずらして、親から子へ流れて見せる。 */
-const flowSteps: number[][] = [
-  [0, 4, 3],
-  [0.5, 4, 2.5],
-  [1, 4, 2],
-  [1.5, 4, 1.5],
-  [2, 4, 1],
-  [2.5, 4, 0.5],
-  [3, 4, 0],
-  [0, 0.5, 3, 3.5],
-  [0, 1, 3, 3],
-  [0, 1.5, 3, 2.5],
-  [0, 2, 3, 2],
-  [0, 2.5, 3, 1.5],
-  [0, 3, 3, 1],
-  [0, 3.5, 3, 0.5],
-];
 
 let worldCache: Promise<{ land: FeatureCollection; borders: FeatureCollection }> | null = null;
 
@@ -147,17 +129,7 @@ function applyPalette(map: MapLibreMap, palette: MapPalette) {
     1,
     palette.grave,
   ]);
-  map.setPaintProperty('lineage', 'line-gradient', [
-    'interpolate',
-    ['linear'],
-    ['line-progress'],
-    0,
-    withAlpha(palette.accent, 0.1),
-    0.6,
-    withAlpha(palette.accent, 0.7),
-    1,
-    palette.accent,
-  ]);
+  map.setPaintProperty('living', 'line-color', palette.accent);
   map.setSky(palette.sky);
 }
 
@@ -269,6 +241,16 @@ export const FamilyMap = forwardRef<
         center: [137.5, 36.5],
         zoom: 1.6,
         attributionControl: { compact: true },
+        // 地図のボタンの文言も、画面の言語にそろえる（MapLibre の既定は英語）。
+        locale: {
+          'NavigationControl.ZoomIn': m.map_zoom_in(),
+          'NavigationControl.ZoomOut': m.map_zoom_out(),
+          'NavigationControl.ResetBearing': m.map_reset_north(),
+          'AttributionControl.ToggleAttribution': m.map_toggle_attribution(),
+          'AttributionControl.MapFeedback': m.map_feedback(),
+          'Map.Title': m.map_canvas_label(),
+          'Marker.Title': m.map_marker_default(),
+        },
         maxPitch: 70,
         renderWorldCopies: false,
       });
@@ -354,7 +336,7 @@ export const FamilyMap = forwardRef<
   useEffect(() => {
     const instance = map.current;
     if (!instance || !ready) return;
-    (instance.getSource('lineage') as GeoJSONSource | undefined)?.setData(geography.lineage);
+    (instance.getSource('living') as GeoJSONSource | undefined)?.setData(geography.living);
     (instance.getSource('life') as GeoJSONSource | undefined)?.setData(geography.life);
     (instance.getSource('columns') as GeoJSONSource | undefined)?.setData(geography.columns);
   }, [geography, ready]);
@@ -364,8 +346,7 @@ export const FamilyMap = forwardRef<
     if (!instance || !ready) return;
     const show = (id: string, visible: boolean) =>
       instance.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none');
-    show('lineage', layers.lineage);
-    show('lineage-flow', layers.lineage);
+    show('living', layers.living);
     show('life', layers.life);
     instance.setFilter('columns', [
       'match',
@@ -377,19 +358,6 @@ export const FamilyMap = forwardRef<
       false,
     ]);
   }, [layers, ready]);
-
-  // 親から子へ流れる動き。
-  useEffect(() => {
-    const instance = map.current;
-    if (!instance || !ready || !layers.lineage || prefersReducedMotion()) return;
-    let step = 0;
-    const timer = window.setInterval(() => {
-      step = (step + 1) % flowSteps.length;
-      if (instance.getLayer('lineage-flow'))
-        instance.setPaintProperty('lineage-flow', 'line-dasharray', flowSteps[step]);
-    }, 70);
-    return () => window.clearInterval(timer);
-  }, [ready, layers.lineage]);
 
   // 地球儀はゆっくり回す。触ってから4秒は止めておく。
   useEffect(() => {
@@ -544,7 +512,7 @@ export const FamilyMap = forwardRef<
       entry.element.replaceChildren(dot);
       entry.element.setAttribute(
         'aria-label',
-        `${place.name}（${m.map_people_count({ count: total })}）`,
+        m.map_marker_label({ place: place.name, people: m.map_people_count({ count: total }) }),
       );
       entry.element.title = place.name;
     }

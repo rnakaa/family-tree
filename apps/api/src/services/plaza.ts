@@ -1,7 +1,7 @@
 import { type AvatarConfig, defaultAvatar, keepOwned, normalizeAvatar } from '@family-tree/plaza';
 import { eq } from 'drizzle-orm';
 import { type Database, schema } from '../db/index.js';
-import { ownedItems } from './wardrobe.js';
+import { ownedItems } from './inventory.js';
 
 /** 保存したアバター。まだなければ、その人らしい既定の顔を返す。 */
 export async function loadAvatar(

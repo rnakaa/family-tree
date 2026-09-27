@@ -1,6 +1,19 @@
-import { type Rarity, type Slot, type WearItem, wearItem, wearItems } from '@family-tree/plaza';
-import { Check, Gift, Sparkles } from 'lucide-react';
+import {
+  catalogItem,
+  defaultEconomyConfig,
+  type EconomyConfig,
+  type FishRarity,
+  priceOf,
+  type Rarity,
+  type Slot,
+  type WearItem,
+  wearItem,
+  wearItems,
+} from '@family-tree/plaza';
+import { useQuery } from '@tanstack/react-query';
+import { Check, Clock, Crown, Gem, Gift, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
@@ -19,13 +32,22 @@ export const slotLabel: Record<Slot, () => string> = {
   accessory: m.wear_slot_accessory,
 };
 
-const rarityLabel: Record<Rarity, () => string> = {
+const rarityLabel: Record<Rarity | FishRarity, () => string> = {
   common: m.wear_rarity_common,
   uncommon: m.wear_rarity_uncommon,
   rare: m.wear_rarity_rare,
+  epic: m.wear_rarity_epic,
+  legendary: m.rarity_legendary,
 };
 
-export function RarityBadge({ rarity, className }: { rarity: Rarity; className?: string }) {
+/** レア度の印（#24 でエピックを、#33 で魚の伝説を足した）。 */
+export function RarityBadge({
+  rarity,
+  className,
+}: {
+  rarity: Rarity | FishRarity;
+  className?: string;
+}) {
   return (
     <span
       className={cn(
@@ -34,11 +56,32 @@ export function RarityBadge({ rarity, className }: { rarity: Rarity; className?:
         rarity === 'uncommon' && 'bg-sky-100 text-sky-700 dark:bg-sky-900/50 dark:text-sky-200',
         rarity === 'rare' &&
           'bg-gradient-to-r from-amber-200 via-pink-200 to-violet-200 text-violet-800 dark:text-violet-900',
+        rarity === 'epic' &&
+          'bg-gradient-to-r from-violet-600 via-fuchsia-500 to-amber-400 text-white shadow-xs',
+        rarity === 'legendary' &&
+          'bg-gradient-to-r from-amber-400 via-yellow-200 to-amber-500 text-amber-950 shadow-xs',
         className,
       )}
     >
       {rarity === 'rare' && <Sparkles className="size-2.5" aria-hidden />}
+      {rarity === 'epic' && <Gem className="size-2.5" aria-hidden />}
+      {rarity === 'legendary' && <Crown className="size-2.5" aria-hidden />}
       {rarityLabel[rarity]()}
+    </span>
+  );
+}
+
+/** 期間限定の印（その期間だけお店に並ぶ品）。 */
+export function LimitedBadge({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-0.5 rounded-full bg-rose-100 px-1.5 py-px text-[0.625rem] font-medium leading-4 text-rose-700 dark:bg-rose-900/50 dark:text-rose-200',
+        className,
+      )}
+    >
+      <Clock className="size-2.5" aria-hidden />
+      {m.item_limited()}
     </span>
   );
 }
@@ -128,6 +171,91 @@ export function ClosetSlot({
   );
 }
 
+/** まだ持っていない品の、手に入れ方（#27）。値段は、オーナーが決めた倍率をかけたもの（#30）。 */
+function howToGet(item: WearItem, config: EconomyConfig): string {
+  const entry = catalogItem(item.id);
+  if (!entry) return '';
+  if (entry.limited) return m.catalog_get_limited();
+  const price = priceOf(entry, config);
+  if (price !== null && !entry.prizeOnly) return m.catalog_get_store({ count: price });
+  return m.catalog_get_prize();
+}
+
+/**
+ * 図鑑（#27）：その場所の、すべての服。持っていない服は薄く出し、手に入れ方を添える。
+ * 持っていない服も押すと試着できる（見本に着せるだけで、保存はされない）。持っている服は、そのまま着る。
+ */
+export function CatalogSlot({
+  slot,
+  owned,
+  worn,
+  trying,
+  onTry,
+  onWear,
+}: {
+  slot: Slot;
+  owned: string[];
+  worn: string | null;
+  /** 試着している服。 */
+  trying: string | null;
+  onTry: (id: string) => void;
+  onWear: (id: string) => void;
+}) {
+  const ownedSet = new Set(owned);
+  const items = wearItems.filter((item) => item.slot === slot);
+  const economy = useQuery({
+    queryKey: ['plaza-economy'],
+    queryFn: api.plazaEconomy,
+    staleTime: 60_000,
+  });
+  const config = economy.data?.config ?? defaultEconomyConfig;
+  const have = items.filter((item) => ownedSet.has(item.id)).length;
+  return (
+    <div>
+      <div className="mb-2.5 flex items-baseline justify-between">
+        <h2 className="text-xs font-medium text-muted">{slotLabel[slot]()}</h2>
+        <span className="text-[0.6875rem] text-subtle">
+          {m.wear_owned_count({ count: have, total: items.length })}
+        </span>
+      </div>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2">
+        {items.map((item) => {
+          const mine = ownedSet.has(item.id);
+          const pressed = mine ? worn === item.id : trying === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => (mine ? onWear(item.id) : onTry(item.id))}
+              aria-pressed={pressed}
+              data-testid={`catalog-${item.id}`}
+              data-owned={mine}
+              className={cn(
+                'relative flex min-h-[5.5rem] flex-col items-center gap-1 rounded-[14px] border px-2 py-2 text-center text-[0.6875rem] leading-tight transition-colors',
+                pressed
+                  ? 'border-accent bg-accent-soft text-ink'
+                  : 'border-line text-ink hover:bg-sunken/60',
+              )}
+            >
+              <span className={cn(!mine && 'opacity-45 grayscale-[35%]')}>
+                <ItemSwatch item={item} size={28} />
+              </span>
+              <span className={cn('line-clamp-2', !mine && 'text-muted')}>{itemName(item)}</span>
+              <RarityBadge rarity={item.rarity} />
+              <span className="text-[0.625rem] text-subtle">
+                {mine ? m.catalog_owned() : howToGet(item, config)}
+              </span>
+              {pressed && (
+                <Check className="absolute right-1.5 top-1.5 size-3.5 text-accent" aria-hidden />
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 /** まだ開けていないプレゼント。 */
 export function GiftInbox({
   gifts,
@@ -156,7 +284,9 @@ export function GiftInbox({
                 {m.gift_from({ name: gift.from.name })}
               </span>
               {gift.message && (
-                <span className="block truncate text-xs text-muted">「{gift.message}」</span>
+                <span className="block truncate text-xs text-muted">
+                  {m.quoted({ text: gift.message })}
+                </span>
               )}
             </span>
             <Button

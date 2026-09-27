@@ -4,6 +4,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ApiError } from '@/lib/api';
 import { applyDisplaySettings, getDisplaySettings } from '@/lib/display-settings';
+import * as m from '@/paraglide/messages.js';
+import { getLocale } from '@/paraglide/runtime.js';
 import { buildRouter } from '@/router';
 import './styles.css';
 
@@ -22,6 +24,10 @@ const queryClient = new QueryClient({
 });
 
 applyDisplaySettings(getDisplaySettings());
+
+// 読み上げや翻訳の判断に使われるので、ページの言語とタブの題名を、選んだ言語にそろえる。
+document.documentElement.lang = getLocale();
+document.title = m.app_name();
 
 const router = buildRouter(queryClient);
 const container = document.getElementById('root');

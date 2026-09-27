@@ -62,8 +62,7 @@ export function kinship(
   toId: string,
   locale: Locale = 'ja',
 ): Kinship | null {
-  if (fromId === toId)
-    return { up: 0, down: 0, inLaw: false, label: locale === 'ja' ? '本人' : 'self' };
+  if (fromId === toId) return { up: 0, down: 0, inLaw: false, label: label(0, 0, false, locale) };
   const edges = buildEdges(payload);
   const mine = ancestorDistances(edges, fromId);
 
@@ -100,11 +99,33 @@ function closest(
   return best;
 }
 
+/**
+ * 続柄の呼び名（rnakaa/family-tree#16）。
+ * up は共通の祖先までさかのぼる世代の数、down はそこから相手まで下る世代の数。
+ */
+function label(up: number, down: number, inLaw: boolean, locale: Locale): string {
+  if (locale === 'en') return enLabel(up, down, inLaw);
+  if (locale === 'ru') return ruLabel(up, down, inLaw);
+  return jaLabel(up, down, inLaw);
+}
+
 const jaAncestor = ['本人', '親', '祖父母', '曽祖父母', '高祖父母'];
 const jaDescendant = ['本人', '子', '孫', 'ひ孫', '玄孫', '来孫'];
 
-function ordinal(n: number, locale: Locale): string {
-  if (locale === 'ja') return `${n}`;
+function jaLabel(up: number, down: number, inLaw: boolean): string {
+  const suffix = inLaw ? 'の配偶者' : '';
+  if (down === 0) return (jaAncestor[up] ?? `${up}代前の先祖`) + suffix;
+  if (up === 0) return (jaDescendant[down] ?? `${down}代下の子孫`) + suffix;
+  if (up === 1 && down === 1) return `きょうだい${suffix}`;
+  if (up === 1) return (down === 2 ? '甥・姪' : `${down - 1}親等下の甥・姪`) + suffix;
+  if (down === 1) return (up === 2 ? 'おじ・おば' : '大おじ・大おば') + suffix;
+  const degree = Math.min(up, down) - 1;
+  const removed = Math.abs(up - down);
+  const base = degree === 1 ? 'いとこ' : degree === 2 ? 'はとこ' : `${degree}いとこ`;
+  return (removed === 0 ? base : `${base}違い（${removed}世代差）`) + suffix;
+}
+
+function ordinal(n: number): string {
   const suffix =
     n % 10 === 1 && n % 100 !== 11
       ? 'st'
@@ -116,52 +137,97 @@ function ordinal(n: number, locale: Locale): string {
   return `${n}${suffix}`;
 }
 
-function label(up: number, down: number, inLaw: boolean, locale: Locale): string {
-  const ja = locale === 'ja';
-  const suffix = inLaw ? (ja ? 'の配偶者' : "'s spouse") : '';
+/**
+ * 英語の呼び名。祖父母は grandparent、曽祖父母は great-grandparent、
+ * その上は 2nd great-grandparent と数える（系図でよく使う言い方）。
+ */
+function enLabel(up: number, down: number, inLaw: boolean): string {
+  const suffix = inLaw ? "'s spouse" : '';
+  const greats = (n: number, word: string) =>
+    n === 1 ? `great-${word}` : `${ordinal(n)} great-${word}`;
+  if (up === 0 && down === 0) return 'self';
   if (down === 0) {
-    const name = ja
-      ? (jaAncestor[up] ?? `${up}代前の先祖`)
-      : up === 1
-        ? 'parent'
-        : `${ordinal(up - 1, locale)} great-grandparent`;
+    const name = up === 1 ? 'parent' : up === 2 ? 'grandparent' : greats(up - 2, 'grandparent');
     return name + suffix;
   }
   if (up === 0) {
-    const name = ja
-      ? (jaDescendant[down] ?? `${down}代下の子孫`)
-      : down === 1
-        ? 'child'
-        : `${ordinal(down - 1, locale)} great-grandchild`;
+    const name = down === 1 ? 'child' : down === 2 ? 'grandchild' : greats(down - 2, 'grandchild');
     return name + suffix;
   }
-  if (up === 1 && down === 1) return (ja ? 'きょうだい' : 'sibling') + suffix;
+  if (up === 1 && down === 1) return `sibling${suffix}`;
+  if (up === 1) return (down === 2 ? 'niece/nephew' : greats(down - 2, 'niece/nephew')) + suffix;
+  if (down === 1) return (up === 2 ? 'aunt/uncle' : greats(up - 2, 'aunt/uncle')) + suffix;
+  const degree = Math.min(up, down) - 1;
+  const removed = Math.abs(up - down);
+  const base = `${ordinal(degree)} cousin`;
+  if (removed === 0) return base + suffix;
+  const times = removed === 1 ? 'once' : removed === 2 ? 'twice' : `${removed} times`;
+  return `${base} ${times} removed${suffix}`;
+}
+
+/** ロシア語の「世代」の形（1 поколение、2 поколения、5 поколений）。 */
+function ruGenerations(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return 'поколение';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'поколения';
+  return 'поколений';
+}
+
+const ruAncestor = [
+  'это вы',
+  'родитель',
+  'дедушка/бабушка',
+  'прадедушка/прабабушка',
+  'прапрадедушка/прапрабабушка',
+];
+const ruDescendant = [
+  'это вы',
+  'ребёнок',
+  'внук/внучка',
+  'правнук/правнучка',
+  'праправнук/праправнучка',
+];
+const ruCousins = [
+  '',
+  'двоюродный брат/сестра',
+  'троюродный брат/сестра',
+  'четвероюродный брат/сестра',
+];
+
+/**
+ * ロシア語の呼び名。性別で形が変わる言葉なので、日本語の「おじ・おば」と同じく両方を並べる。
+ * 配偶者の側は、格の変化を避けて「（по браку）」を添える。
+ */
+function ruLabel(up: number, down: number, inLaw: boolean): string {
+  const suffix = inLaw ? ' (по браку)' : '';
+  if (up === 0 && down === 0) return 'это вы';
+  if (down === 0) return (ruAncestor[up] ?? `предок в ${up}-м поколении`) + suffix;
+  if (up === 0) return (ruDescendant[down] ?? `потомок в ${down}-м поколении`) + suffix;
+  if (up === 1 && down === 1) return `брат/сестра${suffix}`;
   if (up === 1) {
-    const name = ja
-      ? down === 2
-        ? '甥・姪'
-        : `${down - 1}親等下の甥・姪`
-      : down === 2
-        ? 'niece/nephew'
-        : `${ordinal(down - 2, locale)} great-niece/nephew`;
+    const name =
+      down === 2
+        ? 'племянник/племянница'
+        : down === 3
+          ? 'внучатый племянник/внучатая племянница'
+          : `племянник/племянница в ${down - 1}-м колене`;
     return name + suffix;
   }
   if (down === 1) {
-    const name = ja
-      ? up === 2
-        ? 'おじ・おば'
-        : '大おじ・大おば'
-      : up === 2
-        ? 'aunt/uncle'
-        : `${ordinal(up - 2, locale)} great-aunt/uncle`;
+    const name =
+      up === 2
+        ? 'дядя/тётя'
+        : up === 3
+          ? 'двоюродный дедушка/двоюродная бабушка'
+          : up === 4
+            ? 'двоюродный прадедушка/двоюродная прабабушка'
+            : `брат/сестра предка в ${up - 1}-м поколении`;
     return name + suffix;
   }
   const degree = Math.min(up, down) - 1;
   const removed = Math.abs(up - down);
-  if (ja) {
-    const base = degree === 1 ? 'いとこ' : degree === 2 ? 'はとこ' : `${degree}いとこ`;
-    return (removed === 0 ? base : `${base}違い（${removed}世代差）`) + suffix;
-  }
-  const base = `${ordinal(degree, locale)} cousin`;
-  return (removed === 0 ? base : `${base} ${removed} times removed`) + suffix;
+  const base = ruCousins[degree] ?? `${degree + 1}-юродный брат/сестра`;
+  const gap = removed === 0 ? '' : ` (разница в ${removed} ${ruGenerations(removed)})`;
+  return base + gap + suffix;
 }

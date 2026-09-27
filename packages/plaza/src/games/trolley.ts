@@ -1,3 +1,4 @@
+import type { GameReward } from '../economy.js';
 /**
  * トロッコ（rnakaa/family-tree#9）。2人以上で1台のトロッコに乗り、5問の2択に答える。
  *
@@ -53,8 +54,12 @@ export interface TrolleyState {
   outcome: Outcome | null;
   /** 終わり方。goal: ゴール、magma: マグマへ、crash: 岩に激突、left: みんな降りた。 */
   result: 'goal' | 'magma' | 'crash' | 'left' | null;
-  /** ゴールでもらったレアな服（人ごと）。 */
-  prizes: Record<string, string>;
+  /** 終わったときに届いた報酬（人ごと。コインと、ゴールなら宝箱の中身、#27）。 */
+  rewards: Record<string, GameReward>;
+  /**
+   * 問題の言語（部屋を作った人の言語）。自分の画面の言語と違えば、画面がそのことを知らせる。
+   */
+  language: string | null;
 }
 
 export const ROUNDS = 5;
@@ -102,14 +107,19 @@ export class TrolleyRun {
   private readonly now: () => number;
   private readonly random: () => number;
   private dirty = false;
-  /** ゴールしたとき（景品を配る）。 */
-  onGoal: ((riders: string[]) => void) | null = null;
+  /**
+   * 終わったとき（ゴール・マグマ・激突。みんな降りたときは呼ばない）。報酬を配る（#27）。
+   * correct は正解した問題の数、goal はゴールしたか（宝箱が開く）。
+   */
+  onFinish: ((riders: string[], correct: number, goal: boolean) => void) | null = null;
 
   constructor(options: {
     players: string[];
     questions: TrolleyQuestion[];
     now: () => number;
     random: () => number;
+    /** 問題の言語。 */
+    language?: string;
   }) {
     this.questions = options.questions.slice(0, ROUNDS);
     this.now = options.now;
@@ -135,7 +145,8 @@ export class TrolleyRun {
       decision: null,
       outcome: null,
       result: null,
-      prizes: {},
+      rewards: {},
+      language: options.language ?? null,
     };
   }
 
@@ -173,8 +184,9 @@ export class TrolleyRun {
     this.dirty = true;
   }
 
-  setPrize(userId: string, item: string): void {
-    this.state = { ...this.state, prizes: { ...this.state.prizes, [userId]: item } };
+  /** 報酬が届いた（サーバーが払い終えたら、その人のぶんを入れる）。 */
+  setReward(userId: string, reward: GameReward): void {
+    this.state = { ...this.state, rewards: { ...this.state.rewards, [userId]: reward } };
     this.dirty = true;
   }
 
@@ -238,12 +250,22 @@ export class TrolleyRun {
             phase: 'over',
             result: state.outcome === 'wrong' ? 'magma' : 'crash',
           };
+          // 途中で終わっても、正解したぶんの報酬は出す。
+          this.onFinish?.(
+            state.riders.map((rider) => rider.id),
+            state.round,
+            false,
+          );
           return;
         }
         const round = state.round + 1;
         if (round >= state.rounds) {
           this.state = { ...state, round, status: 'over', phase: 'goal', result: 'goal' };
-          this.onGoal?.(state.riders.map((rider) => rider.id));
+          this.onFinish?.(
+            state.riders.map((rider) => rider.id),
+            round,
+            true,
+          );
           return;
         }
         this.state = { ...state, round };

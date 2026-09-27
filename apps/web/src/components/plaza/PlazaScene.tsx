@@ -1,7 +1,8 @@
-import type { PlazaDecor, PortalId } from '@family-tree/plaza';
+import type { BuildingId, PlazaDecor, PortalId, SeatRef, WeatherVariant } from '@family-tree/plaza';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { useMemo, useRef, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
+import type { AquariumSection, DisplayedFish } from '@/lib/api';
 import type { PlazaConnection } from '@/lib/plaza/connection';
 import type { PlazaState } from '@/lib/plaza/state';
 import { Avatar } from './avatar/Avatar';
@@ -12,15 +13,22 @@ import { LabelProjector, type LabelRegistry } from './Labels';
 import type { PlazaPalette } from './palette';
 import type { QualitySettings } from './quality';
 import { MAX_PUSHERS, windUniforms } from './wind';
+import { AquariumTank } from './world/Aquarium';
+import { BulletinBoard } from './world/Board';
+import { CoinToss, FountainWatcher } from './world/CoinToss';
+import { Fireworks, type FireworksProps } from './world/Fireworks';
 import { Fountain } from './world/Fountain';
 import { GiftBoxes } from './world/GiftBoxes';
 import { Ground } from './world/Ground';
 import { Meadow } from './world/Meadow';
+import { Pet, PetWatcher } from './world/Pet';
 import { PlazaSquare } from './world/PlazaSquare';
-import { Portals, PortalWatcher } from './world/Portals';
+import { Buildings, BuildingWatcher, Portals, PortalWatcher } from './world/Portals';
 import { Butterflies, Clouds, Trees } from './world/Scenery';
 import { SeasonalDecor } from './world/Seasonal';
+import { SeatWatcher } from './world/Seats';
 import { SkyDome } from './world/SkyDome';
+import { WeatherLayer } from './world/Weather';
 
 /** ほかの人の位置を補間する（アバターより先に動かす）。 */
 function Interpolator({ state }: { state: PlazaState }) {
@@ -28,23 +36,47 @@ function Interpolator({ state }: { state: PlazaState }) {
   return null;
 }
 
-function Players({ state, crowned }: { state: PlazaState; crowned: ReadonlySet<string> }) {
+function Players({
+  state,
+  crowned,
+  onPlayer,
+  onPet,
+}: {
+  state: PlazaState;
+  crowned: ReadonlySet<string>;
+  onPlayer?: (id: string) => void;
+  onPet?: (owner: string) => void;
+}) {
   useSyncExternalStore(state.subscribe, state.getVersion);
   return (
     <>
       {state.list().map((player) => {
         const pose = state.poses.get(player.id);
         if (!pose) return null;
+        const other = player.id !== state.selfId;
         return (
-          <Avatar
-            key={player.id}
-            config={player.avatar}
-            pose={pose}
-            self={player.id === state.selfId}
-            signal={() => state.emotes.get(player.id)}
-            neighbors={() => state.poses.values()}
-            crowned={crowned.has(player.id)}
-          />
+          <group key={player.id}>
+            <Avatar
+              config={player.avatar}
+              pose={pose}
+              self={!other}
+              signal={() => state.emotes.get(player.id)}
+              neighbors={() => state.poses.values()}
+              crowned={crowned.has(player.id)}
+              onTap={onPlayer && other ? () => onPlayer(player.id) : undefined}
+            />
+            {/* おとものペット（#44）。位置は持ち主から、この画面で作る。 */}
+            {player.pet && (
+              <Pet
+                key={player.pet.item}
+                ownerId={player.id}
+                pet={player.pet}
+                owner={pose}
+                patAt={() => state.pats.get(player.id) ?? null}
+                onTap={onPet && other ? () => onPet(player.id) : undefined}
+              />
+            )}
+          </group>
         );
       })}
     </>
@@ -120,6 +152,19 @@ export function PlazaScene({
   crowned,
   onTap,
   onNearPortal,
+  onNearBuilding,
+  weather,
+  fireworks,
+  aquarium = [],
+  onAquariumFish,
+  onBench,
+  onNearSeat,
+  onPlayer,
+  boardPapers = 0,
+  coinTossAt = null,
+  onNearFountain,
+  onPet,
+  onNearPet,
 }: {
   state: PlazaState;
   connection: PlazaConnection;
@@ -135,6 +180,28 @@ export function PlazaScene({
   onTap?: () => void;
   /** 入口の前で立ち止まった／離れた。 */
   onNearPortal?: (id: PortalId | null) => void;
+  /** お店などの建物の前で立ち止まった／離れた。 */
+  onNearBuilding?: (id: BuildingId | null) => void;
+  /** お天気玉のお天気（#28）。 */
+  weather?: WeatherVariant | null;
+  /** 花火（大みそか・誕生日の夜・花火セット、#28・#40）。上がらないときは null。 */
+  fireworks?: FireworksProps | null;
+  /** みんなの水槽に飾った魚（#37）と、魚を押したとき。 */
+  aquarium?: AquariumSection[];
+  onAquariumFish?: (section: AquariumSection, fish: DisplayedFish) => void;
+  /** ベンチを押した（#39）と、近くに空いている席がある／なくなった。 */
+  onBench?: (bench: number) => void;
+  onNearSeat?: (seat: SeatRef | null) => void;
+  /** ほかの人のアバターを押した（その人のカードを出す、#41）。 */
+  onPlayer?: (id: string) => void;
+  /** 掲示板に貼ってある紙の数（募集中・開催中のトーナメント、#42）。 */
+  boardPapers?: number;
+  /** 噴水にコインを投げた時刻と、噴水の近くにいるか（#43）。 */
+  coinTossAt?: number | null;
+  onNearFountain?: (near: boolean) => void;
+  /** ほかの人のペットを押した・近くにいる（なでる、#44）。 */
+  onPet?: (owner: string) => void;
+  onNearPet?: (owner: string | null) => void;
 }) {
   return (
     <Canvas
@@ -155,7 +222,7 @@ export function PlazaScene({
       <SkyDome palette={palette} />
       <Ground palette={palette} segments={quality.quality === 'low' ? 70 : 150} />
       <Meadow palette={palette} flowerCount={quality.flowers} grassCount={quality.grass} />
-      <PlazaSquare palette={palette} />
+      <PlazaSquare palette={palette} onBench={onBench} />
       <Fountain palette={palette} />
       <Trees palette={palette} />
       {quality.quality !== 'low' && <Clouds night={palette.night} />}
@@ -169,14 +236,29 @@ export function PlazaScene({
           newYearBanner={banners.newYear}
         />
       )}
+      {weather && <WeatherLayer variant={weather} scale={quality.quality === 'low' ? 0.4 : 1} />}
+      {fireworks && <Fireworks {...fireworks} quality={quality.quality} night={palette.night} />}
       <Portals palette={palette} state={state} />
       {onNearPortal && <PortalWatcher state={state} onNear={onNearPortal} />}
+      <Buildings
+        palette={palette}
+        state={state}
+        models={{
+          aquarium: <AquariumTank sections={aquarium} onFish={onAquariumFish} />,
+          board: <BulletinBoard palette={palette} papers={boardPapers} />,
+        }}
+      />
+      {onNearBuilding && <BuildingWatcher state={state} onNear={onNearBuilding} />}
+      {onNearSeat && <SeatWatcher state={state} onNear={onNearSeat} />}
+      {onNearFountain && <FountainWatcher state={state} onNear={onNearFountain} />}
+      {onNearPet && <PetWatcher state={state} onNear={onNearPet} />}
+      <CoinToss state={state} tossedAt={coinTossAt} />
       <TargetMarker state={state} />
       <GiftBoxes state={state} />
       <DustProvider>
         <Interpolator state={state} />
         <LocalPlayer state={state} connection={connection} view={view} />
-        <Players state={state} crowned={crowned} />
+        <Players state={state} crowned={crowned} onPlayer={onPlayer} onPet={onPet} />
       </DustProvider>
       <CameraRig state={state} view={view} onTap={onTap} />
       <LabelProjector state={state} registry={labels} />

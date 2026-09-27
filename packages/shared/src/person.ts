@@ -16,9 +16,21 @@ export { type Id, uuidSchema } from './ids.js';
 /** 性別は任意・自由記述可（要件 7章）。既知の値は表示や続柄計算に使う。 */
 export const genderSchema = z.string().max(32);
 
+/**
+ * 言語ごとの地名（rnakaa/family-tree#16）。地名を検索したときに OpenStreetMap から受け取る。
+ * 表示するときは、画面の言語の名前 → なければ name の順に使う。
+ */
+export const placeNamesSchema = z.object({
+  ja: z.string().max(160).optional(),
+  en: z.string().max(160).optional(),
+  ru: z.string().max(160).optional(),
+});
+export type PlaceNames = z.infer<typeof placeNamesSchema>;
+
 export const placeSchema = z.object({
   id: uuidSchema,
   name: z.string().min(1).max(160),
+  names: placeNamesSchema.nullish(),
   address: z.string().max(240).nullish(),
   lat: z.number().min(-90).max(90).nullish(),
   lng: z.number().min(-180).max(180).nullish(),

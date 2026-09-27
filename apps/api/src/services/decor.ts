@@ -1,7 +1,15 @@
-import { type BirthdayCandidate, decorFor, jstParts, type PlazaDecor } from '@family-tree/plaza';
+import {
+  type BirthdayCandidate,
+  decorFor,
+  jstParts,
+  type PlazaDecor,
+  type SceneryVariant,
+  sceneryLook,
+} from '@family-tree/plaza';
 import { displayName, type Locale } from '@family-tree/shared';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { type Database, schema } from '../db/index.js';
+import { activeEffect } from './effects.js';
 
 /**
  * ひろばの今日の飾り（rnakaa/family-tree#10）。季節と、生きている家族の誕生日。
@@ -57,5 +65,12 @@ export async function plazaDecor(db: Database, now: Date, locale: Locale): Promi
     isLiving: row.isLiving,
     deathDate: row.deathDate,
   }));
-  return decorFor(now, candidates);
+  const decor = decorFor(now, candidates);
+  // ひろば全体にかかっている効き目（#28）。景色チケットなら、季節と夕方を差しかえる。
+  const effect = await activeEffect(db, now);
+  if (effect?.kind === 'scenery' && effect.variant in sceneryLook) {
+    const look = sceneryLook[effect.variant as SceneryVariant];
+    return { ...decor, season: look.season, evening: look.evening, effect };
+  }
+  return { ...decor, effect };
 }

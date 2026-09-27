@@ -1,0 +1,1 @@
+DROP TABLE "plaza_wardrobe" CASCADE;

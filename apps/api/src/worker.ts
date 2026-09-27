@@ -1,12 +1,14 @@
+import type { Locale } from '@family-tree/shared';
 import { eq } from 'drizzle-orm';
 import { closeDb, getDb, schema } from './db/index.js';
-import { env } from './env.js';
 import { logger } from './logger.js';
 import { notifyAnniversaries } from './services/anniversaries.js';
 import { runBackup } from './services/backup.js';
 import { mailTemplates, sendMail } from './services/mail.js';
 import { processPhoto } from './services/photo-processing.js';
 import { getBoss, queues, stopQueue } from './services/queue.js';
+import { siteFamilyName } from './services/site.js';
+import { advanceTournaments } from './services/tournaments.js';
 
 /**
  * メール送信・画像処理・GEDCOM取込・誕生日通知・バックアップを担当する。
@@ -40,9 +42,13 @@ async function main(): Promise<void> {
     }
   });
 
-  // 毎日深夜3時にバックアップ、朝8時に記念日のお知らせ。
+  await boss.work(queues['tournament.tick'], async () => {
+    await advanceTournaments(getDb());
+  });
+  // 毎日深夜3時にバックアップ、朝8時に記念日のお知らせ。トーナメントは1分ごとに進める（#42）。
   await boss.schedule(queues['backup.run'], '0 3 * * *', {}, { tz: 'Asia/Tokyo' });
   await boss.schedule(queues['anniversary.notify'], '0 8 * * *', {}, { tz: 'Asia/Tokyo' });
+  await boss.schedule(queues['tournament.tick'], '* * * * *', {}, { tz: 'Asia/Tokyo' });
 
   logger.info('Workerを起動しました');
 }
@@ -54,10 +60,8 @@ async function notifyOwners(error: unknown): Promise<void> {
     .where(eq(schema.user.role, 'owner'));
   const reason = error instanceof Error ? error.message : String(error);
   for (const owner of owners) {
-    const template = mailTemplates(owner.locale as 'ja' | 'en').backupFailed(
-      env().FAMILY_NAME,
-      reason,
-    );
+    const locale = owner.locale as Locale;
+    const template = mailTemplates(locale).backupFailed(await siteFamilyName(locale), reason);
     await sendMail({ to: owner.email, ...template }).catch(() => {});
   }
 }

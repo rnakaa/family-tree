@@ -13,6 +13,7 @@ export const queues = {
   'gedcom.import': 'gedcom.import',
   'anniversary.notify': 'anniversary.notify',
   'backup.run': 'backup.run',
+  'tournament.tick': 'tournament.tick',
 } as const;
 
 export type QueueName = keyof typeof queues;
@@ -23,6 +24,8 @@ export interface QueuePayloads {
   'gedcom.import': { uploadId: string; userId: string };
   'anniversary.notify': Record<string, never>;
   'backup.run': Record<string, never>;
+  /** トーナメントを時間で進める（#42）。 */
+  'tournament.tick': Record<string, never>;
 }
 
 let boss: PgBoss | null = null;

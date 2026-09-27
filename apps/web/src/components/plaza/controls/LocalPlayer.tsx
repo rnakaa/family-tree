@@ -4,13 +4,18 @@ import {
   RUN_SPEED,
   resolvePosition,
   round2,
+  type SeatRef,
+  SITTING,
+  seatSpot,
+  standSpot,
   TICK_MS,
+  type Vec2,
   WALK_SPEED,
 } from '@family-tree/plaza';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import type { PlazaConnection } from '@/lib/plaza/connection';
-import type { PlazaState } from '@/lib/plaza/state';
+import type { PlazaState, Pose } from '@/lib/plaza/state';
 import { damp } from '../avatar/motion';
 import type { CameraView } from './CameraRig';
 
@@ -59,6 +64,42 @@ function useKeyboard(state: PlazaState) {
       window.removeEventListener('blur', blur);
     };
   }, [state]);
+}
+
+/** 席に座ったまま、席の上へ収まる（#39）。 */
+function settle(pose: Pose, ref: SeatRef, dt: number): void {
+  const spot = seatSpot(ref);
+  if (!spot) return;
+  pose.x = damp(pose.x, spot.x, 10, dt);
+  pose.z = damp(pose.z, spot.z, 10, dt);
+  pose.y = groundHeight(pose.x, pose.z);
+  pose.r = spot.rotation;
+  pose.speed = 0;
+  pose.mode = SITTING;
+}
+
+/**
+ * 立ち上がって、席の前へ一歩出る。ベンチの形の中を通るので、ぶつかる判定はしない。
+ * 着いたら true。
+ */
+function stepOut(pose: Pose, target: Vec2, dt: number): boolean {
+  const dx = target.x - pose.x;
+  const dz = target.z - pose.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance < 0.01) {
+    pose.x = target.x;
+    pose.z = target.z;
+    pose.speed = 0;
+    pose.mode = 0;
+    return true;
+  }
+  const step = Math.min(distance, WALK_SPEED * 0.8 * dt);
+  pose.x += (dx / distance) * step;
+  pose.z += (dz / distance) * step;
+  pose.y = groundHeight(pose.x, pose.z);
+  pose.speed = dt > 0 ? step / dt : 0;
+  pose.mode = 1;
+  return false;
 }
 
 /**
@@ -111,6 +152,19 @@ export function LocalPlayer({
     let magnitude = Math.min(1, Math.hypot(dx, dz));
     let running = state.input.run || Math.hypot(state.input.stick.x, state.input.stick.z) > 0.92;
 
+    // ベンチに座っているあいだは席にいる。歩こうとしたら、まず立ち上がる（#39）。
+    if (state.seat && (magnitude > 0.05 || state.input.target || state.input.stand)) {
+      if (state.leaveSeat()) connection.send({ t: 'stand' });
+    }
+    state.input.stand = false;
+    if (state.seat || state.rising) {
+      velocity.current.x = 0;
+      velocity.current.z = 0;
+      if (state.seat) settle(pose, state.seat, dt);
+      else if (state.rising && stepOut(pose, state.rising, dt)) state.rising = null;
+      return;
+    }
+
     let target = state.input.target;
     if (magnitude > 0.05) {
       state.stopWalking();
@@ -141,8 +195,29 @@ export function LocalPlayer({
       dx = target.x - pose.x;
       dz = target.z - pose.z;
       if (remaining < 0.18) {
+        const goal = state.seatGoal;
+        const front = goal && standSpot(goal);
+        // 席の前に着いたときだけ座る（途中で止まったなら座らない）。
+        const seat = front && Math.hypot(front.x - pose.x, front.z - pose.z) < 0.6 ? goal : null;
         state.stopWalking();
         magnitude = 0;
+        // 席の前に着いたら座る。そのあいだに誰かが座っていたら、あきらめる（#39）。
+        if (seat && state.seatTaken(seat)) {
+          state.seatDenied();
+        } else if (seat) {
+          // 近くにいるかをサーバーが確かめるので、いまの位置を先に知らせる。
+          connection.send({
+            t: 'move',
+            x: round2(pose.x),
+            z: round2(pose.z),
+            r: round2(pose.r),
+            m: 0,
+          });
+          connection.send({ t: 'sit', bench: seat.bench, seat: seat.seat });
+          sent.current = { x: pose.x, z: pose.z, r: pose.r, m: 0, at: performance.now() };
+          state.takeSeat(seat);
+          return;
+        }
       } else {
         // 着く手前でゆっくりになる。
         magnitude = Math.min(1, remaining / 0.9 + 0.15);
@@ -170,7 +245,8 @@ export function LocalPlayer({
     if (Math.hypot(velocity.current.x, velocity.current.z) > 0.3) {
       pose.r = Math.atan2(velocity.current.x, velocity.current.z);
     }
-    pose.mode = actual < 0.25 ? 0 : actual > WALK_SPEED + 0.5 ? 2 : 1;
+    const mode = actual < 0.25 ? 0 : actual > WALK_SPEED + 0.5 ? 2 : 1;
+    pose.mode = mode;
 
     // 何かに引っかかって進めないときは、タップした行き先をあきらめる。
     if (state.input.target && actual < 0.35 && speed > 0.5) {
@@ -187,16 +263,16 @@ export function LocalPlayer({
       Number.isNaN(last.x) ||
       Math.hypot(pose.x - last.x, pose.z - last.z) > 0.01 ||
       Math.abs(pose.r - last.r) > 0.03 ||
-      pose.mode !== last.m;
+      mode !== last.m;
     if (!changed) return;
     connection.send({
       t: 'move',
       x: round2(pose.x),
       z: round2(pose.z),
       r: round2(pose.r),
-      m: pose.mode,
+      m: mode,
     });
-    sent.current = { x: pose.x, z: pose.z, r: pose.r, m: pose.mode, at: now };
+    sent.current = { x: pose.x, z: pose.z, r: pose.r, m: mode, at: now };
   });
 
   return null;

@@ -1,3 +1,4 @@
+import { DEFAULT_FAMILY_NAME } from '@family-tree/shared';
 import { z } from 'zod';
 
 /**
@@ -49,7 +50,7 @@ const schema = z.object({
     .default(3 * 60 * 60),
 
   /** 一族の表示名とアクセント色（管理画面から変更できる既定値）。 */
-  FAMILY_NAME: z.string().default('わたしたちの家系図'),
+  FAMILY_NAME: z.string().default(DEFAULT_FAMILY_NAME),
   ACCENT_COLOR: z.string().default('#3F5B4A'),
 
   /**
@@ -69,6 +70,11 @@ const schema = z.object({
    * separate: 専用の realtime サービスが受ける（APIの台数を増やす本番）。
    */
   REALTIME_MODE: z.enum(['embedded', 'separate']).default('embedded'),
+
+  /**
+   * 遊び（釣りなど）の乱数を、1局ごとに同じ並びにする（E2E 用、#33）。本番では使わない。
+   */
+  PLAZA_GAME_SEED: z.coerce.number().int().optional(),
 
   /** OpenTelemetry は既定で無効（要件 4章）。 */
   OTEL_ENABLED: z.stringbool().default(false),

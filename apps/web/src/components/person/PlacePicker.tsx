@@ -59,14 +59,7 @@ export function PlacePicker({
     retry: false,
   });
 
-  const create = useMutation({
-    mutationFn: (input: {
-      name: string;
-      address?: string | null;
-      lat?: number | null;
-      lng?: number | null;
-    }) => api.createPlace(input),
-  });
+  const create = useMutation({ mutationFn: api.createPlace });
 
   const choose = async (place: PlaceOption) => {
     onChange(place);
@@ -76,12 +69,14 @@ export function PlacePicker({
 
   const chooseFound = async (result: {
     name: string;
+    names?: Partial<Record<'ja' | 'en' | 'ru', string>>;
     address: string;
     lat: number;
     lng: number;
   }) => {
     const created = await create.mutateAsync({
       name: result.name,
+      names: result.names,
       address: result.address,
       lat: result.lat,
       lng: result.lng,

@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { questionBank } from '../../../api/src/realtime/trolley-questions';
-import { secondAccount, secondStateFile } from './helpers';
+import { PLAZA_OPEN_MS, secondAccount, secondStateFile } from './helpers';
 
 /**
  * トロッコ（rnakaa/family-tree#9）。答えは画面に出ないので、
@@ -15,7 +15,7 @@ const answers = new Map(
 
 async function enterPlaza(page: Page): Promise<void> {
   await page.goto('/plaza');
-  await expect(page.locator('[data-plaza-status="open"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('[data-plaza-status="open"]')).toBeVisible({ timeout: PLAZA_OPEN_MS });
   await expect(page.locator('.plaza-tag--self')).toBeVisible();
 }
 
@@ -49,16 +49,15 @@ async function correctSide(page: Page, round: number): Promise<'left' | 'right'>
   const text = await page.getByTestId('question-text').innerText();
   const correct = answers.get(text);
   expect(correct, text).toBeTruthy();
-  const left = await page.getByTestId('side-left').innerText();
-  return left.includes(correct!) ? 'left' : 'right';
+  // ボタンには人数と答えが並ぶので、答え（最後の行）を丸ごと比べる。
+  // 「0度」と「100度」のように、一方がもう一方を含むことがあるので、部分一致にはしない。
+  const left = (await page.getByTestId('side-left').innerText()).trim().split('\n').at(-1)!.trim();
+  return left === correct ? 'left' : 'right';
 }
 
 const other = (side: 'left' | 'right') => (side === 'left' ? 'right' : 'left');
 
-test('みんなで正しい側へ寄れば5問進んでゴールし、景品のレアな服が持ち物に入る', async ({
-  page,
-  browser,
-}) => {
+test('みんなで正しい側へ寄れば5問進んでゴールし、報酬と宝箱が届く', async ({ page, browser }) => {
   test.setTimeout(240_000);
   const context = await browser.newContext({ storageState: secondStateFile });
   const guest = await context.newPage();
@@ -77,17 +76,20 @@ test('みんなで正しい側へ寄れば5問進んでゴールし、景品の�
     await expect(page.getByTestId('trolley')).toHaveAttribute('data-result', 'goal', {
       timeout: 10_000,
     });
+    // 2人とも報酬（正解の数ぶんのコインと、宝箱）が届く（#27）。1日の上限に届いていたら、そう出る。
     const prizes = page.getByTestId('prize');
     await expect(prizes).toHaveCount(2, { timeout: 15_000 });
-    await expect(prizes.first()).toContainText('レア');
-    const prizeName = await page
-      .locator('[data-testid="prize"][data-self="true"]')
-      .getByTestId('prize-item')
-      .innerText();
+    const mine = page.locator('[data-testid="prize"][data-self="true"]');
+    await expect(mine.getByTestId('reward')).toBeVisible({ timeout: 15_000 });
+    const chest = mine.getByTestId('reward-chest');
+    await expect(chest.or(mine.getByTestId('reward-capped'))).toBeVisible();
 
-    // 景品は持ち物（きせかえ）に入っている。
-    await page.goto('/plaza/avatar?tab=closet');
-    await expect(page.getByRole('button', { name: new RegExp(prizeName) }).first()).toBeVisible();
+    // 宝箱から服が出ていたら、持ち物（きせかえ）に入っている。
+    const item = (await chest.count()) > 0 ? await chest.getAttribute('data-item') : null;
+    if (item) {
+      await page.goto('/plaza/avatar?tab=closet');
+      await expect(page.getByTestId(`wear-${item}`)).toBeVisible();
+    }
   } finally {
     await context.close();
   }
@@ -113,9 +115,15 @@ test('間違えた道はマグマへ落ち、半々に分かれると岩に激�
     });
     await expect(page.getByTestId('game-result')).toContainText('マグマに落ちてしまった');
 
-    // もう一回。こんどは左右に分かれる。
+    // もう一回。前の回の立ち位置は持ち越さず、はじめの並び（左右に1人ずつ）から始まる。
+    // どちらの画面でも同じ数に見えること（見た目とサーバーの数え方がずれていないこと）。
     await page.getByTestId('rematch').click();
     const next = await correctSide(page, 0);
+    for (const view of [page, guest]) {
+      await expect(view.getByTestId('side-left')).toContainText('1人');
+      await expect(view.getByTestId('side-right')).toContainText('1人');
+    }
+    // こんどは左右に分かれる。
     await page.getByTestId(`side-${next}`).click();
     await guest.getByTestId(`side-${other(next)}`).click();
     await expect(page.getByTestId('trolley')).toHaveAttribute('data-outcome', 'tie', {

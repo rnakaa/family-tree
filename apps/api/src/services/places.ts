@@ -1,5 +1,24 @@
+import type { Locale, PlaceNames } from '@family-tree/shared';
 import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import { type Database, schema } from '../db/index.js';
+
+/**
+ * 画面に出す地名（rnakaa/family-tree#16）。画面の言語の名前があればそれ、なければ登録したときの名前。
+ */
+export function placeName(
+  place: { name: string; names?: PlaceNames | null },
+  locale: Locale,
+): string {
+  return place.names?.[locale]?.trim() || place.name;
+}
+
+/** 場所の行の name を、画面の言語の名前にする。 */
+export function localizePlace<T extends { name: string; names?: PlaceNames | null }>(
+  place: T,
+  locale: Locale,
+): T {
+  return { ...place, name: placeName(place, locale) };
+}
 
 /**
  * 地図に出す場所（要件 6章「地図表示」）。
@@ -26,7 +45,7 @@ export interface MappedPlace {
   markers: PlaceMarker[];
 }
 
-export async function buildPlaceMap(db: Database): Promise<MappedPlace[]> {
+export async function buildPlaceMap(db: Database, locale: Locale): Promise<MappedPlace[]> {
   // 緯度経度が入っている場所だけが地図に出せる。
   const places = await db
     .select()
@@ -68,7 +87,7 @@ export async function buildPlaceMap(db: Database): Promise<MappedPlace[]> {
     .filter((place) => byPlace.has(place.id))
     .map((place) => ({
       id: place.id,
-      name: place.name,
+      name: placeName(place, locale),
       address: place.address,
       lat: place.lat!,
       lng: place.lng!,

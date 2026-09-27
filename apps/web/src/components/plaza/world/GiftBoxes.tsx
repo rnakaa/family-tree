@@ -1,4 +1,4 @@
-import { groundHeight, wearItem } from '@family-tree/plaza';
+import { catalogItem, giftWrapColors, groundHeight } from '@family-tree/plaza';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
@@ -80,14 +80,23 @@ function GiftBoxMesh({ box }: { box: GiftBox }) {
   const lid = useRef<THREE.Group>(null);
   const orb = useRef<THREE.Group>(null);
   const ring = useRef<THREE.Mesh>(null);
-  const item = box.opened ? wearItem(box.opened.item) : undefined;
+  const opened = box.opened ? catalogItem(box.opened.item) : undefined;
+  // 中身の色（服はその色、エサはエサの色）。
+  const item =
+    opened?.kind === 'wear'
+      ? { color: opened.wear.color, accent: opened.wear.accent }
+      : opened?.kind === 'bait'
+        ? { color: opened.bait.color, accent: undefined }
+        : undefined;
+  const wrap = box.gift.wrap ? giftWrapColors[box.gift.wrap] : null;
   const materials = useMemo(
     () => ({
-      paper: toon(paperOf(box.gift.id)),
-      ribbon: toon('#fff6e0'),
+      // 包み紙を選んで贈られた箱は、その色（#26）。無料のプレゼントは、いつもの色。
+      paper: toon(wrap?.box ?? paperOf(box.gift.id)),
+      ribbon: toon(wrap?.ribbon ?? '#fff6e0'),
       glow: new THREE.MeshBasicMaterial({ color: '#fff3b0', transparent: true, depthWrite: false }),
     }),
-    [box.gift.id],
+    [box.gift.id, wrap],
   );
   const orbMaterials = useMemo(
     () => ({
@@ -97,7 +106,7 @@ function GiftBoxMesh({ box }: { box: GiftBox }) {
       }),
       accent: new THREE.MeshBasicMaterial({ color: item?.accent ?? '#ffffff' }),
     }),
-    [item],
+    [item?.color, item?.accent],
   );
   useEffect(
     () => () => {

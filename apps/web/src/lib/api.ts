@@ -1,4 +1,20 @@
-import type { AvatarConfig, GiftDrop, PlazaDecor } from '@family-tree/plaza';
+import type {
+  AchievementBadge,
+  AchievementTier,
+  AvatarConfig,
+  EconomyConfig,
+  FortuneResult,
+  GiftDrop,
+  ItemKind,
+  ItemRarity,
+  Notice,
+  PlazaDecor,
+  Season,
+  TournamentInput,
+  TournamentView,
+  VersusRecord,
+  WorldEffect,
+} from '@family-tree/plaza';
 import type {
   Answer,
   AuditEntry,
@@ -10,6 +26,7 @@ import type {
   UpdateMeInput,
   UpdatePersonInput,
 } from '@family-tree/shared';
+import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 
 const base = '/api/v1';
@@ -59,7 +76,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       },
     });
   } catch {
-    throw new ApiError(0, 'offline', '通信できませんでした');
+    throw new ApiError(0, 'offline', m.error_offline());
   }
   if (response.status === 204 || response.status === 304) return undefined as T;
   const text = await response.text();
@@ -74,7 +91,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiError(
       response.status,
       error?.code ?? 'error',
-      error?.message ?? 'うまくいきませんでした',
+      error?.message ?? m.error_generic(),
       error?.issues,
     );
   }
@@ -244,6 +261,14 @@ export type TimelineKind =
   | 'certification'
   | 'other';
 
+/** 案内ツアーの進み具合（rnakaa/family-tree#18）。 */
+export interface TourProgress {
+  version: number;
+  step: string | null;
+  completedAt: string | null;
+  dismissedAt: string | null;
+}
+
 export interface TimelineEvent {
   id: string;
   kind: TimelineKind;
@@ -292,6 +317,19 @@ type DateInput = {
 
 export const api = {
   me: () => request<SessionUser>('/me'),
+  onboarding: () => request<{ tours: Record<string, TourProgress> }>('/me/onboarding'),
+  updateOnboarding: (
+    tourId: string,
+    input: {
+      version: number;
+      step?: string | null;
+      status: 'active' | 'completed' | 'dismissed' | 'reset';
+    },
+  ) =>
+    request<TourProgress & { tourId: string }>(`/me/onboarding/${tourId}`, {
+      method: 'PUT',
+      body: json(input),
+    }),
   updateMe: (input: UpdateMeInput) =>
     request<SessionUser>('/me', { method: 'PATCH', body: json(input) }),
   sessions: () =>
@@ -471,6 +509,8 @@ export const api = {
     >(`/places?q=${encodeURIComponent(q)}`),
   createPlace: (input: {
     name: string;
+    /** 言語ごとの名前（地名の検索で分かったもの）。ほかの言語の画面で使う。 */
+    names?: Partial<Record<'ja' | 'en' | 'ru', string>>;
     address?: string | null;
     lat?: number | null;
     lng?: number | null;
@@ -478,7 +518,13 @@ export const api = {
   geocode: (q: string) =>
     request<{
       enabled: boolean;
-      results: { name: string; address: string; lat: number; lng: number }[];
+      results: {
+        name: string;
+        names?: Partial<Record<'ja' | 'en' | 'ru', string>>;
+        address: string;
+        lat: number;
+        lng: number;
+      }[];
     }>(`/places/search?q=${encodeURIComponent(q)}`),
 
   // 質問と回答
@@ -508,6 +554,26 @@ export const api = {
     request<{ url: string; expiresInMinutes: number }>(`/admin/users/${id}/reset-link`, {
       method: 'POST',
     }),
+  /** ひろばの経済の様子といまの設定（オーナー・管理者、#30）。 */
+  plazaEconomyReport: () => request<EconomyOverview>('/admin/plaza/economy'),
+  /** 報酬・1日の上限・値段の倍率を変える（オーナー、#30）。 */
+  savePlazaConfig: (config: EconomyConfig) =>
+    request<{ config: EconomyConfig }>('/admin/plaza/config', {
+      method: 'PUT',
+      body: json(config),
+    }),
+  /** 1人のコインを足す・引く（オーナー）。 */
+  adjustCoins: (userId: string, input: { delta: number; note: string }) =>
+    request<{ balance: number; delta: number }>(`/admin/users/${userId}/coins`, {
+      method: 'POST',
+      body: json(input),
+    }),
+  /** 1人の品物を足す・引く（オーナー、#30）。 */
+  adjustItems: (userId: string, input: { itemId: string; delta: number; note: string }) =>
+    request<{ quantity: number }>(`/admin/users/${userId}/items`, {
+      method: 'POST',
+      body: json(input),
+    }),
 
   status: () =>
     request<{
@@ -525,7 +591,7 @@ export const api = {
   plazaWardrobe: () => request<PlazaWardrobe>('/plaza/wardrobe'),
   /** 広場の季節と誕生日の飾り。date は開発用の日付の切り替え（'YYYY-MM-DD' か 'YYYY-MM-DDTHH'）。 */
   plazaDecor: (date?: string) =>
-    request<{ decor: PlazaDecor }>(
+    request<{ decor: PlazaDecor; now: string }>(
       date ? `/plaza/decor?date=${encodeURIComponent(date)}` : '/plaza/decor',
     ),
   giftRecipients: () =>
@@ -534,7 +600,294 @@ export const api = {
     request<{ gift: GiftDrop }>('/plaza/gifts', { method: 'POST', body: json(input) }),
   openGift: (id: string) =>
     request<{ item: string }>(`/plaza/gifts/${id}/open`, { method: 'POST' }),
+  /** お店の品を買って家族に贈る（#26）。date は開発用の日付の切り替え（本番では使われない）。 */
+  buyGift: (
+    input: {
+      to: string;
+      itemId: string;
+      message?: string;
+      wrap?: string | null;
+      idempotencyKey: string;
+    },
+    date?: string,
+  ) =>
+    request<{ gift: GiftDrop; spent: number; duplicate: boolean }>(
+      date ? `/plaza/gifts/buy?date=${encodeURIComponent(date)}` : '/plaza/gifts/buy',
+      { method: 'POST', body: json(input) },
+    ),
+  plazaWallet: () => request<WalletSummary>('/plaza/wallet'),
+  /** 持ち物（数・期限つき）と、身につけている物（#24）。 */
+  plazaInventory: () =>
+    request<{
+      items: { itemId: string; quantity: number; expiresAt: string | null }[];
+      loadout: Record<string, string>;
+    }>('/plaza/inventory'),
+  /** 持ち物の場所に品を置く（釣り道具・エサ、#35）。null で外す。 */
+  setLoadout: (slot: string, itemId: string | null) =>
+    request<{ loadout: Record<string, string> }>(`/plaza/loadout/${slot}`, {
+      method: 'PUT',
+      body: json({ itemId }),
+    }),
+  /** 受信箱（#31）：残しておく知らせの新しい順と、読んでいない数。 */
+  plazaNotices: () => request<{ notices: Notice[]; unread: number }>('/plaza/notices'),
+  /** 知らせを読んだことにする（#31）。 */
+  readNotices: (input: { ids?: string[]; all?: boolean }) =>
+    request<{ unread: number }>('/plaza/notices/read', { method: 'POST', body: json(input) }),
+  /** いまの報酬・1日の上限・値段の倍率（値段の表示に使う、#30）。 */
+  plazaEconomy: () => request<{ config: EconomyConfig }>('/plaza/economy'),
+  /** ひろばの実績（#29）。 */
+  plazaAchievements: () => request<AchievementStatus>('/plaza/achievements'),
+  fishingDex: () => request<FishingDex>('/plaza/fishing/dex'),
+  /** みんなの水槽（#37）：魚を飾っている人の区画。 */
+  plazaAquarium: () => request<{ sections: AquariumSection[] }>('/plaza/aquarium'),
+  /** 持っているペットと名前、連れて歩いているペット（#44）。 */
+  plazaPets: () =>
+    request<{
+      pets: { itemId: string; species: string; name: string | null }[];
+      walking: string | null;
+    }>('/plaza/pets'),
+  /** ペットに名前を付ける（空なら消す、#44）。 */
+  namePet: (itemId: string, name: string) =>
+    request<{ itemId: string; name: string | null }>(`/plaza/pets/${itemId}/name`, {
+      method: 'PUT',
+      body: json({ name }),
+    }),
+  /** 今日のおみくじ（まだなら null）と、1回の値段（#43）。 */
+  omikuji: () => request<{ today: FortuneResult | null; price: number }>('/plaza/omikuji'),
+  /** 噴水にコインを投げる。今日の1回目なら、おみくじを引く（#43）。 */
+  throwCoin: () =>
+    request<{ fortune: FortuneResult; repeat: boolean; price: number; balance: number }>(
+      '/plaza/omikuji',
+      { method: 'POST' },
+    ),
+  /** 掲示板のトーナメント（#42）。 */
+  tournaments: () => request<{ tournaments: TournamentView[] }>('/plaza/tournaments'),
+  /** 「トーナメントをやろう」と貼り出す（#42）。 */
+  createTournament: (input: TournamentInput) =>
+    request<TournamentView>('/plaza/tournaments', { method: 'POST', body: json(input) }),
+  /** 「参加したい」（票）。来られる日時の候補を選ぶ（#42）。 */
+  joinTournament: (id: string, available: number[]) =>
+    request<{ tournament: TournamentView; decided: boolean }>(`/plaza/tournaments/${id}/entry`, {
+      method: 'POST',
+      body: json({ available }),
+    }),
+  leaveTournament: (id: string) =>
+    request<TournamentView>(`/plaza/tournaments/${id}/entry`, { method: 'DELETE' }),
+  cancelTournament: (id: string) =>
+    request<TournamentView>(`/plaza/tournaments/${id}/cancel`, { method: 'POST' }),
+  /** 日時を変える（オーナー、#42）。 */
+  rescheduleTournament: (id: string, startsAt: string) =>
+    request<TournamentView>(`/plaza/tournaments/${id}`, {
+      method: 'PATCH',
+      body: json({ startsAt }),
+    }),
+  /** 自分とその人の、これまでの成績（#41）。 */
+  versus: (userId: string) =>
+    request<VersusRecord>(`/plaza/matches/versus/${encodeURIComponent(userId)}`),
+  /** 自分の区画（#37）：飾れる数・飾っている魚・飾れる候補。 */
+  myTank: () => request<MyTank>('/plaza/aquarium/mine'),
+  /** 自分の区画に魚を飾る（null で外す、#37）。 */
+  displayFish: (slot: number, catchId: string | null) =>
+    request<MyTank>(`/plaza/aquarium/slots/${slot}`, { method: 'PUT', body: json({ catchId }) }),
+  /** 名札の飾り（飾る実績3つまでと、称号）を変える（#29）。 */
+  savePlazaProfile: (input: { badges: string[]; title: string | null }) =>
+    request<PlazaProfile>('/plaza/profile', { method: 'PUT', body: json(input) }),
+  /** ひろば全体の効き目：いまかかっているものと順番待ち（#28）。 */
+  plazaEffects: (date?: string) =>
+    request<{ active: WorldEffect | null; queue: WorldEffect[] }>(
+      date ? `/plaza/effects?date=${encodeURIComponent(date)}` : '/plaza/effects',
+    ),
+  /** 特別な品を使う（景色・お天気は順番に、花火はその場で、#28）。 */
+  applySpecial: (input: { itemId: string; variant?: string }, date?: string) =>
+    request<{ kind: 'fireworks' } | { kind: 'effect'; effect: WorldEffect; queued: boolean }>(
+      date ? `/plaza/effects?date=${encodeURIComponent(date)}` : '/plaza/effects',
+      { method: 'POST', body: json(input) },
+    ),
+  /** オーナーが効き目を取り消す（#28）。 */
+  cancelEffect: (id: string, date?: string) =>
+    request<{ ok: true }>(
+      date ? `/plaza/effects/${id}?date=${encodeURIComponent(date)}` : `/plaza/effects/${id}`,
+      { method: 'DELETE' },
+    ),
+  /** お店の品ぞろえ。date は開発用の日付の切り替え（本番では使われない）。 */
+  plazaStore: (date?: string) =>
+    request<StoreListing>(date ? `/plaza/store?date=${encodeURIComponent(date)}` : '/plaza/store'),
+  purchase: (input: { itemId: string; quantity?: number; idempotencyKey: string }, date?: string) =>
+    request<PurchaseResult>(
+      date ? `/plaza/store/purchase?date=${encodeURIComponent(date)}` : '/plaza/store/purchase',
+      { method: 'POST', body: json(input) },
+    ),
+  /** 毎日のスタンプカード。date は開発用の日付の切り替え（本番では使われない）。 */
+  plazaDaily: (date?: string) =>
+    request<DailyStatus>(date ? `/plaza/daily?date=${encodeURIComponent(date)}` : '/plaza/daily'),
+  claimDaily: (date?: string) =>
+    request<DailyClaim>(
+      date ? `/plaza/daily/claim?date=${encodeURIComponent(date)}` : '/plaza/daily/claim',
+      { method: 'POST' },
+    ),
+  plazaWalletHistory: (cursor?: string) =>
+    request<{ entries: CoinEntry[]; next: string | null }>(
+      cursor
+        ? `/plaza/wallet/history?cursor=${encodeURIComponent(cursor)}`
+        : '/plaza/wallet/history',
+    ),
 };
+
+/** コインの財布（rnakaa/family-tree#22）。 */
+/** ひろばの経済の様子（#30）。 */
+export interface EconomyReport {
+  circulation: {
+    total: number;
+    wallets: number;
+    median: number;
+    top: { id: string; name: string; balance: number }[];
+  };
+  days: { day: string; in: Record<string, number>; out: Record<string, number> }[];
+  rarity: { rarity: ItemRarity; items: number; owners: number }[];
+  accounts: number;
+  recent: {
+    id: string;
+    user: { id: string; name: string };
+    delta: number;
+    reason: string;
+    ref: string | null;
+    createdAt: string;
+  }[];
+}
+
+export interface EconomyOverview {
+  report: EconomyReport;
+  config: EconomyConfig;
+  defaults: EconomyConfig;
+  limits: {
+    reward: readonly [number, number];
+    dailyGame: readonly [number, number];
+    perDay: readonly [number, number];
+    priceScale: readonly [number, number];
+  };
+}
+
+/** 水槽に飾った魚（#37）。 */
+export interface DisplayedFish {
+  slot: number;
+  catchId: string;
+  species: string;
+  length: number;
+  weight: number;
+  caughtAt: string;
+}
+
+/** みんなの水槽の、1人ぶんの区画。 */
+export interface AquariumSection {
+  userId: string;
+  name: string;
+  capacity: number;
+  fish: DisplayedFish[];
+}
+
+export interface MyTank {
+  capacity: number;
+  displayed: DisplayedFish[];
+  candidates: Omit<DisplayedFish, 'slot'>[];
+}
+
+/** 釣りの図鑑（#34）：自分が釣った種類と、家族の記録。 */
+export interface FishingDex {
+  mine: {
+    species: string;
+    count: number;
+    biggest: { length: number; weight: number; at: string };
+    firstAt: string;
+  }[];
+  records: {
+    species: string;
+    length: number;
+    weight: number;
+    at: string;
+    userId: string;
+    name: string;
+  }[];
+}
+
+/** ひろばの実績（#29）：数える物の値・とった段階・名札の飾り・家族の人数。 */
+export interface AchievementStatus {
+  everyone: number;
+  stats: Record<string, number>;
+  unlocked: { id: string; tier: AchievementTier; unlockedAt: string }[];
+  profile: PlazaProfile;
+}
+
+export interface PlazaProfile {
+  badges: AchievementBadge[];
+  /** 称号（`実績のid:段階`）。 */
+  title: string | null;
+}
+
+export interface WalletSummary {
+  balance: number;
+  /** 今日ゲームでもらった量と、1日の上限。 */
+  today: { earned: number; cap: number };
+  /** 次に1日の区切りが変わる時刻。 */
+  resetAt: string;
+}
+
+/** お店に並ぶ品（rnakaa/family-tree#25）。 */
+export interface StoreEntry {
+  itemId: string;
+  kind: ItemKind;
+  price: number;
+  /** 1回（1袋）で入る数。 */
+  pack: number;
+  owned: number;
+  /** 期間限定なら、終わる時刻と、あと何回買えるか。 */
+  limited: { endsAt: string; remaining: number | null } | null;
+}
+
+export interface StoreListing {
+  day: string;
+  items: StoreEntry[];
+  picks: string[];
+}
+
+export interface PurchaseResult {
+  itemId: string;
+  quantity: number;
+  spent: number;
+  balance: number;
+  duplicate: boolean;
+}
+
+/** 毎日のスタンプカード（rnakaa/family-tree#23）。 */
+export interface DailyStatus {
+  day: string;
+  claimed: boolean;
+  /** いまのカードのスタンプの数（今日のぶんを含む。7ならそろった）。 */
+  stamps: number;
+  /** スタンプ帳に入ったカードの数。 */
+  cards: number;
+  /** 続けて来た日数（見せるだけ）。 */
+  streak: number;
+  /** 今日のスタンプでもらえる（もらった）コイン。 */
+  reward: number;
+  /** 7つ目のスタンプのおまけ（オーナーが変えられる、#30）。 */
+  bonus: number;
+  season: Season;
+}
+
+export interface DailyClaim extends DailyStatus {
+  delta: number;
+  duplicate: boolean;
+}
+
+/** コインの記録の1行。 */
+export interface CoinEntry {
+  id: string;
+  delta: number;
+  reason: string;
+  ref: string | null;
+  balanceAfter: number;
+  createdAt: string;
+}
 
 /** 持っている服と、今日のプレゼント（rnakaa/family-tree#8）。 */
 export interface PlazaWardrobe {

@@ -73,6 +73,21 @@ describe('ログインの壁', () => {
     });
     expect(response.status).toBe(403);
   });
+
+  it('エラーの文は画面の言語（x-locale）で返る', async () => {
+    const message = async (locale?: string) => {
+      const response = await app.request('http://localhost/api/v1/tree', {
+        headers: locale ? { 'x-locale': locale } : {},
+      });
+      expect(response.status).toBe(401);
+      return ((await response.json()) as { error: { message: string } }).error.message;
+    };
+    expect(await message()).toBe('ログインが必要です');
+    expect(await message('en')).toBe('Please sign in to continue.');
+    expect(await message('ru')).toBe('Войдите, чтобы продолжить.');
+    // 知らない言語なら既定の日本語。
+    expect(await message('fr')).toBe('ログインが必要です');
+  });
 });
 
 describe('人物と関係', () => {
@@ -340,6 +355,90 @@ describe('年表と地図（要件6章）', () => {
   it('ログインしていないと見えない', async () => {
     expect((await app.request('http://localhost/api/v1/timeline')).status).toBe(401);
     expect((await app.request('http://localhost/api/v1/places/map')).status).toBe(401);
+  });
+});
+
+describe('案内ツアーの進み具合（#18）', () => {
+  it('手順を覚え、終わり・やめた・やり直しを記録できる', async () => {
+    const tour = `test-${randomUUID().slice(0, 6)}`;
+    const put = async (body: Record<string, unknown>) =>
+      request(`/api/v1/me/onboarding/${tour}`, { method: 'PUT', body: JSON.stringify(body) });
+    const read = async () =>
+      (
+        (await (await request('/api/v1/me/onboarding')).json()) as {
+          tours: Record<
+            string,
+            { step: string | null; completedAt: string | null; dismissedAt: string | null }
+          >;
+        }
+      ).tours[tour];
+
+    expect(await read()).toBeUndefined();
+    expect((await put({ version: 1, step: 'panel' })).status).toBe(200);
+    expect(await read()).toMatchObject({ step: 'panel', completedAt: null, dismissedAt: null });
+
+    await put({ version: 1, status: 'completed' });
+    expect((await read())?.completedAt).toBeTruthy();
+    // 「進めている」の知らせが後から届いても、終わった印は消えない。
+    await put({ version: 1, step: 'done' });
+    expect((await read())?.completedAt).toBeTruthy();
+    // 版が上がったら、前の版の「終わった」は持ち越さない。
+    await put({ version: 2, step: 'welcome' });
+    expect(await read()).toMatchObject({ step: 'welcome', completedAt: null });
+    await put({ version: 2, status: 'completed' });
+
+    await put({ version: 1, status: 'reset' });
+    expect(await read()).toMatchObject({ step: null, completedAt: null, dismissedAt: null });
+
+    await put({ version: 1, status: 'dismissed' });
+    expect((await read())?.dismissedAt).toBeTruthy();
+  });
+
+  it('ツアーの名前の形がおかしければ断る', async () => {
+    const response = await request('/api/v1/me/onboarding/Bad_Name!', {
+      method: 'PUT',
+      body: JSON.stringify({ version: 1 }),
+    });
+    expect(response.status).toBe(422);
+  });
+
+  it('ログインしていなければ読めない', async () => {
+    expect((await app.request('http://localhost/api/v1/me/onboarding')).status).toBe(401);
+  });
+});
+
+describe('地名の言語（#16）', () => {
+  it('言語ごとの名前を登録すると、画面の言語で返り、どの言語の名前でも探せる', async () => {
+    const tag = randomUUID().slice(0, 6);
+    const names = { ja: `桜ヶ丘 ${tag}`, en: `Sakuragaoka ${tag}`, ru: `Сакурагаока ${tag}` };
+    const created = await request('/api/v1/places', {
+      method: 'POST',
+      headers: { 'x-locale': 'en' },
+      body: JSON.stringify({ name: names.ja, names, lat: 35.6, lng: 139.4 }),
+    });
+    expect(created.status).toBe(201);
+    expect(((await created.json()) as { name: string }).name).toBe(names.en);
+
+    const search = async (q: string, locale: string) =>
+      (await (
+        await request(`/api/v1/places?q=${encodeURIComponent(q)}`, {
+          headers: { 'x-locale': locale },
+        })
+      ).json()) as { name: string }[];
+    expect((await search(names.en, 'ru')).map((place) => place.name)).toContain(names.ru);
+    expect((await search(names.ja, 'ja')).map((place) => place.name)).toContain(names.ja);
+    // キーの名前（en など）では当たらない。
+    expect(await search('"en"', 'ja')).toHaveLength(0);
+  });
+
+  it('言語ごとの名前がない場所は、登録したときの名前のまま', async () => {
+    const name = `名もなき丘 ${randomUUID().slice(0, 6)}`;
+    const created = await request('/api/v1/places', {
+      method: 'POST',
+      headers: { 'x-locale': 'ru' },
+      body: JSON.stringify({ name }),
+    });
+    expect(((await created.json()) as { name: string }).name).toBe(name);
   });
 });
 

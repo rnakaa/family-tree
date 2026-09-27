@@ -13,6 +13,7 @@ export default defineConfig({
     'scripts/migrate': 'src/scripts/migrate.ts',
     'scripts/init-admin': 'src/scripts/init-admin.ts',
     'scripts/seed': 'src/scripts/seed.ts',
+    'scripts/backfill-place-names': 'src/scripts/backfill-place-names.ts',
   },
   format: ['esm'],
   target: 'node22',

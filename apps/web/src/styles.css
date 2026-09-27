@@ -75,6 +75,7 @@
   --animate-shimmer: shimmer 1.6s linear infinite;
   --animate-pulse-ring: pulse-ring 2.4s var(--ease-out-expo) infinite;
   --animate-bounce-once: bounce-once 900ms var(--ease-spring) both;
+  --animate-count-pop: count-pop 950ms var(--ease-out-expo) both;
 
   @keyframes fade-in {
     from {
@@ -105,6 +106,24 @@
     }
     to {
       background-position: -200% 0;
+    }
+  }
+  /* 大みそかのカウントダウンの数字（#40）：大きく出て、すっと縮みながら消える。 */
+  @keyframes count-pop {
+    from {
+      opacity: 0;
+      transform: scale(1.6);
+    }
+    20% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    80% {
+      opacity: 1;
+    }
+    to {
+      opacity: 0.2;
+      transform: scale(0.92);
     }
   }
   @keyframes pulse-ring {
@@ -607,6 +626,58 @@
     #1a100d 100%
   );
 }
+.room-page[data-game="fishing"] {
+  background: linear-gradient(180deg, #bfe6ff 0%, #7fcde6 38%, #175a8a 100%);
+}
+/* 釣り場（#33）の大きなボタン。水の上でも読めるよう、色は明るいまま。 */
+.fishing-button {
+  color: #1f2a37;
+  background: rgb(255 255 255 / 0.85);
+  box-shadow:
+    inset 0 0 0 2px rgb(255 255 255 / 0.9),
+    0 12px 30px -12px rgb(10 30 60 / 0.6);
+  backdrop-filter: blur(8px);
+  -webkit-tap-highlight-color: transparent;
+}
+.fishing-button[data-tone="bite"] {
+  color: #4a3200;
+  background: #ffd84d;
+  animation: fishing-pulse 260ms ease-in-out infinite alternate;
+}
+.fishing-button[data-tone="reel"] {
+  color: #06392a;
+  background: #9ff0c8;
+}
+.fishing-bite {
+  animation: fishing-pulse 260ms ease-in-out infinite alternate;
+}
+@keyframes fishing-pulse {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.08);
+  }
+}
+/* 投げる力のゲージ（ボタンのまわりの輪）。 */
+.fishing-gauge {
+  position: absolute;
+  inset: -7px;
+  border-radius: 9999px;
+  background: conic-gradient(#ffb020 calc(var(--power, 0) * 1turn), rgb(255 255 255 / 0.35) 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
+  opacity: 0;
+  transition: opacity 150ms;
+}
+.fishing-gauge--on {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fishing-button[data-tone="bite"],
+  .fishing-bite {
+    animation: none;
+  }
+}
 :root[data-theme="dark"] .room-page:not([data-game="trolley"]) {
   background: radial-gradient(120% 80% at 30% 0%, #3b3f6e 0%, #2b3160 55%, #1f2447 100%);
 }
@@ -631,6 +702,35 @@
 .plaza-tag--self {
   background: var(--color-accent);
   color: #fff;
+}
+/* 名札に飾った実績の印（#29）。 */
+.plaza-tag:has(> span) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  padding-left: 0.3rem;
+}
+/* 名札の上の称号（#29）。 */
+.plaza-title {
+  margin-bottom: -0.2rem;
+  padding: 0.06rem 0.5rem 0.1rem;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #fff7d9, #ffe08a);
+  color: #7a5200;
+  font: 700 0.6875rem / 1.3 var(--font-sans);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px -3px rgb(120 80 0 / 0.35);
+}
+/* 名札の下の、連れて歩いているペットの名前（#44）。 */
+.plaza-pet-name {
+  margin-top: 0.12rem;
+  padding: 0.02rem 0.45rem 0.06rem;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.72);
+  color: #6b4a2f;
+  font: 600 0.625rem / 1.3 var(--font-sans);
+  white-space: nowrap;
 }
 /* スマホのスティック。 */
 .plaza-joystick {
@@ -705,6 +805,196 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .plaza-bubble {
+    animation: none;
+  }
+}
+
+/*
+ * 年表の「誕生」と「結婚」のカード。縁をグラデーションにして、少しだけ華やかにする。
+ * 画面に入るときに、光がカードを一度だけ横切る（スクロールに合わせて動く）。
+ */
+.event-festive {
+  --festive: linear-gradient(135deg, #ff9e8f, #ffc46b 35%, #ffe066 60%, #8fd694);
+  --festive-badge: linear-gradient(135deg, #ff8a7a, #ffb347);
+  --festive-ink: #c4533c;
+  --festive-wash: rgb(255 170 120 / 0.14);
+  border: 2px solid transparent;
+  background:
+    radial-gradient(circle at 100% 0%, var(--festive-wash), transparent 42%) padding-box,
+    linear-gradient(var(--color-surface), var(--color-surface)) padding-box,
+    var(--festive) border-box;
+}
+.event-festive[data-kind="marriage"] {
+  --festive: linear-gradient(135deg, #f5bd3f, #f68f6e 40%, #ec6f9f 70%, #b58af0);
+  --festive-badge: linear-gradient(135deg, #f58a8a, #e0629b);
+  --festive-ink: #c2477a;
+  --festive-wash: rgb(240 110 160 / 0.12);
+}
+:root[data-theme="dark"] .event-festive {
+  --festive: linear-gradient(135deg, #d0705f, #c7903f 35%, #a8a13e 60%, #4f9a60);
+  --festive-badge: linear-gradient(135deg, #d9705f, #d08a36);
+  --festive-ink: #ffb39f;
+  --festive-wash: rgb(255 150 100 / 0.1);
+}
+:root[data-theme="dark"] .event-festive[data-kind="marriage"] {
+  --festive: linear-gradient(135deg, #c59632, #c96a4f 40%, #bd5584 70%, #8763c0);
+  --festive-badge: linear-gradient(135deg, #cf6a6a, #b8507f);
+  --festive-ink: #ffaccb;
+  --festive-wash: rgb(240 110 160 / 0.1);
+}
+.event-festive-badge {
+  background: var(--festive-badge);
+  color: #ffffff;
+  box-shadow: 0 1px 4px color-mix(in oklab, var(--festive-ink) 40%, transparent);
+}
+.event-festive-confetti {
+  fill: var(--festive-ink);
+  opacity: 0.75;
+}
+@supports (animation-timeline: view()) {
+  .event-festive::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(
+      105deg,
+      transparent 35%,
+      rgb(255 255 255 / 0.55) 50%,
+      transparent 65%
+    );
+    transform: translateX(-120%);
+    animation: festive-sheen linear both;
+    animation-timeline: view();
+    animation-range: entry 40% cover 45%;
+  }
+  :root[data-theme="dark"] .event-festive::after {
+    background: linear-gradient(
+      105deg,
+      transparent 35%,
+      rgb(255 255 255 / 0.12) 50%,
+      transparent 65%
+    );
+  }
+}
+@keyframes festive-sheen {
+  to {
+    transform: translateX(120%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .event-festive::after {
+    display: none;
+  }
+}
+
+/* 案内ツアー（#18）：目印のまわりの光る縁。ゆっくり息をするように明るくなる。 */
+.tour-hole {
+  box-shadow:
+    0 0 0 2px var(--color-surface),
+    0 0 0 5px color-mix(in oklab, var(--color-accent) 70%, transparent);
+  animation: tour-breathe 2.2s ease-in-out infinite;
+}
+@keyframes tour-breathe {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 2px var(--color-surface),
+      0 0 0 5px color-mix(in oklab, var(--color-accent) 70%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px var(--color-surface),
+      0 0 0 9px color-mix(in oklab, var(--color-accent) 35%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-hole {
+    animation: none;
+  }
+}
+
+/* ひろばのコイン（#22）：増えたぶんが、ふわっと浮かんで消える。 */
+.coin-gain {
+  animation: coin-gain 1.3s var(--ease-out-expo) both;
+}
+@keyframes coin-gain {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .coin-gain {
+    animation: none;
+  }
+}
+
+/* 毎日のスタンプカード（#23）：今日のマスに「ぽん」と押されて、輪が広がる。 */
+.stamp-pon {
+  animation: stamp-pon 650ms var(--ease-spring) 250ms both;
+}
+.stamp-pon::after {
+  content: "";
+  position: absolute;
+  inset: -14%;
+  border-radius: 9999px;
+  border: 2px solid currentColor;
+  animation: stamp-ring 700ms ease-out 480ms both;
+  pointer-events: none;
+}
+@keyframes stamp-pon {
+  0% {
+    opacity: 0;
+    transform: scale(1.9) rotate(-18deg);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(0.9) rotate(4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+@keyframes stamp-ring {
+  from {
+    opacity: 0.8;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+}
+
+/* お店（#25）：買った品のカードが、ぱっと光る。 */
+.store-bought {
+  animation: store-bought 900ms var(--ease-out-expo) both;
+}
+@keyframes store-bought {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-accent) 55%, transparent);
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(1.02);
+  }
+  100% {
+    box-shadow: 0 0 0 14px transparent;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .store-bought {
     animation: none;
   }
 }

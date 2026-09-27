@@ -1,6 +1,7 @@
-import type { AmbiguousDate } from '@family-tree/shared';
+import type { AmbiguousDate, Locale } from '@family-tree/shared';
 import { asc, eq, isNull, sql } from 'drizzle-orm';
 import { type Database, schema } from '../db/index.js';
+import { placeName as nameOfPlace } from './places.js';
 
 /**
  * 一族の出来事を年順に並べる（要件 6章「年表表示」）。
@@ -38,7 +39,7 @@ function sortKey(date: AmbiguousDate): number {
   return date.year * 10000 + (date.month ?? 0) * 100 + (date.day ?? 0);
 }
 
-export async function buildTimeline(db: Database): Promise<TimelineEvent[]> {
+export async function buildTimeline(db: Database, locale: Locale): Promise<TimelineEvent[]> {
   const [persons, unions, facts, places] = await Promise.all([
     db
       .select({
@@ -69,10 +70,12 @@ export async function buildTimeline(db: Database): Promise<TimelineEvent[]> {
       .innerJoin(schema.persons, eq(schema.persons.id, schema.personFacts.personId))
       .where(isNull(schema.persons.deletedAt))
       .orderBy(asc(schema.personFacts.fromSort)),
-    db.select({ id: schema.places.id, name: schema.places.name }).from(schema.places),
+    db
+      .select({ id: schema.places.id, name: schema.places.name, names: schema.places.names })
+      .from(schema.places),
   ]);
 
-  const placeName = new Map(places.map((place) => [place.id, place.name]));
+  const placeName = new Map(places.map((place) => [place.id, nameOfPlace(place, locale)]));
   const events: TimelineEvent[] = [];
 
   for (const person of persons) {

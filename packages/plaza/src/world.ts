@@ -1,3 +1,4 @@
+import { type GameEntry, type GameId, gameTable, type PortalId } from './games/index.js';
 import { seededRandom } from './random.js';
 
 /**
@@ -12,6 +13,15 @@ export interface Vec2 {
 
 export interface Circle extends Vec2 {
   r: number;
+}
+
+/**
+ * ぶつかる物。ふつうは円。ベンチのような細長い物は、芯が線分のカプセル
+ * （ax, az は、真ん中から片方の端までの向きと長さ）。
+ */
+export interface Obstacle extends Circle {
+  ax?: number;
+  az?: number;
 }
 
 /** 真ん中の石畳の広場。 */
@@ -34,17 +44,6 @@ export const INTERPOLATION_DELAY_MS = 140;
 
 export const PLAZA_WS_PATH = '/api/v1/plaza/ws';
 
-/** 入口に置くゲーム。`soon-*` はまだ遊べない「準備中」の入口。 */
-export const portalIds = [
-  'checkers',
-  'chess',
-  'trolley',
-  'soon-garden',
-  'soon-lighthouse',
-] as const;
-export type PortalId = (typeof portalIds)[number];
-export type GameId = 'checkers' | 'chess' | 'trolley';
-
 export interface PortalSpec extends Vec2 {
   id: PortalId;
   game: GameId | null;
@@ -60,13 +59,36 @@ function facingCenter(x: number, z: number): number {
   return Math.atan2(-x, -z);
 }
 
-function portal(id: PortalId, game: GameId | null, x: number, z: number, size = 1.7): PortalSpec {
+/** 広場の中に置く物（掲示板など）：真ん中を向き、すぐ前に立つと反応する。 */
+function nearFountain(
+  degrees: number,
+  radius: number,
+  size: number,
+): Vec2 & { rotation: number; trigger: Circle; body: Circle } {
+  const angle = (degrees / 180) * Math.PI;
+  const ux = Math.cos(angle);
+  const uz = Math.sin(angle);
+  const x = ux * radius;
+  const z = uz * radius;
+  return {
+    x,
+    z,
+    rotation: facingCenter(x, z),
+    trigger: { x: x - ux * (size + 0.9), z: z - uz * (size + 0.9), r: 1.1 },
+    body: { x, z, r: size },
+  };
+}
+
+/** 入口や建物の置き方：正面が広場の真ん中を向き、手前に立つと反応して、奥に建物がある。 */
+function footprint(
+  x: number,
+  z: number,
+  size: number,
+): Vec2 & { rotation: number; trigger: Circle; body: Circle } {
   const distance = Math.hypot(x, z);
   const ux = x / distance;
   const uz = z / distance;
   return {
-    id,
-    game,
     x,
     z,
     rotation: facingCenter(x, z),
@@ -77,18 +99,56 @@ function portal(id: PortalId, game: GameId | null, x: number, z: number, size = 
   };
 }
 
-/** 北（奥）にトロッコ、その左右にチェスとチェッカー、東西に準備中の入口。 */
-export const portals: PortalSpec[] = [
-  portal('trolley', 'trolley', 0, -27, 2.2),
-  portal('chess', 'chess', -19.5, -18),
-  portal('checkers', 'checkers', 19.5, -18),
-  portal('soon-garden', null, -26, 6),
-  portal('soon-lighthouse', null, 26, 6),
+function portal(id: PortalId, game: GameId | null, x: number, z: number, size = 1.7): PortalSpec {
+  return { id, game, ...footprint(x, z, size) };
+}
+
+/** ゲームの表から入口を作る（`soon` の入口は、まだ遊べない「準備中」）。 */
+export function portalsOf(table: readonly GameEntry[]): PortalSpec[] {
+  return table.map((entry) =>
+    portal(
+      entry.id as PortalId,
+      entry.soon ? null : (entry.id as GameId),
+      entry.portal.x,
+      entry.portal.z,
+      entry.portal.size,
+    ),
+  );
+}
+
+/** 広場のまわりの入口（ゲームの表 games/index.ts から作る、#32）。 */
+export const portals: PortalSpec[] = portalsOf(gameTable);
+
+/** 広場のまわりの建物（#25）。ゲームの入口とは別で、中へは移らず、前に立つと画面が開く。 */
+export const buildingIds = ['store', 'aquarium', 'board'] as const;
+export type BuildingId = (typeof buildingIds)[number];
+
+export interface BuildingSpec extends Vec2 {
+  id: BuildingId;
+  rotation: number;
+  /** この円の中に立つと「入りますか？」を出す。 */
+  trigger: Circle;
+  /** 建物そのもの。ここへは入れない。 */
+  body: Circle;
+}
+
+/**
+ * お店は、北のトロッコと北東のチェッカーのあいだ（入ってきたときに見える側）。
+ * みんなの水槽（#37）は、東の釣り場の近く（南東）。
+ */
+export const buildings: BuildingSpec[] = [
+  { id: 'store', ...footprint(9.8, -21.9, 1.8) },
+  { id: 'aquarium', ...footprint(21, 17, 2.4) },
+  // 噴水の近くの掲示板（#42）。広場の中なので、前に立つ所は掲示板のすぐ前にする。
+  { id: 'board', ...nearFountain(150, 8.2, 0.75) },
 ];
 
-/** 広場から各入口へ続く小道の向き。木や花はこの上に置かない。 */
+/** 広場から続く小道の行き先（入口と建物）。 */
+const destinations: (Vec2 & { trigger: Circle; body: Circle })[] = [...portals, ...buildings];
+
+/** 広場から各入口・建物へ続く小道の向き。木や花はこの上に置かない。 */
 export function pathAngles(): number[] {
-  return portals.map((spec) => Math.atan2(spec.z, spec.x));
+  return destinations.map((spec) => Math.atan2(spec.z, spec.x));
 }
 
 function angleGap(a: number, b: number): number {
@@ -100,7 +160,7 @@ function angleGap(a: number, b: number): number {
 export function onPath(x: number, z: number, halfWidth = 1.6): boolean {
   const r = Math.hypot(x, z);
   if (r < PLAZA_RADIUS) return false;
-  for (const spec of portals) {
+  for (const spec of destinations) {
     const length = Math.hypot(spec.x, spec.z);
     if (r > length + 1) continue;
     // 小道の線分への距離。
@@ -132,7 +192,7 @@ export const trees: TreeSpec[] = (() => {
     const x = Math.cos(angle) * r;
     const z = Math.sin(angle) * r;
     if (paths.some((path) => angleGap(path, angle) < 0.22 && r < 40)) continue;
-    if (portals.some((spec) => Math.hypot(spec.x - x, spec.z - z) < 7)) continue;
+    if (destinations.some((spec) => Math.hypot(spec.x - x, spec.z - z) < 7)) continue;
     if (list.some((tree) => Math.hypot(tree.x - x, tree.z - z) < 4.2)) continue;
     list.push({ x, z, scale: 0.8 + random() * 0.7, kind: Math.floor(random() * 3) });
   }
@@ -140,6 +200,7 @@ export const trees: TreeSpec[] = (() => {
 })();
 
 export interface BenchSpec extends Vec2 {
+  /** 座った人が向く向き（広場の真ん中）。 */
   rotation: number;
 }
 
@@ -151,6 +212,91 @@ export const benches: BenchSpec[] = [60, 120, 195, 345].map((degrees) => {
   return { x, z, rotation: facingCenter(x, z) };
 });
 
+/** ベンチ1つの席の数（#39）。 */
+export const SEATS_PER_BENCH = 2;
+/** ベンチのぶつかる形：横長のカプセル（芯の半分の長さと、太さ）。 */
+const BENCH_HALF = 0.45;
+const BENCH_RADIUS = 0.42;
+/** 席の、ベンチの真ん中からの横の位置。 */
+const SEAT_SIDE = 0.42;
+/** 座った人の体の位置（ベンチの芯から前へ。背もたれに背中がつく）。 */
+const SEAT_FORWARD = 0.1;
+/** 座りに来た人・立ち上がった人が立つ位置（ベンチの芯から前へ。ベンチにはめり込まない）。 */
+const STAND_FORWARD = BENCH_RADIUS + AVATAR_RADIUS + 0.03;
+/** 席から、これだけの近さにいれば座れる（サーバーが確かめる）。 */
+export const SEAT_REACH = 1.6;
+
+/** ベンチの席（何番目のベンチの、何番目の席か）。 */
+export interface SeatRef {
+  bench: number;
+  seat: number;
+}
+
+/** ベンチの前の向き（広場の真ん中へ）と、横の向き。 */
+function benchAxes(bench: BenchSpec): { front: Vec2; side: Vec2 } {
+  return {
+    front: { x: Math.sin(bench.rotation), z: Math.cos(bench.rotation) },
+    side: { x: Math.cos(bench.rotation), z: -Math.sin(bench.rotation) },
+  };
+}
+
+/** ベンチの真ん中から、横へ side、前へ forward の位置。 */
+function onBench(ref: SeatRef, forward: number): (Vec2 & { rotation: number }) | null {
+  const bench = benches[ref.bench];
+  if (!bench || !Number.isInteger(ref.seat) || ref.seat < 0 || ref.seat >= SEATS_PER_BENCH) {
+    return null;
+  }
+  const { front, side } = benchAxes(bench);
+  const across = ref.seat === 0 ? -SEAT_SIDE : SEAT_SIDE;
+  return {
+    x: bench.x + front.x * forward + side.x * across,
+    z: bench.z + front.z * forward + side.z * across,
+    rotation: bench.rotation,
+  };
+}
+
+/** 席に座った人の位置と向き。 */
+export function seatSpot(ref: SeatRef): (Vec2 & { rotation: number }) | null {
+  return onBench(ref, SEAT_FORWARD);
+}
+
+/** 席の前の、立つ位置（座りに来るとき・立ち上がったとき）。 */
+export function standSpot(ref: SeatRef): (Vec2 & { rotation: number }) | null {
+  return onBench(ref, STAND_FORWARD);
+}
+
+/** 全部の席。 */
+export const seats: SeatRef[] = benches.flatMap((_, bench) =>
+  Array.from({ length: SEATS_PER_BENCH }, (_, seat) => ({ bench, seat })),
+);
+
+export function sameSeat(a: SeatRef | null | undefined, b: SeatRef | null | undefined): boolean {
+  return !!a && !!b && a.bench === b.bench && a.seat === b.seat;
+}
+
+/**
+ * いちばん近い空いている席（立つ位置までの近さで比べる）。
+ * bench を渡せば、そのベンチの席だけ。within より遠ければ無し。
+ */
+export function nearestSeat(
+  from: Vec2,
+  free: (ref: SeatRef) => boolean,
+  options: { bench?: number; within?: number } = {},
+): SeatRef | null {
+  let best: SeatRef | null = null;
+  let bestDistance = options.within ?? Number.POSITIVE_INFINITY;
+  for (const ref of seats) {
+    if (options.bench !== undefined && ref.bench !== options.bench) continue;
+    const spot = standSpot(ref)!;
+    const distance = Math.hypot(spot.x - from.x, spot.z - from.z);
+    if (distance < bestDistance && free(ref)) {
+      best = ref;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
 /** 広場のふちの街灯。 */
 export const lamps: Vec2[] = Array.from({ length: 8 }, (_, index) => {
   const angle = (index / 8) * Math.PI * 2 + Math.PI / 8;
@@ -158,10 +304,19 @@ export const lamps: Vec2[] = Array.from({ length: 8 }, (_, index) => {
 });
 
 /** ぶつかるもの（噴水・入口・ベンチ・街灯・近くの木）。 */
-export const obstacles: Circle[] = [
+export const obstacles: Obstacle[] = [
   { x: 0, z: 0, r: FOUNTAIN_RADIUS },
-  ...portals.map((spec) => spec.body),
-  ...benches.map((bench) => ({ x: bench.x, z: bench.z, r: 0.95 })),
+  ...destinations.map((spec) => spec.body),
+  ...benches.map((bench) => {
+    const { side } = benchAxes(bench);
+    return {
+      x: bench.x,
+      z: bench.z,
+      r: BENCH_RADIUS,
+      ax: side.x * BENCH_HALF,
+      az: side.z * BENCH_HALF,
+    };
+  }),
   ...lamps.map((lamp) => ({ ...lamp, r: 0.28 })),
   ...trees
     .filter((tree) => Math.hypot(tree.x, tree.z) < WALK_RADIUS + 3)
@@ -185,6 +340,22 @@ export function groundHeight(x: number, z: number): number {
   return rise * (7 + waves) + smoothstep(FLAT_RADIUS, 60, r) * 0.6;
 }
 
+/** 物の芯（円なら真ん中、カプセルなら線分）のうち、点にいちばん近い所。 */
+function nearestCore(obstacle: Obstacle, x: number, z: number): Vec2 {
+  const ax = obstacle.ax ?? 0;
+  const az = obstacle.az ?? 0;
+  const length2 = ax * ax + az * az;
+  if (length2 === 0) return obstacle;
+  const t = Math.max(-1, Math.min(1, ((x - obstacle.x) * ax + (z - obstacle.z) * az) / length2));
+  return { x: obstacle.x + ax * t, z: obstacle.z + az * t };
+}
+
+/** 点から物のふちまでの距離（めり込んでいればマイナス）。 */
+export function obstacleGap(obstacle: Obstacle, point: Vec2): number {
+  const core = nearestCore(obstacle, point.x, point.z);
+  return Math.hypot(point.x - core.x, point.z - core.z) - obstacle.r;
+}
+
 /**
  * 行きたい位置を、歩ける位置に直す。歩ける範囲の外へは出さず、
  * 物にめり込んだら外へ押し出す（押し出された方向へ滑るので、角で引っかからない）。
@@ -200,18 +371,19 @@ export function resolvePosition(x: number, z: number): Vec2 {
     }
     let moved = false;
     for (const obstacle of obstacles) {
-      const dx = px - obstacle.x;
-      const dz = pz - obstacle.z;
+      const core = nearestCore(obstacle, px, pz);
+      const dx = px - core.x;
+      const dz = pz - core.z;
       const distance = Math.hypot(dx, dz);
       const minimum = obstacle.r + AVATAR_RADIUS;
       if (distance >= minimum) continue;
       moved = true;
       if (distance < 1e-6) {
-        px = obstacle.x + minimum;
+        px = core.x + minimum;
         continue;
       }
-      px = obstacle.x + (dx / distance) * minimum;
-      pz = obstacle.z + (dz / distance) * minimum;
+      px = core.x + (dx / distance) * minimum;
+      pz = core.z + (dz / distance) * minimum;
     }
     if (!moved) break;
   }
@@ -266,25 +438,64 @@ function aroundFountain(from: Vec2, to: Vec2): Vec2[] {
 }
 
 /** a から b へまっすぐ歩くと、ベンチや街灯などにぶつかるなら、その横を通る点を足す。 */
+/**
+ * a から (dx, dz) だけ進む道と、物の芯（円なら点、カプセルなら線分）が、いちばん近づく所。
+ * t は道の上の位置（0〜1）、core は芯の上の点。
+ */
+function closestApproach(
+  a: Vec2,
+  dx: number,
+  dz: number,
+  obstacle: Obstacle,
+): { t: number; core: Vec2 } {
+  const ex = (obstacle.ax ?? 0) * 2;
+  const ez = (obstacle.az ?? 0) * 2;
+  const qx = obstacle.x - ex / 2;
+  const qz = obstacle.z - ez / 2;
+  const rx = a.x - qx;
+  const rz = a.z - qz;
+  const pathLength2 = dx * dx + dz * dz;
+  const coreLength2 = ex * ex + ez * ez;
+  const f = ex * rx + ez * rz;
+  const c = dx * rx + dz * rz;
+  const clamp = (value: number) => Math.min(1, Math.max(0, value));
+  let t = 0;
+  let u = 0;
+  if (coreLength2 < 1e-9) {
+    t = clamp(-c / pathLength2);
+  } else {
+    const b = dx * ex + dz * ez;
+    const denominator = pathLength2 * coreLength2 - b * b;
+    t = denominator > 1e-9 ? clamp((b * f - c * coreLength2) / denominator) : 0;
+    u = (b * t + f) / coreLength2;
+    if (u < 0) {
+      u = 0;
+      t = clamp(-c / pathLength2);
+    } else if (u > 1) {
+      u = 1;
+      t = clamp((b - c) / pathLength2);
+    }
+  }
+  return { t, core: { x: qx + ex * u, z: qz + ez * u } };
+}
+
 function aroundObstacles(a: Vec2, b: Vec2, depth = 0): Vec2[] {
   const dx = b.x - a.x;
   const dz = b.z - a.z;
   const length2 = dx * dx + dz * dz;
   if (length2 < 1e-6 || depth > 3) return [b];
   for (const obstacle of obstacles.slice(1)) {
-    const t = Math.min(
-      1,
-      Math.max(0, ((obstacle.x - a.x) * dx + (obstacle.z - a.z) * dz) / length2),
-    );
-    const px = a.x + dx * t - obstacle.x;
-    const pz = a.z + dz * t - obstacle.z;
+    const { t, core } = closestApproach(a, dx, dz, obstacle);
+    const px = a.x + dx * t - core.x;
+    const pz = a.z + dz * t - core.z;
     const gap = Math.hypot(px, pz);
     const minimum = obstacle.r + AVATAR_RADIUS;
     if (gap >= minimum || t <= 0 || t >= 1) continue;
     // 線がかすめる側へよける（真ん中を通るなら、進む向きの右へ）。
     const length = Math.sqrt(length2);
     const [nx, nz] = gap > 1e-3 ? [px / gap, pz / gap] : [dz / length, -dx / length];
-    const aside = { x: obstacle.x + nx * (minimum + 0.45), z: obstacle.z + nz * (minimum + 0.45) };
+    // よける点も、立てる所へ直しておく（ほかの物や、カプセルの別のところにめり込まないように）。
+    const aside = resolvePosition(core.x + nx * (minimum + 0.45), core.z + nz * (minimum + 0.45));
     return [...aroundObstacles(a, aside, depth + 1), ...aroundObstacles(aside, b, depth + 1)];
   }
   return [b];
@@ -296,7 +507,46 @@ function aroundObstacles(a: Vec2, b: Vec2, depth = 0): Vec2[] {
  */
 export function routeToPortal(from: Vec2, id: PortalId): Vec2[] {
   const spec = portals.find((candidate) => candidate.id === id);
+  return spec ? routeTo(from, spec) : [];
+}
+
+/** 建物（お店など）の前までの道順。 */
+export function routeToBuilding(from: Vec2, id: BuildingId): Vec2[] {
+  const spec = buildings.find((candidate) => candidate.id === id);
   if (!spec) return [];
+  // 広場の中の物（掲示板、#42）は、噴水とほかの物をよけて、すぐ前まで。
+  if (Math.hypot(spec.x, spec.z) < PLAZA_RADIUS) {
+    return routeInside(from, { x: spec.trigger.x, z: spec.trigger.z });
+  }
+  return routeTo(from, spec);
+}
+
+/** 噴水のふちの前（コインを投げる所、#43）までの道順。いまいる方から、まっすぐ近づく。 */
+export function routeToFountain(from: Vec2): Vec2[] {
+  const r = Math.hypot(from.x, from.z) || 1;
+  const reach = FOUNTAIN_RADIUS + AVATAR_RADIUS + 0.9;
+  const goal = resolvePosition((from.x / r) * reach, (from.z / r) * reach);
+  return routeInside(from, goal);
+}
+
+/** 広場の中の行き先までの道順。噴水とほかの物をよける。 */
+function routeInside(from: Vec2, goal: Vec2): Vec2[] {
+  const route: Vec2[] = [];
+  let previous = from;
+  for (const point of [...aroundFountain(from, goal), goal]) {
+    route.push(...aroundObstacles(previous, point));
+    previous = point;
+  }
+  return route;
+}
+
+/** ベンチの席の前（立つ位置）までの道順（#39）。噴水とほかの物をよける。 */
+export function routeToSeat(from: Vec2, ref: SeatRef): Vec2[] {
+  const spot = standSpot(ref);
+  return spot ? routeInside(from, { x: spot.x, z: spot.z }) : [];
+}
+
+function routeTo(from: Vec2, spec: Vec2 & { trigger: Circle }): Vec2[] {
   const length = Math.hypot(spec.x, spec.z);
   const ux = spec.x / length;
   const uz = spec.z / length;

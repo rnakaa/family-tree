@@ -1,0 +1,2 @@
+ALTER TABLE "plaza_catches" ADD COLUMN "display_slot" integer;--> statement-breakpoint
+CREATE UNIQUE INDEX "plaza_catches_display_idx" ON "plaza_catches" USING btree ("user_id","display_slot") WHERE "plaza_catches"."display_slot" is not null;

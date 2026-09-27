@@ -1,4 +1,10 @@
-import { type PortalId, type PortalSpec, portals } from '@family-tree/plaza';
+import {
+  type BuildingId,
+  buildings,
+  type Circle,
+  type PortalId,
+  portals,
+} from '@family-tree/plaza';
 import { useFrame } from '@react-three/fiber';
 import { type ReactNode, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
@@ -78,7 +84,7 @@ function archGeometry(width: number, height: number): THREE.ShapeGeometry {
   return geometry;
 }
 
-function Sign({
+export function Sign({
   text,
   position,
   width = 1.7,
@@ -385,7 +391,7 @@ function HedgeArch() {
   );
 }
 
-/** 準備中：小さな灯台。 */
+/** 釣り場の入口（#33）：小さな灯台。 */
 function Lighthouse() {
   const assets = useMemo(() => {
     const stripes = canvasTexture(64, 256, (ctx) => {
@@ -421,37 +427,69 @@ function Lighthouse() {
       <mesh material={assets.gallery} position={[1.5, 0.5, 1.1]}>
         <boxGeometry args={[0.1, 1, 0.1]} />
       </mesh>
-      <Sign text={m.portal_soon()} position={[1.5, 1.05, 1.16]} width={1.1} />
+      <Sign text={m.game_fishing()} position={[1.5, 1.05, 1.16]} width={1.1} />
     </group>
   );
 }
 
-const models: Record<PortalId, (palette: PlazaPalette) => ReactNode> = {
+/** 表に足したばかりのゲームの入口（建物は、あとで作る）。 */
+function PlainHut() {
+  const assets = useMemo(
+    () => ({ wall: toon('#efe4d2'), roof: toon('#b5654a'), door: toon('#6b4a33') }),
+    [],
+  );
+  useEffect(
+    () => () => {
+      for (const material of Object.values(assets)) material.dispose();
+    },
+    [assets],
+  );
+  return (
+    <group>
+      <mesh material={assets.wall} position={[0, 1, 0]}>
+        <boxGeometry args={[2.2, 2, 2.2]} />
+      </mesh>
+      <mesh material={assets.roof} position={[0, 2.6, 0]} rotation={[0, Math.PI / 4, 0]}>
+        <coneGeometry args={[1.9, 1.2, 4]} />
+      </mesh>
+      <mesh material={assets.door} position={[0, 0.7, 1.11]}>
+        <boxGeometry args={[0.8, 1.4, 0.05]} />
+      </mesh>
+    </group>
+  );
+}
+
+const plainHut = () => <PlainHut />;
+
+/** 入口の建物（表に足したばかりのゲームは、ありあわせの小屋、#32）。 */
+const models: Partial<Record<PortalId, (palette: PlazaPalette) => ReactNode>> = {
   checkers: (palette) => <CheckersDoor palette={palette} />,
   chess: (palette) => <ChessGate palette={palette} />,
   trolley: () => <TrolleyMine />,
   'soon-garden': () => <HedgeArch />,
-  'soon-lighthouse': () => <Lighthouse />,
+  fishing: () => <Lighthouse />,
 };
 
 /** 入口の前の、立つ場所の輪。近くに来るとふくらんで光る。 */
-function TriggerRing({ spec, state }: { spec: PortalSpec; state: PlazaState }) {
+function TriggerRing({
+  trigger,
+  color,
+  state,
+}: {
+  trigger: Circle;
+  color: string;
+  state: PlazaState;
+}) {
   const mesh = useRef<THREE.Mesh>(null);
   const material = useMemo(
-    () =>
-      new THREE.MeshBasicMaterial({
-        color: spec.game ? '#fff4c2' : '#e6eef4',
-        transparent: true,
-        depthWrite: false,
-      }),
-    [spec.game],
+    () => new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false }),
+    [color],
   );
   const glow = useRef(0);
   useFrame(({ clock }, dt) => {
     if (!mesh.current) return;
     const self = state.selfId ? state.poses.get(state.selfId) : undefined;
-    const inside =
-      !!self && Math.hypot(self.x - spec.trigger.x, self.z - spec.trigger.z) < spec.trigger.r;
+    const inside = !!self && Math.hypot(self.x - trigger.x, self.z - trigger.z) < trigger.r;
     glow.current += ((inside ? 1 : 0) - glow.current) * Math.min(1, dt * 6);
     const pulse = Math.sin(clock.elapsedTime * 2.4) * 0.5 + 0.5;
     mesh.current.scale.setScalar(1 + glow.current * 0.18 + pulse * 0.04);
@@ -461,10 +499,10 @@ function TriggerRing({ spec, state }: { spec: PortalSpec; state: PlazaState }) {
     <mesh
       ref={mesh}
       material={material}
-      position={[spec.trigger.x, 0.05, spec.trigger.z]}
+      position={[trigger.x, 0.05, trigger.z]}
       rotation={[-Math.PI / 2, 0, 0]}
     >
-      <ringGeometry args={[spec.trigger.r * 0.72, spec.trigger.r, 48]} />
+      <ringGeometry args={[trigger.r * 0.72, trigger.r, 48]} />
     </mesh>
   );
 }
@@ -480,9 +518,13 @@ export function Portals({ palette, state }: { palette: PlazaPalette; state: Plaz
             <mesh material={stone} position={[0, 0.05, 0.4]}>
               <cylinderGeometry args={[spec.body.r + 0.9, spec.body.r + 1.05, 0.1, 40]} />
             </mesh>
-            {models[spec.id](palette)}
+            {(models[spec.id] ?? plainHut)(palette)}
           </group>
-          <TriggerRing spec={spec} state={state} />
+          <TriggerRing
+            trigger={spec.trigger}
+            color={spec.game ? '#fff4c2' : '#e6eef4'}
+            state={state}
+          />
         </group>
       ))}
     </group>
@@ -503,6 +545,151 @@ export function PortalWatcher({
     let found: PortalId | null = null;
     if (self && self.speed < 2.5) {
       for (const spec of portals) {
+        if (Math.hypot(self.x - spec.trigger.x, self.z - spec.trigger.z) < spec.trigger.r) {
+          found = spec.id;
+          break;
+        }
+      }
+    }
+    if (found !== current.current) {
+      current.current = found;
+      onNear(found);
+    }
+  });
+  return null;
+}
+
+/* お店（#25） ---------------------------------------------------------------- */
+
+/** しま模様の日よけの帯（左から）と、そのふちのひらひら。 */
+const STRIPES = 6;
+const stripeXs = Array.from(
+  { length: STRIPES },
+  (_, index) => -1.5 + (3 / STRIPES) * (index + 0.5),
+);
+const frillXs = Array.from(
+  { length: STRIPES * 2 },
+  (_, index) => -1.5 + (3 / (STRIPES * 2)) * (index + 0.5),
+);
+
+/** 台の上に並べる品物（色・形・置き場所）。 */
+const stallGoods = [
+  { id: 'sky', color: '#7cc2e8', box: true, x: -1.1, z: 0.25 },
+  { id: 'lemon', color: '#f7d86b', box: false, x: -0.55, z: 0.45 },
+  { id: 'pink', color: '#ff9fc4', box: true, x: 0, z: 0.25 },
+  { id: 'green', color: '#8cc084', box: false, x: 0.55, z: 0.45 },
+  { id: 'lilac', color: '#c9b3f0', box: true, x: 1.1, z: 0.25 },
+];
+
+/** しま模様の日よけと、品物を並べた台のある、小さなお店の屋台。 */
+function StoreStall({ palette }: { palette: PlazaPalette }) {
+  const wood = useMemo(() => toon('#b07a4a'), []);
+  const post = useMemo(() => toon('#8a5a34'), []);
+  const red = useMemo(() => toon('#e05a4a'), []);
+  const cream = useMemo(() => toon('#fff4e0'), []);
+  const stone = useMemo(() => toon(palette.stone[1]), [palette]);
+  const goods = useMemo(
+    () => stallGoods.map((good) => ({ ...good, material: toon(good.color) })),
+    [],
+  );
+  return (
+    <group>
+      {/* 台 */}
+      <mesh material={wood} position={[0, 0.5, 0.2]}>
+        <boxGeometry args={[2.8, 1, 1.1]} />
+      </mesh>
+      <mesh material={cream} position={[0, 1.02, 0.2]}>
+        <boxGeometry args={[2.9, 0.06, 1.2]} />
+      </mesh>
+      {/* 柱 */}
+      {[-1.35, 1.35].flatMap((x) =>
+        [-0.35, 0.75].map((z) => (
+          <mesh key={`${x}-${z}`} material={post} position={[x, 1.25, z]}>
+            <cylinderGeometry args={[0.07, 0.07, 2.5, 10]} />
+          </mesh>
+        )),
+      )}
+      {/* しま模様の日よけ（手前へ少し傾ける） */}
+      <group position={[0, 2.45, 0.3]} rotation={[0.28, 0, 0]}>
+        {stripeXs.map((x, index) => (
+          <mesh key={x} material={index % 2 === 0 ? red : cream} position={[x, 0, 0]}>
+            <boxGeometry args={[3 / STRIPES, 0.08, 1.7]} />
+          </mesh>
+        ))}
+        {frillXs.map((x, index) => (
+          <mesh
+            key={x}
+            material={index % 4 < 2 ? red : cream}
+            position={[x, -0.1, 0.85]}
+            rotation={[Math.PI / 2, 0, 0]}
+          >
+            <cylinderGeometry args={[0.12, 0.12, 0.05, 12, 1, false, 0, Math.PI]} />
+          </mesh>
+        ))}
+      </group>
+      {/* 台の上の品物 */}
+      {goods.map((good) => (
+        <mesh key={good.id} material={good.material} position={[good.x, 1.22, good.z]}>
+          {good.box ? (
+            <boxGeometry args={[0.32, 0.3, 0.32]} />
+          ) : (
+            <cylinderGeometry args={[0.16, 0.18, 0.4, 14]} />
+          )}
+        </mesh>
+      ))}
+      <Sign text={m.store_sign()} position={[0, 2.95, 1.05]} width={1.5} />
+      <mesh material={stone} position={[0, 0.03, 1.4]}>
+        <cylinderGeometry args={[0.8, 0.85, 0.06, 24]} />
+      </mesh>
+    </group>
+  );
+}
+
+const buildingModels: Partial<Record<BuildingId, (palette: PlazaPalette) => ReactNode>> = {
+  store: (palette) => <StoreStall palette={palette} />,
+};
+
+/**
+ * 広場のまわりの建物（お店など、#25）。入口とちがい、中へは移らない。
+ * 中身がデータで変わる建物（みんなの水槽、#37）は、models で形を渡す。
+ */
+export function Buildings({
+  palette,
+  state,
+  models = {},
+}: {
+  palette: PlazaPalette;
+  state: PlazaState;
+  models?: Partial<Record<BuildingId, ReactNode>>;
+}) {
+  return (
+    <group>
+      {buildings.map((spec) => (
+        <group key={spec.id}>
+          <group position={[spec.body.x, 0, spec.body.z]} rotation={[0, spec.rotation, 0]}>
+            {models[spec.id] ?? buildingModels[spec.id]?.(palette)}
+          </group>
+          <TriggerRing trigger={spec.trigger} color="#ffe1b8" state={state} />
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/** 建物の前に立っているかを見て、変わったときだけ知らせる。 */
+export function BuildingWatcher({
+  state,
+  onNear,
+}: {
+  state: PlazaState;
+  onNear: (id: BuildingId | null) => void;
+}) {
+  const current = useRef<BuildingId | null>(null);
+  useFrame(() => {
+    const self = state.selfId ? state.poses.get(state.selfId) : undefined;
+    let found: BuildingId | null = null;
+    if (self && self.speed < 2.5) {
+      for (const spec of buildings) {
         if (Math.hypot(self.x - spec.trigger.x, self.z - spec.trigger.z) < spec.trigger.r) {
           found = spec.id;
           break;

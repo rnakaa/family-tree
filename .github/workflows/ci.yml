@@ -77,13 +77,20 @@ jobs:
       - name: デモデータを入れる
         run: pnpm --filter @family-tree/api seed
       - name: バックアップから復元できるか試す（要件11章）
+        # pipefail つき。pg_dump が失敗したら、そこで止める（空のバックアップで中身を消さない）。
+        shell: bash
         run: |
-          sudo apt-get update && sudo apt-get install -y postgresql-client
+          # データベースのコンテナの中の pg_dump と psql を使う（いつもサーバーと同じ版になる。
+          # CI の Ubuntu の pg_dump は 16 で、postgres:17 とは版の違いで止まる）。
+          pg() { docker exec -i "${{ job.services.postgres.id }}" "$@"; }
+          pg pg_dump --version
           mkdir -p backups
-          pg_dump --no-owner --no-privileges "$DATABASE_URL" | gzip > backups/ci.sql.gz
-          psql "$DATABASE_URL" -c 'drop schema public cascade; create schema public;'
-          gunzip -c backups/ci.sql.gz | psql "$DATABASE_URL" -v ON_ERROR_STOP=1 >/dev/null
-          test "$(psql "$DATABASE_URL" -t -A -c 'select count(*) from persons')" -gt 100
+          pg pg_dump -U family --no-owner --no-privileges family_tree | gzip > backups/ci.sql.gz
+          # make restore と同じ手順：今の表とマイグレーションの記録を消してから、流し込む。
+          pg psql -U family -d family_tree -v ON_ERROR_STOP=1 \
+            -c 'drop schema if exists drizzle cascade' -c 'drop schema public cascade' -c 'create schema public'
+          gunzip -c backups/ci.sql.gz | pg psql -U family -d family_tree -v ON_ERROR_STOP=1 >/dev/null
+          test "$(pg psql -U family -d family_tree -t -A -c 'select count(*) from persons')" -gt 100
       - name: APIの疎通テスト
         run: pnpm --filter @family-tree/api test:integration
 
@@ -114,6 +121,8 @@ jobs:
       # S3を用意しないので、写真はAPIのディスクに置く（本番では無効）。
       E2E_EMAIL: e2e@example.com
       E2E_PASSWORD: familytree1
+      # 遊び（釣りなど）の乱数を1局ごとに同じ並びにして、E2E を毎回同じように進める（#33）。
+      PLAZA_GAME_SEED: 33
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

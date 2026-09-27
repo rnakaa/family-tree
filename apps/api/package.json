@@ -16,7 +16,9 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/scripts/migrate.ts",
     "init-admin": "tsx src/scripts/init-admin.ts",
+    "create-user": "tsx src/scripts/create-user.ts",
     "seed": "tsx src/scripts/seed.ts",
+    "backfill-place-names": "tsx src/scripts/backfill-place-names.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts"
   },
   "dependencies": {

@@ -1,11 +1,11 @@
 import { expect, type Page, test } from '@playwright/test';
-import { secondAccount, secondStateFile } from './helpers';
+import { PLAZA_OPEN_MS, secondAccount, secondStateFile } from './helpers';
 
 /** チェッカー（rnakaa/family-tree#6）。マスの上に重ねたボタンを押して指す。 */
 
 async function enterPlaza(page: Page): Promise<void> {
   await page.goto('/plaza');
-  await expect(page.locator('[data-plaza-status="open"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('[data-plaza-status="open"]')).toBeVisible({ timeout: PLAZA_OPEN_MS });
   await expect(page.locator('.plaza-tag--self')).toBeVisible();
 }
 

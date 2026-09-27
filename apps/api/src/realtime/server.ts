@@ -1,15 +1,38 @@
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
-import { PLAZA_WS_PATH } from '@family-tree/plaza';
+import { PLAZA_WS_PATH, seededRandom } from '@family-tree/plaza';
 import { WebSocket, WebSocketServer } from 'ws';
 import { auth, trustedOrigins } from '../auth.js';
 import { getDb } from '../db/index.js';
+import { env, isProduction } from '../env.js';
 import { logger } from '../logger.js';
+import {
+  loadProfile,
+  presenceUpdates,
+  recordGame,
+  recordStats,
+  StatBuffer,
+  syncCollection,
+  track,
+} from '../services/achievements.js';
+import {
+  keepCatch,
+  loadTackle,
+  recordBoat,
+  recordCatch,
+  treasureLeft,
+  useBait,
+} from '../services/fishing.js';
+import { recordMatch } from '../services/matches.js';
+import { loadPet } from '../services/pets.js';
 import { loadAvatar } from '../services/plaza.js';
 import { subscribe } from '../services/plaza-events.js';
-import { awardRareItem, unopenedGifts } from '../services/wardrobe.js';
+import { claimReward } from '../services/rewards.js';
+import { enterTournamentMatch } from '../services/tournaments.js';
+import { unopenedGifts } from '../services/wardrobe.js';
 import { createGameSession } from './games.js';
 import { PlazaHub, type PlazaUser } from './hub.js';
+import type { AchievementSink } from './tracker.js';
 
 /** 接続が生きているかを確かめる間隔。スマホの回線が黙って切れたときに気づくため。 */
 const HEARTBEAT_MS = 25_000;
@@ -43,9 +66,75 @@ export async function authenticate(request: IncomingMessage): Promise<PlazaUser 
   const raw = session.user as Record<string, unknown>;
   if (raw.disabledAt) return null;
   const name = session.user.name?.trim() || session.user.email.split('@')[0] || '?';
-  const { avatar } = await loadAvatar(getDb(), session.user.id);
+  const [{ avatar }, profile, pet] = await Promise.all([
+    loadAvatar(getDb(), session.user.id),
+    // 名札の飾り（#29）とペット（#44）は読めなくても、ひろばには入れる。
+    loadProfile(getDb(), session.user.id).catch(() => ({ title: null, badges: [] })),
+    loadPet(getDb(), session.user.id).catch(() => null),
+  ]);
   const locale = typeof raw.locale === 'string' ? raw.locale : undefined;
-  return { id: session.user.id, name, avatar, locale };
+  return { id: session.user.id, name, avatar, locale, ...profile, pet };
+}
+
+/** ひろばの細かい出来事で増える、実績の数える物（#29）。10秒ごとに、まとめて書く。 */
+const statBuffer = new StatBuffer((userId, updates) => recordStats(getDb(), userId, updates));
+
+const achievementSink: AchievementSink = {
+  record: (userId, updates) => statBuffer.add(userId, updates),
+  present: (userId, now) =>
+    track(
+      presenceUpdates(getDb(), userId, new Date(now)).then((updates) =>
+        statBuffer.add(userId, updates),
+      ),
+    ),
+  flush: (userId) => track(statBuffer.flush(userId)),
+};
+
+/** E2E では、遊びの乱数を1局ごとに同じ並びにする（本番では決して使わない）。 */
+function gameSeed(): number | undefined {
+  return isProduction() ? undefined : env().PLAZA_GAME_SEED;
+}
+
+function createHub(): PlazaHub {
+  const seed = gameSeed();
+  return new PlazaHub({
+    sessionRandom: seed === undefined ? undefined : () => seededRandom(seed),
+    loadAvatar: async (userId) => (await loadAvatar(getDb(), userId)).avatar,
+    createSession: createGameSession,
+    pendingGifts: (userId) => unopenedGifts(getDb(), userId),
+    reward: async (claim) => {
+      const reward = await claimReward(getDb(), claim);
+      // 実績（#29）：遊んだ・勝った・全問正解など。報酬で増えたコインと持ち物も数え直す。
+      track(recordGame(getDb(), claim).then(() => syncCollection(getDb(), claim.userId)));
+      return reward;
+    },
+    catches: {
+      record: (claim) => recordCatch(getDb(), claim),
+      keep: (userId, catchId, keep) => keepCatch(getDb(), userId, catchId, keep),
+      treasureLeft: (userId) => treasureLeft(getDb(), userId),
+      boat: (userIds) => recordBoat(getDb(), userIds),
+    },
+    tackle: {
+      load: (userId) => loadTackle(getDb(), userId),
+      useBait: (userId, itemId) => useBait(getDb(), userId, itemId),
+    },
+    achievements: achievementSink,
+    loadProfile: async (userId) => ({
+      ...(await loadProfile(getDb(), userId)),
+      pet: await loadPet(getDb(), userId).catch(() => null),
+    }),
+    // トーナメントの試合（#42）。
+    tournaments: {
+      enter: (userId, id) => enterTournamentMatch(getDb(), userId, id),
+    },
+    // 勝負の記録（#41）。対決のおまけでコインが増えたら、実績のコインも数え直す。
+    matches: {
+      record: (result) =>
+        recordMatch(getDb(), result).then(async ({ bonus }) => {
+          if (bonus > 0 && result.duel) await syncCollection(getDb(), result.duel.accepter);
+        }),
+    },
+  });
 }
 
 export interface RealtimeHandle {
@@ -56,14 +145,10 @@ export interface RealtimeHandle {
 /** HTTPサーバーに、ひろばの WebSocket を相乗りさせる。 */
 export function attachRealtime(
   server: Server,
-  hub = new PlazaHub({
-    loadAvatar: async (userId) => (await loadAvatar(getDb(), userId)).avatar,
-    createSession: createGameSession,
-    pendingGifts: (userId) => unopenedGifts(getDb(), userId),
-    award: (userId) => awardRareItem(getDb(), userId),
-  }),
+  hub = createHub(),
   events: typeof subscribe | null = subscribe,
 ): RealtimeHandle {
+  statBuffer.start();
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD });
   const alive = new WeakMap<WebSocket, boolean>();
 
@@ -73,30 +158,40 @@ export function attachRealtime(
       refuse(socket, 404, 'Not Found');
       return;
     }
-    void authenticate(request).then((user) => {
-      if (!user) {
-        refuse(socket, 401, 'Unauthorized');
-        return;
-      }
-      wss.handleUpgrade(request, socket, head, (ws) => {
-        alive.set(ws, true);
-        const peer = {
-          send: (data: string) => {
-            if (ws.readyState === WebSocket.OPEN) ws.send(data);
-          },
-          close: (code: number, reason: string) => ws.close(code, reason),
-        };
-        ws.on('pong', () => alive.set(ws, true));
-        ws.on('message', (data, isBinary) => {
-          if (isBinary) return;
-          hub.receive(user.id, peer, data.toString());
+    authenticate(request)
+      .catch((error: unknown) => {
+        // 確かめられなかったときも、つなぎかけのまま待たせない（画面はつなぎ直す）。
+        logger.warn({ err: error }, 'ひろばに入る人を確かめられません');
+        refuse(socket, 503, 'Service Unavailable');
+        return undefined;
+      })
+      .then((user) => {
+        if (user === undefined) return;
+        if (!user) {
+          refuse(socket, 401, 'Unauthorized');
+          return;
+        }
+        // 確かめているあいだに、画面の方が接続をやめていたら、何もしない。
+        if (socket.destroyed) return;
+        wss.handleUpgrade(request, socket, head, (ws) => {
+          alive.set(ws, true);
+          const peer = {
+            send: (data: string) => {
+              if (ws.readyState === WebSocket.OPEN) ws.send(data);
+            },
+            close: (code: number, reason: string) => ws.close(code, reason),
+          };
+          ws.on('pong', () => alive.set(ws, true));
+          ws.on('message', (data, isBinary) => {
+            if (isBinary) return;
+            hub.receive(user.id, peer, data.toString());
+          });
+          ws.on('close', () => hub.disconnect(user.id, peer));
+          ws.on('error', (error) => logger.debug({ err: error }, 'ひろばの接続でエラー'));
+          hub.connect(user, peer);
+          logger.debug({ userId: user.id, players: hub.size }, 'ひろばに入りました');
         });
-        ws.on('close', () => hub.disconnect(user.id, peer));
-        ws.on('error', (error) => logger.debug({ err: error }, 'ひろばの接続でエラー'));
-        hub.connect(user, peer);
-        logger.debug({ userId: user.id, players: hub.size }, 'ひろばに入りました');
       });
-    });
   });
 
   // API からの知らせ（プレゼントなど）を受け取る。
@@ -126,6 +221,8 @@ export function attachRealtime(
       const stop = await listening;
       await stop?.().catch(() => undefined);
       hub.close();
+      // ためていた実績の数える物を書いてから止まる。
+      await statBuffer.stop();
       await new Promise<void>((resolve) => wss.close(() => resolve()));
     },
   };

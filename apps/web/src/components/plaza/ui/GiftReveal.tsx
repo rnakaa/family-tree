@@ -1,13 +1,14 @@
-import { wearItem } from '@family-tree/plaza';
+import { catalogItem } from '@family-tree/plaza';
 import { Shirt } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import * as m from '@/paraglide/messages.js';
-import { ItemSwatch, itemName, RarityBadge, slotLabel } from './Closet';
+import { RarityBadge, slotLabel } from './Closet';
+import { catalogName, ItemIcon } from './ItemIcon';
 
 const CONFETTI = ['#ff6b8f', '#ffd43b', '#69db7c', '#4dabf7', '#9775fa', '#ffa94d'];
 
-/** プレゼントを開けたときの「ぱっ」。紙吹雪と、出てきた服。 */
+/** プレゼントを開けたときの「ぱっ」。紙吹雪と、出てきた品（服・エサなど）。 */
 export function GiftReveal({
   itemId,
   from,
@@ -21,7 +22,7 @@ export function GiftReveal({
   onWear?: () => void;
   onClose: () => void;
 }) {
-  const item = wearItem(itemId);
+  const item = catalogItem(itemId);
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     close.current?.focus({ preventScroll: true });
@@ -58,13 +59,17 @@ export function GiftReveal({
         </div>
         <p className="eyebrow">{m.gift_reveal_title()}</p>
         <div className="mx-auto mt-4 grid size-24 animate-bounce-once place-items-center rounded-full bg-surface shadow-panel">
-          <ItemSwatch item={item} size={64} />
+          <ItemIcon item={item} size={64} />
         </div>
         <p className="serif mt-4 text-2xl text-ink" data-testid="gift-item-name">
-          {itemName(item)}
+          {catalogName(item)}
         </p>
         <div className="mt-1.5 flex items-center justify-center gap-2 text-xs text-muted">
-          <span>{slotLabel[item.slot]()}</span>
+          {item.kind === 'wear' ? (
+            <span>{slotLabel[item.wear.slot]()}</span>
+          ) : item.kind === 'bait' ? (
+            <span>{m.store_pack({ count: item.bait.pack })}</span>
+          ) : null}
           <RarityBadge rarity={item.rarity} />
         </div>
         {from && <p className="mt-3 text-sm text-ink">{m.gift_from({ name: from })}</p>}
@@ -73,7 +78,7 @@ export function GiftReveal({
           <Button ref={close} variant="quiet" onClick={onClose}>
             {m.close()}
           </Button>
-          {onWear && (
+          {onWear && item.kind === 'wear' && (
             <Button variant="primary" onClick={onWear} data-testid="gift-wear">
               <Shirt className="size-4" aria-hidden />
               {m.gift_wear()}

@@ -1,135 +1,153 @@
-# 家系図 Web アプリ
+# 家系図 Web アプリ — 家族の資料館
 
-一族ごとに自分たちでホストできる、ログイン必須の家系図Webアプリです。
-家族が写真付きのアイコンをタップして人物を知り、思い出を書き足していける「家族の資料館」を目指しています。
+<p align="center">
+  <img src="docs/images/plaza.jpg" alt="ひろば：家族がアバターで集まる3Dの広場" width="900">
+</p>
 
-詳しい仕様は [家系図Webアプリ 要件定義書](./家系図Webアプリ%20要件定義書.md) にあります。
+**一族ごとに自分たちでホストする、ログイン必須の家系図Webアプリです。**
+写真付きのアイコンをたたいて人を知り、思い出を書き足し、年表と地図で一族の歩みをたどり、
+ひろばではアバターになって家族と集まれます。日本語・英語・ロシア語で使えます。
 
-## 3手順で立ち上げる
+[![CI](https://github.com/rnakaa/family-tree/actions/workflows/ci.yml/badge.svg)](https://github.com/rnakaa/family-tree/actions/workflows/ci.yml)
+![React 19](https://img.shields.io/badge/React-19-61dafb)
+![three.js](https://img.shields.io/badge/three.js-R3F-000000)
+![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-336791)
+![Self-hosted](https://img.shields.io/badge/self--hosted-yes-2ea44f)
+
+## できること
+
+### 家系図と、ひとりひとりのページ
+
+<img src="docs/images/tree.jpg" alt="家系図と人物のページ" width="900">
+
+名前だけで人を登録でき、夫婦・親子・再婚・養子もそのまま描けます。
+人を押すと、基本・家族・経歴・エピソード・写真のページが開きます。
+質問に1つずつ答えるだけで、その人の記録が少しずつ増えていきます。
+
+### 年表 — 一族の出来事を古い順に
+
+<img src="docs/images/timeline.jpg" alt="年表" width="900">
+
+元号ごとの章に分けて、生まれた日・結婚した日・旅立った日を縦にたどれます。
+「自分の家系」と「それ以外」で絞り込めます。
+
+### 地図 — 生まれた場所と、眠る場所
+
+<img src="docs/images/map.jpg" alt="地図（地球儀）" width="900">
+
+出身地と墓地を、地球儀・平面・立体で見られます。
+線は、いま生きている家族どうしのつながりです。年を動かすと、一族が土地に広がっていく様子が再生されます。
+
+### ひろば — アバターで家族と集まる
+
+<img src="docs/images/plaza-walk.webp" alt="ひろばを歩いて、手をふる" width="640">
+
+顔のパーツを選んで自分のアバターを作り、ログインしている家族と3Dの広場で会えます。
+季節や家族の誕生日で、広場の見た目が変わります。1日1回、家族にプレゼントを贈れます。
+
+<p>
+  <img src="docs/images/plaza-winter.jpg" alt="冬の夜のひろば" width="445">
+  <img src="docs/images/avatar.jpg" alt="アバター作り" width="445">
+</p>
+
+### ゲーム — チェス・チェッカー・みんなで答えるトロッコ
+
+<p>
+  <img src="docs/images/chess.jpg" alt="チェスの対局" width="445">
+  <img src="docs/images/trolley-ride.webp" alt="トロッコに乗り、2択のクイズで正しい道へ進む" width="445">
+</p>
+
+広場のまわりの入口の前に立つと、ゲームの部屋に入れます。ログインしている家族を招いて、
+チェスやチェッカーで対戦したり、2〜6人で1台のトロッコに乗って2択のクイズに答えたりできます。
+
+### はじめての人にやさしく
+
+<img src="docs/images/tour.jpg" alt="はじめての案内：ナビの「年表」が光り、「年表」へ行きましょうと出ている" width="900">
+
+招待から初めてログインした人には、「ここを押しましょう」と画面をめぐる案内が出ます。
+ひろばに初めて入ったときは、歩き方や遊び方を案内します。どちらも設定から見直せます。
+文字の大きさ・明るい画面と暗い画面・言語も、設定からいつでも変えられます。
+
+## 3分で試す
 
 ```bash
-git clone git@github.com:rnakaa/family-tree.git
-cd family-tree
-make setup          # .env を作り、秘密鍵を自動生成する
-make up             # 本番構成で起動（HTTPSはCaddyが自動取得）
-```
-
-つづけて、写真の保存先と最初の管理者を用意します。
-
-```bash
-make setup-storage  # Garageのバケットと鍵を作る（表示された2行を .env に貼る）
-make init-admin     # 最初のオーナーを作る
-make seed           # （任意）デモ用の架空の家系図 約200人
-```
-
-`.env` の `SITE_ADDRESS` に独自ドメインを書いておくと、Caddyが証明書を自動で取得します。
-メールは開発中 Mailpit（`http://localhost:8026`）に届きます。本番は `SMTP_*` を設定してください。
-
-## 手元でさっと見る
-
-```bash
+git clone git@github.com:rnakaa/family-tree.git && cd family-tree
 make demo       # PostgreSQLだけDockerで立て、架空の家系図200人を入れて起動する
 make demo-down  # 片付ける
 ```
 
-`http://localhost:4173` に `demo@example.com` / `familytree1` で入れます。
+`http://localhost:4173` に、次のどちらかで入れます。どちらも家系図の中の、生きている人につながっています。
 
-写真の保存先（`S3_ACCESS_KEY_ID`）を設定していないときに限り、APIが写真を
-自分のディスク（`LOCAL_MEDIA_DIR`、既定は `apps/api/.media`）に置き、
-imgproxyの代わりにその場で切り出して返します。手元で試すためのもので、
-`NODE_ENV=production` では動きません（APIが状態を持つと台数を増やせないため）。
+| アカウント | パスワード | 役割 |
+| --- | --- | --- |
+| `demo@example.com` | `familytree1` | オーナー |
+| `demo2@example.com` | `familytree2` | 編集者 |
 
-## 開発
+ひろばのプレゼントやゲームを2人で試すときは、片方を別のブラウザかシークレットウィンドウで開いてください
+（同じブラウザの2つのタブでは、ログインが入れ替わってしまいます）。
+英語やロシア語の画面は、ログイン画面の下の言語の切り替えで試せます。
 
-```bash
-corepack enable
-pnpm install
-make dev            # Docker で一式（ホットリロード + Mailpit）
-```
+<img src="docs/images/login.jpg" alt="ログイン画面" width="600">
 
-Docker を使わずに動かす場合は、PostgreSQL 17 を用意して次のようにします。
+## 自分の家族で使う
 
 ```bash
-export DATABASE_URL=postgres://family:family@localhost:5432/family_tree
-export AUTH_SECRET=$(openssl rand -base64 48)
-pnpm --filter @family-tree/api db:migrate
-pnpm --filter @family-tree/api seed
-pnpm --filter @family-tree/api init-admin
-pnpm dev            # API :3000 / 画面 :5173
+make setup          # .env を作り、秘密鍵を自動生成する
+make up             # 本番構成で起動（HTTPSはCaddyが自動取得）
+make setup-storage  # 写真の保存先（Garage）のバケットと鍵を作る（表示された2行を .env に貼る）
+make init-admin     # 最初のオーナーを作る。あとは画面から家族を招待する
 ```
 
-| コマンド | 内容 |
-| --- | --- |
-| `pnpm lint` | 整形と静的解析（Biome） |
-| `pnpm -r typecheck` | 型チェック |
-| `pnpm -r test` | 単体テスト（配置アルゴリズムのルール検証を含む） |
-| `pnpm --filter @family-tree/api test:integration` | 実DBに対するAPIの疎通テスト |
-| `pnpm e2e` | 画面の自動テスト（スマホとPCの見た目の差分比較を含む） |
-| `pnpm --filter @family-tree/web check:i18n` | 訳漏れの検出 |
-
+`.env` の `SITE_ADDRESS` に独自ドメインを書いておくと、Caddyが証明書を自動で取得します。
+メールは本番では `SMTP_*` を設定してください（開発中は Mailpit `http://localhost:8026` に届きます）。
 `make help` で運用コマンドの一覧が出ます。
 
-## 画面
+## しくみ
 
-| 画面 | 内容 |
+```mermaid
+flowchart LR
+  browser["ブラウザ<br/>React 19 · three.js · MapLibre"] -->|HTTPS| caddy["Caddy<br/>HTTPS・振り分け"]
+  caddy --> web["画面<br/>（静的ファイル）"]
+  caddy --> api["API<br/>Hono · Better Auth"]
+  caddy -->|WebSocket| realtime["realtime<br/>ひろばとゲーム"]
+  api --> db[("PostgreSQL")]
+  realtime --> db
+  api -. LISTEN / NOTIFY .-> realtime
+  worker["Worker<br/>写真の加工・メール・バックアップ"] --> db
+  api --> s3[("写真<br/>Garage（S3互換）")]
+  browser -->|署名付きURL| s3
+```
+
+| 置き場所 | 中身 |
 | --- | --- |
-| 家系図 `/` | 写真付きのアイコンをタップして人物を見る。追加・編集・家族のつなぎ直し |
-| 年表 `/timeline` | 一族の出来事を4つの見方で：横（拡大縮小できる時間軸と全体図）・縦（時代ごとの章立て）・人生（一人ひとりの生涯の帯）・3D（奥へ進む時の回廊） |
-| 地図 `/map` | 出身地と墓地を、地球儀・平面・立体（人数の柱）で見る。親から子への流れと一生の移動を線で重ね、年を動かして一族の広がりを再生できる（MapLibre + OpenStreetMap） |
-| ひろば `/plaza` | ログイン中の家族が3Dのアバターで集まる広場。お花畑の真ん中の石畳を歩き回り、手をふる・ジャンプなどの身ぶりができる（three.js / React Three Fiber） |
-| ゲームの部屋 `/plaza/:game/:room` | 広場のまわりの入口（チェッカーの家・チェスの塔・トロッコの坑道）の前に立つと「入りますか？」と聞かれ、はいで暗転して部屋へ移る。部屋からはログイン中の人を招待でき、招待された人はどの画面にいても知らせから同じ部屋に入れる |
-| チェッカー | 3Dの盤を少し斜めから見下ろして、白と黒のコマで2人が対戦する。取れるときは必ず取る・続けて取る・奥で王になる。コマは持ち上がり、ぴょんと跳ね、取られたコマは盤の外へ転がって積まれる。投了・引き分けの申し出・もう一回ができ、ほかの人は観戦できる |
-| チェス | ルールの判定は chess.js（キャスリング・アンパッサン・昇格・チェックメイト・ステイルメイト・千日手）。駒はポーンからキングまで3Dで作り分け、ナイトには目がある。行けるマス・最後の手・チェック（キングがぷるぷる震える）を色で示し、昇格では駒を選ぶ |
-| トロッコ | 2〜6人で1台のトロッコに乗り、5問の2択クイズ（言葉・漢字・英語・常識。問題は部屋を作った人の言語で出る）に答える。1問7秒で、残り5秒から大きな数字で数える。みんなトロッコの上を左右に動け、人の多い側へ傾いて進む。間違えると線路が崩れてマグマへ、ちょうど半分に分かれると真っ二つに割れて岩に激突し爆発。5問正解でゴールの宝箱が開き、全員にレアな服が届く |
-| きせかえ・プレゼント | 帽子・上着・ズボン（スカート）・メガネ・飾りの5か所に、ふつう／めずらしい／レアの服を着られる（`/plaza/avatar?tab=closet`）。1日1回（日本時間で日付が変わると回復）家族にプレゼントを贈れ、相手が広場にいれば足元に箱が落ちてきて、開けるとぱっと中身が出る。いなければ次に広場へ来たときに届く |
-| 季節と誕生日 | 広場の見た目が日本時間の季節で変わる（春は桜と花びら、夏はひまわりと夕方のほたる、秋はもみじ・イチョウと落ち葉、冬は雪と雪だるま、1月1〜3日は門松と鏡もち）。その日が誕生日の、生きている家族がいれば、噴水の上にケーキ・風船・「〇〇さん おたんじょうび おめでとう！」の横断幕が出て、本人のアバターは金のかんむりをかぶる。亡くなった方の誕生日には反応しない。飾りはサーバーが決める（`GET /api/v1/plaza/decor`）。開発用に `/plaza?date=2026-04-06`（夕方は `2026-08-10T19`）で、その日の広場を見られる |
-| アバター作り `/plaza/avatar` | 輪郭・髪型36種・眉30種・目40種・鼻20種・口36種・ほっぺ・ほくろ・ひげ・メガネ・体つきを選び、位置や大きさも微調整できる |
-| 設定 `/settings` | 表示・言語・端末・メンバーの権限・招待・一族の設定・データの書き出し |
-
-どの画面からでも `Ctrl`/`⌘` + `K`（スマホは下の虫めがね）で、人・ページ・操作をまとめて探せます。
-
-人物に登録する場所は「出身地」と、亡くなった方の「墓地」だけです。住まいは経歴の
-項目として文章で残します（以前の出生地・住まい・葬儀の場所のデータは消さずに残し、
-画面には出しません）。
-
-地図のタイルは既定で OpenStreetMap の公開タイルを使います。自前のタイル
-サーバーを立てる場合は `.env` の `MAP_TILE_ORIGIN` と `VITE_MAP_TILES` を
-書き換えてください（CaddyのCSPも同じ値で開きます）。
-
-## 構成
-
-```
-apps/
-  api/           Hono + Drizzle + Better Auth（APIとWorkerで同じイメージ）
-  web/           React 19 + Vite + TanStack Router/Query + Tailwind v4
-packages/
-  shared/        zodスキーマ、曖昧な日付、氏名の表示、/tree のペイロード型
-                 （`@family-tree/shared/pure` は zod を含まない画面向けの入口）
-  tree-layout/   家系図の配置アルゴリズム（要件8章）
-  plaza/         ひろばの地形・通信の形・ゲームのルール（APIと画面で共有）
-infra/
-  caddy/         HTTPS・振り分け・セキュリティヘッダー
-  garage/        写真の保存（S3互換）
-```
-
-プレゼントのように HTTP で受けた出来事は、Postgres の LISTEN / NOTIFY で WebSocket のサーバーへ知らせる（別のコンテナで動いていても届く）。
-
-ひろばの WebSocket（`/api/v1/plaza/ws`）だけは、全員が同じ広場にいる必要があるので
-1台の `realtime` サービスが受け持ちます（APIと同じイメージで `node dist/realtime.js`）。
-1台で動かす開発環境では、APIが一緒に受けます（`REALTIME_MODE=embedded`、既定）。
-
-APIサーバーは状態を持ちません。セッションはDBに置き、写真はブラウザからS3へ直接
-アップロードし、時間のかかる処理はWorkerに回すので、`make scale n=3` で台数を
-増やせます。
+| `apps/api` | Hono + Drizzle + Better Auth（API・Worker・realtime で同じイメージ） |
+| `apps/web` | React 19 + Vite + TanStack Router/Query + Tailwind v4 |
+| `packages/tree-layout` | 家系図の配置アルゴリズム |
+| `packages/plaza` | ひろばの地形・通信の形・ゲームのルール（サーバーと画面で共有） |
+| `packages/shared` | 型・曖昧な日付・氏名の表示・一族の名前 |
 
 ## 大事にしていること
 
-- **ログインしないと何も見えない。** 写真URLも署名付きで数時間で失効します。
-- **壊れない・消えない。** 毎日バックアップし、GEDCOM形式で書き出せます。
-  CIでは毎回「バックアップから復元できるか」を試しています。
+- **ログインしないと何も見えない。** 写真のURLも署名付きで、数時間で失効します。
+- **壊れない・消えない。** 毎日バックアップし、GEDCOM形式で書き出せます。CIでは毎回「バックアップから復元できるか」を試しています。
 - **迷わせない。** 名前だけで人を登録でき、質問に1つずつ答えるだけで記録が増えます。
-  文字サイズとダークモードを切り替えられます。
+- **自分たちで持つ。** 家族のデータは、一族が用意したサーバーの中だけにあります。写真の位置情報は取り込むときに消します。
+
+## もっと詳しく
+
+- 開発と運用のしおり（コマンド・画面の細かい仕様・構成）：[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
+- 仕様：[家系図Webアプリ 要件定義書](./家系図Webアプリ%20要件定義書.md)
+- これからの予定：[issue #11](https://github.com/rnakaa/family-tree/issues/11)
+
+## In English
+
+A self-hosted, login-only family tree app — a small archive for one family.
+Browse the tree with photo icons, collect memories by answering questions one at a time,
+follow the family's history on a timeline and a globe, and meet each other as avatars in a 3D plaza
+with chess, checkers and a co-op trolley quiz. New members get a guided tour on their first sign-in.
+Available in Japanese, English and Russian.
+Try it locally with `make demo` and sign in at `http://localhost:4173` as `demo@example.com` / `familytree1`.
 
 ## ライセンス
 
-依存ライブラリは商用利用可能なOSSライセンスのみを使っています。
+依存ライブラリは、商用利用できるOSSライセンスのものだけを使っています。

@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 export const account = {
   email: process.env.E2E_EMAIL ?? 'owner@example.com',
@@ -18,6 +18,12 @@ export const secondAccount = {
 };
 
 export const secondStateFile = 'tests/e2e/.auth/state-2.json';
+
+/**
+ * ひろばにつながるまで待つ長さ。3Dはソフトウェア描画（SwiftShader）で、2人目の画面は
+ * 1人目の画面の描画と取り合いになり、つながったという知らせが届くまで20秒以上かかることがある。
+ */
+export const PLAZA_OPEN_MS = 60_000;
 
 /** 保存したセッションで家系図を開く。 */
 export async function openTree(page: Page): Promise<void> {
@@ -50,4 +56,17 @@ export async function freeze(page: Page): Promise<void> {
   await page.evaluate(async () => {
     await document.fonts.ready;
   });
+}
+
+/**
+ * 毎日のスタンプカード（#23）が出ていれば閉じる。出るかどうかが決まるまで待つ。
+ * その日に初めてひろばに入ると出て、画面をふさぐ（?date= で日付を変えたときも出る）。
+ */
+export async function closeStampCard(page: Page): Promise<void> {
+  const plaza = page.locator('[data-daily]');
+  await expect(plaza).not.toHaveAttribute('data-daily', 'loading', { timeout: 30_000 });
+  if ((await plaza.getAttribute('data-daily')) === 'shown') {
+    await page.getByTestId('stamp-close').click();
+    await expect(plaza).toHaveAttribute('data-daily', 'done');
+  }
 }

@@ -11,7 +11,7 @@ import {
   Pause,
   Play,
   Route,
-  Spline,
+  Waypoints,
   X,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -64,7 +64,7 @@ export function MapPage() {
   const [layers, setLayers] = useState<MapLayers>({
     birth: true,
     grave: true,
-    lineage: true,
+    living: true,
     life: false,
   });
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -169,7 +169,10 @@ export function MapPage() {
 
       {/* 左上：見出し・見え方・重ねるもの */}
       <div className="pointer-events-none absolute inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 flex max-h-[calc(100dvh-12rem)] flex-col gap-2 md:right-auto md:top-[5.25rem] md:max-h-[calc(100dvh-7rem)] md:w-[23rem]">
-        <section className="glass pointer-events-auto animate-rise-in rounded-[22px] p-4">
+        <section
+          className="glass pointer-events-auto animate-rise-in rounded-[22px] p-4"
+          data-tour="map-panel"
+        >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="eyebrow">{m.map_eyebrow()}</p>
@@ -205,7 +208,9 @@ export function MapPage() {
                 <Stat
                   label={m.map_farthest()}
                   value={
-                    geography.farthestKm > 0 ? `${geography.farthestKm.toLocaleString()} km` : '—'
+                    geography.farthestLivingKm > 0
+                      ? `${geography.farthestLivingKm.toLocaleString()} km`
+                      : '—'
                   }
                 />
               </div>
@@ -234,11 +239,11 @@ export function MapPage() {
                   {m.map_kind_grave()}
                 </FilterChip>
                 <FilterChip
-                  active={layers.lineage}
-                  onClick={() => setLayers((value) => ({ ...value, lineage: !value.lineage }))}
+                  active={layers.living}
+                  onClick={() => setLayers((value) => ({ ...value, living: !value.living }))}
                 >
-                  <Spline className="size-3.5" aria-hidden />
-                  {m.map_layer_lineage()}
+                  <Waypoints className="size-3.5" aria-hidden />
+                  {m.map_layer_living()}
                 </FilterChip>
                 <FilterChip
                   active={layers.life}
@@ -255,6 +260,9 @@ export function MapPage() {
                     ? m.map_lead_relief()
                     : m.map_lead()}
               </p>
+              {layers.living && year < now && (
+                <p className="text-xs leading-relaxed text-muted">{m.map_living_now_only()}</p>
+              )}
             </div>
           )}
         </section>

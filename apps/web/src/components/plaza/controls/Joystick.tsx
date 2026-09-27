@@ -1,11 +1,26 @@
 import { useRef, useState } from 'react';
 import type { PlazaState } from '@/lib/plaza/state';
+import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 
 const RADIUS = 46;
 
-/** スマホの左下のスティック。親指で倒した向きへ歩き、いっぱいに倒すと走る。 */
-export function Joystick({ state }: { state: PlazaState }) {
+/**
+ * 親指で倒すスティック。倒した向きと強さ（x は右、y は下が正。-1〜1）を知らせる。
+ * 離したら (0, 0, false)。
+ */
+export function Stick({
+  label,
+  onChange,
+  className,
+  tour,
+}: {
+  label: string;
+  onChange: (x: number, y: number, active: boolean) => void;
+  /** 置く場所（absolute の位置）。 */
+  className: string;
+  tour?: string;
+}) {
   const [knob, setKnob] = useState({ x: 0, y: 0, active: false });
   const origin = useRef<{ x: number; y: number; id: number } | null>(null);
 
@@ -20,21 +35,24 @@ export function Joystick({ state }: { state: PlazaState }) {
       dy = (dy / length) * RADIUS;
     }
     setKnob({ x: dx, y: dy, active: true });
-    state.input.stick = { x: dx / RADIUS, z: -dy / RADIUS };
-    state.stopWalking();
+    onChange(dx / RADIUS, dy / RADIUS, true);
   };
 
   const release = () => {
     origin.current = null;
     setKnob({ x: 0, y: 0, active: false });
-    state.input.stick = { x: 0, z: 0 };
+    onChange(0, 0, false);
   };
 
   return (
     <div
       role="presentation"
-      aria-label={m.plaza_joystick()}
-      className="plaza-joystick pointer-events-auto absolute bottom-[calc(6.25rem+env(safe-area-inset-bottom))] left-5 z-20 grid size-[7.5rem] touch-none place-items-center rounded-full"
+      aria-label={label}
+      data-tour={tour}
+      className={cn(
+        'plaza-joystick pointer-events-auto absolute grid size-[7.5rem] touch-none place-items-center rounded-full',
+        className,
+      )}
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId);
         const rect = event.currentTarget.getBoundingClientRect();
@@ -57,5 +75,20 @@ export function Joystick({ state }: { state: PlazaState }) {
         style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }}
       />
     </div>
+  );
+}
+
+/** スマホの左下のスティック。親指で倒した向きへ歩き、いっぱいに倒すと走る。 */
+export function Joystick({ state }: { state: PlazaState }) {
+  return (
+    <Stick
+      label={m.plaza_joystick()}
+      tour="plaza-joystick"
+      className="bottom-[calc(6.25rem+env(safe-area-inset-bottom))] left-5 z-20"
+      onChange={(x, y, active) => {
+        state.input.stick = { x, z: -y };
+        if (active) state.stopWalking();
+      }}
+    />
   );
 }

@@ -1,28 +1,28 @@
 import {
   avatarColor,
   type GameId,
-  gameIds,
   gameRules,
+  isGameId,
   ROOM_ID,
   type RoomError,
   type RoomView,
-  roomCapacity,
+  soloGame,
+  startsAtOnce,
 } from '@family-tree/plaza';
 import { useNavigate } from '@tanstack/react-router';
-import { ArrowLeft, Check, Crown, Play, Send, Users } from 'lucide-react';
+import { ArrowLeft, Crown, Play, Users } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { gameViews } from '@/components/plaza/games/registry';
 import { usePlaza } from '@/components/plaza/PlazaProvider';
 import { detectQuality } from '@/components/plaza/quality';
+import { InvitePanel } from '@/components/plaza/room/InvitePanel';
 import { RoomStage } from '@/components/plaza/room/RoomStage';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm';
 import { Badge, Spinner } from '@/components/ui/misc';
+import { gameName } from '@/lib/games';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
-import { gameName } from './PlazaLayout';
-
-const INVITE_COOLDOWN_MS = 10_000;
 
 const errorText: Record<RoomError, () => string> = {
   'room-missing': m.room_error_missing,
@@ -36,86 +36,13 @@ const errorText: Record<RoomError, () => string> = {
 /** 入れなかったときの知らせ（部屋がない・満員・遊んでいる最中）。 */
 const entryErrors: RoomError[] = ['room-missing', 'room-full', 'room-busy'];
 
-function isGameId(value: string): value is GameId {
-  return (gameIds as readonly string[]).includes(value);
-}
-
-/** ログイン中の人を選んで招待する。 */
-function InvitePanel({ room }: { room: RoomView }) {
-  const { online, selfId, connection } = usePlaza();
-  const [sent, setSent] = useState<Map<string, number>>(() => new Map());
-  const [, tick] = useState(0);
-  const candidates = online.filter(
-    (user) => user.id !== selfId && !room.members.some((member) => member.id === user.id),
-  );
-  const full = room.members.length >= roomCapacity(room.game);
-
-  // 「招待しました」を10秒で戻す。
-  useEffect(() => {
-    if (sent.size === 0) return;
-    const timer = setInterval(() => tick((value) => value + 1), 1000);
-    return () => clearInterval(timer);
-  }, [sent]);
-
-  return (
-    <div>
-      <h2 className="mb-2 text-xs font-medium text-muted">{m.room_invite_title()}</h2>
-      {full ? (
-        <p className="text-sm text-muted">{m.room_full()}</p>
-      ) : candidates.length === 0 ? (
-        <p className="rounded-[14px] bg-sunken/60 px-3 py-3 text-sm text-muted">
-          {m.room_invite_none()}
-        </p>
-      ) : (
-        <ul className="flex flex-col gap-1">
-          {candidates.map((user) => {
-            const at = sent.get(user.id);
-            const waiting = at !== undefined && Date.now() - at < INVITE_COOLDOWN_MS;
-            return (
-              <li
-                key={user.id}
-                data-testid="invite-candidate"
-                className="flex items-center gap-3 rounded-[14px] px-2 py-1.5 hover:bg-sunken/60"
-              >
-                <span
-                  className="size-3 shrink-0 rounded-full"
-                  style={{ background: avatarColor(user.avatar) }}
-                  aria-hidden
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm text-ink">{user.name}</span>
-                  <span className="block truncate text-xs text-subtle">
-                    {user.where === 'plaza'
-                      ? m.room_where_plaza()
-                      : user.where === 'room' && user.game
-                        ? m.room_where_room({ game: gameName[user.game]() })
-                        : m.room_where_away()}
-                  </span>
-                </span>
-                <Button
-                  size="xs"
-                  variant={waiting ? 'quiet' : 'outline'}
-                  disabled={waiting}
-                  onClick={() => {
-                    connection.send({ t: 'invite', to: [user.id] });
-                    setSent((map) => new Map(map).set(user.id, Date.now()));
-                  }}
-                >
-                  {waiting ? (
-                    <Check className="size-3.5" aria-hidden />
-                  ) : (
-                    <Send className="size-3.5" aria-hidden />
-                  )}
-                  {waiting ? m.room_invited() : m.room_invite()}
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
-  );
-}
+/** 部屋の見出しの下の説明（ゲームを足したら、ここにも1行足す）。 */
+const roomLead: Record<GameId, () => string> = {
+  trolley: m.room_lead_trolley,
+  chess: m.room_lead_duel,
+  checkers: m.room_lead_duel,
+  fishing: m.room_lead_fishing,
+};
 
 function MemberList({ room, selfId }: { room: RoomView; selfId: string | null }) {
   return (
@@ -194,11 +121,16 @@ export function RoomPage({ game: gameParam, roomId }: { game: string; roomId: st
 
   const [confirm, confirmDialog] = useConfirm();
   const leave = async () => {
-    // 対局の途中で抜けると負けになるので、ひと声かける。
+    // 対局の途中で抜けると負けになるので、ひと声かける（1人のゲーム・途中から入れるゲームは、負けにならない）。
+    // 対決の釣り場（釣りの勝負、#41）も、勝負の途中で抜けると負けになる。
+    const current = game?.state as { status?: string; contest?: { over: boolean } } | undefined;
     const inGame =
+      !!gameId &&
       here?.state === 'playing' &&
       here.members.some((member) => member.id === selfId && member.role === 'player') &&
-      (game?.state as { status?: string } | undefined)?.status === 'playing';
+      (current?.contest
+        ? !current.contest.over
+        : !startsAtOnce(gameRules[gameId]) && current?.status === 'playing');
     if (
       inGame &&
       !(await confirm({ title: m.game_leave_confirm(), confirmLabel: m.room_back(), danger: true }))
@@ -209,7 +141,7 @@ export function RoomPage({ game: gameParam, roomId }: { game: string; roomId: st
     await navigate({ to: '/plaza' });
   };
 
-  const name = gameId ? gameName[gameId]() : '';
+  const name = gameId ? gameName(gameId) : '';
   const rule = gameId ? gameRules[gameId] : null;
   const players = here?.members.filter((member) => member.role === 'player' && !member.away) ?? [];
   const missing = rule ? Math.max(0, rule.minPlayers - players.length) : 0;
@@ -217,6 +149,9 @@ export function RoomPage({ game: gameParam, roomId }: { game: string; roomId: st
   const hostName = here?.members.find((member) => member.id === here.host)?.name ?? '';
   const View = gameId ? gameViews[gameId] : undefined;
   const playing = here?.state === 'playing';
+  // 対決の部屋（2人だけ、#41）は、2人がそろうと、すぐに始まる。
+  // トーナメントの試合の部屋（#42）も、2人だけで、そろうとすぐに始まる。
+  const duel = here?.kind === 'duel' || here?.kind === 'tournament';
 
   return (
     <div
@@ -285,13 +220,20 @@ export function RoomPage({ game: gameParam, roomId }: { game: string; roomId: st
         )}
       >
         <header>
-          <p className="eyebrow">{m.room_code({ code: roomId })}</p>
+          <p className="eyebrow">
+            {here?.kind === 'tournament'
+              ? `${m.board_room_label()} · `
+              : duel
+                ? `${m.duel_room_label()} · `
+                : ''}
+            {m.room_code({ code: roomId })}
+          </p>
           <h1 className="serif mt-1 text-3xl leading-tight text-ink" data-testid="room-title">
             {name}
           </h1>
           {gameId && (
             <p className="mt-1.5 text-sm leading-relaxed text-muted">
-              {gameId === 'trolley' ? m.room_lead_trolley() : m.room_lead_duel()}
+              {duel && gameId === 'fishing' ? m.fishing_contest_rule() : roomLead[gameId]()}
             </p>
           )}
         </header>
@@ -302,7 +244,7 @@ export function RoomPage({ game: gameParam, roomId }: { game: string; roomId: st
               <div className="flex items-center justify-between gap-2 text-sm">
                 <span className="flex items-center gap-1.5 text-muted">
                   <Users className="size-4" aria-hidden />
-                  {m.room_players({ count: players.length, max: rule.maxPlayers })}
+                  {m.room_players({ count: players.length, max: duel ? 2 : rule.maxPlayers })}
                 </span>
                 <span
                   className={cn('font-medium', missing === 0 ? 'text-accent' : 'text-muted')}
@@ -315,7 +257,13 @@ export function RoomPage({ game: gameParam, roomId }: { game: string; roomId: st
                       : m.room_need({ count: missing })}
                 </span>
               </div>
+              {!playing && duel && (
+                <p className="mt-3 text-center text-sm text-muted" data-testid="duel-room-waiting">
+                  {m.duel_room_waiting()}
+                </p>
+              )}
               {!playing &&
+                !duel &&
                 (isHost ? (
                   <Button
                     variant="primary"
@@ -352,7 +300,8 @@ export function RoomPage({ game: gameParam, roomId }: { game: string; roomId: st
               <MemberList room={here} selfId={selfId} />
             </div>
 
-            <InvitePanel room={here} />
+            {/* 1人で遊ぶゲームと、対決の部屋には、誘えない。 */}
+            {!soloGame(rule) && !duel && <InvitePanel room={here} />}
           </>
         )}
       </section>

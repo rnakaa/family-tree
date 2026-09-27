@@ -77,10 +77,10 @@ describe('トロッコの進み方', () => {
     expect(run.view().phase).toBe('question');
   });
 
-  it('5問とも多い方が正しければゴールし、全員に景品を配る', () => {
+  it('5問とも多い方が正しければゴールし、全員に報酬と宝箱を配る', () => {
     const { run, advance } = setup(['a', 'b', 'c'], () => 0.7);
-    const winners: string[][] = [];
-    run.onGoal = (ids) => winners.push(ids);
+    const finished: [string[], number, boolean][] = [];
+    run.onFinish = (ids, correct, goal) => finished.push([ids, correct, goal]);
     advance(INTRO_MS);
     for (let round = 0; round < ROUNDS; round++) {
       const answer = run.view().answer!;
@@ -98,13 +98,20 @@ describe('トロッコの進み方', () => {
     expect(state.phase).toBe('goal');
     expect(state.status).toBe('over');
     expect(state.result).toBe('goal');
-    expect(winners).toEqual([['a', 'b', 'c']]);
-    run.setPrize('a', 'crown-gold');
-    expect(run.view().prizes).toEqual({ a: 'crown-gold' });
+    expect(finished).toEqual([[['a', 'b', 'c'], ROUNDS, true]]);
+    const reward = {
+      coins: 25,
+      capped: false,
+      chest: { item: 'crown-gold', coins: 0, duplicate: false },
+    };
+    run.setReward('a', reward);
+    expect(run.view().rewards).toEqual({ a: reward });
   });
 
   it('間違えた道へ進むと、マグマへ落ちて終わる', () => {
     const { run, advance } = setup(['a', 'b']);
+    const finished: [string[], number, boolean][] = [];
+    run.onFinish = (ids, correct, goal) => finished.push([ids, correct, goal]);
     advance(INTRO_MS);
     const answer = run.view().answer!;
     lean(run, ['a', 'b'], answer === 'left' ? 'right' : 'left');
@@ -113,6 +120,8 @@ describe('トロッコの進み方', () => {
     advance(RESOLVE_MS);
     expect(run.view().result).toBe('magma');
     expect(run.view().status).toBe('over');
+    // 途中で落ちても、正解したぶん（ここでは0問）の報酬を配る。宝箱は開かない。
+    expect(finished).toEqual([[['a', 'b'], 0, false]]);
   });
 
   it('ちょうど半分に分かれると、割れて岩に激突する', () => {

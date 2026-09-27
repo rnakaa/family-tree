@@ -25,18 +25,7 @@ test.describe('年表', () => {
     await expect(page.getByRole('heading', { name: '一族の年表' })).toBeVisible();
   });
 
-  test('出来事が古い順に並ぶ（横）', async ({ page }) => {
-    // 既定は横。年が左から右へ、古い順に並ぶ（見えている範囲だけを描く）。
-    const horizontal = '[data-timeline="horizontal"] li[data-year]';
-    await page.locator(horizontal).first().waitFor();
-    const list = await years(page, horizontal);
-    expect(list.length).toBeGreaterThan(3);
-    expect(list).toEqual([...list].sort((a, b) => a - b));
-    await expect(page.getByRole('button', { name: /^生まれる/ })).toBeVisible();
-  });
-
-  test('出来事が古い順に並ぶ（縦）', async ({ page }) => {
-    await choose(page, '縦');
+  test('出来事が古い順に並ぶ', async ({ page }) => {
     const vertical = '[data-timeline="vertical"] > li[data-year]';
     await page.locator(vertical).first().waitFor();
     const list = await years(page, vertical);
@@ -44,42 +33,46 @@ test.describe('年表', () => {
     expect(list).toEqual([...list].sort((a, b) => a - b));
   });
 
-  test('種類で絞り込める', async ({ page }) => {
-    await choose(page, '縦');
-    const cards = page.locator('[data-timeline="vertical"] article');
-    await cards.first().waitFor();
-    const before = await page.locator('[data-timeline="vertical"] > li[data-year]').count();
-    await page.getByRole('button', { name: /^結婚/ }).click();
-    await expect(page.locator('[data-timeline="vertical"] > li[data-year]')).not.toHaveCount(
-      before,
-    );
-    // 残るのは結婚だけ。
-    const kinds = await cards
-      .locator(':scope > div:first-of-type > span:first-child')
-      .allInnerTexts();
-    expect(new Set(kinds)).toEqual(new Set(['結婚']));
+  test('種類では絞れず、自分の家系とそれ以外に分けられる', async ({ page }) => {
+    await page.locator('[data-timeline="vertical"] article').first().waitFor();
+    await expect(page.getByRole('button', { name: /^結婚/ })).toHaveCount(0);
+
+    const mine = page.getByRole('button', { name: /^自分の家系/ });
+    const others = page.getByRole('button', { name: /^それ以外/ });
+    // アカウントが家系図の人物につながっていないと、分ける基準がないのでボタンを出さない。
+    test.skip((await mine.count()) === 0, 'このアカウントは家系図の人物につながっていない');
+
+    const number = async (text: Promise<string>) => Number((await text).match(/\d+/)?.[0]);
+    const shown = () => number(page.getByText(/^\d+件の出来事$/).innerText());
+    const total = await shown();
+    const mineCount = await number(mine.innerText());
+    const othersCount = await number(others.innerText());
+    expect(mineCount + othersCount).toBe(total);
+
+    await mine.click();
+    await expect(mine).toHaveAttribute('aria-pressed', 'true');
+    expect(await shown()).toBe(mineCount);
+
+    // もう片方を押すと、こちらは外れる。
+    await others.click();
+    await expect(mine).toHaveAttribute('aria-pressed', 'false');
+    expect(await shown()).toBe(othersCount);
+
+    // もう一度押すと外れて、全部に戻る。
+    await others.click();
+    await expect(others).toHaveAttribute('aria-pressed', 'false');
+    expect(await shown()).toBe(total);
   });
 
   test('人物から家系図へ戻れる', async ({ page }) => {
-    await choose(page, '縦');
     await page.locator('[data-timeline="vertical"] article a').first().click();
     await page.waitForURL(/\/\?person=/);
     await expect(page.getByRole('tab', { name: '基本' })).toBeVisible();
   });
 
-  test('4つの見方を切り替えられ、選んだ見方を覚えている', async ({ page }) => {
-    for (const [label, name] of [
-      ['人生', 'lifelines'],
-      ['3D', 'corridor'],
-      ['縦', 'vertical'],
-      ['横', 'horizontal'],
-    ] as const) {
-      await choose(page, label);
-      await expect(page.locator(`[data-timeline="${name}"]`)).toBeVisible();
-    }
-    await choose(page, '人生');
-    await page.reload();
-    await expect(page.locator('[data-timeline="lifelines"]')).toBeVisible();
+  test('見方は縦の年表だけ（切り替えはない）', async ({ page }) => {
+    await expect(page.locator('[data-timeline="vertical"]')).toBeVisible();
+    await expect(page.locator('[data-timeline]')).toHaveCount(1);
   });
 });
 
@@ -123,6 +116,19 @@ test.describe('地図', () => {
     // 出身地も消すと、ピンがなくなる。
     await page.getByRole('button', { name: '出身地', exact: true }).click();
     await expect(page.locator('.maplibregl-marker:visible')).toHaveCount(0);
+  });
+
+  test('いまの家族のつながりの線は、今年を見ているときだけ出る', async ({ page }) => {
+    const living = page.getByRole('button', { name: 'いまの家族のつながり', exact: true });
+    await expect(living).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: '移り住み' })).toHaveCount(0);
+    const hint = page.getByText(/年を「すべての年」にしているときだけ/);
+    await expect(hint).toHaveCount(0);
+    await page.getByRole('slider', { name: '年' }).fill('1950');
+    await expect(hint).toBeVisible();
+    await living.click();
+    await expect(living).toHaveAttribute('aria-pressed', 'false');
+    await expect(hint).toHaveCount(0);
   });
 
   test('地球儀・平面・立体を切り替えられる', async ({ page }) => {

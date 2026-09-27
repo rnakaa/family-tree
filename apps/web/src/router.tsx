@@ -13,6 +13,7 @@ import { PageFallback } from '@/components/shell/PageShell';
 import { HintProvider } from '@/components/ui/misc';
 import { api } from '@/lib/api';
 import { applyAccentColor } from '@/lib/display-settings';
+import { syncLocale } from '@/lib/locale-sync';
 import { InvitePage } from '@/routes/InvitePage';
 import { LoginPage } from '@/routes/LoginPage';
 import { ResetPasswordPage } from '@/routes/ResetPasswordPage';
@@ -36,6 +37,12 @@ const PlazaPage = lazy(() =>
 );
 const AvatarEditorPage = lazy(() =>
   import('@/routes/AvatarEditorPage').then((module) => ({ default: module.AvatarEditorPage })),
+);
+const AchievementsPage = lazy(() =>
+  import('@/routes/AchievementsPage').then((module) => ({ default: module.AchievementsPage })),
+);
+const DexPage = lazy(() =>
+  import('@/routes/DexPage').then((module) => ({ default: module.DexPage })),
 );
 const PlazaLayout = lazy(() =>
   import('@/routes/PlazaLayout').then((module) => ({ default: module.PlazaLayout })),
@@ -62,6 +69,8 @@ async function requireSession(context: RouterContext): Promise<SessionUser> {
     .ensureQueryData({ queryKey: ['me'], queryFn: api.me, staleTime: 60_000 })
     .catch(() => null);
   if (!me) throw redirect({ to: '/login' });
+  // アカウントの言語を、いま見ている画面の言語にそろえる（メールやクイズの言語に使う）。
+  syncLocale(me, context.queryClient);
   // 一族ごとのアクセント色を当てる。
   void context.queryClient
     .ensureQueryData({ queryKey: ['settings'], queryFn: api.settings, staleTime: 5 * 60_000 })
@@ -147,10 +156,11 @@ const plazaRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): { date?: string } =>
     typeof search.date === 'string' ? { date: search.date } : {},
   component: function PlazaScene() {
+    const { me } = plazaRoute.useRouteContext();
     const { date } = plazaRoute.useSearch();
     return (
       <Suspense fallback={<PageFallback />}>
-        <PlazaPage dateOverride={date} />
+        <PlazaPage me={me} dateOverride={date} />
       </Suspense>
     );
   },
@@ -163,6 +173,33 @@ const avatarRoute = createRoute({
     return (
       <Suspense fallback={<PageFallback />}>
         <AvatarEditorPage />
+      </Suspense>
+    );
+  },
+});
+
+/** ひろばの実績（#29）。 */
+const achievementsRoute = createRoute({
+  getParentRoute: () => plazaLayoutRoute,
+  path: 'achievements',
+  component: function Achievements() {
+    const { me } = achievementsRoute.useRouteContext();
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <AchievementsPage me={me} />
+      </Suspense>
+    );
+  },
+});
+
+/** 魚の図鑑（#34）。 */
+const dexRoute = createRoute({
+  getParentRoute: () => plazaLayoutRoute,
+  path: 'dex',
+  component: function Dex() {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <DexPage />
       </Suspense>
     );
   },
@@ -220,7 +257,7 @@ const routeTree = rootRoute.addChildren([
     treeRoute,
     timelineRoute,
     mapRoute,
-    plazaLayoutRoute.addChildren([plazaRoute, avatarRoute, roomRoute]),
+    plazaLayoutRoute.addChildren([plazaRoute, avatarRoute, achievementsRoute, dexRoute, roomRoute]),
     settingsRoute,
   ]),
   loginRoute,

@@ -1,4 +1,5 @@
 import type { AnswerType, Locale, QuestionTarget, Role } from '@family-tree/shared';
+import { DEFAULT_FAMILY_NAME } from '@family-tree/shared';
 import {
   boolean,
   index,
@@ -157,7 +158,7 @@ export const auditLog = pgTable(
 /** 一族ごとの設定（表示名、アクセント色、既定の起点など）。1行だけ使う。 */
 export const appSettings = pgTable('app_settings', {
   id: text('id').primaryKey().default('singleton'),
-  familyName: text('family_name').notNull().default('わたしたちの家系図'),
+  familyName: text('family_name').notNull().default(DEFAULT_FAMILY_NAME),
   accentColor: text('accent_color').notNull().default('#3F5B4A'),
   /** 家系図の既定の起点（始祖）。 */
   rootPersonId: uuid('root_person_id').references(() => persons.id, { onDelete: 'set null' }),

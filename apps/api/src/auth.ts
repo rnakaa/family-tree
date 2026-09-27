@@ -10,6 +10,7 @@ import { getDb, schema } from './db/index.js';
 import { env, isProduction } from './env.js';
 import { logger } from './logger.js';
 import { mailTemplates, sendMail } from './services/mail.js';
+import { siteFamilyName } from './services/site.js';
 
 /**
  * Argon2id（要件 5章）。OWASPの推奨に沿った控えめな設定で、
@@ -174,7 +175,7 @@ export const auth = betterAuth({
         return;
       }
       const locale = ((user as { locale?: Locale }).locale ?? defaultLocale) as Locale;
-      const template = mailTemplates(locale).reset(env().FAMILY_NAME, url, code);
+      const template = mailTemplates(locale).reset(await siteFamilyName(locale), url, code);
       await sendMail({ to: user.email, ...template });
     },
   },
@@ -194,6 +195,7 @@ export const auth = betterAuth({
       textSize: { type: 'string', defaultValue: 'normal', input: true },
       calendarPreference: { type: 'string', defaultValue: 'gregorian', input: true },
       notifyAnniversaries: { type: 'boolean', defaultValue: false, input: true },
+      notifyPlaza: { type: 'boolean', defaultValue: true, input: true },
       disabledAt: { type: 'date', required: false, input: false },
     },
   },
@@ -273,4 +275,5 @@ export interface AuthUser {
   textSize: 'normal' | 'large';
   calendarPreference: 'gregorian' | 'wareki';
   notifyAnniversaries: boolean;
+  notifyPlaza: boolean;
 }
