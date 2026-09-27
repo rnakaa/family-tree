@@ -6,9 +6,27 @@ import { closeStampCard, PLAZA_OPEN_MS } from './helpers';
  * 同じ日に何度引いても、1回目の結果は変わらない（2回目からは願いごとだけ）。
  */
 
-async function balance(page: Page): Promise<number> {
-  const response = await page.request.get('/api/v1/plaza/wallet');
-  return ((await response.json()) as { balance: number }).balance;
+interface CoinEntry {
+  id: string;
+  delta: number;
+  reason: string;
+}
+
+/** コインの記録（新しい順）。 */
+async function history(page: Page): Promise<CoinEntry[]> {
+  const response = await page.request.get('/api/v1/plaza/wallet/history?limit=50');
+  return ((await response.json()) as { entries: CoinEntry[] }).entries;
+}
+
+/**
+ * after より後の、おみくじで出ていったコイン（古い順）。残高で比べると、投げた回数の実績
+ * （願いごとの噴水）のごほうびが入ったときに合わなくなるので、記録で数える。
+ */
+async function spentSince(page: Page, after: string | null): Promise<number[]> {
+  return (await history(page))
+    .filter((entry) => entry.reason === 'omikuji' && (after === null || entry.id > after))
+    .map((entry) => entry.delta)
+    .reverse();
 }
 
 test('噴水にコインを投げると、コインが減っておみくじが出る。同じ日は何度引いても同じ（#43）', async ({
@@ -27,7 +45,7 @@ test('噴水にコインを投げると、コインが減っておみくじが�
   const { price } = (await (await page.request.get('/api/v1/plaza/omikuji')).json()) as {
     price: number;
   };
-  const before = await balance(page);
+  const last = (await history(page))[0]?.id ?? null;
 
   await toss.click();
   const card = page.getByTestId('fortune-card');
@@ -35,7 +53,7 @@ test('噴水にコインを投げると、コインが減っておみくじが�
   await expect(page.getByTestId('fortune-name')).not.toBeEmpty();
   const fortune = await card.getAttribute('data-fortune');
   expect(fortune).toBeTruthy();
-  await expect.poll(() => balance(page)).toBe(before - price);
+  await expect.poll(() => spentSince(page, last)).toEqual([-price]);
 
   // もう一度投げても、今日のおみくじは同じ。コインは出ていく。
   await card.getByRole('button', { name: '閉じる' }).click();
@@ -44,5 +62,5 @@ test('噴水にコインを投げると、コインが減っておみくじが�
   await expect(card).toBeVisible({ timeout: 10_000 });
   await expect(card).toHaveAttribute('data-repeat', 'true');
   await expect(card).toHaveAttribute('data-fortune', fortune!);
-  await expect.poll(() => balance(page)).toBe(before - price * 2);
+  await expect.poll(() => spentSince(page, last)).toEqual([-price, -price]);
 });
