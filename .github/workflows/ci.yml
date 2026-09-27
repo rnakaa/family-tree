@@ -77,8 +77,14 @@ jobs:
       - name: デモデータを入れる
         run: pnpm --filter @family-tree/api seed
       - name: バックアップから復元できるか試す（要件11章）
+        # pipefail つき。pg_dump が失敗したら、そこで止める（空のバックアップで中身を消さない）。
+        shell: bash
         run: |
-          sudo apt-get update && sudo apt-get install -y postgresql-client
+          # サーバー（postgres:17）と同じ版の pg_dump を使う。Ubuntu の既定の版（16）では、
+          # 版の違いで pg_dump が止まる。
+          sudo apt-get update && sudo apt-get install -y postgresql-client-17
+          export PATH="/usr/lib/postgresql/17/bin:$PATH"
+          pg_dump --version
           mkdir -p backups
           pg_dump --no-owner --no-privileges "$DATABASE_URL" | gzip > backups/ci.sql.gz
           psql "$DATABASE_URL" -c 'drop schema public cascade; create schema public;'
