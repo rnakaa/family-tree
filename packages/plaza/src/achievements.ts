@@ -272,7 +272,6 @@ export const achievements: Achievement[] = [
     name: t('ひと休み', 'Take a break', 'Передышка'),
     description: t('ベンチに座る', 'Sit on a bench', 'Посидеть на скамейке'),
     steps: [step('bronze', 1)],
-    soon: 39,
   },
   {
     id: 'walker',
@@ -1030,7 +1029,6 @@ export const achievements: Achievement[] = [
     name: t('ベンチめぐり', 'Bench tour', 'Все скамейки'),
     description: t('全部のベンチに座る', 'Sit on every bench', 'Посидеть на каждой скамейке'),
     steps: [step('silver', 'all')],
-    soon: 39,
   },
   {
     id: 'treasure-map',

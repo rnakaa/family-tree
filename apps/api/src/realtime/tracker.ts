@@ -140,6 +140,14 @@ export class PlazaTracker {
     this.sink.record(userId, [{ key: 'bubbles', add: 1 }]);
   }
 
+  /** ベンチに座った（#39）。座った回数と、座ったベンチ。 */
+  sat(userId: string, bench: number): void {
+    this.sink.record(userId, [
+      { key: 'sits', add: 1 },
+      { key: 'benches', member: String(bench) },
+    ]);
+  }
+
   /** 部屋に人を招いた、または招待を受けて入った。 */
   invited(userId: string): void {
     this.sink.record(userId, [{ key: 'invites', add: 1 }]);

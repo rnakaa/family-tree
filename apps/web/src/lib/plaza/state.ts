@@ -6,7 +6,13 @@ import {
   type MoveMode,
   type PlayerInfo,
   type PoseTuple,
+  routeToSeat,
+  type SeatRef,
   type ServerMessage,
+  SITTING,
+  sameSeat,
+  seatSpot,
+  standSpot,
   type Vec2,
 } from '@family-tree/plaza';
 
@@ -45,6 +51,8 @@ export interface LocalInput {
   target: Vec2 | null;
   /** target のあとに続けて向かう点。最後が行き先。 */
   route: Vec2[];
+  /** 「立つ」ボタンを押した（次のフレームで立ち上がる、#39）。 */
+  stand: boolean;
 }
 
 function shortestAngle(from: number, to: number): number {
@@ -74,9 +82,18 @@ export class PlazaState {
     run: false,
     target: null,
     route: [],
+    stand: false,
   };
   /** サーバーから届いた「ここにいるべき」（自分の位置のずれを直す）。 */
   correction: Vec2 | null = null;
+  /** 自分が座っているベンチの席（#39）。 */
+  seat: SeatRef | null = null;
+  /** 座りに行く席。席の前に着いたら座る。 */
+  seatGoal: SeatRef | null = null;
+  /** 立ち上がって、席の前へ出ているところ。着いたら、ふつうに歩ける。 */
+  rising: Vec2 | null = null;
+  /** 席に座れなかった時刻（「空いていません」を出す）。 */
+  seatDeniedAt: number | null = null;
   /** 最後の身ぶり（アバターが毎フレーム見て、新しければ動く）。hop は吹き出しが変わったときの小さな跳ね。 */
   readonly emotes = new Map<string, { e: Emote | 'hop'; at: number }>();
   /** 広場に落ちているプレゼントの箱。 */
@@ -111,6 +128,10 @@ export class PlazaState {
     switch (message.t) {
       case 'welcome': {
         this.selfId = message.self;
+        // 入り直したら、席は空いている（サーバーが空けている）。
+        this.seat = null;
+        this.seatGoal = null;
+        this.rising = null;
         this.players.clear();
         this.tracks.clear();
         const keep = new Map(this.poses);
@@ -164,6 +185,12 @@ export class PlazaState {
       case 'correct':
         this.correction = { x: message.x, z: message.z };
         return;
+      case 'sit-denied':
+        // 先に誰かが座った。席の前へ立ち上がる（もう別の席なら、何もしない）。
+        if (!sameSeat(this.seat, message)) return;
+        this.leaveSeat();
+        this.seatDenied();
+        return;
       case 'emote':
         this.playEmote(message.id, message.e);
         return;
@@ -204,6 +231,8 @@ export class PlazaState {
     this.emotes.clear();
     this.gifts.clear();
     this.correction = null;
+    this.seat = null;
+    this.rising = null;
     this.stopWalking();
     this.changed();
   }
@@ -227,15 +256,61 @@ export class PlazaState {
     this.changed();
   }
 
-  /** 道順に沿って歩く（最後の点が行き先）。 */
+  /** 道順に沿って歩く（最後の点が行き先）。座りに行くところだったなら、やめる。 */
   walkTo(points: Vec2[]): void {
     this.input.target = points[0] ?? null;
     this.input.route = points.slice(1);
+    this.seatGoal = null;
   }
 
   stopWalking(): void {
     this.input.target = null;
     this.input.route = [];
+    this.seatGoal = null;
+  }
+
+  /** 席に座っている人がいるか（ほかの人の、いちばん新しい位置から、#39）。 */
+  seatTaken(ref: SeatRef): boolean {
+    if (sameSeat(this.seat, ref)) return true;
+    const spot = seatSpot(ref);
+    if (!spot) return true;
+    for (const [id, track] of this.tracks) {
+      const last = track.at(-1);
+      if (id === this.selfId || !last || last.mode !== SITTING) continue;
+      if (Math.hypot(last.x - spot.x, last.z - spot.z) < 0.3) return true;
+    }
+    return false;
+  }
+
+  /** 席の前まで歩いて、着いたら座る（座っていたら、立ち上がってから）。 */
+  goSit(ref: SeatRef): void {
+    const self = this.selfId ? this.poses.get(this.selfId) : undefined;
+    if (!self || sameSeat(this.seat, ref)) return;
+    const from = (this.seat && standSpot(this.seat)) || this.rising || self;
+    this.walkTo(routeToSeat(from, ref));
+    this.seatGoal = ref;
+  }
+
+  /** 席に座る（呼んだ側が、サーバーへ sit を送る）。 */
+  takeSeat(ref: SeatRef): void {
+    this.seat = ref;
+    this.rising = null;
+    this.changed();
+  }
+
+  /** 席から立つ。座っていたなら true（呼んだ側が、サーバーへ stand を送る）。 */
+  leaveSeat(): boolean {
+    if (!this.seat) return false;
+    this.rising = standSpot(this.seat);
+    this.seat = null;
+    this.changed();
+    return true;
+  }
+
+  /** 座りに行った席が、着いたときには埋まっていた。 */
+  seatDenied(): void {
+    this.seatDeniedAt = performance.now();
+    this.changed();
   }
 
   playEmote(id: string, e: Emote | 'hop'): void {
@@ -302,7 +377,9 @@ export class PlazaState {
       pose.z = z;
       pose.y = groundHeight(x, z);
       pose.r = before.r + shortestAngle(before.r, after.r) * k;
-      pose.mode = k < 1 ? before.mode : after.mode;
+      // 座る・立つときは、席へ移るあいだから、その動きを始める（#39）。
+      const seating = before.mode === SITTING || after.mode === SITTING;
+      pose.mode = k < 1 && !seating ? before.mode : after.mode;
     }
   }
 }

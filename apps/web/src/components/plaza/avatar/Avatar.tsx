@@ -5,6 +5,7 @@ import {
   type Emote,
   hairColors,
   RUN_SPEED,
+  SITTING,
   skinColors,
   WALK_SPEED,
   wearItem,
@@ -23,6 +24,8 @@ import { clothMaterial, disposeCloth } from './wear/materials';
 import { AccessoryModel, HatModel, SkirtModel } from './wear/Wear';
 
 const PANTS = '#4d5673';
+/** ベンチの座面の高さ（PlazaSquare の Bench と合わせる、#39）。 */
+const SEAT_HEIGHT = 0.46;
 /** 誕生日の人は、この日だけ金のかんむりをかぶる（rnakaa/family-tree#10）。 */
 const BIRTHDAY_HAT = 'crown-gold';
 
@@ -114,6 +117,8 @@ interface Anim {
   nextIdleAction: number;
   greeted: Set<Pose>;
   greetAt: number;
+  /** ベンチに座っている度合い（0〜1、#39）。 */
+  sit: number;
 }
 
 function envelope(k: number): number {
@@ -255,6 +260,7 @@ export function Avatar({
     nextIdleAction: 10 + Math.random() * 10,
     greeted: new Set(),
     greetAt: -1,
+    sit: pose.mode === SITTING ? 1 : 0,
   });
 
   useFrame(({ clock }, rawDt) => {
@@ -311,9 +317,14 @@ export function Avatar({
       doing === 'spin' ? (k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2) * Math.PI * 2 : 0;
     yawGroup.current.rotation.y = a.yaw + spin;
 
+    // ベンチに座る（#39）：腰を座面まで上げ、足を前へ投げ出して、ぶらぶらさせる。
+    const seated = pose.mode === SITTING;
+    a.sit = damp(a.sit, seated ? 1 : 0, 9, dt);
+    const sit = a.sit;
+
     // 歩き方：足の運びを実際の速さに合わせるので、すべって見えない。
     const speed = pose.speed;
-    a.walk = damp(a.walk, Math.min(1, speed / WALK_SPEED), 9, dt);
+    a.walk = damp(a.walk, seated ? 0 : Math.min(1, speed / WALK_SPEED), 9, dt);
     a.run = damp(
       a.run,
       Math.min(1, Math.max(0, (speed - WALK_SPEED) / (RUN_SPEED - WALK_SPEED))),
@@ -330,18 +341,22 @@ export function Avatar({
     const airborne = a.drop > 0 ? 1 : 0;
 
     const danceBeat = doing === 'dance' ? Math.sin(t * 9) : 0;
-    hipL.current.rotation.x = s * swing + danceBeat * 0.3 * e;
-    hipR.current.rotation.x = -s * swing - danceBeat * 0.3 * e;
+    const dangle = Math.sin(t * 2.1) * 0.14;
+    hipL.current.rotation.x =
+      THREE.MathUtils.lerp(s * swing, -1.25 + dangle, sit) + danceBeat * 0.3 * e;
+    hipR.current.rotation.x =
+      THREE.MathUtils.lerp(-s * swing, -1.25 - dangle, sit) - danceBeat * 0.3 * e;
     hipL.current.position.y = 0.34 + Math.max(0, -Math.cos(a.phase)) * 0.05 * walk;
     hipR.current.position.y = 0.34 + Math.max(0, Math.cos(a.phase)) * 0.05 * walk;
 
     // 腕：ふだんは歩きに合わせて振り、身ぶりのときは身ぶりの形へ寄せる。
     const breath = Math.sin(t * 2.3) * 0.012 * idle;
     const restZ = 0.18 + a.run * 0.3 + Math.sin(t * 2.3) * 0.03 * idle;
-    let leftZ = restZ;
-    let rightZ = -restZ;
-    const leftX = -s * swing * 0.95;
-    let rightX = s * swing * 0.95;
+    // 座っているときは、手をひざの上に置く。
+    let leftZ = THREE.MathUtils.lerp(restZ, 0.1, sit);
+    let rightZ = -leftZ;
+    const leftX = THREE.MathUtils.lerp(-s * swing * 0.95, -0.6, sit);
+    let rightX = THREE.MathUtils.lerp(s * swing * 0.95, -0.6, sit);
     if (airborne || doing === 'jump') {
       const up = Math.max(airborne, e);
       leftZ = THREE.MathUtils.lerp(leftZ, 2.3, up);
@@ -389,8 +404,17 @@ export function Avatar({
           : doing === 'hop'
             ? Math.sin(k * Math.PI) * 0.14
             : 0;
-    body.current.position.y = a.drop + bounce * 0.075 * walk * (1 + a.run * 0.7) + hop;
-    body.current.rotation.x = damp(body.current.rotation.x, walk * 0.1 + a.run * 0.14, 8, dt);
+    body.current.position.y =
+      a.drop +
+      bounce * 0.075 * walk * (1 + a.run * 0.7) +
+      hop +
+      sit * (SEAT_HEIGHT - 0.3 * scale.height);
+    body.current.rotation.x = damp(
+      body.current.rotation.x,
+      walk * 0.1 + a.run * 0.14 - sit * 0.08,
+      8,
+      dt,
+    );
     const sway = Math.sin(t * 1.35) * 0.035 * idle + danceBeat * 0.2 * e;
     body.current.rotation.z = damp(
       body.current.rotation.z,

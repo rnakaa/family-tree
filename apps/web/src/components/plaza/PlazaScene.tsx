@@ -1,4 +1,4 @@
-import type { BuildingId, PlazaDecor, PortalId, WeatherVariant } from '@family-tree/plaza';
+import type { BuildingId, PlazaDecor, PortalId, SeatRef, WeatherVariant } from '@family-tree/plaza';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { useMemo, useRef, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
@@ -23,6 +23,7 @@ import { PlazaSquare } from './world/PlazaSquare';
 import { Buildings, BuildingWatcher, Portals, PortalWatcher } from './world/Portals';
 import { Butterflies, Clouds, Trees } from './world/Scenery';
 import { SeasonalDecor } from './world/Seasonal';
+import { SeatWatcher } from './world/Seats';
 import { SkyDome } from './world/SkyDome';
 import { WeatherLayer } from './world/Weather';
 
@@ -129,6 +130,8 @@ export function PlazaScene({
   fireworksAt,
   aquarium = [],
   onAquariumFish,
+  onBench,
+  onNearSeat,
 }: {
   state: PlazaState;
   connection: PlazaConnection;
@@ -153,6 +156,9 @@ export function PlazaScene({
   /** みんなの水槽に飾った魚（#37）と、魚を押したとき。 */
   aquarium?: AquariumSection[];
   onAquariumFish?: (section: AquariumSection, fish: DisplayedFish) => void;
+  /** ベンチを押した（#39）と、近くに空いている席がある／なくなった。 */
+  onBench?: (bench: number) => void;
+  onNearSeat?: (seat: SeatRef | null) => void;
 }) {
   return (
     <Canvas
@@ -173,7 +179,7 @@ export function PlazaScene({
       <SkyDome palette={palette} />
       <Ground palette={palette} segments={quality.quality === 'low' ? 70 : 150} />
       <Meadow palette={palette} flowerCount={quality.flowers} grassCount={quality.grass} />
-      <PlazaSquare palette={palette} />
+      <PlazaSquare palette={palette} onBench={onBench} />
       <Fountain palette={palette} />
       <Trees palette={palette} />
       {quality.quality !== 'low' && <Clouds night={palette.night} />}
@@ -197,6 +203,7 @@ export function PlazaScene({
         models={{ aquarium: <AquariumTank sections={aquarium} onFish={onAquariumFish} /> }}
       />
       {onNearBuilding && <BuildingWatcher state={state} onNear={onNearBuilding} />}
+      {onNearSeat && <SeatWatcher state={state} onNear={onNearSeat} />}
       <TargetMarker state={state} />
       <GiftBoxes state={state} />
       <DustProvider>

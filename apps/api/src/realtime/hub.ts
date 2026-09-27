@@ -23,9 +23,15 @@ import {
   RUN_SPEED,
   resolvePosition,
   round2,
+  SEAT_REACH,
+  type SeatRef,
   type ServerMessage,
+  SITTING,
+  sameSeat,
   sanitizeBubble,
+  seatSpot,
   spawnPoint,
+  standSpot,
   startsAtOnce,
   TICK_MS,
 } from '@family-tree/plaza';
@@ -69,6 +75,8 @@ interface Member {
   z: number;
   r: number;
   mode: MoveMode;
+  /** 座っているベンチの席（#39）。 */
+  seat: SeatRef | null;
   placed: boolean;
   lastMoveAt: number;
   /** 部屋から戻るとき、その入口の前に立たせる。 */
@@ -170,6 +178,8 @@ export class PlazaHub {
   private readonly tracker: PlazaTracker | null;
   /** 広場に落ちていて、まだ開けられていないプレゼントの箱。 */
   private readonly drops = new Map<string, GiftDrop>();
+  /** ベンチの席（`ベンチ:席`）と、そこに座っている人（#39）。 */
+  private readonly seated = new Map<string, string>();
 
   constructor(options: HubOptions = {}) {
     this.now = options.now ?? Date.now;
@@ -219,6 +229,7 @@ export class PlazaHub {
       z: previous?.z ?? 0,
       r: previous?.r ?? 0,
       mode: 0,
+      seat: null,
       placed: previous?.placed ?? false,
       lastMoveAt: now,
       cameFrom: previous?.cameFrom ?? null,
@@ -281,6 +292,12 @@ export class PlazaHub {
         return;
       case 'move':
         if (inPlaza) this.move(member, message);
+        return;
+      case 'sit':
+        if (inPlaza) this.sit(member, { bench: message.bench, seat: message.seat });
+        return;
+      case 'stand':
+        if (inPlaza) this.unseat(member);
         return;
       case 'emote': {
         const now = this.now();
@@ -445,6 +462,7 @@ export class PlazaHub {
   /** いまいる場所（ひろば・部屋）から出る。 */
   private leaveCurrent(member: Member, disconnected: boolean): void {
     const where = member.where;
+    if (where.kind === 'plaza') this.unseat(member);
     member.where = { kind: 'away' };
     if (where.kind === 'plaza') {
       this.tracker?.left(member.info.id);
@@ -491,6 +509,8 @@ export class PlazaHub {
   }
 
   private move(member: Member, message: Extract<ClientMessage, { t: 'move' }>): void {
+    // 座ったまま歩こうとしたら、先に立たせる（席の前から歩き出す）。
+    this.unseat(member);
     const now = this.now();
     const elapsed = Math.max(16, Math.min(1000, now - member.lastMoveAt));
     // 通信の揺れを見込んで、走る速さより少し余裕を持たせる。
@@ -519,6 +539,49 @@ export class PlazaHub {
     if (corrected) {
       this.sendTo(member.peer, { t: 'correct', x: round2(spot.x), z: round2(spot.z) });
     }
+  }
+
+  /** ベンチの席に座る（#39）。空いていて、近くにいるときだけ。座れなければ本人に知らせる。 */
+  private sit(member: Member, ref: SeatRef): void {
+    const spot = seatSpot(ref);
+    const key = `${ref.bench}:${ref.seat}`;
+    const holder = this.seated.get(key);
+    if (
+      !spot ||
+      (holder !== undefined && holder !== member.info.id) ||
+      Math.hypot(member.x - spot.x, member.z - spot.z) > SEAT_REACH
+    ) {
+      this.sendTo(member.peer, { t: 'sit-denied', bench: ref.bench, seat: ref.seat });
+      return;
+    }
+    if (sameSeat(member.seat, ref)) return;
+    // となりの席へ移るときは、前の席を空ける。
+    if (member.seat) this.seated.delete(`${member.seat.bench}:${member.seat.seat}`);
+    this.seated.set(key, member.info.id);
+    member.seat = { bench: ref.bench, seat: ref.seat };
+    member.x = spot.x;
+    member.z = spot.z;
+    member.r = spot.rotation;
+    member.mode = SITTING;
+    this.dirty = true;
+    this.tracker?.sat(member.info.id, ref.bench);
+  }
+
+  /** 座っていたら立たせて、席の前に立たせる（立った・歩き出した・出ていった）。 */
+  private unseat(member: Member): void {
+    const seat = member.seat;
+    if (!seat) return;
+    member.seat = null;
+    const key = `${seat.bench}:${seat.seat}`;
+    if (this.seated.get(key) === member.info.id) this.seated.delete(key);
+    const spot = standSpot(seat);
+    if (spot) {
+      member.x = spot.x;
+      member.z = spot.z;
+    }
+    // 最後に歩いた時刻はそのまま（立ってすぐの一歩を、速すぎると直さないように）。
+    member.mode = 0;
+    this.dirty = true;
   }
 
   /* 部屋 ------------------------------------------------------------------ */
@@ -799,6 +862,8 @@ export class PlazaHub {
     const now = this.now();
     const plaza = this.plazaMembers();
     for (const member of plaza) {
+      // 座っている人は、じっとしていても座ったまま。
+      if (member.seat) continue;
       if (member.mode !== 0 && now - member.lastMoveAt > IDLE_AFTER_MS) {
         member.mode = 0;
         this.dirty = true;
@@ -840,6 +905,7 @@ export class PlazaHub {
     }
     this.members.clear();
     this.rooms.clear();
+    this.seated.clear();
   }
 
   private onlineUsers(): OnlineUser[] {

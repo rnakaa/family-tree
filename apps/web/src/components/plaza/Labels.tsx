@@ -1,4 +1,4 @@
-import { type AchievementTier, achievementById, titleOf } from '@family-tree/plaza';
+import { type AchievementTier, achievementById, SITTING, titleOf } from '@family-tree/plaza';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useMemo, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
@@ -101,6 +101,9 @@ export function LabelProjector({
         behind || far ? '0' : distance > 40 ? String((60 - distance) / 20) : '1';
       element.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%) scale(${scale.toFixed(3)})`;
       element.style.zIndex = String(10000 - Math.round(distance * 10));
+      // ベンチに座っているか（#39、E2E がほかの人の画面で確かめる）。
+      const sitting = pose.mode === SITTING ? 'true' : 'false';
+      if (element.dataset.sitting !== sitting) element.dataset.sitting = sitting;
     }
   });
   return null;

@@ -11,7 +11,10 @@ import type { GiftDrop } from './wardrobe.js';
  */
 
 /** 0: 立ち止まる、1: 歩く、2: 走る */
-export type MoveMode = 0 | 1 | 2;
+export type WalkMode = 0 | 1 | 2;
+/** 歩き方に「ベンチに座っている」（3、#39）を足したもの。位置を配るときに使う。 */
+export type MoveMode = WalkMode | typeof SITTING;
+export const SITTING = 3;
 
 /** [人のID, x, z, 向き, 歩き方] */
 export type PoseTuple = [id: string, x: number, z: number, rotation: number, mode: MoveMode];
@@ -34,7 +37,11 @@ export const emotes = ['wave', 'jump', 'spin', 'nod', 'dance'] as const;
 export type Emote = (typeof emotes)[number];
 
 export type ClientMessage =
-  | { t: 'move'; x: number; z: number; r: number; m: MoveMode }
+  | { t: 'move'; x: number; z: number; r: number; m: WalkMode }
+  /** ベンチの席に座る（近くの、空いている席だけ、#39）。 */
+  | { t: 'sit'; bench: number; seat: number }
+  /** 座っていた席から立つ（席の前に立つ）。 */
+  | { t: 'stand' }
   | { t: 'emote'; e: Emote }
   /** 頭の上の吹き出し。空なら消す。 */
   | { t: 'bubble'; text: string }
@@ -75,6 +82,8 @@ export type ServerMessage =
   | { t: 'notice'; notice: Notice }
   /** 行けない場所へ動こうとしたときに、正しい位置へ戻す。 */
   | { t: 'correct'; x: number; z: number }
+  /** その席には座れなかった（先に誰かが座った・遠すぎる、#39）。 */
+  | { t: 'sit-denied'; bench: number; seat: number }
   /** プレゼントの箱が、広場にいる相手の足元に落ちてくる（landed なら、もう落ちている）。 */
   | { t: 'gift-drop'; gift: GiftDrop; landed: boolean }
   /** 箱が開いた。中身がぱっと出る。 */

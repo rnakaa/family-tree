@@ -6,9 +6,10 @@ import {
   portals,
   seededRandom,
 } from '@family-tree/plaza';
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { type PlazaPalette, toon } from '../palette';
+import { type Tappable, tappables } from './tappables';
 
 /** 同心円に並べた丸い石畳を、1枚の絵として描く。 */
 function cobblestoneTexture(palette: PlazaPalette): THREE.CanvasTexture {
@@ -61,11 +62,45 @@ function cobblestoneTexture(palette: PlazaPalette): THREE.CanvasTexture {
   return texture;
 }
 
-function Bench({ x, z, rotation }: { x: number; z: number; rotation: number }) {
+/** ベンチを押しやすくする、見えない箱（#39）。 */
+const benchHitMaterial = new THREE.MeshBasicMaterial({
+  transparent: true,
+  opacity: 0,
+  depthWrite: false,
+  colorWrite: false,
+});
+
+function Bench({
+  x,
+  z,
+  rotation,
+  onTap,
+}: {
+  x: number;
+  z: number;
+  rotation: number;
+  /** ベンチを押した（空いている席まで歩いて座る、#39）。 */
+  onTap?: () => void;
+}) {
   const wood = useMemo(() => toon('#c9905f'), []);
   const iron = useMemo(() => toon('#4b5a52'), []);
+  const hit = useRef<THREE.Mesh>(null);
+  const tap = useRef(onTap);
+  tap.current = onTap;
+  useEffect(() => {
+    const target = hit.current;
+    if (!target) return;
+    (target.userData as Partial<Tappable>).onTap = () => tap.current?.();
+    tappables.add(target);
+    return () => {
+      tappables.delete(target);
+    };
+  }, []);
   return (
     <group position={[x, 0, z]} rotation={[0, rotation + Math.PI, 0]}>
+      <mesh ref={hit} material={benchHitMaterial} position={[0, 0.5, 0]}>
+        <boxGeometry args={[1.9, 1, 0.8]} />
+      </mesh>
       <mesh material={wood} position={[0, 0.42, 0]}>
         <boxGeometry args={[1.7, 0.08, 0.5]} />
       </mesh>
@@ -160,7 +195,14 @@ function SteppingStones({ palette }: { palette: PlazaPalette }) {
 }
 
 /** 真ん中の石畳の広場（噴水は別）。 */
-export function PlazaSquare({ palette }: { palette: PlazaPalette }) {
+export function PlazaSquare({
+  palette,
+  onBench,
+}: {
+  palette: PlazaPalette;
+  /** ベンチを押した（何番目のベンチか、#39）。 */
+  onBench?: (bench: number) => void;
+}) {
   const texture = useMemo(() => cobblestoneTexture(palette), [palette]);
   const curb = useMemo(() => toon(palette.stone[2]), [palette]);
   return (
@@ -178,8 +220,12 @@ export function PlazaSquare({ palette }: { palette: PlazaPalette }) {
         <torusGeometry args={[PLAZA_RADIUS + 0.4, 0.2, 8, 120]} />
       </mesh>
       <SteppingStones palette={palette} />
-      {benches.map((bench) => (
-        <Bench key={`${bench.x}-${bench.z}`} {...bench} />
+      {benches.map((bench, index) => (
+        <Bench
+          key={`${bench.x}-${bench.z}`}
+          {...bench}
+          onTap={onBench ? () => onBench(index) : undefined}
+        />
       ))}
       {lamps.map((lamp) => (
         <Lamp key={`${lamp.x}-${lamp.z}`} {...lamp} glow={palette.lampGlow} />

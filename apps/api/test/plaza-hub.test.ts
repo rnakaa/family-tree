@@ -6,7 +6,12 @@ import {
   portalExit,
   portals,
   routeToPortal,
+  routeToSeat,
+  type SeatRef,
   type ServerMessage,
+  SITTING,
+  seatSpot,
+  standSpot,
   WALK_RADIUS,
 } from '@family-tree/plaza';
 import { describe, expect, it } from 'vitest';
@@ -109,6 +114,45 @@ function enter(hub: PlazaHub, who: PlazaUser): FakePeer {
   hub.connect(who, peer);
   send(hub, who, peer, { t: 'where', where: 'plaza' });
   return peer;
+}
+
+/** 少しずつ歩いて、その場所へ行く（速すぎると直されるので）。 */
+function walk(
+  hub: PlazaHub,
+  who: PlazaUser,
+  peer: FakePeer,
+  advance: (ms: number) => void,
+  from: { x: number; z: number },
+  to: { x: number; z: number },
+): void {
+  const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 2));
+  for (let index = 1; index <= steps; index++) {
+    advance(400);
+    const x = from.x + ((to.x - from.x) * index) / steps;
+    const z = from.z + ((to.z - from.z) * index) / steps;
+    send(hub, who, peer, { t: 'move', x, z, r: 0, m: 1 });
+  }
+}
+
+/** 入ってきた場所から、道なりにベンチの席の前まで歩く（#39）。 */
+function walkToSeat(
+  hub: PlazaHub,
+  who: PlazaUser,
+  peer: FakePeer,
+  advance: (ms: number) => void,
+  ref: SeatRef,
+): void {
+  const start = peer.last('welcome')!.poses.find((pose) => pose[0] === who.id)!;
+  let from = { x: start[1], z: start[2] };
+  for (const point of routeToSeat(from, ref)) {
+    walk(hub, who, peer, advance, from, point);
+    from = point;
+  }
+}
+
+/** 配られた位置のうち、その人のもの。 */
+function poseOf(peer: FakePeer, id: string) {
+  return peer.last('state')?.poses.find((pose) => pose[0] === id);
 }
 
 describe('ひろばの入退室', () => {
@@ -220,6 +264,123 @@ describe('歩く', () => {
     for (let i = 0; i < 100; i++) send(hub, alice, a, { t: 'ping', ts: i });
     // where と壊れたデータで2通、残りの38通ぶんだけ返事が来る。
     expect(a.count('pong')).toBe(38);
+  });
+});
+
+describe('ベンチ（#39）', () => {
+  const left = { bench: 0, seat: 0 };
+  const right = { bench: 0, seat: 1 };
+
+  it('2人が同じベンチに並んで座れる。3人目は座れない', () => {
+    const { hub, advance } = setup();
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    const c = enter(hub, carol);
+    walkToSeat(hub, alice, a, advance, left);
+    walkToSeat(hub, bob, b, advance, right);
+    walkToSeat(hub, carol, c, advance, left);
+    send(hub, alice, a, { t: 'sit', ...left });
+    send(hub, bob, b, { t: 'sit', ...right });
+    hub.tick();
+    // 座った人は、みんなの画面で席の上に、座った姿で見える。
+    for (const [id, ref] of [
+      ['alice', left],
+      ['bob', right],
+    ] as const) {
+      const pose = poseOf(c, id)!;
+      const spot = seatSpot(ref)!;
+      expect(pose[1]).toBeCloseTo(spot.x, 1);
+      expect(pose[2]).toBeCloseTo(spot.z, 1);
+      expect(pose[3]).toBeCloseTo(spot.rotation, 1);
+      expect(pose[4]).toBe(SITTING);
+    }
+    // 3人目は、どちらの席にも座れない。
+    send(hub, carol, c, { t: 'sit', ...left });
+    send(hub, carol, c, { t: 'sit', ...right });
+    expect(c.count('sit-denied')).toBe(2);
+    expect(c.last('sit-denied')).toEqual({ t: 'sit-denied', ...right });
+    hub.tick();
+    expect(poseOf(a, 'carol')?.[4] ?? 0).not.toBe(SITTING);
+    // あとから来た人にも、座っている姿が見える。
+    const d = enter(hub, user('dave', 'でいぶ'));
+    expect(d.last('welcome')!.poses.find((pose) => pose[0] === 'alice')?.[4]).toBe(SITTING);
+  });
+
+  it('遠くからは座れない。ない席にも座れない', () => {
+    const { hub } = setup();
+    const a = enter(hub, alice);
+    send(hub, alice, a, { t: 'sit', ...left });
+    send(hub, alice, a, { t: 'sit', bench: 99, seat: 0 });
+    send(hub, alice, a, { t: 'sit', bench: 0, seat: 5 });
+    expect(a.count('sit-denied')).toBe(3);
+  });
+
+  it('座っている人は、じっとしていても座ったまま。身ぶりと吹き出しも使える', () => {
+    const { hub, advance } = setup();
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    walkToSeat(hub, alice, a, advance, left);
+    send(hub, alice, a, { t: 'sit', ...left });
+    advance(5000);
+    hub.tick();
+    advance(5000);
+    hub.tick();
+    expect(poseOf(b, 'alice')?.[4]).toBe(SITTING);
+    send(hub, alice, a, { t: 'emote', e: 'wave' });
+    send(hub, alice, a, { t: 'bubble', text: 'ひと休み' });
+    expect(b.last('emote')).toEqual({ t: 'emote', id: 'alice', e: 'wave' });
+    expect(b.last('bubble')).toEqual({ t: 'bubble', id: 'alice', text: 'ひと休み' });
+  });
+
+  it('立つと席の前に立ち、席が空く。座ったまま歩き出しても立つ', () => {
+    const { hub, advance } = setup();
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    walkToSeat(hub, alice, a, advance, left);
+    walkToSeat(hub, bob, b, advance, left);
+    send(hub, alice, a, { t: 'sit', ...left });
+    send(hub, alice, a, { t: 'stand' });
+    hub.tick();
+    const stand = standSpot(left)!;
+    expect(poseOf(b, 'alice')?.[1]).toBeCloseTo(stand.x, 1);
+    expect(poseOf(b, 'alice')?.[2]).toBeCloseTo(stand.z, 1);
+    expect(poseOf(b, 'alice')?.[4]).toBe(0);
+    send(hub, bob, b, { t: 'sit', ...left });
+    expect(b.count('sit-denied')).toBe(0);
+    // 空いている方に座り直して、そのまま歩き出す。
+    send(hub, alice, a, { t: 'sit', ...right });
+    advance(100);
+    send(hub, alice, a, { t: 'move', x: stand.x, z: stand.z - 0.3, r: 0, m: 1 });
+    hub.tick();
+    expect(poseOf(b, 'alice')?.[4]).toBe(1);
+    expect(a.count('correct')).toBe(0);
+    send(hub, bob, b, { t: 'stand' });
+    send(hub, bob, b, { t: 'sit', ...right });
+    expect(b.count('sit-denied')).toBe(0);
+  });
+
+  it('ひろばを離れたり、部屋へ入ったり、通信が切れたりしたら、席を空ける', () => {
+    const { hub, advance } = setup({ games: true });
+    const b = enter(hub, bob);
+    walkToSeat(hub, bob, b, advance, left);
+    const tries: [string, (peer: FakePeer) => void][] = [
+      ['away', (peer) => send(hub, alice, peer, { t: 'where', where: 'away' })],
+      ['room', (peer) => send(hub, alice, peer, { t: 'room-enter', game: 'chess' })],
+      ['disconnect', (peer) => hub.disconnect('alice', peer)],
+    ];
+    for (const [, leave] of tries) {
+      const a = enter(hub, alice);
+      walkToSeat(hub, alice, a, advance, left);
+      send(hub, alice, a, { t: 'sit', ...left });
+      send(hub, bob, b, { t: 'sit', ...left });
+      expect(b.count('sit-denied')).toBe(1);
+      leave(a);
+      send(hub, bob, b, { t: 'sit', ...left });
+      expect(b.count('sit-denied')).toBe(1);
+      send(hub, bob, b, { t: 'stand' });
+      hub.disconnect('alice', a);
+      b.inbox.length = 0;
+    }
   });
 });
 
@@ -782,24 +943,6 @@ describe('実績の出来事（#29）', () => {
     };
   }
 
-  /** 少しずつ歩いて、その場所へ行く（速すぎると直されるので）。 */
-  function walk(
-    hub: PlazaHub,
-    who: PlazaUser,
-    peer: FakePeer,
-    advance: (ms: number) => void,
-    from: { x: number; z: number },
-    to: { x: number; z: number },
-  ): void {
-    const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 2));
-    for (let index = 1; index <= steps; index++) {
-      advance(400);
-      const x = from.x + ((to.x - from.x) * index) / steps;
-      const z = from.z + ((to.z - from.z) * index) / steps;
-      send(hub, who, peer, { t: 'move', x, z, r: 0, m: 1 });
-    }
-  }
-
   it('ひろばに入ると、来た回数・会った人・いまの人数を数える。出ると、ためたものを書く', () => {
     const { hub, present, flushed, updatesOf } = tracked();
     enter(hub, alice);
@@ -853,6 +996,15 @@ describe('実績の出来事（#29）', () => {
       from = { x: point.x, z: point.z };
     }
     expect(updatesOf('alice')).toContainEqual({ key: 'portals', member: portal.id });
+  });
+
+  it('ベンチに座ると、座った回数と座ったベンチを数える（#39）', () => {
+    const { hub, total, updatesOf, advance } = tracked();
+    const a = enter(hub, alice);
+    walkToSeat(hub, alice, a, advance, { bench: 1, seat: 1 });
+    send(hub, alice, a, { t: 'sit', bench: 1, seat: 1 });
+    expect(total('alice', 'sits')).toBe(1);
+    expect(updatesOf('alice')).toContainEqual({ key: 'benches', member: '1' });
   });
 
   it('噴水のそばで1分じっとしていると、ひみつの実績を数える', () => {

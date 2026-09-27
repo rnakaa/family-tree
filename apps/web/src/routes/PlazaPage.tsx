@@ -3,12 +3,14 @@ import {
   type BuildingId,
   type Emote,
   type GameId,
+  nearestSeat,
   type PlazaDecor,
   type PortalId,
   portals,
   routeToBuilding,
   routeToPortal,
   type Season,
+  type SeatRef,
   type WeatherVariant,
   wearItem,
   weatherVariants,
@@ -17,6 +19,7 @@ import type { SessionUser } from '@family-tree/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
+  Armchair,
   Backpack,
   Cake,
   Fish,
@@ -25,6 +28,7 @@ import {
   Gift,
   Hourglass,
   Leaf,
+  PersonStanding,
   RefreshCw,
   Shirt,
   Snowflake,
@@ -432,6 +436,38 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
     setHintVisible(false);
   };
 
+  // ベンチ（#39）：近くに空いている席があれば「座る」、座っていれば「立つ」。
+  // 押すと席の前まで歩いて座る。歩こうとすると立ち上がる。
+  const [nearSeat, setNearSeat] = useState<SeatRef | null>(null);
+  const seated = state.seat !== null;
+  const sitAt = (ref: SeatRef | null, full: string) => {
+    if (!ref) {
+      setNotice({ text: full, at: Date.now() });
+      return;
+    }
+    state.goSit(ref);
+    setPanel(null);
+    setHintVisible(false);
+  };
+  const freeSeat = (ref: SeatRef) => !state.seatTaken(ref);
+  const walkToBench = () => {
+    const self = state.selfId ? state.poses.get(state.selfId) : undefined;
+    if (self) sitAt(nearestSeat(self, freeSeat), m.plaza_bench_full());
+  };
+  const onBench = (bench: number) => {
+    const self = state.selfId ? state.poses.get(state.selfId) : undefined;
+    // もう座っているベンチなら、そのまま。
+    if (!self || state.seat?.bench === bench) return;
+    sitAt(nearestSeat(self, freeSeat, { bench }), m.plaza_bench_taken());
+  };
+  const standUp = () => {
+    state.input.stand = true;
+  };
+  const deniedAt = state.seatDeniedAt;
+  useEffect(() => {
+    if (deniedAt) setNotice({ text: m.plaza_seat_taken(), at: Date.now() });
+  }, [deniedAt]);
+
   const enter = async (game: GameId) => {
     setEntering(true);
     await cover();
@@ -463,6 +499,7 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
       data-plaza-status={status}
       data-avatar={avatar.data ? (avatar.data.saved ? 'saved' : 'none') : 'loading'}
       data-daily={dailyState}
+      data-seated={seated}
       style={{ '--plaza-panel-bottom': `${panelBottom}px` } as CSSProperties}
     >
       <PlazaScene
@@ -485,6 +522,8 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
         onNearBuilding={onNearBuilding}
         aquarium={aquariumQuery.data?.sections ?? []}
         onAquariumFish={(section, fish) => setFishCard({ section, fish })}
+        onBench={onBench}
+        onNearSeat={setNearSeat}
       />
       <LabelLayer state={state} registry={labels} />
 
@@ -715,6 +754,17 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
                   <span className="truncate">{m.aquarium_name()}</span>
                 </button>
               </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={walkToBench}
+                  data-testid="walk-bench"
+                  className="flex w-full items-center gap-2 rounded-[12px] px-2 py-1.5 text-left text-sm text-ink transition-colors hover:bg-sunken/70"
+                >
+                  <Armchair className="size-4 shrink-0 text-accent" aria-hidden />
+                  <span className="truncate">{m.plaza_walk_bench()}</span>
+                </button>
+              </li>
             </ul>
           )}
           {panel === 'coins' && <CoinPanel />}
@@ -929,6 +979,21 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
       )}
 
       <EmoteBar onEmote={emote}>
+        {(seated || nearSeat) && (
+          <button
+            type="button"
+            onClick={seated ? standUp : () => sitAt(nearSeat, m.plaza_bench_taken())}
+            data-testid={seated ? 'plaza-stand' : 'plaza-sit'}
+            className="glass flex h-12 animate-rise-in items-center gap-2 rounded-full pl-3.5 pr-4 text-sm font-medium text-ink shadow-float transition-transform active:scale-95 [&_svg]:size-5"
+          >
+            {seated ? (
+              <PersonStanding className="text-accent" aria-hidden />
+            ) : (
+              <Armchair className="text-accent" aria-hidden />
+            )}
+            {seated ? m.plaza_stand() : m.plaza_sit()}
+          </button>
+        )}
         <BubbleEditor
           current={state.selfId ? (state.players.get(state.selfId)?.bubble ?? null) : null}
           onSend={(text) => connection.send({ t: 'bubble', text })}
