@@ -140,6 +140,11 @@ export class PlazaTracker {
     this.sink.record(userId, [{ key: 'bubbles', add: 1 }]);
   }
 
+  /** 対決を申し込んだ、または受けた（#41）。 */
+  dueled(userId: string): void {
+    this.sink.record(userId, [{ key: 'duels', add: 1 }]);
+  }
+
   /** ベンチに座った（#39）。座った回数と、座ったベンチ。 */
   sat(userId: string, bench: number): void {
     this.sink.record(userId, [

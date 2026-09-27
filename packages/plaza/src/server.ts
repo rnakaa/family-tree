@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { duelGames } from './duels.js';
 import { gameIds } from './games/index.js';
 import { type ClientMessage, emotes } from './protocol.js';
 import { ROOM_ID } from './rooms.js';
@@ -38,6 +39,9 @@ const clientMessage = z.discriminatedUnion('t', [
   z.object({ t: z.literal('room-leave') }),
   z.object({ t: z.literal('room-start') }),
   z.object({ t: z.literal('invite'), to: z.array(z.string().min(1).max(64)).min(1).max(20) }),
+  z.object({ t: z.literal('duel'), to: z.string().min(1).max(64), game: z.enum(duelGames) }),
+  z.object({ t: z.literal('duel-answer'), id: z.string().min(1).max(64), accept: z.boolean() }),
+  z.object({ t: z.literal('duel-cancel'), id: z.string().min(1).max(64) }),
   z.object({ t: z.literal('game'), action: z.record(z.string(), z.unknown()) }),
   z.object({ t: z.literal('ping'), ts: z.number().finite() }),
 ]);

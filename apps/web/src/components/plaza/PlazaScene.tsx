@@ -33,7 +33,15 @@ function Interpolator({ state }: { state: PlazaState }) {
   return null;
 }
 
-function Players({ state, crowned }: { state: PlazaState; crowned: ReadonlySet<string> }) {
+function Players({
+  state,
+  crowned,
+  onPlayer,
+}: {
+  state: PlazaState;
+  crowned: ReadonlySet<string>;
+  onPlayer?: (id: string) => void;
+}) {
   useSyncExternalStore(state.subscribe, state.getVersion);
   return (
     <>
@@ -49,6 +57,7 @@ function Players({ state, crowned }: { state: PlazaState; crowned: ReadonlySet<s
             signal={() => state.emotes.get(player.id)}
             neighbors={() => state.poses.values()}
             crowned={crowned.has(player.id)}
+            onTap={onPlayer && player.id !== state.selfId ? () => onPlayer(player.id) : undefined}
           />
         );
       })}
@@ -132,6 +141,7 @@ export function PlazaScene({
   onAquariumFish,
   onBench,
   onNearSeat,
+  onPlayer,
 }: {
   state: PlazaState;
   connection: PlazaConnection;
@@ -159,6 +169,8 @@ export function PlazaScene({
   /** ベンチを押した（#39）と、近くに空いている席がある／なくなった。 */
   onBench?: (bench: number) => void;
   onNearSeat?: (seat: SeatRef | null) => void;
+  /** ほかの人のアバターを押した（その人のカードを出す、#41）。 */
+  onPlayer?: (id: string) => void;
 }) {
   return (
     <Canvas
@@ -209,7 +221,7 @@ export function PlazaScene({
       <DustProvider>
         <Interpolator state={state} />
         <LocalPlayer state={state} connection={connection} view={view} />
-        <Players state={state} crowned={crowned} />
+        <Players state={state} crowned={crowned} onPlayer={onPlayer} />
       </DustProvider>
       <CameraRig state={state} view={view} onTap={onTap} />
       <LabelProjector state={state} registry={labels} />

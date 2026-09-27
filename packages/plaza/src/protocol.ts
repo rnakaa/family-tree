@@ -1,5 +1,6 @@
 import type { AchievementBadge } from './achievements.js';
 import type { AvatarConfig } from './avatar.js';
+import type { DuelGame, DuelView } from './duels.js';
 import type { GameId } from './games/index.js';
 import type { Notice } from './notices.js';
 import type { OnlineUser, RoomError, RoomView } from './rooms.js';
@@ -57,6 +58,12 @@ export type ClientMessage =
   | { t: 'room-start' }
   /** 部屋へ招待する（いまログインしている人から）。 */
   | { t: 'invite'; to: string[] }
+  /** 対決を申し込む（#41）。 */
+  | { t: 'duel'; to: string; game: DuelGame }
+  /** 申し込みに答える（受ける・ことわる）。 */
+  | { t: 'duel-answer'; id: string; accept: boolean }
+  /** 自分の申し込みを取り消す。 */
+  | { t: 'duel-cancel'; id: string }
   /** ゲームの一手。中身はゲームごとに確かめる。 */
   | { t: 'game'; action: Record<string, unknown> }
   | { t: 'ping'; ts: number };
@@ -98,6 +105,8 @@ export type ServerMessage =
   | { t: 'aquarium' }
   /** 花火が打ち上げられた（打ち上げた人の名前、#28）。 */
   | { t: 'fireworks'; by: string }
+  /** 対決の申し込みが動いた（申し込んだ人と、申し込まれた人に届く、#41）。 */
+  | { t: 'duel'; duel: DuelView }
   | { t: 'pong'; ts: number; now: number };
 
 /** 接続を閉じるときの理由（画面が「つなぎ直すか」を決めるのに使う）。 */

@@ -217,8 +217,11 @@ export class PlazaState {
         this.changed();
         return;
       }
-      case 'replaced':
       case 'pong':
+        // 部屋にいるあいだは位置が届かないので、ここでもサーバーの時計に合わせる。
+        this.syncClock(message.now);
+        return;
+      case 'replaced':
         return;
     }
   }

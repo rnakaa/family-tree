@@ -3,6 +3,7 @@ export * from './avatar.js';
 export * from './bubble.js';
 export * from './catalog/index.js';
 export * from './decor.js';
+export * from './duels.js';
 export * from './economy.js';
 export * from './effects.js';
 export * from './fireworks.js';

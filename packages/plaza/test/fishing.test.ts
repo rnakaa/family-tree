@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { catalog, isTackle, priceOf, tankCapacity, tankExpansionPrice } from '../src/catalog';
 import { defaultEconomyConfig, prices } from '../src/economy';
 import {
+  addCatch,
   baitIds,
+  contestWinner,
   depthZoneOf,
   dexSpecies,
   distanceZoneOf,
+  emptyScore,
   extraCatches,
   FISHING,
   type Fight,
@@ -678,5 +681,22 @@ describe('みんなの水槽（#37）', () => {
       stackable: true,
       giftable: false,
     });
+  });
+});
+
+describe('釣りの勝負（#41）', () => {
+  it('重さの合計で勝ち負けを決め、同じなら、いちばん長い魚で決める。それも同じなら引き分け', () => {
+    const light = addCatch(emptyScore(), { weight: 300, length: 20 });
+    const heavy = addCatch(addCatch(emptyScore(), { weight: 200, length: 18 }), {
+      weight: 250,
+      length: 22,
+    });
+    expect(heavy).toEqual({ weight: 450, count: 2, biggest: 22 });
+    expect(contestWinner({ a: light, b: heavy })).toBe('b');
+    const longer = addCatch(emptyScore(), { weight: 450, length: 40 });
+    expect(contestWinner({ a: longer, b: heavy })).toBe('a');
+    expect(contestWinner({ a: heavy, b: { ...heavy } })).toBeNull();
+    expect(contestWinner({ a: emptyScore(), b: emptyScore() })).toBeNull();
+    expect(contestWinner({})).toBeNull();
   });
 });

@@ -1,5 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { catalogItem, DAILY_GAME_CAP, WALLET_MAX, wearItem, wearItems } from '@family-tree/plaza';
+import {
+  catalogItem,
+  DAILY_GAME_CAP,
+  DUEL_ACCEPT_BONUS,
+  WALLET_MAX,
+  wearItem,
+  wearItems,
+} from '@family-tree/plaza';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
@@ -14,6 +21,7 @@ import {
   inventory,
   ownedItems,
 } from '../src/services/inventory.js';
+import { type MatchResult, recordMatch, versusRecord } from '../src/services/matches.js';
 import { claimReward, openChest } from '../src/services/rewards.js';
 
 /**
@@ -851,5 +859,68 @@ describe('ひろば全体の効き目（#28）', () => {
     const prize = await openChest(getDb(), who.id, `test:${randomUUID()}`, script(0.87, 0));
     expect(prize.item && catalogItem(prize.item)?.kind).toBe('special');
     expect(await ownedItems(getDb(), who.id)).toContain(prize.item);
+  });
+});
+
+describe('勝負の記録と対決（#41）', () => {
+  it('2人のあいだの成績を、自分から見て数える', async () => {
+    const [a, b, c] = [await account('viewer'), await account('viewer'), await account('viewer')];
+    const at = new Date('2142-07-01T03:00:00Z');
+    const base = {
+      game: 'chess',
+      kind: 'casual',
+      startedAt: at,
+      endedAt: at,
+      counted: true,
+    } as const;
+    await recordMatch(getDb(), { ...base, playerIds: [a.id, b.id], winnerId: a.id });
+    await recordMatch(getDb(), { ...base, playerIds: [b.id, a.id], winnerId: a.id });
+    await recordMatch(getDb(), { ...base, playerIds: [a.id, b.id], winnerId: b.id });
+    await recordMatch(getDb(), { ...base, playerIds: [a.id, b.id], winnerId: null });
+    await recordMatch(getDb(), { ...base, playerIds: [a.id, c.id], winnerId: c.id });
+    const response = await api(`/plaza/matches/versus/${b.id}`, a);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ wins: 2, losses: 1, draws: 1 });
+    expect(await versusRecord(getDb(), b.id, a.id)).toEqual({ wins: 1, losses: 2, draws: 1 });
+    expect(await versusRecord(getDb(), b.id, c.id)).toEqual({ wins: 0, losses: 0, draws: 0 });
+  });
+
+  it('対決なら、勝った人の実績を数え、受けた人におまけ（同じ相手からは1日2回まで）', async () => {
+    const [a, b] = [await account('viewer'), await account('viewer')];
+    const at = new Date('2142-07-02T03:00:00Z');
+    const duel: Omit<MatchResult, 'winnerId'> = {
+      game: 'checkers',
+      kind: 'duel',
+      playerIds: [a.id, b.id],
+      startedAt: at,
+      endedAt: at,
+      counted: true,
+      duel: { challenger: a.id, accepter: b.id },
+    };
+    const stat = async (userId: string) => {
+      const [row] = await getDb()
+        .select({ value: schema.plazaStats.value })
+        .from(schema.plazaStats)
+        .where(and(eq(schema.plazaStats.userId, userId), eq(schema.plazaStats.key, 'duel_wins')));
+      return row?.value ?? 0;
+    };
+    expect((await recordMatch(getDb(), { ...duel, winnerId: a.id })).bonus).toBe(DUEL_ACCEPT_BONUS);
+    expect((await recordMatch(getDb(), { ...duel, winnerId: b.id })).bonus).toBe(DUEL_ACCEPT_BONUS);
+    expect((await recordMatch(getDb(), { ...duel, winnerId: a.id })).bonus).toBe(0);
+    // すぐ終わった対決は、記録には残すが、実績とおまけには数えない。
+    const quick = await recordMatch(getDb(), { ...duel, winnerId: b.id, counted: false });
+    expect(quick.bonus).toBe(0);
+    expect(await stat(a.id)).toBe(2);
+    expect(await stat(b.id)).toBe(1);
+    expect(await versusRecord(getDb(), a.id, b.id)).toEqual({ wins: 2, losses: 2, draws: 0 });
+    // 次の日には、またおまけが出る。
+    const next = new Date('2142-07-03T03:00:00Z');
+    const again = await recordMatch(getDb(), {
+      ...duel,
+      startedAt: next,
+      endedAt: next,
+      winnerId: null,
+    });
+    expect(again.bonus).toBe(DUEL_ACCEPT_BONUS);
   });
 });

@@ -1,5 +1,14 @@
-import type { GameId, OnlineUser, RoomError, RoomView, ServerMessage } from '@family-tree/plaza';
+import type {
+  DuelGame,
+  DuelView,
+  GameId,
+  OnlineUser,
+  RoomError,
+  RoomView,
+  ServerMessage,
+} from '@family-tree/plaza';
 import { useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from '@tanstack/react-router';
 import {
   createContext,
   type ReactNode,
@@ -32,6 +41,13 @@ interface PlazaContext {
   error: { code: RoomError; at: number } | null;
   /** いちばん新しい花火（打ち上げた人と時刻、#28）。 */
   fireworks: { by: string; at: number } | null;
+  /** 自分が申し込んで、返事を待っている対決（#41）。 */
+  outgoingDuel: DuelView | null;
+  /** 終わった申し込み（ことわられた・時間切れなど）。画面が知らせを出す。 */
+  duelResult: { duel: DuelView; at: number } | null;
+  /** 対決を申し込む・自分の申し込みを取り消す。 */
+  challenge: (to: string, game: DuelGame) => void;
+  cancelDuel: () => void;
   setLocation: (location: PlazaLocation) => void;
   /** 入口から入る：部屋ができたら（入れたら）その部屋を返す。 */
   enterRoom: (game: GameId) => Promise<RoomView>;
@@ -67,6 +83,9 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
   const [game, setGame] = useState<{ room: string; state: unknown } | null>(null);
   const [error, setError] = useState<{ code: RoomError; at: number } | null>(null);
   const [fireworks, setFireworks] = useState<{ by: string; at: number } | null>(null);
+  const [outgoingDuel, setOutgoingDuel] = useState<DuelView | null>(null);
+  const [duelResult, setDuelResult] = useState<{ duel: DuelView; at: number } | null>(null);
+  const navigate = useNavigate();
   const [dark, setDark] = useState(false);
   const location = useRef<PlazaLocation>({ kind: 'away' });
   const waiting = useRef<{
@@ -133,6 +152,27 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
       case 'fireworks':
         setFireworks({ by: message.by, at: Date.now() });
         return;
+      case 'duel': {
+        // 対決の申し込み（#41）。受けたら、2人とも部屋へ移る。
+        const duel = message.duel;
+        const mine = duel.from.id === state.selfId;
+        if (duel.state === 'pending') {
+          if (mine) setOutgoingDuel(duel);
+          return;
+        }
+        if (mine) setOutgoingDuel((current) => (current?.id === duel.id ? null : current));
+        // 申し込まれた側の知らせは、答えが出たら消す（時間切れ・取り消しでも）。
+        notices.dismiss(duel.id);
+        if (duel.state === 'accepted' && duel.room) {
+          const roomId = duel.room;
+          void cover().then(() =>
+            navigate({ to: '/plaza/$game/$roomId', params: { game: duel.game, roomId } }),
+          );
+          return;
+        }
+        setDuelResult({ duel, at: Date.now() });
+        return;
+      }
       case 'wallet':
         // 別のタブや別の画面でコインが増えたり減ったりしても、数をすぐ合わせる。
         queryClient.setQueryData<WalletSummary>(['plaza-wallet'], (previous) =>
@@ -167,11 +207,18 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
   );
 
   // 知らせから部屋へ入るときは、ひろばを暗くしてから移る（部屋の画面が明るくする）。
+  // 対決の申し込み（#41）の答えは、この接続で届ける。
   // biome-ignore lint/correctness/useExhaustiveDependencies: 開いているあいだだけ、一度決める
   useEffect(() => {
     notices.setBeforeNavigate(cover);
-    return () => notices.setBeforeNavigate(null);
-  }, [cover]);
+    notices.setAnswer((notice, accept) =>
+      connection.send({ t: 'duel-answer', id: notice.id, accept }),
+    );
+    return () => {
+      notices.setBeforeNavigate(null);
+      notices.setAnswer(null);
+    };
+  }, [cover, connection]);
 
   const value = useMemo<PlazaContext>(
     () => ({
@@ -184,6 +231,12 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
       game,
       error,
       fireworks,
+      outgoingDuel,
+      duelResult,
+      challenge: (to, duelGame) => connection.send({ t: 'duel', to, game: duelGame }),
+      cancelDuel: () => {
+        if (outgoingDuel) connection.send({ t: 'duel-cancel', id: outgoingDuel.id });
+      },
       setLocation: (next) => {
         location.current = next;
         if (next.kind !== 'room') {
@@ -206,7 +259,21 @@ export function PlazaProvider({ children }: { children: ReactNode }) {
       cover,
       reveal: () => setDark(false),
     }),
-    [state, connection, status, selfId, online, room, game, error, fireworks, cover, sendLocation],
+    [
+      state,
+      connection,
+      status,
+      selfId,
+      online,
+      room,
+      game,
+      error,
+      fireworks,
+      outgoingDuel,
+      duelResult,
+      cover,
+      sendLocation,
+    ],
   );
 
   return (

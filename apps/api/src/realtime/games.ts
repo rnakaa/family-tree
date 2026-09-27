@@ -1,4 +1,5 @@
-import type { GameId, GameResult, GameReward } from '@family-tree/plaza';
+import type { GameId, GameResult, GameReward, MatchKind } from '@family-tree/plaza';
+import { boardGameRewards } from '@family-tree/plaza';
 import type { CatchClaim, CatchRecord, LoadedTackle } from '../services/fishing.js';
 import { createCheckers } from './checkers.js';
 import { createChess } from './chess.js';
@@ -32,6 +33,13 @@ export interface SessionContext {
   locale?: string;
   /** いまのホスト（出ていくと、ほかの人に代わる）。 */
   host?: () => string;
+  /** 勝負の種類（ふだん・対決・トーナメント、#41）。対決の釣り場は、釣りの勝負になる。 */
+  kind?: MatchKind;
+  /**
+   * 勝ち負けがついた（1局に一度だけ呼ぶ、#41）。winner は勝った人（引き分けなら null）。
+   * counted は、実績とおまけに数える勝負か（すぐ終わった対局は数えない）。
+   */
+  record?: (result: { players: string[]; winner: string | null; counted: boolean }) => void;
   now: () => number;
   random: () => number;
   /**
@@ -130,13 +138,20 @@ function promotedQueen(history: string[], color: 'white' | 'black'): boolean {
 export function boardRewards(context: SessionContext, game: 'chess' | 'checkers') {
   const rewards: Record<string, GameReward> = {};
   const key = sessionKey(context, game);
-  let paid = false;
+  let settled = false;
   let dirty = false;
   return {
     rewards: () => rewards,
     settle(state: BoardOutcome): void {
-      if (paid || state.status !== 'over' || !context.reward) return;
-      paid = true;
+      if (settled || state.status !== 'over') return;
+      settled = true;
+      // 勝ち負けを残す（#41）。
+      context.record?.({
+        players: [state.white, state.black],
+        winner: state.winner === null ? null : state[state.winner],
+        counted: state.ply >= boardGameRewards[game].minMoves,
+      });
+      if (!context.reward) return;
       for (const color of ['white', 'black'] as const) {
         const userId = state[color];
         const result: GameResult =

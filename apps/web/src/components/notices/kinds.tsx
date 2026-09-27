@@ -1,9 +1,9 @@
 import { achievementById, type Notice, type NoticeKind, noticeRules } from '@family-tree/plaza';
-import { Gift, Mail } from 'lucide-react';
+import { Gift, Mail, Swords } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { AchievementBadgeIcon, tierLabel } from '@/components/plaza/achievements/AchievementIcon';
 import { textOf } from '@/components/plaza/ui/ItemIcon';
-import { gameName } from '@/lib/games';
+import { duelGameName, gameName } from '@/lib/games';
 import * as m from '@/paraglide/messages.js';
 
 /** 知らせを押したときに行く場所。 */
@@ -30,6 +30,8 @@ export interface NoticeView<K extends NoticeKind> {
   dismiss?: () => string;
   /** その場所では画面の上に出さない（受信箱には入る）。 */
   hideOn?: (path: string) => boolean;
+  /** 行き先のかわりに、受ける・ことわるで答える知らせ（対決の申し込み、#41）。 */
+  answer?: { yes: () => string; no: () => string };
 }
 
 const round = 'grid size-10 shrink-0 place-items-center rounded-full';
@@ -70,6 +72,22 @@ export const noticeViews: { [K in NoticeKind]: NoticeView<K> } = {
     }),
     action: m.invite_go,
     dismiss: m.invite_later,
+  },
+  duel: {
+    testId: 'duel-notice',
+    icon: () => (
+      <span className={`${round} bg-accent text-on-accent`}>
+        <Swords className="size-5" aria-hidden />
+      </span>
+    ),
+    text: (notice) =>
+      m.duel_received({
+        name: notice.payload.from.name,
+        game: duelGameName(notice.payload.game),
+      }),
+    target: () => null,
+    action: m.duel_accept,
+    answer: { yes: m.duel_accept, no: m.duel_decline },
   },
   achievement: {
     testId: 'achievement-notice',

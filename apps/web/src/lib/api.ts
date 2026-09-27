@@ -9,6 +9,7 @@ import type {
   Notice,
   PlazaDecor,
   Season,
+  VersusRecord,
   WorldEffect,
 } from '@family-tree/plaza';
 import type {
@@ -636,6 +637,9 @@ export const api = {
   fishingDex: () => request<FishingDex>('/plaza/fishing/dex'),
   /** みんなの水槽（#37）：魚を飾っている人の区画。 */
   plazaAquarium: () => request<{ sections: AquariumSection[] }>('/plaza/aquarium'),
+  /** 自分とその人の、これまでの成績（#41）。 */
+  versus: (userId: string) =>
+    request<VersusRecord>(`/plaza/matches/versus/${encodeURIComponent(userId)}`),
   /** 自分の区画（#37）：飾れる数・飾っている魚・飾れる候補。 */
   myTank: () => request<MyTank>('/plaza/aquarium/mine'),
   /** 自分の区画に魚を飾る（null で外す、#37）。 */

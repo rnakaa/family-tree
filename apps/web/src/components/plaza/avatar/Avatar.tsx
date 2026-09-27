@@ -15,6 +15,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { Pose } from '@/lib/plaza/state';
 import { toon } from '../palette';
+import { type Tappable, tappables } from '../world/tappables';
 import { useDust } from './Dust';
 import { blobShadowTexture, type Expression, FaceCanvas } from './face';
 import { hairAsset } from './hair';
@@ -50,6 +51,14 @@ const footGeometry = new THREE.SphereGeometry(1, 14, 10)
 const armGeometry = new THREE.CapsuleGeometry(0.06, 0.14, 4, 10).translate(0, -0.12, 0);
 const handGeometry = new THREE.SphereGeometry(0.072, 14, 10).translate(0, -0.27, 0);
 const shadowGeometry = new THREE.CircleGeometry(0.46, 24).rotateX(-Math.PI / 2);
+/** ほかの人のアバターを押しやすくする、見えない筒（#41）。 */
+const hitGeometry = new THREE.CylinderGeometry(0.5, 0.5, 1.7, 10).translate(0, 0.85, 0);
+const hitMaterial = new THREE.MeshBasicMaterial({
+  transparent: true,
+  opacity: 0,
+  depthWrite: false,
+  colorWrite: false,
+});
 const ringGeometry = new THREE.RingGeometry(0.5, 0.6, 40).rotateX(-Math.PI / 2);
 
 /** 身ぶりの長さ（秒）。ひまなときの「のび」と「あくび」も同じ仕組みで動かす。 */
@@ -135,6 +144,7 @@ export function Avatar({
   preview = false,
   pointer,
   crowned = false,
+  onTap,
 }: {
   config: AvatarConfig;
   pose: Pose;
@@ -147,6 +157,8 @@ export function Avatar({
   pointer?: { x: number; y: number };
   /** 今日が誕生日（帽子のかわりに、かんむり）。 */
   crowned?: boolean;
+  /** 押したとき（ほかの人のカードを出す、#41）。 */
+  onTap?: () => void;
 }) {
   const dust = useDust();
   const root = useRef<THREE.Group>(null);
@@ -159,6 +171,19 @@ export function Avatar({
   const armR = useRef<THREE.Group>(null);
   const shadow = useRef<THREE.Mesh>(null);
   const ring = useRef<THREE.Mesh>(null);
+  const hit = useRef<THREE.Mesh>(null);
+  const tap = useRef(onTap);
+  tap.current = onTap;
+  const tappable = !!onTap;
+  useEffect(() => {
+    const target = hit.current;
+    if (!tappable || !target) return;
+    (target.userData as Partial<Tappable>).onTap = () => tap.current?.();
+    tappables.add(target);
+    return () => {
+      tappables.delete(target);
+    };
+  }, [tappable]);
 
   const { parts } = config;
   const skin = skinColors[parts.skin] ?? skinColors[0];
@@ -537,6 +562,7 @@ export function Avatar({
         material={materials.shadow}
         position={[0, 0.03, 0]}
       />
+      {tappable && <mesh ref={hit} geometry={hitGeometry} material={hitMaterial} />}
       {self && !preview && (
         <mesh
           ref={ring}

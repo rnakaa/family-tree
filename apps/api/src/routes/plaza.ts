@@ -27,6 +27,7 @@ import { economyConfig } from '../services/economy-config.js';
 import { applySpecial, cancelEffect, upcomingEffects } from '../services/effects.js';
 import { fishingDex } from '../services/fishing.js';
 import { inventory, loadout, ownedItems, setLoadout } from '../services/inventory.js';
+import { versusRecord } from '../services/matches.js';
 import { listNotices, markGiftNoticeRead, markRead, notify } from '../services/notices.js';
 import { loadAvatar, saveAvatar } from '../services/plaza.js';
 import { publish } from '../services/plaza-events.js';
@@ -398,6 +399,18 @@ doc({
 plazaRoutes.get('/plaza/fishing/dex', async (c) => {
   const user = currentUser(c);
   return c.json(await fishingDex(getDb(), user.id));
+});
+
+doc({
+  method: 'get',
+  path: '/api/v1/plaza/matches/versus/{userId}',
+  summary: '自分とその人の、これまでの成績（◯勝◯敗◯分、#41）',
+  tags: ['plaza'],
+});
+plazaRoutes.get('/plaza/matches/versus/:userId', async (c) => {
+  const user = currentUser(c);
+  const { userId } = parseParams(c, z.object({ userId: z.string().min(1).max(64) }));
+  return c.json(await versusRecord(getDb(), user.id, userId));
 });
 
 doc({

@@ -5,11 +5,16 @@ import {
   BUBBLE_COOLDOWN_MS,
   type ClientMessage,
   CloseCode,
+  DUEL_ANSWER_MS,
+  type DuelGame,
+  type DuelState,
+  type DuelView,
   defaultAvatar,
   type GameId,
   type GameRule,
   type GiftDrop,
   gameRules,
+  type MatchKind,
   type MoveMode,
   newRoomId,
   type OnlineUser,
@@ -36,6 +41,7 @@ import {
   TICK_MS,
 } from '@family-tree/plaza';
 import { parseClientMessage } from '@family-tree/plaza/server';
+import type { MatchResult } from '../services/matches.js';
 import type { PlazaEvent } from '../services/plaza-events.js';
 import { type GameSession, noGames, type SessionContext, type SessionFactory } from './games.js';
 import { type AchievementSink, PlazaTracker } from './tracker.js';
@@ -95,6 +101,12 @@ interface Room {
   game: GameId;
   host: string;
   state: RoomState;
+  /** ふだんの部屋か、対決の部屋（2人だけ、#41）か。 */
+  kind: MatchKind;
+  /** 対決なら、申し込んだ人と受けた人。 */
+  duel?: { challenger: string; accepter: string };
+  /** いまの1局を始めた時刻（勝負の記録に使う）。 */
+  startedAt: number;
   /** 入った順。前から遊ぶ人の枠を埋め、あふれた人は見る人になる。 */
   members: string[];
   roles: Map<string, RoomMember['role']>;
@@ -111,8 +123,17 @@ const IDLE_AFTER_MS = 1500;
 const EMOTE_COOLDOWN_MS = 450;
 /** 部屋で通信が切れた人を待つ時間（読み込み直しても戻れるように）。 */
 const ROOM_GRACE_MS = 30_000;
-/** 同じ相手への招待は、この間はくり返さない。 */
+/** 同じ相手への招待（と対決の申し込み）は、この間はくり返さない。 */
 const INVITE_COOLDOWN_MS = 10_000;
+
+/** 返事を待っている、対決の申し込み（#41）。 */
+interface Duel {
+  id: string;
+  game: DuelGame;
+  from: { id: string; name: string };
+  to: { id: string; name: string };
+  expiresAt: number;
+}
 /** 招待されてから、これだけのあいだに入ったら「招待を受けて入った」ことにする（実績 #29）。 */
 const INVITE_ACCEPT_MS = 5 * 60_000;
 
@@ -144,6 +165,8 @@ export interface HubOptions {
   loadProfile?: (userId: string) => Promise<PlazaProfile>;
   /** ゲームごとの人数の決まり（ふだんはゲームの表から。テストで差しかえる、#32）。 */
   rules?: Partial<Record<GameId, GameRule>>;
+  /** 勝負の記録係（#41）。 */
+  matches?: { record: (result: MatchResult) => Promise<unknown> };
 }
 
 function normalizeAngle(value: number): number {
@@ -172,6 +195,7 @@ export class PlazaHub {
   private readonly catches: SessionContext['catches'];
   private readonly tackle: SessionContext['tackle'];
   private readonly pendingGifts: HubOptions['pendingGifts'];
+  private readonly matches: HubOptions['matches'];
   private readonly loadProfile: HubOptions['loadProfile'];
   private readonly rules: Partial<Record<GameId, GameRule>>;
   /** ひろばでの動きから、実績の数える物を出す（#29）。 */
@@ -180,6 +204,8 @@ export class PlazaHub {
   private readonly drops = new Map<string, GiftDrop>();
   /** ベンチの席（`ベンチ:席`）と、そこに座っている人（#39）。 */
   private readonly seated = new Map<string, string>();
+  /** 返事を待っている対決の申し込み（#41）。 */
+  private readonly duels = new Map<string, Duel>();
 
   constructor(options: HubOptions = {}) {
     this.now = options.now ?? Date.now;
@@ -191,6 +217,7 @@ export class PlazaHub {
     this.catches = options.catches;
     this.tackle = options.tackle;
     this.pendingGifts = options.pendingGifts;
+    this.matches = options.matches;
     this.loadProfile = options.loadProfile;
     this.rules = options.rules ?? gameRules;
     this.tracker = options.achievements ? new PlazaTracker(options.achievements) : null;
@@ -249,6 +276,10 @@ export class PlazaHub {
   disconnect(userId: string, peer: Peer): void {
     const member = this.members.get(userId);
     if (!member || member.peer !== peer) return;
+    // 通信が切れた人の対決の申し込みは、取り消す（#41）。
+    for (const duel of [...this.duels.values()]) {
+      if (duel.from.id === userId || duel.to.id === userId) this.endDuel(duel, 'cancelled');
+    }
     this.leaveCurrent(member, true);
     this.members.delete(userId);
     this.onlineDirty = true;
@@ -342,6 +373,17 @@ export class PlazaHub {
       case 'invite':
         this.invite(member, message.to);
         return;
+      case 'duel':
+        this.challenge(member, message.to, message.game);
+        return;
+      case 'duel-answer':
+        this.answerDuel(member, message.id, message.accept);
+        return;
+      case 'duel-cancel': {
+        const duel = this.duels.get(message.id);
+        if (duel?.from.id === member.info.id) this.endDuel(duel, 'cancelled');
+        return;
+      }
       case 'game':
         this.play(member, message.action);
         return;
@@ -602,13 +644,18 @@ export class PlazaHub {
       }
       room.awaySince.delete(member.info.id);
       member.where = { kind: 'room', roomId: room.id };
+      // 対決の部屋は、2人がそろったら、すぐに始まる（#41）。
+      if (room.kind === 'duel' && room.state === 'lobby' && room.awaySince.size === 0) {
+        this.beginSession(room);
+      }
       this.broadcastRoom(room);
-      this.sendGame(room, member.peer);
+      if (room.session) this.broadcastGame(room);
       this.onlineDirty = true;
       return;
     }
     if (room) {
-      const error = this.joinError(room);
+      // 対決の部屋には、2人のほかは入れない（#41）。
+      const error = room.kind === 'duel' ? 'room-full' : this.joinError(room);
       if (error) {
         this.sendTo(member.peer, { t: 'error', code: error });
         return;
@@ -617,6 +664,7 @@ export class PlazaHub {
       room = [...this.rooms.values()].find(
         (candidate) =>
           candidate.game === game &&
+          candidate.kind === 'casual' &&
           candidate.state === 'lobby' &&
           this.playerCount(candidate) < this.ruleOf(game).maxPlayers,
       );
@@ -631,6 +679,8 @@ export class PlazaHub {
         game,
         host: member.info.id,
         state: 'lobby',
+        kind: 'casual',
+        startedAt: 0,
         members: [],
         roles: new Map(),
         awaySince: new Map(),
@@ -725,6 +775,20 @@ export class PlazaHub {
       this.sendTo(member.peer, { t: 'error', code: 'too-few' });
       return;
     }
+    if (!this.beginSession(room)) {
+      this.sendTo(member.peer, { t: 'error', code: 'not-ready' });
+      return;
+    }
+    this.broadcastRoom(room);
+    this.broadcastGame(room);
+  }
+
+  /** いま部屋にいる遊ぶ人で、1局を始める。作れなければ false。 */
+  private beginSession(room: Room): boolean {
+    const players = room.members.filter(
+      (id) => room.roles.get(id) === 'player' && !room.awaySince.has(id),
+    );
+    const startedAt = this.now();
     const session = this.createSession({
       roomId: room.id,
       game: room.game,
@@ -733,18 +797,32 @@ export class PlazaHub {
       random: this.sessionRandom?.() ?? this.random,
       locale: this.members.get(room.host)?.locale,
       host: () => room.host,
+      kind: room.kind,
+      // 勝ち負けがついたら、記録する（#41）。
+      record: (result) => {
+        void this.matches
+          ?.record({
+            game: room.game,
+            kind: room.kind,
+            playerIds: result.players,
+            winnerId: result.winner,
+            startedAt: new Date(startedAt),
+            endedAt: new Date(this.now()),
+            counted: result.counted,
+            duel: room.duel,
+          })
+          .catch(() => undefined);
+      },
       reward: this.reward,
       catches: this.catches,
       tackle: this.tackle,
     });
-    if (!session) {
-      this.sendTo(member.peer, { t: 'error', code: 'not-ready' });
-      return;
-    }
+    if (!session) return false;
     room.session = session;
     room.state = 'playing';
-    this.broadcastRoom(room);
-    this.broadcastGame(room);
+    room.startedAt = startedAt;
+    this.onlineDirty = true;
+    return true;
   }
 
   private play(member: Member, action: Record<string, unknown>): void {
@@ -770,7 +848,8 @@ export class PlazaHub {
 
   private invite(member: Member, targets: string[]): void {
     const room = this.roomOf(member);
-    if (!room) return;
+    // 対決の部屋は2人だけ（#41）。
+    if (!room || room.kind === 'duel') return;
     const now = this.now();
     let sent = false;
     for (const id of new Set(targets)) {
@@ -798,6 +877,138 @@ export class PlazaHub {
     if (sent) this.tracker?.invited(member.info.id);
   }
 
+  /* 対決の申し込み（#41） -------------------------------------------------- */
+
+  /** 部屋で遊んでいる最中か（申し込めない・受けられない）。 */
+  private busy(member: Member): boolean {
+    return this.roomOf(member)?.state === 'playing';
+  }
+
+  private duelView(duel: Duel, state: DuelState, room?: string): DuelView {
+    return {
+      id: duel.id,
+      game: duel.game,
+      from: duel.from,
+      to: duel.to,
+      state,
+      expiresAt: duel.expiresAt,
+      ...(room ? { room } : {}),
+    };
+  }
+
+  /** 申し込んだ人と、申し込まれた人の両方に知らせる。 */
+  private sendDuel(duel: Duel, state: DuelState, room?: string): void {
+    const message: ServerMessage = { t: 'duel', duel: this.duelView(duel, state, room) };
+    for (const id of new Set([duel.from.id, duel.to.id])) {
+      const member = this.members.get(id);
+      if (member) this.sendTo(member.peer, message);
+    }
+  }
+
+  /** 対決を申し込む。相手には、ゲームの招待と同じように知らせが出る。 */
+  private challenge(member: Member, to: string, game: DuelGame): void {
+    const now = this.now();
+    const target = this.members.get(to);
+    const duel: Duel = {
+      id: randomUUID(),
+      game,
+      from: { id: member.info.id, name: member.info.name },
+      to: { id: to, name: target?.info.name ?? '?' },
+      expiresAt: now + DUEL_ANSWER_MS,
+    };
+    // 申し込めなかったことは、申し込んだ人にだけ知らせる。
+    const refuse = (state: DuelState) =>
+      this.sendTo(member.peer, { t: 'duel', duel: this.duelView(duel, state) });
+    if (!target || to === member.info.id) {
+      refuse('offline');
+      return;
+    }
+    if (this.busy(target)) {
+      refuse('busy');
+      return;
+    }
+    if (this.busy(member)) return;
+    // 同じ2人のあいだの申し込みは1つだけ。同じ相手へは、続けて申し込めない。
+    for (const other of this.duels.values()) {
+      if (
+        (other.from.id === member.info.id && other.to.id === to) ||
+        (other.from.id === to && other.to.id === member.info.id)
+      ) {
+        return;
+      }
+    }
+    if (now - (member.invitedAt.get(to) ?? 0) < INVITE_COOLDOWN_MS) return;
+    member.invitedAt.set(to, now);
+    // 申し込めるのは一度に1人まで（前の申し込みは取り消す）。
+    for (const other of [...this.duels.values()]) {
+      if (other.from.id === member.info.id) this.endDuel(other, 'cancelled');
+    }
+    this.duels.set(duel.id, duel);
+    this.sendTo(target.peer, {
+      t: 'notice',
+      notice: {
+        id: duel.id,
+        kind: 'duel',
+        payload: { from: duel.from, game, expiresAt: duel.expiresAt },
+        createdAt: new Date(now).toISOString(),
+        readAt: null,
+      },
+    });
+    this.sendDuel(duel, 'pending');
+    this.tracker?.dueled(member.info.id);
+  }
+
+  /** 申し込みに答える。受けたら、2人だけの部屋を作る（2人がそろったら始まる）。 */
+  private answerDuel(member: Member, id: string, accept: boolean): void {
+    const duel = this.duels.get(id);
+    if (!duel || duel.to.id !== member.info.id) return;
+    if (!accept) {
+      this.endDuel(duel, 'declined');
+      return;
+    }
+    const challenger = this.members.get(duel.from.id);
+    if (!challenger) {
+      this.endDuel(duel, 'cancelled');
+      return;
+    }
+    if (this.busy(challenger) || this.busy(member)) {
+      this.endDuel(duel, 'busy');
+      return;
+    }
+    this.duels.delete(duel.id);
+    let roomId = newRoomId();
+    while (this.rooms.has(roomId)) roomId = newRoomId();
+    const now = this.now();
+    // 2人とも、画面が部屋へ移ってくるまでは「来ていない」ことにしておく。
+    this.rooms.set(roomId, {
+      id: roomId,
+      game: duel.game,
+      host: duel.from.id,
+      state: 'lobby',
+      kind: 'duel',
+      duel: { challenger: duel.from.id, accepter: duel.to.id },
+      startedAt: 0,
+      members: [duel.from.id, duel.to.id],
+      roles: new Map([
+        [duel.from.id, 'player'],
+        [duel.to.id, 'player'],
+      ]),
+      awaySince: new Map([
+        [duel.from.id, now],
+        [duel.to.id, now],
+      ]),
+      session: null,
+    });
+    this.sendDuel(duel, 'accepted', roomId);
+    this.tracker?.dueled(member.info.id);
+  }
+
+  /** 申し込みを終わりにして、2人に知らせる。 */
+  private endDuel(duel: Duel, state: DuelState): void {
+    if (!this.duels.delete(duel.id)) return;
+    this.sendDuel(duel, state);
+  }
+
   private roomOf(member: Member): Room | undefined {
     return member.where.kind === 'room' ? this.rooms.get(member.where.roomId) : undefined;
   }
@@ -808,6 +1019,7 @@ export class PlazaHub {
       game: room.game,
       host: room.host,
       state: room.state,
+      kind: room.kind,
       members: room.members.map((id) => {
         const member = this.members.get(id);
         return {
@@ -881,6 +1093,10 @@ export class PlazaHub {
         poses: this.plazaMembers().map((member) => this.pose(member)),
       });
     }
+    // 60秒たっても返事がない申し込みは、取り消す（#41）。
+    for (const duel of [...this.duels.values()]) {
+      if (now >= duel.expiresAt) this.endDuel(duel, 'expired');
+    }
     for (const room of [...this.rooms.values()]) {
       for (const [id, since] of room.awaySince) {
         if (now - since > ROOM_GRACE_MS) this.removeFromRoom(room, id);
@@ -906,6 +1122,7 @@ export class PlazaHub {
     this.members.clear();
     this.rooms.clear();
     this.seated.clear();
+    this.duels.clear();
   }
 
   private onlineUsers(): OnlineUser[] {
@@ -917,6 +1134,7 @@ export class PlazaHub {
         avatar: member.info.avatar,
         where: member.where.kind,
         ...(room ? { game: room.game } : {}),
+        ...(room?.state === 'playing' ? { playing: true } : {}),
       };
     });
   }

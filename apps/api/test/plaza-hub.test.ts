@@ -18,6 +18,7 @@ import { describe, expect, it } from 'vitest';
 import { createGameSession, type GameSession } from '../src/realtime/games';
 import { type Peer, PlazaHub, type PlazaUser } from '../src/realtime/hub';
 import type { StatUpdate } from '../src/services/achievements';
+import type { MatchResult } from '../src/services/matches';
 
 class FakePeer implements Peer {
   readonly inbox: ServerMessage[] = [];
@@ -381,6 +382,198 @@ describe('ベンチ（#39）', () => {
       hub.disconnect('alice', a);
       b.inbox.length = 0;
     }
+  });
+});
+
+describe('対決の申し込み（#41）', () => {
+  function duelHub() {
+    let now = 1_000_000;
+    const results: MatchResult[] = [];
+    const hub = new PlazaHub({
+      now: () => now,
+      tickMs: 0,
+      random: () => 0.5,
+      createSession: createGameSession,
+      matches: {
+        record: async (result) => {
+          results.push(result);
+        },
+      },
+    });
+    return {
+      hub,
+      results,
+      advance: (ms: number) => {
+        now += ms;
+      },
+    };
+  }
+
+  /** alice が bob に申し込み、bob が受けて、2人が部屋に入る。部屋の id を返す。 */
+  function acceptedDuel(
+    hub: PlazaHub,
+    a: FakePeer,
+    b: FakePeer,
+    game: 'chess' | 'checkers' | 'fishing' = 'chess',
+  ): string {
+    send(hub, alice, a, { t: 'duel', to: 'bob', game });
+    const id = b.last('notice')!.notice.id;
+    send(hub, bob, b, { t: 'duel-answer', id, accept: true });
+    const room = a.last('duel')!.duel.room!;
+    send(hub, alice, a, { t: 'room-enter', game, room });
+    send(hub, bob, b, { t: 'room-enter', game, room });
+    return room;
+  }
+
+  it('申し込むと相手に知らせが出て、受けると2人だけの部屋ができ、2人がそろうとすぐ始まる', () => {
+    const { hub } = duelHub();
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    const c = enter(hub, carol);
+    send(hub, alice, a, { t: 'duel', to: 'bob', game: 'chess' });
+    const notice = b.last('notice')!.notice;
+    expect(notice.kind).toBe('duel');
+    expect(notice.payload).toMatchObject({ from: { id: 'alice', name: 'ありす' }, game: 'chess' });
+    expect(a.last('duel')!.duel).toMatchObject({ id: notice.id, state: 'pending' });
+    expect(b.last('duel')!.duel.state).toBe('pending');
+
+    send(hub, bob, b, { t: 'duel-answer', id: notice.id, accept: true });
+    const accepted = a.last('duel')!.duel;
+    expect(accepted.state).toBe('accepted');
+    expect(b.last('duel')!.duel.room).toBe(accepted.room);
+    const room = accepted.room!;
+
+    // 1人目が来ただけでは始まらない。2人がそろうと始まる。
+    send(hub, alice, a, { t: 'room-enter', game: 'chess', room });
+    expect(a.last('room')!.room).toMatchObject({ id: room, kind: 'duel', state: 'lobby' });
+    expect(a.last('game')).toBeUndefined();
+    send(hub, bob, b, { t: 'room-enter', game: 'chess', room });
+    expect(b.last('room')!.room.state).toBe('playing');
+    expect(a.last('game')?.room).toBe(room);
+    expect(b.last('room')!.room.members.map((member) => member.role)).toEqual(['player', 'player']);
+    // 3人目は入れない。招待もできない。
+    send(hub, carol, c, { t: 'room-enter', game: 'chess', room });
+    expect(c.last('error')?.code).toBe('room-full');
+    send(hub, alice, a, { t: 'invite', to: ['carol'] });
+    expect(c.count('notice')).toBe(0);
+  });
+
+  it('ことわると2人に知らせる。60秒たっても返事がなければ取り消す', () => {
+    const { hub, advance } = duelHub();
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    send(hub, alice, a, { t: 'duel', to: 'bob', game: 'checkers' });
+    send(hub, bob, b, { t: 'duel-answer', id: b.last('notice')!.notice.id, accept: false });
+    expect(a.last('duel')!.duel.state).toBe('declined');
+    expect(b.last('duel')!.duel.state).toBe('declined');
+
+    advance(10_000);
+    send(hub, alice, a, { t: 'duel', to: 'bob', game: 'checkers' });
+    const id = b.last('notice')!.notice.id;
+    advance(59_000);
+    hub.tick();
+    expect(a.last('duel')!.duel.state).toBe('pending');
+    advance(1_000);
+    hub.tick();
+    expect(a.last('duel')!.duel.state).toBe('expired');
+    expect(b.last('duel')!.duel.state).toBe('expired');
+    // 時間切れのあとで受けても、部屋はできない。
+    send(hub, bob, b, { t: 'duel-answer', id, accept: true });
+    expect(b.last('duel')!.duel.state).toBe('expired');
+  });
+
+  it('遊んでいる最中の人・いない人には申し込めない。同じ相手へは続けて申し込めない', () => {
+    const { hub, advance } = duelHub();
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    const c = enter(hub, carol);
+    // bob と carol が、ふだんの部屋でチェスを始める。
+    send(hub, bob, b, { t: 'room-enter', game: 'chess' });
+    send(hub, carol, c, { t: 'room-enter', game: 'chess', room: b.last('room')!.room.id });
+    send(hub, bob, b, { t: 'room-start' });
+    expect(b.last('room')!.room.state).toBe('playing');
+    expect(a.last('online')).toBeUndefined();
+    hub.tick();
+    expect(a.last('online')!.users.find((user) => user.id === 'bob')?.playing).toBe(true);
+    send(hub, alice, a, { t: 'duel', to: 'bob', game: 'chess' });
+    expect(a.last('duel')!.duel.state).toBe('busy');
+    expect(b.count('notice')).toBe(0);
+    send(hub, alice, a, { t: 'duel', to: 'nobody', game: 'chess' });
+    expect(a.last('duel')!.duel.state).toBe('offline');
+
+    // 待合から戻った carol には申し込めるが、すぐには、もう一度申し込めない。
+    send(hub, carol, c, { t: 'where', where: 'plaza' });
+    send(hub, alice, a, { t: 'duel', to: 'carol', game: 'fishing' });
+    const first = c.last('notice')!.notice.id;
+    send(hub, alice, a, { t: 'duel-cancel', id: first });
+    expect(c.last('duel')!.duel.state).toBe('cancelled');
+    send(hub, alice, a, { t: 'duel', to: 'carol', game: 'fishing' });
+    expect(c.count('notice')).toBe(1);
+    advance(10_000);
+    send(hub, alice, a, { t: 'duel', to: 'carol', game: 'fishing' });
+    expect(c.count('notice')).toBe(2);
+  });
+
+  it('申し込んだ人の通信が切れたら、申し込みを取り消す', () => {
+    const { hub } = duelHub();
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    send(hub, alice, a, { t: 'duel', to: 'bob', game: 'chess' });
+    hub.disconnect('alice', a);
+    expect(b.last('duel')!.duel.state).toBe('cancelled');
+  });
+
+  it('対決の勝ち負けを、申し込んだ人と受けた人と一緒に記録する', () => {
+    const { hub, results } = duelHub();
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    acceptedDuel(hub, a, b, 'chess');
+    send(hub, alice, a, { t: 'game', action: { type: 'resign' } });
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({
+      game: 'chess',
+      kind: 'duel',
+      winnerId: 'bob',
+      counted: false,
+      duel: { challenger: 'alice', accepter: 'bob' },
+    });
+    expect(results[0]!.playerIds.sort()).toEqual(['alice', 'bob']);
+  });
+
+  it('ふだんの対局も、勝ち負けを記録する', () => {
+    const { hub, results } = duelHub();
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    send(hub, alice, a, { t: 'room-enter', game: 'checkers' });
+    send(hub, bob, b, { t: 'room-enter', game: 'checkers', room: a.last('room')!.room.id });
+    send(hub, alice, a, { t: 'room-start' });
+    send(hub, bob, b, { t: 'game', action: { type: 'resign' } });
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({ game: 'checkers', kind: 'casual', winnerId: 'alice' });
+    expect(results[0]!.duel).toBeUndefined();
+  });
+
+  it('釣りの勝負：時間が来ると、釣った魚の重さの合計で勝ち負けを決めて記録する', () => {
+    const { hub, results, advance } = duelHub();
+    const a = enter(hub, alice);
+    const b = enter(hub, bob);
+    const room = acceptedDuel(hub, a, b, 'fishing');
+    const state = a.last('game')!.state as { contest: fishing.FishingContest };
+    expect(state.contest).toMatchObject({ over: false, winner: null });
+    expect(Object.keys(state.contest.scores).sort()).toEqual(['alice', 'bob']);
+    // 勝負のあいだは、手伝えない。
+    send(hub, bob, b, { t: 'game', action: { type: 'help', target: 'alice', count: 3 } });
+    advance(fishing.CONTEST_MS);
+    hub.tick();
+    const over = a.last('game')!.state as { contest: fishing.FishingContest };
+    expect(over.contest.over).toBe(true);
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({ game: 'fishing', kind: 'duel', counted: true });
+    expect(a.last('room')!.room.id).toBe(room);
+    // 終わったら、投げられない。
+    const before = a.count('game');
+    send(hub, alice, a, { t: 'game', action: { type: 'cast', power: 0.5 } });
+    expect(a.count('game')).toBe(before);
   });
 });
 

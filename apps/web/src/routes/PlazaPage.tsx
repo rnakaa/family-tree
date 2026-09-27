@@ -74,6 +74,7 @@ import { CoinPanel } from '@/components/plaza/ui/CoinPanel';
 import { EmoteBar } from '@/components/plaza/ui/EmoteBar';
 import { GiftReveal } from '@/components/plaza/ui/GiftReveal';
 import { GiftSheet } from '@/components/plaza/ui/GiftSheet';
+import { PlayerCard } from '@/components/plaza/ui/PlayerCard';
 import { PortalDialog } from '@/components/plaza/ui/PortalDialog';
 import { StampCard } from '@/components/plaza/ui/StampCard';
 import { AquariumDialog, StoreDialog } from '@/components/plaza/ui/StoreDialog';
@@ -88,7 +89,7 @@ import {
   type DailyStatus,
   type DisplayedFish,
 } from '@/lib/api';
-import { portalName } from '@/lib/games';
+import { duelGameName, gameName as gameNameOf, portalName } from '@/lib/games';
 import { useReducedMotion } from '@/lib/media';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
@@ -178,8 +179,21 @@ function birthdayNames(decor: PlazaDecor | null): string | null {
  * 季節と誕生日で見た目が変わる（rnakaa/family-tree#10）。dateOverride は開発用の日付。
  */
 export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?: string }) {
-  const { state, connection, status, setLocation, cover, reveal, enterRoom, online, fireworks } =
-    usePlaza();
+  const {
+    state,
+    connection,
+    status,
+    setLocation,
+    cover,
+    reveal,
+    enterRoom,
+    online,
+    fireworks,
+    outgoingDuel,
+    duelResult,
+    challenge,
+    cancelDuel,
+  } = usePlaza();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const isOwner = me.role === 'owner';
@@ -555,6 +569,63 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
     if (deniedAt) setNotice({ text: m.plaza_seat_taken(), at: Date.now() });
   }, [deniedAt]);
 
+  // その人のカード（#41）：アバターか、いまいる人の一覧を押すと出る。対決の申し込みと、プレゼント。
+  const [cardFor, setCardFor] = useState<string | null>(null);
+  // ひろばの外（部屋・アバター作りなど）にいる、ログイン中の人にも申し込める。
+  const elsewhere = online.filter(
+    (user) => user.id !== state.selfId && !state.players.has(user.id),
+  );
+  const cardOnline = cardFor ? online.find((user) => user.id === cardFor) : undefined;
+  const cardPlayer = cardFor
+    ? (state.players.get(cardFor) ??
+      (cardOnline
+        ? {
+            id: cardOnline.id,
+            name: cardOnline.name,
+            avatar: cardOnline.avatar,
+            bubble: null,
+            title: null,
+            badges: [],
+          }
+        : undefined))
+    : undefined;
+  const [giftTo, setGiftTo] = useState<string | null>(null);
+  const openCard = useCallback((id: string) => {
+    setCardFor(id);
+    setPanel(null);
+    setHintVisible(false);
+  }, []);
+  // 自分の申し込みの残り時間（サーバーの時計で数える）。
+  const [, tickDuel] = useReducer((count: number) => count + 1, 0);
+  useEffect(() => {
+    if (!outgoingDuel) return;
+    const timer = setInterval(tickDuel, 1000);
+    return () => clearInterval(timer);
+  }, [outgoingDuel]);
+  const duelLeft = outgoingDuel
+    ? Math.max(0, Math.ceil((outgoingDuel.expiresAt - state.serverNow()) / 1000))
+    : 0;
+  // 申し込みが終わった（ことわられた・時間切れなど）。申し込んだ人に知らせる。
+  const shownDuel = useRef(duelResult?.at ?? 0);
+  useEffect(() => {
+    if (!duelResult || duelResult.at <= shownDuel.current) return;
+    shownDuel.current = duelResult.at;
+    const { duel } = duelResult;
+    if (duel.from.id !== state.selfId) return;
+    const name = duel.to.name;
+    const text =
+      duel.state === 'declined'
+        ? m.duel_declined({ name })
+        : duel.state === 'expired'
+          ? m.duel_expired({ name })
+          : duel.state === 'busy'
+            ? m.duel_busy({ name })
+            : duel.state === 'offline'
+              ? m.duel_offline({ name })
+              : null;
+    if (text) setNotice({ text, at: Date.now() });
+  }, [duelResult, state]);
+
   const enter = async (game: GameId) => {
     setEntering(true);
     await cover();
@@ -624,6 +695,7 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
         onAquariumFish={(section, fish) => setFishCard({ section, fish })}
         onBench={onBench}
         onNearSeat={setNearSeat}
+        onPlayer={openCard}
       />
       <LabelLayer state={state} registry={labels} />
 
@@ -883,16 +955,54 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
           {panel === 'people' && (
             <ul className="mt-3 flex max-h-56 flex-col gap-1 overflow-y-auto border-t border-line pt-2">
               {players.map((player) => (
-                <li key={player.id} className="flex items-center gap-2 px-1 py-1 text-sm text-ink">
-                  <span
-                    className="size-3 shrink-0 rounded-full"
-                    style={{ background: avatarColor(player.avatar) }}
-                    aria-hidden
-                  />
-                  <span className="truncate">{player.name}</span>
-                  {player.id === state.selfId && (
-                    <span className="ml-auto shrink-0 text-xs text-subtle">{m.plaza_you()}</span>
-                  )}
+                <li key={player.id}>
+                  {/* ほかの人を押すと、その人のカード（対決・プレゼント、#41）。 */}
+                  <button
+                    type="button"
+                    disabled={player.id === state.selfId}
+                    onClick={() => openCard(player.id)}
+                    data-testid="plaza-person"
+                    data-player={player.id}
+                    className="flex w-full items-center gap-2 rounded-[10px] px-1 py-1 text-left text-sm text-ink transition-colors enabled:hover:bg-sunken/70"
+                  >
+                    <span
+                      className="size-3 shrink-0 rounded-full"
+                      style={{ background: avatarColor(player.avatar) }}
+                      aria-hidden
+                    />
+                    <span className="truncate">{player.name}</span>
+                    {player.id === state.selfId && (
+                      <span className="ml-auto shrink-0 text-xs text-subtle">{m.plaza_you()}</span>
+                    )}
+                  </button>
+                </li>
+              ))}
+              {elsewhere.length > 0 && (
+                <li className="mt-1 px-1 text-xs text-muted">{m.plaza_elsewhere()}</li>
+              )}
+              {elsewhere.map((user) => (
+                <li key={user.id}>
+                  <button
+                    type="button"
+                    onClick={() => openCard(user.id)}
+                    data-testid="plaza-person"
+                    data-player={user.id}
+                    className="flex w-full items-center gap-2 rounded-[10px] px-1 py-1 text-left text-sm text-ink transition-colors hover:bg-sunken/70"
+                  >
+                    <span
+                      className="size-3 shrink-0 rounded-full opacity-60"
+                      style={{ background: avatarColor(user.avatar) }}
+                      aria-hidden
+                    />
+                    <span className="truncate">{user.name}</span>
+                    <span className="ml-auto shrink-0 text-xs text-subtle">
+                      {user.where === 'room' && user.game
+                        ? user.playing
+                          ? m.plaza_person_playing({ game: gameNameOf(user.game) })
+                          : m.plaza_person_room({ game: gameNameOf(user.game) })
+                        : m.plaza_person_away()}
+                    </span>
+                  </button>
                 </li>
               ))}
             </ul>
@@ -1075,9 +1185,55 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
 
       <GiftSheet
         open={giftOpen}
-        onOpenChange={setGiftOpen}
+        onOpenChange={(open) => {
+          setGiftOpen(open);
+          if (!open) setGiftTo(null);
+        }}
         online={new Set(online.filter((user) => user.where === 'plaza').map((user) => user.id))}
+        initialTo={giftTo}
       />
+
+      {cardPlayer && (
+        <PlayerCard
+          key={cardPlayer.id}
+          player={cardPlayer}
+          playing={online.some((user) => user.id === cardPlayer.id && user.playing)}
+          pending={outgoingDuel?.to.id === cardPlayer.id}
+          onChallenge={(game) => {
+            challenge(cardPlayer.id, game);
+            setCardFor(null);
+          }}
+          onGift={() => {
+            setGiftTo(cardPlayer.id);
+            setGiftOpen(true);
+            setCardFor(null);
+          }}
+          onClose={() => setCardFor(null)}
+        />
+      )}
+
+      {/* 対決を申し込んで、返事を待っているところ（#41）。 */}
+      {outgoingDuel && (
+        <div className="pointer-events-none absolute inset-x-0 top-[calc(var(--plaza-panel-bottom)+0.75rem)] z-30 flex justify-center px-4 md:top-[5.25rem]">
+          <div
+            role="status"
+            data-testid="duel-waiting"
+            className="glass pointer-events-auto flex max-w-md animate-rise-in items-center gap-3 rounded-full py-2 pl-4 pr-2 text-sm text-ink"
+          >
+            <Spinner className="size-4 shrink-0" />
+            <span className="min-w-0">
+              {m.duel_waiting({
+                name: outgoingDuel.to.name,
+                game: duelGameName(outgoingDuel.game),
+                seconds: duelLeft,
+              })}
+            </span>
+            <Button size="sm" variant="quiet" data-testid="duel-cancel" onClick={cancelDuel}>
+              {m.duel_cancel()}
+            </Button>
+          </div>
+        </div>
+      )}
 
       {asking && !entering && (
         <PortalDialog

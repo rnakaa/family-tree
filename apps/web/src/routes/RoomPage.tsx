@@ -122,12 +122,15 @@ export function RoomPage({ game: gameParam, roomId }: { game: string; roomId: st
   const [confirm, confirmDialog] = useConfirm();
   const leave = async () => {
     // 対局の途中で抜けると負けになるので、ひと声かける（1人のゲーム・途中から入れるゲームは、負けにならない）。
+    // 対決の釣り場（釣りの勝負、#41）も、勝負の途中で抜けると負けになる。
+    const current = game?.state as { status?: string; contest?: { over: boolean } } | undefined;
     const inGame =
       !!gameId &&
-      !startsAtOnce(gameRules[gameId]) &&
       here?.state === 'playing' &&
       here.members.some((member) => member.id === selfId && member.role === 'player') &&
-      (game?.state as { status?: string } | undefined)?.status === 'playing';
+      (current?.contest
+        ? !current.contest.over
+        : !startsAtOnce(gameRules[gameId]) && current?.status === 'playing');
     if (
       inGame &&
       !(await confirm({ title: m.game_leave_confirm(), confirmLabel: m.room_back(), danger: true }))
@@ -146,6 +149,8 @@ export function RoomPage({ game: gameParam, roomId }: { game: string; roomId: st
   const hostName = here?.members.find((member) => member.id === here.host)?.name ?? '';
   const View = gameId ? gameViews[gameId] : undefined;
   const playing = here?.state === 'playing';
+  // 対決の部屋（2人だけ、#41）は、2人がそろうと、すぐに始まる。
+  const duel = here?.kind === 'duel';
 
   return (
     <div
@@ -214,12 +219,17 @@ export function RoomPage({ game: gameParam, roomId }: { game: string; roomId: st
         )}
       >
         <header>
-          <p className="eyebrow">{m.room_code({ code: roomId })}</p>
+          <p className="eyebrow">
+            {duel ? `${m.duel_room_label()} · ` : ''}
+            {m.room_code({ code: roomId })}
+          </p>
           <h1 className="serif mt-1 text-3xl leading-tight text-ink" data-testid="room-title">
             {name}
           </h1>
           {gameId && (
-            <p className="mt-1.5 text-sm leading-relaxed text-muted">{roomLead[gameId]()}</p>
+            <p className="mt-1.5 text-sm leading-relaxed text-muted">
+              {duel && gameId === 'fishing' ? m.fishing_contest_rule() : roomLead[gameId]()}
+            </p>
           )}
         </header>
 
@@ -229,7 +239,7 @@ export function RoomPage({ game: gameParam, roomId }: { game: string; roomId: st
               <div className="flex items-center justify-between gap-2 text-sm">
                 <span className="flex items-center gap-1.5 text-muted">
                   <Users className="size-4" aria-hidden />
-                  {m.room_players({ count: players.length, max: rule.maxPlayers })}
+                  {m.room_players({ count: players.length, max: duel ? 2 : rule.maxPlayers })}
                 </span>
                 <span
                   className={cn('font-medium', missing === 0 ? 'text-accent' : 'text-muted')}
@@ -242,7 +252,13 @@ export function RoomPage({ game: gameParam, roomId }: { game: string; roomId: st
                       : m.room_need({ count: missing })}
                 </span>
               </div>
+              {!playing && duel && (
+                <p className="mt-3 text-center text-sm text-muted" data-testid="duel-room-waiting">
+                  {m.duel_room_waiting()}
+                </p>
+              )}
               {!playing &&
+                !duel &&
                 (isHost ? (
                   <Button
                     variant="primary"
@@ -279,8 +295,8 @@ export function RoomPage({ game: gameParam, roomId }: { game: string; roomId: st
               <MemberList room={here} selfId={selfId} />
             </div>
 
-            {/* 1人で遊ぶゲームには、誘えない。 */}
-            {!soloGame(rule) && <InvitePanel room={here} />}
+            {/* 1人で遊ぶゲームと、対決の部屋には、誘えない。 */}
+            {!soloGame(rule) && !duel && <InvitePanel room={here} />}
           </>
         )}
       </section>

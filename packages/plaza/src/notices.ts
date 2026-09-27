@@ -1,4 +1,5 @@
 import type { AchievementTier } from './achievements.js';
+import type { DuelGame } from './duels.js';
 import type { GameId } from './games/index.js';
 
 /**
@@ -17,6 +18,8 @@ export interface NoticePayloads {
   invite: { from: { id: string; name: string }; room: { id: string; game: GameId } };
   /** 実績をとった（#29）。 */
   achievement: { id: string; tier: AchievementTier; coins: number };
+  /** 対決を申し込まれた（その場かぎり、#41）。知らせの id は申し込みの id。 */
+  duel: { from: { id: string; name: string }; game: DuelGame; expiresAt: number };
 }
 
 export type NoticeKind = keyof NoticePayloads;
@@ -46,6 +49,7 @@ export const noticeRules: Record<NoticeKind, NoticeRule> = {
   gift: { keep: true, everywhere: true, ms: 12_000 },
   invite: { keep: false, everywhere: true, ms: 30_000 },
   achievement: { keep: true, everywhere: false, ms: 7_000 },
+  duel: { keep: false, everywhere: true, ms: 60_000 },
 };
 
 export const noticeKinds = Object.keys(noticeRules) as NoticeKind[];

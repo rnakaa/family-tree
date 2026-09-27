@@ -12,6 +12,8 @@ import {
   RotateCcw,
   Sailboat,
   Sparkles,
+  Timer,
+  Undo2,
   UserPlus,
   Wand,
   Zap,
@@ -40,7 +42,8 @@ import { TackleSheetBody, useCurrentBait } from './TackleSheet';
  * アワセ・巻いた回数（0.1秒ごとにまとめて）だけ。
  */
 
-type State = fishing.FishingState;
+/** 対決の釣り場では、釣りの勝負（#41）の点数と残り時間も届く。 */
+type State = fishing.FishingState & { contest?: fishing.FishingContest };
 type Phase = fishing.FishingPhase;
 
 function isState(value: unknown): value is State {
@@ -498,6 +501,9 @@ export function FishingGame({ room, state: raw, selfId, send }: GameViewProps) {
   const crew = state?.anglers.length ?? 1;
   const boat = state?.boat ?? null;
   const hostName = people.get(room.host)?.name ?? '';
+  // 釣りの勝負（対決、#41）。
+  const contest = state?.contest ?? null;
+  const duel = room.kind === 'duel';
   const helpTarget =
     phase === 'fight'
       ? undefined
@@ -555,6 +561,9 @@ export function FishingGame({ room, state: raw, selfId, send }: GameViewProps) {
         <>
           {/* 上：エサのいる所と、いまどうするか */}
           <div className="pointer-events-none absolute inset-x-0 top-[calc(max(0.75rem,env(safe-area-inset-top))+3.25rem)] z-10 flex flex-col items-center gap-2 px-3 md:top-[5.25rem]">
+            {contest && (
+              <ContestBar contest={contest} now={serverNow} people={people} selfId={selfId} />
+            )}
             {bait && inWater.has(phase) && (
               <p
                 data-testid="fishing-depth"
@@ -640,7 +649,7 @@ export function FishingGame({ room, state: raw, selfId, send }: GameViewProps) {
                     {m.fishing_boat_host({ host: hostName })}
                   </span>
                 )}
-                {crew < fishing.FISHING.boatCrew && (
+                {crew < fishing.FISHING.boatCrew && !duel && (
                   <>
                     <span className="rounded-full bg-black/40 px-3 py-1 text-xs text-white">
                       {m.fishing_boat_alone()}
@@ -685,6 +694,16 @@ export function FishingGame({ room, state: raw, selfId, send }: GameViewProps) {
               <InvitePanel room={room} />
             </div>
           </Sheet>
+
+          {contest?.over && (
+            <ContestResult
+              contest={contest}
+              people={people}
+              selfId={selfId}
+              isHost={isHost}
+              send={send}
+            />
+          )}
 
           {/* 右上：釣り道具と図鑑 */}
           <div className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 flex gap-2 md:top-[5.25rem]">
@@ -922,6 +941,126 @@ function FightMeter({
           className="h-full rounded-full bg-gradient-to-r from-rose-400 via-amber-300 to-emerald-400 transition-[width] duration-100"
           style={{ width: `${Math.round(progress * 100)}%` }}
         />
+      </div>
+    </div>
+  );
+}
+
+/** 釣りの勝負（#41）：残り時間と、2人の点数（釣った魚の重さの合計と数）。 */
+function ContestBar({
+  contest,
+  now,
+  people,
+  selfId,
+}: {
+  contest: fishing.FishingContest;
+  now: number;
+  people: Map<string, { name: string; color: string }>;
+  selfId: string;
+}) {
+  const left = Math.max(0, contest.endsAt - now);
+  const time = `${Math.floor(left / 60_000)}:${String(Math.floor((left % 60_000) / 1000)).padStart(2, '0')}`;
+  return (
+    <div
+      data-testid="fishing-contest"
+      data-over={contest.over}
+      className="glass flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-[18px] px-4 py-1.5 text-sm tabular-nums text-ink"
+    >
+      <span className="flex items-center gap-1 font-medium">
+        <Timer className="size-4 text-accent" aria-hidden />
+        {contest.over ? m.fishing_contest_over() : m.fishing_contest_left({ time })}
+      </span>
+      {Object.entries(contest.scores).map(([id, score]) => (
+        <span
+          key={id}
+          data-testid="fishing-contest-score"
+          data-player={id}
+          className={cn('flex items-center gap-1', id === selfId && 'font-medium')}
+        >
+          <span
+            className="size-2.5 rounded-full"
+            style={{ background: people.get(id)?.color }}
+            aria-hidden
+          />
+          <span translate="no">{people.get(id)?.name ?? ''}</span>
+          {m.fishing_contest_score({ weight: weightText(score.weight), count: score.count })}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** 釣りの勝負の結果。ホストは「もう一回」「待合へ戻る」を選べる。 */
+function ContestResult({
+  contest,
+  people,
+  selfId,
+  isHost,
+  send,
+}: {
+  contest: fishing.FishingContest;
+  people: Map<string, { name: string; color: string }>;
+  selfId: string;
+  isHost: boolean;
+  send: (action: Record<string, unknown>) => void;
+}) {
+  const playing = selfId in contest.scores;
+  const title =
+    contest.winner === null
+      ? m.game_draw()
+      : !playing
+        ? m.game_winner({ name: people.get(contest.winner)?.name ?? '' })
+        : contest.winner === selfId
+          ? m.game_you_win()
+          : m.game_you_lose();
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-20 flex justify-center px-4 md:bottom-8">
+      <div
+        role="status"
+        data-testid="fishing-contest-result"
+        data-winner={contest.winner ?? ''}
+        className="glass pointer-events-auto w-full max-w-sm animate-rise-in rounded-[24px] p-5 text-center"
+      >
+        <p className="serif text-2xl text-ink">{title}</p>
+        <p className="mt-1 text-sm text-muted">{m.fishing_contest_rule()}</p>
+        <ul className="mt-3 flex flex-col gap-1 text-sm tabular-nums text-ink">
+          {Object.entries(contest.scores)
+            .sort(([, a], [, b]) => b.weight - a.weight || b.biggest - a.biggest)
+            .map(([id, score]) => (
+              <li key={id} className="flex items-center justify-between gap-2">
+                <span className="flex min-w-0 items-center gap-1.5">
+                  {id === contest.winner && <Crown className="size-4 text-accent" aria-hidden />}
+                  <span className="truncate" translate="no">
+                    {people.get(id)?.name ?? ''}
+                  </span>
+                </span>
+                <span>
+                  {m.fishing_contest_score({
+                    weight: weightText(score.weight),
+                    count: score.count,
+                  })}
+                </span>
+              </li>
+            ))}
+        </ul>
+        {isHost ? (
+          <div className="mt-4 flex justify-center gap-2">
+            <Button variant="quiet" onClick={() => send({ type: 'lobby' })}>
+              <Undo2 className="size-4" aria-hidden />
+              {m.game_to_lobby()}
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => send({ type: 'rematch' })}
+              data-testid="rematch"
+            >
+              <RotateCcw className="size-4" aria-hidden />
+              {m.game_rematch()}
+            </Button>
+          </div>
+        ) : (
+          <p className="mt-3 text-sm text-subtle">{m.game_waiting_host()}</p>
+        )}
       </div>
     </div>
   );

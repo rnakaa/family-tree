@@ -25,3 +25,8 @@ export function portalLead(id: PortalId): string {
 export function gameName(game: GameId): string {
   return portalName(game);
 }
+
+/** 対決（#41）で選ぶゲームの名前。釣り場は「釣りの勝負」。 */
+export function duelGameName(game: GameId): string {
+  return game === 'fishing' ? m.duel_fishing() : gameName(game);
+}

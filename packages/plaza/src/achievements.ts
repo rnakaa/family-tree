@@ -611,7 +611,6 @@ export const achievements: Achievement[] = [
       'Бросить вызов или принять его',
     ),
     steps: [step('bronze', 1)],
-    soon: 41,
   },
   {
     id: 'duel-champion',
@@ -622,7 +621,6 @@ export const achievements: Achievement[] = [
     name: t('対決の王者', 'Duel champion', 'Чемпион поединков'),
     description: t('対決で勝つ', 'Win challenges', 'Побеждать в поединках'),
     steps: [step('gold', 10)],
-    soon: 41,
   },
   {
     id: 'tournament-podium',

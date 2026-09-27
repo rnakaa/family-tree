@@ -1,4 +1,5 @@
 import type { AvatarConfig } from './avatar.js';
+import type { MatchKind } from './duels.js';
 import { type GameId, gameRules } from './games/index.js';
 
 /**
@@ -27,6 +28,8 @@ export interface RoomView {
   host: string;
   state: RoomState;
   members: RoomMember[];
+  /** 対決の部屋（2人だけ、#41）なら duel。 */
+  kind?: MatchKind;
 }
 
 /** いまログインしている人（招待の相手を選ぶのに使う）。 */
@@ -36,6 +39,8 @@ export interface OnlineUser {
   avatar: AvatarConfig;
   where: 'plaza' | 'away' | 'room';
   game?: GameId;
+  /** 部屋で遊んでいる最中（対決を申し込めない、#41）。 */
+  playing?: boolean;
 }
 
 export type RoomError =

@@ -28,6 +28,10 @@ interface NoticeContextValue {
   go: (notice: Notice, target: NoticeTarget) => Promise<void>;
   /** 部屋へ移る前にすること（ひろばの暗転）を決める。 */
   setBeforeNavigate: (fn: (() => Promise<void>) | null) => void;
+  /** 答える知らせ（対決の申し込み、#41）に、受ける・ことわるで答える。 */
+  answer: (notice: Notice, accept: boolean) => void;
+  /** 答えを届ける係を決める（ひろばの接続があるあいだだけ）。 */
+  setAnswer: (fn: ((notice: Notice, accept: boolean) => void) | null) => void;
 }
 
 const NoticeContext = createContext<NoticeContextValue | null>(null);
@@ -60,6 +64,7 @@ export function NoticeProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<(Notice & { shownAt: number })[]>([]);
   const seen = useRef<Set<string> | null>(null);
   const beforeNavigate = useRef<(() => Promise<void>) | null>(null);
+  const answerer = useRef<((notice: Notice, accept: boolean) => void) | null>(null);
 
   const show = useCallback((notice: Notice) => {
     if (!shouldToast(notice, pathRef.current)) return;
@@ -141,6 +146,13 @@ export function NoticeProvider({ children }: { children: ReactNode }) {
       },
       setBeforeNavigate: (fn) => {
         beforeNavigate.current = fn;
+      },
+      answer: (notice, accept) => {
+        setToasts((list) => list.filter((entry) => entry.id !== notice.id));
+        answerer.current?.(notice, accept);
+      },
+      setAnswer: (fn) => {
+        answerer.current = fn;
       },
     }),
     [inbox.data, toasts, push, read, navigate],

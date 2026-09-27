@@ -300,3 +300,25 @@ export const plazaCatches = pgTable(
       .where(sql`${table.displaySlot} is not null`),
   ],
 );
+
+/**
+ * 勝負の記録（#41）。ふだんの対局・対決・トーナメント（#42）の勝ち負けを残す。
+ * 2人のあいだの成績（◯勝◯敗）は、ここから数える。winnerId が null なら引き分け。
+ */
+export const plazaMatches = pgTable(
+  'plaza_matches',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    game: text('game').notNull(),
+    playerIds: text('player_ids').array().notNull(),
+    winnerId: text('winner_id'),
+    kind: text('kind').notNull(),
+    tournamentId: uuid('tournament_id'),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+    endedAt: timestamp('ended_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('plaza_matches_players_idx').using('gin', table.playerIds),
+    check('plaza_matches_kind', sql`${table.kind} in ('casual', 'duel', 'tournament')`),
+  ],
+);

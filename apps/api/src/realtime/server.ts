@@ -23,6 +23,7 @@ import {
   treasureLeft,
   useBait,
 } from '../services/fishing.js';
+import { recordMatch } from '../services/matches.js';
 import { loadAvatar } from '../services/plaza.js';
 import { subscribe } from '../services/plaza-events.js';
 import { claimReward } from '../services/rewards.js';
@@ -116,6 +117,13 @@ function createHub(): PlazaHub {
     },
     achievements: achievementSink,
     loadProfile: (userId) => loadProfile(getDb(), userId),
+    // 勝負の記録（#41）。対決のおまけでコインが増えたら、実績のコインも数え直す。
+    matches: {
+      record: (result) =>
+        recordMatch(getDb(), result).then(async ({ bonus }) => {
+          if (bonus > 0 && result.duel) await syncCollection(getDb(), result.duel.accepter);
+        }),
+    },
   });
 }
 
