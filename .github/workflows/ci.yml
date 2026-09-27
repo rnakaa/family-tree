@@ -86,7 +86,9 @@ jobs:
           pg pg_dump --version
           mkdir -p backups
           pg pg_dump -U family --no-owner --no-privileges family_tree | gzip > backups/ci.sql.gz
-          pg psql -U family -d family_tree -c 'drop schema public cascade; create schema public;'
+          # make restore と同じ手順：今の表とマイグレーションの記録を消してから、流し込む。
+          pg psql -U family -d family_tree -v ON_ERROR_STOP=1 \
+            -c 'drop schema if exists drizzle cascade' -c 'drop schema public cascade' -c 'create schema public'
           gunzip -c backups/ci.sql.gz | pg psql -U family -d family_tree -v ON_ERROR_STOP=1 >/dev/null
           test "$(pg psql -U family -d family_tree -t -A -c 'select count(*) from persons')" -gt 100
       - name: APIの疎通テスト

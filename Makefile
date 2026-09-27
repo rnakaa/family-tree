@@ -140,6 +140,11 @@ restore: ## バックアップから復元する（例: make restore file=backup
 	@read -p "続けますか？ [y/N] " ok; [ "$$ok" = "y" ] || exit 1
 	$(COMPOSE) up -d postgres
 	@sleep 3
+	@# バックアップは表を作るところから入っているので、今の表（とマイグレーションの記録）を先に消す。
+	@# 消さないと「もうある」で止まり、復元できない。
+	$(COMPOSE) exec -T postgres psql -U $$(grep -E '^POSTGRES_USER=' .env | cut -d= -f2-) \
+	  -d $$(grep -E '^POSTGRES_DB=' .env | cut -d= -f2-) -v ON_ERROR_STOP=1 \
+	  -c 'drop schema if exists drizzle cascade' -c 'drop schema public cascade' -c 'create schema public'
 	gunzip -c $(file) | $(COMPOSE) exec -T postgres psql -U $$(grep -E '^POSTGRES_USER=' .env | cut -d= -f2-) \
 	  -d $$(grep -E '^POSTGRES_DB=' .env | cut -d= -f2-) -v ON_ERROR_STOP=1
 	@echo "復元しました。make up で起動してください。"
