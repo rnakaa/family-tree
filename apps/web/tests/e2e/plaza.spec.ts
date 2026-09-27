@@ -126,7 +126,19 @@ test('その日に初めてひろばに入ったときだけスタンプカー�
   page,
 }) => {
   // 使っていない遠い日付で試す（何度流しても、はじめての日になるように）。
-  const year = 2100 + Math.floor(Math.random() * 800);
+  // 流すたびに押した日がたまっていくので、まだ押していない年を、状態を見て（押さずに）選ぶ。
+  let year = 0;
+  for (let tries = 0; tries < 40 && !year; tries++) {
+    const candidate = 2100 + Math.floor(Math.random() * 800);
+    const days = await Promise.all(
+      ['04-10', '04-11'].map(async (day) => {
+        const response = await page.request.get(`/api/v1/plaza/daily?date=${candidate}-${day}`);
+        return (await response.json()) as { claimed: boolean };
+      }),
+    );
+    if (days.every((day) => !day.claimed)) year = candidate;
+  }
+  expect(year).toBeGreaterThan(0);
   await page.goto(`/plaza?date=${year}-04-10`);
   const card = page.getByTestId('stamp-card');
   await expect(card).toBeVisible({ timeout: 30_000 });
