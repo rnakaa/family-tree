@@ -210,16 +210,6 @@ export const errorText = {
     en: 'That effect wasn’t found (it may have already ended).',
     ru: 'Эффект не найден (возможно, он уже закончился).',
   },
-  aquariumSlot: {
-    ja: 'その場所には飾れません（水槽を広げると、飾れる数がふえます）',
-    en: 'You can’t display a fish there. Expand your tank to add more spaces.',
-    ru: 'Сюда рыбу поставить нельзя. Расширьте аквариум, чтобы мест стало больше.',
-  },
-  aquariumFish: {
-    ja: '飾れるのは、とっておいた自分の魚だけです',
-    en: 'You can only display fish you caught and kept.',
-    ru: 'Выставлять можно только своих рыб, которых вы оставили.',
-  },
   tournamentActive: {
     ja: 'もう貼り出しているトーナメントがあります（1人1つまで）',
     en: 'You already have a tournament on the board (one at a time).',
@@ -279,11 +269,6 @@ export const errorText = {
     ja: 'その種はありません',
     en: 'There is no such seed.',
     ru: 'Таких семян нет.',
-  },
-  tankFull: {
-    ja: '水槽は、もういちばん大きくなっています',
-    en: 'Your tank is already as big as it gets.',
-    ru: 'Ваш аквариум уже самого большого размера.',
   },
   notOnSale: {
     ja: 'その品物は、いまお店で売っていません',

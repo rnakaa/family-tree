@@ -24,8 +24,8 @@ describe('実績の表（#29）', () => {
       expect(achievementCategories).toContain(entry.category);
       expect(Object.keys(statKinds)).toContain(entry.stat);
     }
-    // 依頼の案を、まず全部入れる。
-    expect(achievements.length).toBeGreaterThanOrEqual(60);
+    // 依頼の案を、まず全部入れる（釣りの実績は、釣りゲームの作り直し #61 で消した）。
+    expect(achievements.length).toBeGreaterThanOrEqual(50);
   });
 
   it('名前・説明・称号は3つの言語で持つ', () => {
@@ -57,7 +57,7 @@ describe('実績の表（#29）', () => {
       if (entry.category === 'secret') expect(entry.secret).toBe(true);
       if (entry.soon !== undefined) expect(entry.soon).toBeGreaterThan(0);
     }
-    expect(achievementById('boot')?.secret).toBe(true);
+    expect(achievementById('spin')?.secret).toBe(true);
   });
 
   it('「全部」の目標は、表の数から決まる（まだない遊びは0なので、とれない）', () => {

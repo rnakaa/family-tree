@@ -6,8 +6,6 @@ import {
   capped,
   DAILY_GAME_CAP,
   dailyStamp,
-  type FishRarity,
-  fishingRewards,
   pickPrize,
   prices,
   prizeCoins,
@@ -19,7 +17,7 @@ import {
 import { seededRandom } from '../src/random.js';
 
 /**
- * コインのシミュレーション（rnakaa/family-tree#21）。3人を90日動かし、何日目に何が買えるかを見る。
+ * コインのシミュレーション（rnakaa/family-tree#21）。2人を90日動かし、何日目に何が買えるかを見る。
  * 値段や報酬（src/economy.ts）を変えたら回し直し、出てきた表を docs/plaza-economy.md に貼る。
  *
  *   pnpm --filter @family-tree/plaza test economy.sim
@@ -66,60 +64,14 @@ const player: Persona = (day, random) => {
   return { free: stampReward(day), game };
 };
 
-/**
- * 釣りの種類のたたき台（#35 で決める）：ふつう20・めずらしい12・レア8・エピック4・伝説1。
- * 1日に15匹釣り、釣れる割合は ふつう60%・めずらしい25%・レア10%・エピック4%・伝説1%。
- */
-const species: Record<FishRarity, number> = {
-  common: 20,
-  uncommon: 12,
-  rare: 8,
-  epic: 4,
-  legendary: 1,
-};
-const catchOdds: [FishRarity, number][] = [
-  ['common', 0.6],
-  ['uncommon', 0.25],
-  ['rare', 0.1],
-  ['epic', 0.04],
-  ['legendary', 0.01],
-];
-
-/** 釣りばかりする人（スタンプも押す）。 */
-function angler(): Persona {
-  const caught = new Set<string>();
-  return (day, random) => {
-    let game = fishingRewards.dailyTarget;
-    for (let i = 0; i < 15; i++) {
-      let roll = random();
-      let rarity: FishRarity = 'common';
-      for (const [candidate, odds] of catchOdds) {
-        rarity = candidate;
-        roll -= odds;
-        if (roll < 0) break;
-      }
-      const id = `${rarity}-${Math.floor(random() * species[rarity])}`;
-      if (!caught.has(id)) {
-        caught.add(id);
-        game += fishingRewards.firstCatch[rarity];
-      }
-    }
-    // 宝箱は、20日に1回くらい。
-    if (random() < 0.05) game += amountIn(fishingRewards.treasure, random);
-    return { free: stampReward(day), game };
-  };
-}
-
 const goals = [
   { name: 'ふつうの服（いちばん安い）', price: wearPriceRange.common[0] },
   { name: 'ふつうの服（まん中）', price: 150 },
   { name: 'めずらしい服（いちばん安い）', price: wearPriceRange.uncommon[0] },
   { name: 'めずらしい服（まん中）', price: 450 },
-  { name: '竿の2段目', price: prices.tackleTiers[1] },
+  { name: 'ペット（めずらしい）', price: prices.pets.uncommon },
   { name: '期間限定の品（まん中）', price: 1500 },
   { name: '景色チケット', price: prices.sceneryTicket },
-  { name: '竿の4段目', price: prices.tackleTiers[3] },
-  { name: '水槽の拡張（1回目）', price: prices.tankExpansions[0] },
 ];
 
 interface Result {
@@ -155,7 +107,6 @@ function dayOf(result: Result, price: number): number | null {
 const people = [
   { name: '毎日来るだけ', result: simulate(visitor, 1) },
   { name: '毎日3局とトロッコ2回', result: simulate(player, 2) },
-  { name: '釣りばかり', result: simulate(angler(), 3) },
 ];
 
 describe('コインのシミュレーション（90日）', () => {
@@ -194,13 +145,6 @@ describe('コインのシミュレーション（90日）', () => {
     expect(dayOf(visitorResult, 150)).toBeLessThanOrEqual(7);
     expect(dayOf(visitorResult, wearPriceRange.uncommon[0])).toBeLessThanOrEqual(14);
     expect(dayOf(visitorResult, 450)).toBeLessThanOrEqual(21);
-  });
-
-  it('水槽の拡張は、よく遊ぶ人でも2〜3か月かかる（「高い」感じを保つ）', () => {
-    const day = dayOf(people[1]!.result, prices.tankExpansions[0]);
-    expect(day).not.toBeNull();
-    expect(day!).toBeGreaterThanOrEqual(50);
-    expect(day!).toBeLessThanOrEqual(90);
   });
 
   it('ゲームでもらえるのは1日200まで。どんな日でも、合計は1日270を超えない', () => {

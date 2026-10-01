@@ -9,7 +9,6 @@ export * from './effects.js';
 export * from './fireworks.js';
 export * as checkers from './games/checkers.js';
 export * as chess from './games/chess.js';
-export * as fishing from './games/fishing/index.js';
 export * from './games/index.js';
 export * as trolley from './games/trolley.js';
 export * from './garden.js';

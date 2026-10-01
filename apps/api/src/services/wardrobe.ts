@@ -237,7 +237,6 @@ export async function buyGift(
   }
   if (!(await livingRecipient(db, input.to))) throw notFound(errorText.giftRecipientNotFound);
   const message = sanitizeBubble(input.message ?? '') ?? '';
-  const quantity = item.kind === 'bait' ? item.bait.pack : 1;
   const day = giftDay(now);
   // 値段の倍率は、オーナーが変えられる（#30）。返すときは、払った値段を返す。
   const price = priceOf(item, await economyConfig(db))!;
@@ -290,7 +289,6 @@ export async function buyGift(
         message,
         kind: 'bought',
         wrap: input.wrap ?? null,
-        quantity,
         price,
         giftDay: day,
       })

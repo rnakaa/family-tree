@@ -12,7 +12,7 @@ import { Gift, Swords, X } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
-import { duelGameName } from '@/lib/games';
+import { gameName } from '@/lib/games';
 import * as m from '@/paraglide/messages.js';
 import { AchievementBadgeIcon } from '../achievements/AchievementIcon';
 import { textOf } from './ItemIcon';
@@ -124,7 +124,7 @@ export function PlayerCard({
                   data-testid={`duel-game-${game}`}
                   onClick={() => onChallenge(game)}
                 >
-                  {duelGameName(game)}
+                  {gameName(game)}
                 </Button>
               ))}
             </div>

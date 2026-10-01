@@ -131,7 +131,7 @@ export function CameraRig({
         -((clientY - rect.top) / rect.height) * 2 + 1,
       );
       raycaster.setFromCamera(ndc, camera);
-      // 水槽の魚など、押せる物が先にあれば、歩かずにそれを押す（#37）。
+      // アバター・ベンチ・ペットなど、押せる物が先にあれば、歩かずにそれを押す。
       const tapped = raycaster.intersectObjects([...tappables], false)[0];
       const onTapObject = (tapped?.object.userData as Partial<Tappable> | undefined)?.onTap;
       if (onTapObject) {

@@ -40,7 +40,7 @@ export interface GameEntry {
 /** 入ると移る場所（ゲームの部屋ではない画面）。 */
 export type PlaceId = 'garden';
 
-/** 北（奥）にトロッコ、その左右にチェスとチェッカー、西にみんなの花壇、東に灯台の釣り場。 */
+/** 北（奥）にトロッコ、その左右にチェスとチェッカー、西にみんなの花壇、東に灯台（準備中の釣りゲーム）。 */
 export const gameTable = [
   {
     id: 'trolley',
@@ -81,15 +81,15 @@ export const gameTable = [
     stage: 'plain',
   },
   {
-    // 灯台のそばの釣り場（#33）。1人でも遊べ、誘った家族はあとから入れる。2人以上ならボートで沖へ（#36）。
-    id: 'fishing',
+    // 灯台の入口は、作り直している釣りゲーム「ディープライン」（#61）が入るまで準備中。
+    id: 'deep-line',
+    soon: true,
     portal: { x: 26, z: 6 },
-    name: 'game_fishing',
-    lead: 'portal_lead_fishing',
-    players: { min: 1, max: 4 },
+    name: 'game_deep_line',
+    lead: 'portal_soon_lead',
+    players: { min: 1, max: 2 },
     spectators: 0,
     stage: 'plain',
-    dropIn: true,
   },
 ] as const satisfies readonly GameEntry[];
 

@@ -8,7 +8,7 @@
  * 2. 入る道には上限を付け、出ていく道をいつも用意する
  * 3. ゲームの報酬は、難しさと遊んだ長さで決め、1日の上限を付ける
  * 4. いちばんレアな品（エピック）は売らない
- * 5. 消えもの（エサ・花火・景色チケット・おみくじ）で、たまったコインがゆっくり出ていく
+ * 5. 消えもの（花の種・花火・景色チケット・おみくじ）で、たまったコインがゆっくり出ていく
  */
 
 /** 財布に入る上限。 */
@@ -17,10 +17,6 @@ export const WALLET_MAX = 99_999;
 /** 品物のレア度（低い順）。期間限定（limited）は、これとは別の印。 */
 export const itemRarities = ['common', 'uncommon', 'rare', 'epic'] as const;
 export type ItemRarity = (typeof itemRarities)[number];
-
-/** 魚のレア度（エピックの上に、伝説がある）。 */
-export const fishRarities = ['common', 'uncommon', 'rare', 'epic', 'legendary'] as const;
-export type FishRarity = (typeof fishRarities)[number];
 
 /* 入る道 ------------------------------------------------------------------ */
 
@@ -42,20 +38,6 @@ export const SAME_OPPONENT_PER_DAY = 2;
 /** トロッコ：正解1問ごとに少し、全問正解でおまけ。 */
 export const trolleyRewards = { perCorrect: 3, allCorrectBonus: 10, runsPerDay: 5 } as const;
 
-/** 釣り（#35）。初めて釣った種類は一度きり。お題と宝箱は1日1回。 */
-export const fishingRewards = {
-  firstCatch: { common: 10, uncommon: 25, rare: 60, epic: 150, legendary: 400 },
-  dailyTarget: 30,
-  treasure: { min: 50, max: 200, perDay: 1 },
-  /** 大物を釣り上げるのを手伝った人へのおまけ（#36）。 */
-  helpBonus: 10,
-} as const satisfies {
-  firstCatch: Record<FishRarity, number>;
-  dailyTarget: number;
-  treasure: { min: number; max: number; perDay: number };
-  helpBonus: number;
-};
-
 /** 対決（#41）：申し込みを受けた側に、少しだけおまけ。報酬そのものは対局と同じ。 */
 export const DUEL_ACCEPT_BONUS = 5;
 
@@ -75,7 +57,7 @@ export const achievementReward = { bronze: 10, silver: 50, gold: 150, rainbow: 5
 export const treasureHunt = { min: 5, max: 20, perDay: 1 } as const;
 
 /**
- * ゲーム（対局・トロッコ・釣り・対決・宝探し）でもらえる、1日の合計の上限。
+ * ゲーム（対局・トロッコ・対決・宝探し）でもらえる、1日の合計の上限。
  * 超えても、実績の進み具合は数える。スタンプ・実績・トーナメントは、この上限に数えない。
  */
 export const DAILY_GAME_CAP = 200;
@@ -105,8 +87,8 @@ export interface EconomyConfig {
     sameOpponentPerDay: number;
     trolleyRunsPerDay: number;
   };
-  /** 品の種類ごとの値段の倍率（%）。100 で、表の値段のまま。tackle は釣り道具（#35）。 */
-  priceScale: { wear: number; bait: number; tackle: number; special: number };
+  /** 品の種類ごとの値段の倍率（%）。100 で、表の値段のまま。seed は花の種（#45）。 */
+  priceScale: { wear: number; seed: number; special: number };
 }
 
 export const defaultEconomyConfig: EconomyConfig = {
@@ -133,7 +115,7 @@ export const defaultEconomyConfig: EconomyConfig = {
     sameOpponentPerDay: SAME_OPPONENT_PER_DAY,
     trolleyRunsPerDay: trolleyRewards.runsPerDay,
   },
-  priceScale: { wear: 100, bait: 100, tackle: 100, special: 100 },
+  priceScale: { wear: 100, seed: 100, special: 100 },
 };
 
 /** 画面から変えられる範囲（おかしな値で、経済がこわれないように）。 */
@@ -195,12 +177,6 @@ export const wearPriceRange = {
 export const prices = {
   /** 期間限定の品（季節ごとに2〜4週間）。 */
   limited: [500, 2500],
-  /** エサ10個入り（深い所やレアをねらうエサほど高い）。 */
-  bait: [20, 150],
-  /** 竿・リール・糸の段階ごとの値段。 */
-  tackleTiers: [300, 900, 2500, 6000],
-  /** 水槽の拡張（飾れる魚 +1）。5匹から始まり、最大10匹。 */
-  tankExpansions: [8000, 12000, 18000, 27000, 40000],
   /** 景色チケット（1週間、#28）。 */
   sceneryTicket: 3000,
   fireworks: 400,
@@ -212,10 +188,6 @@ export const prices = {
   /** 花の種・苗1つ（#45）。最初の種（野の花）は無料で、いくらでもまける。 */
   seeds: [50, 300],
 } as const;
-
-/** 飾れる魚の数（最初と、いちばん多いとき）。 */
-export const FISH_TANK_BASE = 5;
-export const FISH_TANK_MAX = FISH_TANK_BASE + prices.tankExpansions.length;
 
 function hashOf(text: string): number {
   let hash = 2166136261;

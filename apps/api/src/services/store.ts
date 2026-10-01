@@ -2,13 +2,9 @@ import {
   type CatalogItem,
   catalog,
   catalogItem,
-  type EconomyConfig,
   onSale,
   priceOf,
-  prices,
-  scaledPrice,
   seededRandom,
-  tankExpansionPrice,
   windowLastDay,
 } from '@family-tree/plaza';
 import { and, count, eq } from 'drizzle-orm';
@@ -35,8 +31,6 @@ export interface StoreEntry {
   itemId: string;
   kind: CatalogItem['kind'];
   price: number;
-  /** 1回（1袋）で入る数。 */
-  pack: number;
   /** いま持っている数（服は0か1）。 */
   owned: number;
   /** 期間限定なら、終わる時刻と、あと何回買えるか（上限がなければ null）。 */
@@ -48,10 +42,6 @@ export interface StoreListing {
   items: StoreEntry[];
   /** 今日のおすすめ（日付から決まる並び。まだ持っていない品を先に）。 */
   picks: string[];
-}
-
-function packOf(item: CatalogItem): number {
-  return item.kind === 'bait' ? item.bait.pack : 1;
 }
 
 /** 期間の最後の日が終わる時刻（その次の日の、日本時間の0時）。 */
@@ -83,12 +73,6 @@ async function timesBought(db: Executor, userId: string, itemId: string): Promis
   return row?.total ?? 0;
 }
 
-/** 水槽の拡張（#37）の次の値段（特別な品の倍率をかける）。もう最大なら null。 */
-function tankPrice(owned: number, config: EconomyConfig): number | null {
-  const base = tankExpansionPrice(owned);
-  return base === null ? null : scaledPrice(base, config.priceScale.special);
-}
-
 /** 今日の品ぞろえ（期間・値段・持っているか）。 */
 export async function storeListing(
   db: Database,
@@ -104,9 +88,6 @@ export async function storeListing(
   const items: StoreEntry[] = [];
   for (const item of catalog) {
     if (!onSale(item, day)) continue;
-    // 水槽の拡張（#37）は、持っている数で値段が上がり、最大まで広げたら並べない。
-    const tank = item.kind === 'aquarium-slot' ? tankPrice(owned.get(item.id) ?? 0, config) : 0;
-    if (tank === null) continue;
     let limited: StoreEntry['limited'] = null;
     if (item.limited) {
       const perUser = item.limited.perUser;
@@ -118,8 +99,7 @@ export async function storeListing(
     items.push({
       itemId: item.id,
       kind: item.kind,
-      price: item.kind === 'aquarium-slot' ? tank : priceOf(item, config)!,
-      pack: packOf(item),
+      price: priceOf(item, config)!,
       owned: owned.get(item.id) ?? 0,
       limited,
     });
@@ -186,17 +166,8 @@ export async function purchase(
   ) {
     throw new StoreError(422, 'purchase_quantity', errorText.purchaseQuantity);
   }
-  const quantity = packOf(item) * packs;
-  // 値段の倍率は、オーナーが変えられる（#30）。水槽の拡張（#37）は、持っている数で値段が上がる。
-  const config = await economyConfig(db);
-  let price = priceOf(item, config)!;
-  if (item.kind === 'aquarium-slot') {
-    if (packs !== 1) throw new StoreError(422, 'purchase_quantity', errorText.purchaseQuantity);
-    const owned = (await inventory(db, userId, now)).find((row) => row.itemId === item.id);
-    const next = tankPrice(owned?.quantity ?? 0, config);
-    if (next === null) throw new StoreError(409, 'tank_full', errorText.tankFull);
-    price = next;
-  }
+  // 値段の倍率は、オーナーが変えられる（#30）。
+  const price = priceOf(item, await economyConfig(db))!;
   const result = await db.transaction(async (tx) => {
     const change = await spendWithin(tx, userId, price * packs, 'purchase', {
       key: `purchase:${userId}:${input.key}`,
@@ -212,20 +183,13 @@ export async function purchase(
     if (item.limited?.perUser && (await timesBought(tx, userId, item.id)) > item.limited.perUser) {
       throw new StoreError(409, 'purchase_limit', errorText.purchaseLimit);
     }
-    // 同時に2回押しても、最大を超えては広げない（ここで断ると、使ったコインも戻る）。
-    if (item.kind === 'aquarium-slot') {
-      const owned = (await inventory(tx, userId, now)).find((row) => row.itemId === item.id);
-      if ((owned?.quantity ?? 0) >= prices.tankExpansions.length) {
-        throw new StoreError(409, 'tank_full', errorText.tankFull);
-      }
-    }
-    await grantItem(tx, userId, item.id, 'purchase', { quantity, now });
+    await grantItem(tx, userId, item.id, 'purchase', { quantity: packs, now });
     return change;
   });
   await announceWallet(userId, result, 'purchase');
   return {
     itemId: item.id,
-    quantity,
+    quantity: packs,
     spent: -result.delta,
     balance: result.balance,
     duplicate: result.duplicate,

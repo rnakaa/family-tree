@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rarityOdds } from '../src/games/fishing/sea';
-import {
-  drawFortune,
-  fortuneLuck,
-  fortuneMessages,
-  fortuneNames,
-  fortuneOdds,
-  fortunes,
-} from '../src/omikuji';
+import { drawFortune, fortuneMessages, fortuneNames, fortuneOdds, fortunes } from '../src/omikuji';
 import { seededRandom } from '../src/random';
 
 describe('噴水のおみくじ（#43）', () => {
@@ -39,14 +31,5 @@ describe('噴水のおみくじ（#43）', () => {
       for (const text of messages) expect(text.trim().length).toBeGreaterThan(0);
       for (const fortune of fortunes) expect(fortuneNames[fortune][language]).toBeTruthy();
     }
-  });
-
-  it('おまけは小さい：大吉でも、めずらしい魚が少し出やすくなるくらい', () => {
-    const base = rarityOdds(0.5);
-    const lucky = rarityOdds(0.5 + fortuneLuck.daikichi);
-    expect(lucky.rare - base.rare).toBeGreaterThan(0);
-    expect(lucky.rare - base.rare).toBeLessThan(2);
-    expect(lucky.legendary - base.legendary).toBeLessThan(0.3);
-    expect(fortuneLuck.kyo).toBe(0);
   });
 });

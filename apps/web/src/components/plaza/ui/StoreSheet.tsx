@@ -20,13 +20,11 @@ import { LimitedBadge, RarityBadge } from './Closet';
 import { GiftBuyForm } from './GiftBuyForm';
 import { ItemIcon, textOf } from './ItemIcon';
 
-type Tab = 'picks' | 'wear' | 'tackle' | 'bait' | 'seed' | 'pet' | 'special';
+type Tab = 'picks' | 'wear' | 'seed' | 'pet' | 'special';
 
 const tabLabel: Record<Tab, () => string> = {
   picks: m.store_tab_picks,
   wear: m.store_tab_wear,
-  tackle: m.store_tab_tackle,
-  bait: m.store_tab_bait,
   seed: m.store_tab_seed,
   pet: m.store_tab_pet,
   special: m.store_tab_special,
@@ -37,13 +35,6 @@ function tabOf(kind: ItemKind): Tab {
   switch (kind) {
     case 'wear':
       return 'wear';
-    case 'bait':
-      return 'bait';
-    case 'rod':
-    case 'reel':
-    case 'line':
-    case 'sinker':
-      return 'tackle';
     case 'pet':
       return 'pet';
     case 'seed':
@@ -118,7 +109,6 @@ function Card({
           <Coins className="size-3.5 text-[#c98a00]" aria-hidden />
           <span data-testid="store-price">{entry.price.toLocaleString(getLocale())}</span>
         </span>
-        {entry.pack > 1 && <span>{m.store_pack({ count: entry.pack })}</span>}
         {entry.limited && (
           <span className="text-rose-700 dark:text-rose-300">
             {remainingText(entry.limited.endsAt, now)}
@@ -183,7 +173,7 @@ function Card({
 }
 
 /**
- * ひろばのお店（rnakaa/family-tree#25）。服・釣り道具・エサ・特別な品・期間限定の品を売る。
+ * ひろばのお店（rnakaa/family-tree#25）。服・花の種・ペット・特別な品・期間限定の品を売る。
  * 服は「試す」で、持っていなくても自分のアバターに着せて回して見られる（保存はしない）。
  */
 export function StoreSheet({
@@ -373,7 +363,7 @@ export function StoreSheet({
                   <p className="py-8 text-center text-sm text-muted">{m.loading()}</p>
                 ) : shown.length === 0 ? (
                   <p className="py-8 text-center text-sm text-muted" data-testid="store-empty">
-                    {tab === 'tackle' ? m.store_soon() : m.store_empty()}
+                    {m.store_empty()}
                   </p>
                 ) : (
                   <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">

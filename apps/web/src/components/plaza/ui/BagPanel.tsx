@@ -172,7 +172,7 @@ function EffectQueue({ canCancel, dateOverride }: { canCancel: boolean; dateOver
 }
 
 /**
- * 持ち物（#24・#28）：エサや特別な品。特別な品は「使う」で効き目がかかる。
+ * 持ち物（#24・#28）：花の種や特別な品。特別な品は「使う」で効き目がかかる。
  * 服はきせかえ（アバター作り）で着る。
  */
 export function BagPanel({

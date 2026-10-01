@@ -1,11 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { fortuneLuck, prices } from '@family-tree/plaza';
+import { prices } from '@family-tree/plaza';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { auth } from '../src/auth.js';
 import { closeDb, getDb, schema } from '../src/db/index.js';
 import { CoinError, grantCoins, walletSummary } from '../src/services/coins.js';
-import { loadTackle } from '../src/services/fishing.js';
 import { throwCoin, todaysFortune } from '../src/services/omikuji.js';
 
 /** 噴水のおみくじ（rnakaa/family-tree#43）を、本物の PostgreSQL で確かめる。 */
@@ -67,7 +66,7 @@ describe('噴水のおみくじ（#43）', () => {
     expect((await walletSummary(getDb(), userId)).balance).toBe(5);
   });
 
-  it('大吉が続いた回数を数え、その日の釣りに小さなおまけがつく', async () => {
+  it('大吉が続いた回数を数える（凶で途切れても、いちばん長い記録は残る）', async () => {
     const userId = await person(200);
     // 乱数0なら大吉（いちばん前）。3日続けて大吉、4日目は凶（いちばん後ろ）。
     for (const day of ['04', '05', '06']) {
@@ -81,9 +80,5 @@ describe('噴水のおみくじ（#43）', () => {
       (await throwCoin(getDb(), userId, { now: bad, random: () => 0.999 })).fortune.fortune,
     ).toBe('kyo');
     expect(await stat(userId, 'daikichi_streak')).toBe(3);
-    const lucky = await loadTackle(getDb(), userId, new Date('2142-08-06T05:00:00Z'));
-    expect(lucky.tackle.luck).toBe(fortuneLuck.daikichi);
-    const unlucky = await loadTackle(getDb(), userId, bad);
-    expect(unlucky.tackle.luck).toBe(0);
   });
 });

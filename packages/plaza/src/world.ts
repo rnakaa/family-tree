@@ -140,7 +140,7 @@ export function portalsOf(table: readonly GameEntry[]): PortalSpec[] {
 export const portals: PortalSpec[] = portalsOf(gameTable);
 
 /** 広場のまわりの建物（#25）。ゲームの入口とは別で、中へは移らず、前に立つと画面が開く。 */
-export const buildingIds = ['store', 'aquarium', 'board'] as const;
+export const buildingIds = ['store', 'board'] as const;
 export type BuildingId = (typeof buildingIds)[number];
 
 export interface BuildingSpec extends Vec2 {
@@ -152,13 +152,9 @@ export interface BuildingSpec extends Vec2 {
   body: Circle;
 }
 
-/**
- * お店は、北のトロッコと北東のチェッカーのあいだ（入ってきたときに見える側）。
- * みんなの水槽（#37）は、東の釣り場の近く（南東）。
- */
+/** お店は、北のトロッコと北東のチェッカーのあいだ（入ってきたときに見える側）。 */
 export const buildings: BuildingSpec[] = [
   { id: 'store', ...footprint(9.8, -21.9, 1.8) },
-  { id: 'aquarium', ...footprint(21, 17, 2.4) },
   // 噴水の近くの掲示板（#42）。広場の中なので、前に立つ所は掲示板のすぐ前にする。
   { id: 'board', ...nearFountain(150, 8.2, 0.75) },
 ];

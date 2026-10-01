@@ -90,7 +90,7 @@ describe('ひろばの経済の画面（#30）', () => {
     expect((await api('/admin/plaza/config', admin, { method: 'PUT', body })).status).toBe(403);
     expect((await api('/admin/plaza/config', viewer, { method: 'PUT', body })).status).toBe(403);
     const target = await account('viewer');
-    const adjust = JSON.stringify({ itemId: 'bait-worm', delta: 5, note: 'テスト' });
+    const adjust = JSON.stringify({ itemId: 'seed-tulip', delta: 5, note: 'テスト' });
     expect(
       (await api(`/admin/users/${target.id}/items`, admin, { method: 'POST', body: adjust }))
         .status,
@@ -101,27 +101,27 @@ describe('ひろばの経済の画面（#30）', () => {
     const who = await account('viewer');
     await grantCoins(getDb(), who.id, 500, 'admin');
     const doubled = configWith((config) => {
-      config.priceScale.bait = 200;
+      config.priceScale.seed = 200;
     });
     const saved = await api('/admin/plaza/config', owner, {
       method: 'PUT',
       body: JSON.stringify(doubled),
     });
     expect(saved.status).toBe(200);
-    expect(((await saved.json()) as { config: EconomyConfig }).config.priceScale.bait).toBe(200);
+    expect(((await saved.json()) as { config: EconomyConfig }).config.priceScale.seed).toBe(200);
 
     const listing = (await (await api('/plaza/store', who)).json()) as {
       items: { itemId: string; price: number }[];
     };
-    expect(listing.items.find((entry) => entry.itemId === 'bait-worm')?.price).toBe(40);
+    expect(listing.items.find((entry) => entry.itemId === 'seed-tulip')?.price).toBe(120);
     const bought = await api('/plaza/store/purchase', who, {
       method: 'POST',
-      body: JSON.stringify({ itemId: 'bait-worm', quantity: 1, idempotencyKey: randomUUID() }),
+      body: JSON.stringify({ itemId: 'seed-tulip', quantity: 1, idempotencyKey: randomUUID() }),
     });
-    expect(((await bought.json()) as { spent: number }).spent).toBe(40);
+    expect(((await bought.json()) as { spent: number }).spent).toBe(120);
     // 画面の値段の表示にも使う。
     const pub = (await (await api('/plaza/economy', who)).json()) as { config: EconomyConfig };
-    expect(pub.config.priceScale.bait).toBe(200);
+    expect(pub.config.priceScale.seed).toBe(200);
 
     const [log] = await getDb()
       .select()
@@ -130,8 +130,8 @@ describe('ひろばの経済の画面（#30）', () => {
       .orderBy(desc(schema.auditLog.createdAt))
       .limit(1);
     expect(log?.userId).toBe(owner.id);
-    expect((log!.before as EconomyConfig).priceScale.bait).toBe(100);
-    expect((log!.after as EconomyConfig).priceScale.bait).toBe(200);
+    expect((log!.before as EconomyConfig).priceScale.seed).toBe(100);
+    expect((log!.after as EconomyConfig).priceScale.seed).toBe(200);
   });
 
   it('報酬と1日の上限を変えると、スタンプ・対局の報酬と上限が変わる', async () => {
@@ -213,10 +213,10 @@ describe('ひろばの経済の画面（#30）', () => {
         method: 'POST',
         body: JSON.stringify({ itemId, delta, note: '手で直す' }),
       });
-    expect(await (await adjust('bait-worm', 12)).json()).toEqual({ quantity: 12 });
-    expect(await (await adjust('bait-worm', -5)).json()).toEqual({ quantity: 7 });
+    expect(await (await adjust('seed-tulip', 12)).json()).toEqual({ quantity: 12 });
+    expect(await (await adjust('seed-tulip', -5)).json()).toEqual({ quantity: 7 });
     // 持っているより多くは引けない（0になる）。
-    expect(await (await adjust('bait-worm', -50)).json()).toEqual({ quantity: 0 });
+    expect(await (await adjust('seed-tulip', -50)).json()).toEqual({ quantity: 0 });
     // 服は1着。引くとなくなる。
     expect(await (await adjust('beret-wine', 3)).json()).toEqual({ quantity: 1 });
     expect(await (await adjust('beret-wine', -1)).json()).toEqual({ quantity: 0 });
@@ -228,7 +228,7 @@ describe('ひろばの経済の画面（#30）', () => {
       .where(
         and(
           eq(schema.auditLog.entityType, 'plaza_inventory'),
-          eq(schema.auditLog.entityId, `${who.id}:bait-worm`),
+          eq(schema.auditLog.entityId, `${who.id}:seed-tulip`),
         ),
       );
     expect(logs).toHaveLength(3);

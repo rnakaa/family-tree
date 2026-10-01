@@ -108,14 +108,14 @@ describe('オーナーが変えられる数（#30）', () => {
     expect(scaledPrice(150, 100)).toBe(150);
     expect(scaledPrice(150, 150)).toBe(230);
     expect(scaledPrice(20, 25)).toBe(10);
-    const worm = catalogItem('bait-worm')!;
+    const tulip = catalogItem('seed-tulip')!;
     const config = structuredClone(defaultEconomyConfig);
-    config.priceScale.bait = 200;
-    expect(priceOf(worm, config)).toBe(worm.price! * 2);
-    // 服の倍率は、エサには効かない。
-    config.priceScale.bait = 100;
+    config.priceScale.seed = 200;
+    expect(priceOf(tulip, config)).toBe(tulip.price! * 2);
+    // 服の倍率は、花の種には効かない。
+    config.priceScale.seed = 100;
     config.priceScale.wear = 300;
-    expect(priceOf(worm, config)).toBe(worm.price);
+    expect(priceOf(tulip, config)).toBe(tulip.price);
     // 売らない品は、倍率をかけても売らない。
     expect(priceOf(catalogItem('crown-gold')!, config)).toBeNull();
   });

@@ -29,7 +29,7 @@ test('ひろばの外の画面にいても、届いたプレゼントの知ら�
     await openLeftovers(receiver);
     await receiver.request.post('/api/v1/plaza/notices/read', { data: { all: true } });
 
-    // オーナーが、お店でエサを買って贈る。
+    // オーナーが、お店で花の種を買って贈る。
     const me = (await (await page.request.get('/api/v1/me')).json()) as { id: string };
     await page.request.post(`/api/v1/admin/users/${me.id}/coins`, {
       data: { delta: 100, note: 'E2E の知らせ' },
@@ -37,7 +37,7 @@ test('ひろばの外の画面にいても、届いたプレゼントの知ら�
     const sent = await page.request.post('/api/v1/plaza/gifts/buy', {
       data: {
         to: them.id,
-        itemId: 'bait-worm',
+        itemId: 'seed-tulip',
         message: 'お知らせのテスト',
         idempotencyKey: `e2e-notice-${Date.now()}`,
       },

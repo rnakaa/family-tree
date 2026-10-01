@@ -163,10 +163,6 @@ export interface HubOptions {
   createSession?: SessionFactory;
   /** ゲームの報酬のコインを払う。 */
   reward?: SessionContext['reward'];
-  /** 釣った魚の記録係（#33）。 */
-  catches?: SessionContext['catches'];
-  /** 釣り道具とエサ（#35）。 */
-  tackle?: SessionContext['tackle'];
   /** まだ開けていないプレゼント（広場に来たら足元に落とす）。 */
   pendingGifts?: (userId: string) => Promise<GiftDrop[]>;
   /** 実績の数える物の受け取り手（#29）。 */
@@ -209,8 +205,6 @@ export class PlazaHub {
   private readonly loadAvatar: ((userId: string) => Promise<AvatarConfig>) | null;
   private readonly createSession: SessionFactory;
   private readonly reward: SessionContext['reward'];
-  private readonly catches: SessionContext['catches'];
-  private readonly tackle: SessionContext['tackle'];
   private readonly pendingGifts: HubOptions['pendingGifts'];
   private readonly matches: HubOptions['matches'];
   private readonly tournaments: HubOptions['tournaments'];
@@ -234,8 +228,6 @@ export class PlazaHub {
     this.loadAvatar = options.loadAvatar ?? null;
     this.createSession = options.createSession ?? noGames;
     this.reward = options.reward;
-    this.catches = options.catches;
-    this.tackle = options.tackle;
     this.pendingGifts = options.pendingGifts;
     this.matches = options.matches;
     this.tournaments = options.tournaments;
@@ -516,10 +508,6 @@ export class PlazaHub {
       case 'world':
         // 部屋やアバター作りにいる人も、ひろばに戻ったときの飾りが変わるので、つながっている全員へ。
         this.broadcastAll({ t: 'world' });
-        return;
-      case 'aquarium':
-        // ひろばの水槽の魚が飾りかえられた（#37）。どの画面にいても、次に見るときに新しくなるよう全員へ。
-        this.broadcastAll({ t: 'aquarium' });
         return;
       case 'fireworks':
         this.broadcastPlaza({
@@ -867,8 +855,6 @@ export class PlazaHub {
           .catch(() => undefined);
       },
       reward: this.reward,
-      catches: this.catches,
-      tackle: this.tackle,
     });
     if (!session) return false;
     room.session = session;

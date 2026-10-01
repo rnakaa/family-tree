@@ -8,7 +8,7 @@ import { catalogName, ItemIcon } from './ItemIcon';
 
 const CONFETTI = ['#ff6b8f', '#ffd43b', '#69db7c', '#4dabf7', '#9775fa', '#ffa94d'];
 
-/** プレゼントを開けたときの「ぱっ」。紙吹雪と、出てきた品（服・エサなど）。 */
+/** プレゼントを開けたときの「ぱっ」。紙吹雪と、出てきた品（服・花の種など）。 */
 export function GiftReveal({
   itemId,
   from,
@@ -65,11 +65,7 @@ export function GiftReveal({
           {catalogName(item)}
         </p>
         <div className="mt-1.5 flex items-center justify-center gap-2 text-xs text-muted">
-          {item.kind === 'wear' ? (
-            <span>{slotLabel[item.wear.slot]()}</span>
-          ) : item.kind === 'bait' ? (
-            <span>{m.store_pack({ count: item.bait.pack })}</span>
-          ) : null}
+          {item.kind === 'wear' && <span>{slotLabel[item.wear.slot]()}</span>}
           <RarityBadge rarity={item.rarity} />
         </div>
         {from && <p className="mt-3 text-sm text-ink">{m.gift_from({ name: from })}</p>}

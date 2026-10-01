@@ -9,7 +9,7 @@ import { Gift, Mail, Sprout, Swords, Trophy } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { AchievementBadgeIcon, tierLabel } from '@/components/plaza/achievements/AchievementIcon';
 import { textOf } from '@/components/plaza/ui/ItemIcon';
-import { duelGameName, gameName } from '@/lib/games';
+import { gameName } from '@/lib/games';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 
@@ -91,7 +91,7 @@ export const noticeViews: { [K in NoticeKind]: NoticeView<K> } = {
     text: (notice) =>
       m.duel_received({
         name: notice.payload.from.name,
-        game: duelGameName(notice.payload.game),
+        game: gameName(notice.payload.game),
       }),
     target: () => null,
     action: m.duel_accept,
@@ -107,7 +107,7 @@ export const noticeViews: { [K in NoticeKind]: NoticeView<K> } = {
     caption: () => m.tournament_notice_caption(),
     text: (notice) => {
       const { event, game, startsAt, winner } = notice.payload;
-      const name = duelGameName(game);
+      const name = gameName(game);
       const when = startsAt
         ? new Intl.DateTimeFormat(getLocale(), {
             month: 'short',

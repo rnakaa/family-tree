@@ -346,27 +346,27 @@ describe('持ち物（#24）', () => {
   it('数を持てる品は、増やしたり減らしたりでき、足りなければ使えない', async () => {
     const who = await account('viewer');
     const db = getDb();
-    await grantItem(db, who.id, 'bait-worm', 'purchase', { quantity: 10 });
-    await grantItem(db, who.id, 'bait-worm', 'gift', { quantity: 5 });
-    expect(await quantityOf(who.id, 'bait-worm')).toBe(15);
-    expect(await consumeItem(db, who.id, 'bait-worm', 3)).toBe(12);
-    await expect(consumeItem(db, who.id, 'bait-worm', 20)).rejects.toBeInstanceOf(ItemError);
-    await expect(consumeItem(db, who.id, 'bait-shrimp')).rejects.toMatchObject({
+    await grantItem(db, who.id, 'seed-tulip', 'purchase', { quantity: 10 });
+    await grantItem(db, who.id, 'seed-tulip', 'gift', { quantity: 5 });
+    expect(await quantityOf(who.id, 'seed-tulip')).toBe(15);
+    expect(await consumeItem(db, who.id, 'seed-tulip', 3)).toBe(12);
+    await expect(consumeItem(db, who.id, 'seed-tulip', 20)).rejects.toBeInstanceOf(ItemError);
+    await expect(consumeItem(db, who.id, 'seed-cosmos')).rejects.toMatchObject({
       status: 409,
       code: 'items_short',
     });
-    expect(await quantityOf(who.id, 'bait-worm')).toBe(12);
+    expect(await quantityOf(who.id, 'seed-tulip')).toBe(12);
 
     // 同時に使っても、数はマイナスにならない。
     const results = await Promise.allSettled([
-      consumeItem(db, who.id, 'bait-worm', 7),
-      consumeItem(db, who.id, 'bait-worm', 7),
+      consumeItem(db, who.id, 'seed-tulip', 7),
+      consumeItem(db, who.id, 'seed-tulip', 7),
     ]);
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
-    expect(await quantityOf(who.id, 'bait-worm')).toBe(5);
+    expect(await quantityOf(who.id, 'seed-tulip')).toBe(5);
     // 使い切ると、持ち物からは消える。
-    await consumeItem(db, who.id, 'bait-worm', 5);
-    expect(await ownedItems(db, who.id)).not.toContain('bait-worm');
+    await consumeItem(db, who.id, 'seed-tulip', 5);
+    expect(await ownedItems(db, who.id)).not.toContain('seed-tulip');
   });
 
   it('服は1着だけ持つ。表にない品は増えない', async () => {
@@ -393,28 +393,28 @@ describe('持ち物（#24）', () => {
 
   it('持っている品を、場所に合わせて身につけられる（API）', async () => {
     const who = await account('viewer');
-    await grantItem(getDb(), who.id, 'bait-worm', 'purchase', { quantity: 10 });
+    await grantItem(getDb(), who.id, 'pet-cat', 'purchase');
     const put = (slot: string, itemId: string | null) =>
       api(`/plaza/loadout/${slot}`, who, { method: 'PUT', body: JSON.stringify({ itemId }) });
 
-    const set = await put('bait', 'bait-worm');
+    const set = await put('pet', 'pet-cat');
     expect(set.status).toBe(200);
-    expect(await set.json()).toEqual({ loadout: { bait: 'bait-worm' } });
+    expect(await set.json()).toEqual({ loadout: { pet: 'pet-cat' } });
     // 持っていない品・場所に合わない品・知らない場所は断る。
-    expect((await put('bait', 'bait-squid')).status).toBe(409);
-    expect((await put('bait', 'straw-hat')).status).toBe(422);
-    expect((await put('hat', 'bait-worm')).status).toBe(422);
+    expect((await put('pet', 'pet-dog')).status).toBe(409);
+    expect((await put('pet', 'straw-hat')).status).toBe(422);
+    expect((await put('hat', 'pet-cat')).status).toBe(422);
 
     const listed = (await (await api('/plaza/inventory', who)).json()) as {
       items: { itemId: string; quantity: number }[];
       loadout: Record<string, string>;
     };
     expect(listed.items).toContainEqual(
-      expect.objectContaining({ itemId: 'bait-worm', quantity: 10 }),
+      expect.objectContaining({ itemId: 'pet-cat', quantity: 1 }),
     );
-    expect(listed.loadout).toEqual({ bait: 'bait-worm' });
+    expect(listed.loadout).toEqual({ pet: 'pet-cat' });
 
-    expect(await (await put('bait', null)).json()).toEqual({ loadout: {} });
+    expect(await (await put('pet', null)).json()).toEqual({ loadout: {} });
   });
 });
 
@@ -439,13 +439,12 @@ describe('お店（#25）', () => {
       picks: string[];
     };
 
-  it('並ぶ品と値段がわかり、コインで買える。数を持てる品は袋の数だけ入る', async () => {
+  it('並ぶ品と値段がわかり、コインで買える。数を持てる品は、買った数だけ入る', async () => {
     const who = await account('viewer');
     await grantCoins(getDb(), who.id, 1000, 'admin');
     const store = await listing(who, '2031-10-10');
-    expect(store.items.find((entry) => entry.itemId === 'bait-worm')).toMatchObject({
-      price: 20,
-      pack: 10,
+    expect(store.items.find((entry) => entry.itemId === 'seed-tulip')).toMatchObject({
+      price: 60,
       owned: 0,
       limited: null,
     });
@@ -458,22 +457,22 @@ describe('お店（#25）', () => {
     expect(store.items.some((entry) => entry.itemId === 'crown-gold')).toBe(false);
     expect(store.picks.length).toBeGreaterThan(0);
 
-    const bought = await buy(who, { itemId: 'bait-worm', quantity: 2 }, '2031-10-10');
+    const bought = await buy(who, { itemId: 'seed-tulip', quantity: 2 }, '2031-10-10');
     expect(bought.status).toBe(200);
     expect(await bought.json()).toMatchObject({
-      quantity: 20,
-      spent: 40,
-      balance: 960,
+      quantity: 2,
+      spent: 120,
+      balance: 880,
       duplicate: false,
     });
     const bag = await inventory(getDb(), who.id);
-    expect(bag.find((row) => row.itemId === 'bait-worm')?.quantity).toBe(20);
+    expect(bag.find((row) => row.itemId === 'seed-tulip')?.quantity).toBe(2);
   });
 
   it('コインが足りないと買えず、コインも品物も変わらない', async () => {
     const who = await account('viewer');
     await grantCoins(getDb(), who.id, 10, 'admin');
-    const response = await buy(who, { itemId: 'bait-worm' });
+    const response = await buy(who, { itemId: 'seed-tulip' });
     expect(response.status).toBe(409);
     expect(await errorCode(response)).toBe('coins_short');
     expect(await balanceWithoutAchievements(who.id)).toBe(10);
@@ -496,33 +495,13 @@ describe('お店（#25）', () => {
     expect(await errorCode(await buy(who, { itemId: 'crown-gold' }))).toBe('not_on_sale');
   });
 
-  it('期間限定の上限に届いたら、それ以上は買えない', async () => {
-    const who = await account('viewer');
-    await grantCoins(getDb(), who.id, 1000, 'admin');
-    for (let round = 0; round < 3; round++) {
-      expect((await buy(who, { itemId: 'bait-sakura-shrimp' }, '2031-04-01')).status).toBe(200);
-    }
-    const fourth = await buy(who, { itemId: 'bait-sakura-shrimp' }, '2031-04-01');
-    expect(fourth.status).toBe(409);
-    expect(await errorCode(fourth)).toBe('purchase_limit');
-    expect(await balanceWithoutAchievements(who.id)).toBe(1000 - 3 * 80);
-    const store = await listing(who, '2031-04-01');
-    expect(
-      store.items.find((entry) => entry.itemId === 'bait-sakura-shrimp')?.limited?.remaining,
-    ).toBe(0);
-    // 上限のある品は、1回に1袋ずつ。
-    expect(
-      (await buy(who, { itemId: 'bait-sakura-shrimp', quantity: 2 }, '2031-04-02')).status,
-    ).toBe(422);
-  });
-
   it('ボタンを二度押しても（同じ鍵）、1回分しか買えない', async () => {
     const who = await account('viewer');
     await grantCoins(getDb(), who.id, 500, 'admin');
     const idempotencyKey = randomUUID();
     const responses = await Promise.all([
-      buy(who, { itemId: 'bait-shrimp', idempotencyKey }),
-      buy(who, { itemId: 'bait-shrimp', idempotencyKey }),
+      buy(who, { itemId: 'seed-tulip', idempotencyKey }),
+      buy(who, { itemId: 'seed-tulip', idempotencyKey }),
     ]);
     const results = (await Promise.all(responses.map((response) => response.json()))) as {
       duplicate: boolean;
@@ -530,7 +509,7 @@ describe('お店（#25）', () => {
     expect(results.filter((result) => result.duplicate)).toHaveLength(1);
     expect(await balanceWithoutAchievements(who.id)).toBe(440);
     const bag = await inventory(getDb(), who.id);
-    expect(bag.find((row) => row.itemId === 'bait-shrimp')?.quantity).toBe(10);
+    expect(bag.find((row) => row.itemId === 'seed-tulip')?.quantity).toBe(1);
   });
 });
 
@@ -571,18 +550,18 @@ describe('お店で買って贈る（#26）', () => {
     });
     expect(free.status).toBe(404);
     await grantCoins(getDb(), sender.id, 500, 'admin');
-    expect((await buyGift(sender, { to: passed.id, itemId: 'bait-worm' })).status).toBe(404);
+    expect((await buyGift(sender, { to: passed.id, itemId: 'seed-tulip' })).status).toBe(404);
     expect(await balanceWithoutAchievements(sender.id)).toBe(500);
   });
 
-  it('買った品は、相手がいなくても届き、開けると数ごと入る。コインは贈る人から出る', async () => {
+  it('買った品は、相手がいなくても届き、開けると持ち物に入る。コインは贈る人から出る', async () => {
     const sender = await account('viewer');
     const receiver = await account('viewer');
     await grantCoins(getDb(), sender.id, 500, 'admin');
     const sent = await buyGift(sender, {
       to: receiver.id,
-      itemId: 'bait-shrimp',
-      message: 'つりに行こう',
+      itemId: 'seed-tulip',
+      message: '花壇にまいてね',
       wrap: 'blue',
     });
     expect(sent.status).toBe(201);
@@ -599,17 +578,17 @@ describe('お店で買って贈る（#26）', () => {
       inbox: { id: string; wrap: string | null; message: string }[];
     };
     expect(wardrobe.inbox).toContainEqual(
-      expect.objectContaining({ id: gift.id, wrap: 'blue', message: 'つりに行こう' }),
+      expect.objectContaining({ id: gift.id, wrap: 'blue', message: '花壇にまいてね' }),
     );
     const opened = await api(`/plaza/gifts/${gift.id}/open`, receiver, { method: 'POST' });
-    expect(await opened.json()).toEqual({ item: 'bait-shrimp' });
+    expect(await opened.json()).toEqual({ item: 'seed-tulip' });
     const bag = await inventory(getDb(), receiver.id);
-    expect(bag.find((row) => row.itemId === 'bait-shrimp')?.quantity).toBe(10);
+    expect(bag.find((row) => row.itemId === 'seed-tulip')?.quantity).toBe(1);
     // 2回開けても、二重には入らない。
     await api(`/plaza/gifts/${gift.id}/open`, receiver, { method: 'POST' });
     expect(
-      (await inventory(getDb(), receiver.id)).find((row) => row.itemId === 'bait-shrimp')?.quantity,
-    ).toBe(10);
+      (await inventory(getDb(), receiver.id)).find((row) => row.itemId === 'seed-tulip')?.quantity,
+    ).toBe(1);
   });
 
   it('相手がもう持っている服・まだ開けていない贈り物にある服は、贈らない', async () => {
@@ -630,14 +609,14 @@ describe('お店で買って贈る（#26）', () => {
     const receiver = await account('viewer');
     await grantCoins(getDb(), sender.id, 1000, 'admin');
     for (let round = 0; round < 10; round++) {
-      expect((await buyGift(sender, { to: receiver.id, itemId: 'bait-worm' })).status).toBe(201);
+      expect((await buyGift(sender, { to: receiver.id, itemId: 'seed-tulip' })).status).toBe(201);
     }
-    const eleventh = await buyGift(sender, { to: receiver.id, itemId: 'bait-worm' });
+    const eleventh = await buyGift(sender, { to: receiver.id, itemId: 'seed-tulip' });
     expect(eleventh.status).toBe(409);
     expect(await errorCode(eleventh)).toBe('gift_bought_limit');
-    expect(await balanceWithoutAchievements(sender.id)).toBe(1000 - 10 * 20);
+    expect(await balanceWithoutAchievements(sender.id)).toBe(1000 - 10 * 60);
 
-    // オーナーが相手のアカウントを止めると、10個ぶんのコインが贈った人に戻る。
+    // オーナーが相手のアカウントを止めると、10回ぶんのコインが贈った人に戻る。
     const stopped = await api(`/admin/users/${receiver.id}`, owner, {
       method: 'PATCH',
       body: JSON.stringify({ disabled: true }),

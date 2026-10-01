@@ -1,7 +1,6 @@
 import {
   CloseCode,
   defaultAvatar,
-  fishing,
   type GiftDrop,
   portalExit,
   portals,
@@ -414,7 +413,7 @@ describe('対決の申し込み（#41）', () => {
     hub: PlazaHub,
     a: FakePeer,
     b: FakePeer,
-    game: 'chess' | 'checkers' | 'fishing' = 'chess',
+    game: 'chess' | 'checkers' = 'chess',
   ): string {
     send(hub, alice, a, { t: 'duel', to: 'bob', game });
     const id = b.last('notice')!.notice.id;
@@ -503,14 +502,14 @@ describe('対決の申し込み（#41）', () => {
 
     // 待合から戻った carol には申し込めるが、すぐには、もう一度申し込めない。
     send(hub, carol, c, { t: 'where', where: 'plaza' });
-    send(hub, alice, a, { t: 'duel', to: 'carol', game: 'fishing' });
+    send(hub, alice, a, { t: 'duel', to: 'carol', game: 'checkers' });
     const first = c.last('notice')!.notice.id;
     send(hub, alice, a, { t: 'duel-cancel', id: first });
     expect(c.last('duel')!.duel.state).toBe('cancelled');
-    send(hub, alice, a, { t: 'duel', to: 'carol', game: 'fishing' });
+    send(hub, alice, a, { t: 'duel', to: 'carol', game: 'checkers' });
     expect(c.count('notice')).toBe(1);
     advance(10_000);
-    send(hub, alice, a, { t: 'duel', to: 'carol', game: 'fishing' });
+    send(hub, alice, a, { t: 'duel', to: 'carol', game: 'checkers' });
     expect(c.count('notice')).toBe(2);
   });
 
@@ -551,29 +550,6 @@ describe('対決の申し込み（#41）', () => {
     expect(results).toHaveLength(1);
     expect(results[0]).toMatchObject({ game: 'checkers', kind: 'casual', winnerId: 'alice' });
     expect(results[0]!.duel).toBeUndefined();
-  });
-
-  it('釣りの勝負：時間が来ると、釣った魚の重さの合計で勝ち負けを決めて記録する', () => {
-    const { hub, results, advance } = duelHub();
-    const a = enter(hub, alice);
-    const b = enter(hub, bob);
-    const room = acceptedDuel(hub, a, b, 'fishing');
-    const state = a.last('game')!.state as { contest: fishing.FishingContest };
-    expect(state.contest).toMatchObject({ over: false, winner: null });
-    expect(Object.keys(state.contest.scores).sort()).toEqual(['alice', 'bob']);
-    // 勝負のあいだは、手伝えない。
-    send(hub, bob, b, { t: 'game', action: { type: 'help', target: 'alice', count: 3 } });
-    advance(fishing.CONTEST_MS);
-    hub.tick();
-    const over = a.last('game')!.state as { contest: fishing.FishingContest };
-    expect(over.contest.over).toBe(true);
-    expect(results).toHaveLength(1);
-    expect(results[0]).toMatchObject({ game: 'fishing', kind: 'duel', counted: true });
-    expect(a.last('room')!.room.id).toBe(room);
-    // 終わったら、投げられない。
-    const before = a.count('game');
-    send(hub, alice, a, { t: 'game', action: { type: 'cast', power: 0.5 } });
-    expect(a.count('game')).toBe(before);
   });
 });
 
@@ -881,79 +857,6 @@ describe('部屋', () => {
     expect(sessions).toHaveLength(1);
   });
 
-  it('釣り場は1人で入るとすぐ始まり、かかっていないのに巻いても何も起きない（#33）', () => {
-    let now = 1_000_000;
-    const hub = new PlazaHub({
-      now: () => now,
-      tickMs: 0,
-      random: () => 0.5,
-      createSession: createGameSession,
-    });
-    const a = enter(hub, alice);
-    send(hub, alice, a, { t: 'room-enter', game: 'fishing' });
-    expect(a.last('room')?.room.state).toBe('playing');
-    const state = () =>
-      a.last('game')?.state as { anglers: { id: string; phase: string; catch: unknown }[] };
-    expect(state().anglers[0]).toMatchObject({ id: 'alice', phase: 'ready' });
-    send(hub, alice, a, { t: 'game', action: { type: 'reel', count: 100 } });
-    send(hub, alice, a, { t: 'game', action: { type: 'caught' } });
-    expect(state().anglers[0]?.catch).toBeNull();
-    send(hub, alice, a, { t: 'game', action: { type: 'cast', power: 0.5 } });
-    now += 100;
-    hub.tick();
-    expect(state().anglers[0]?.phase).toBe('sinking');
-  });
-
-  it('釣り場：入ると道具を読み、投げるたびにエサを1つ使い、なくなると、ただのミミズになる（#35）', async () => {
-    let now = 1_000_000;
-    const used: string[] = [];
-    let loads = 0;
-    const hub = new PlazaHub({
-      now: () => now,
-      tickMs: 0,
-      random: () => 0.5,
-      createSession: createGameSession,
-      tackle: {
-        load: async () => {
-          loads += 1;
-          return {
-            tackle: fishing.tackleFrom({ rod: 'rod-bamboo', bait: 'bait-shrimp' }),
-            bait: { itemId: 'bait-shrimp', count: 1 },
-          };
-        },
-        useBait: async (_userId, itemId) => {
-          used.push(itemId);
-          return true;
-        },
-      },
-    });
-    const a = enter(hub, alice);
-    send(hub, alice, a, { t: 'room-enter', game: 'fishing' });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    const angler = () => {
-      now += 100;
-      hub.tick();
-      const state = a.last('game')?.state as {
-        anglers: { lure: number; baitType: string }[];
-        gear: Record<string, { castDistance: number }>;
-      };
-      return { ...state.anglers[0]!, gear: state.gear.alice! };
-    };
-    expect(loads).toBe(1);
-    expect(angler()).toMatchObject({ baitType: 'shrimp', lure: 1.3, gear: { castDistance: 22 } });
-    send(hub, alice, a, { t: 'game', action: { type: 'cast', power: 0.5 } });
-    expect(used).toEqual(['bait-shrimp']);
-    // 使いきったので、次に投げるときは、ただのミミズ。
-    send(hub, alice, a, { t: 'game', action: { type: 'cast', power: 0.5 } });
-    expect(angler()).toMatchObject({ baitType: 'worm', lure: 0.8 });
-    expect(used).toEqual(['bait-shrimp']);
-    // 画面で道具を選び直すと、読み直す。
-    send(hub, alice, a, { t: 'game', action: { type: 'gear' } });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(loads).toBe(2);
-    expect(angler()).toMatchObject({ baitType: 'shrimp', lure: 1.3 });
-  });
-
   it('1局ごとの乱数を渡すと、どの局も同じ並びの乱数で始まる（E2E で乱数を固定する、#33）', () => {
     const draws: number[][] = [];
     const hub = new PlazaHub({
@@ -982,57 +885,30 @@ describe('部屋', () => {
     expect(draws[0]?.[0]).toBeCloseTo(0.1, 10);
   });
 
-  it('釣り場は途中から入れる：誘われた人は遊ぶ人として加わり、ボートはホストだけが出せる（#36）', () => {
-    let now = 1_000_000;
+  it('途中から入れるゲーム：誘われた人は、遊んでいる最中でも遊ぶ人として加わる（#36）', () => {
+    const joined: string[] = [];
     const hub = new PlazaHub({
-      now: () => now,
       tickMs: 0,
       random: () => 0.5,
-      createSession: createGameSession,
+      createSession: () => ({ ...countingGame(), join: (player) => joined.push(player.id) > 0 }),
+      rules: { trolley: { minPlayers: 1, maxPlayers: 4, spectators: 0, dropIn: true } },
     });
     const a = enter(hub, alice);
     const b = enter(hub, bob);
-    send(hub, alice, a, { t: 'room-enter', game: 'fishing' });
+    send(hub, alice, a, { t: 'room-enter', game: 'trolley' });
     const room = a.last('room')!.room;
     expect(room.state).toBe('playing');
-    // 部屋の番号を知らずにひろばから入ると、別の釣り場になる（知らない人の釣り場に混ざらない）。
+    // 部屋の番号を知らずにひろばから入ると、別の部屋になる（知らない人の部屋に混ざらない）。
     const c = enter(hub, carol);
-    send(hub, carol, c, { t: 'room-enter', game: 'fishing' });
+    send(hub, carol, c, { t: 'room-enter', game: 'trolley' });
     expect(c.last('room')!.room.id).not.toBe(room.id);
     // 誘われて部屋の番号で入ると、遊んでいる最中でも、遊ぶ人として加わる。
-    send(hub, bob, b, { t: 'room-enter', game: 'fishing', room: room.id });
+    send(hub, bob, b, { t: 'room-enter', game: 'trolley', room: room.id });
     expect(b.last('error')).toBeUndefined();
     const members = b.last('room')!.room.members;
     expect(members.find((member) => member.id === 'bob')?.role).toBe('player');
-    const state = () => {
-      now += 100;
-      hub.tick();
-      return a.last('game')?.state as {
-        anglers: { id: string }[];
-        boat: { x: number } | null;
-      };
-    };
-    expect(state().anglers.map((angler) => angler.id)).toEqual(['alice', 'bob']);
-    // ボートは、ホスト（部屋を作った人）だけが出せる。
-    send(hub, bob, b, { t: 'game', action: { type: 'boat' } });
-    expect(state().boat).toBeNull();
-    send(hub, alice, a, { t: 'game', action: { type: 'boat' } });
-    expect(state().boat).not.toBeNull();
-    // 1人になったら、岸に戻る。
-    send(hub, bob, b, { t: 'where', where: 'plaza' });
-    expect(state()).toMatchObject({ boat: null, anglers: [{ id: 'alice' }] });
+    expect(joined).toEqual(['bob']);
   });
-
-  it('水槽の魚が飾りかえられたら、どの画面にいる人にも知らせる（#37）', () => {
-    const { hub } = setup();
-    const a = enter(hub, alice);
-    const b = new FakePeer();
-    hub.connect(bob, b);
-    hub.onEvent({ kind: 'aquarium' });
-    expect(a.count('aquarium')).toBe(1);
-    expect(b.count('aquarium')).toBe(1);
-  });
-
   it('部屋にいない人は招待できない', () => {
     const { hub } = setup();
     const a = enter(hub, alice);

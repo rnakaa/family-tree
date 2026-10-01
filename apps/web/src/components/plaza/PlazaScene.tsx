@@ -2,7 +2,6 @@ import type { BuildingId, PlazaDecor, PortalId, SeatRef, WeatherVariant } from '
 import { Canvas, useFrame } from '@react-three/fiber';
 import { useMemo, useRef, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
-import type { AquariumSection, DisplayedFish } from '@/lib/api';
 import type { PlazaConnection } from '@/lib/plaza/connection';
 import type { PlazaState } from '@/lib/plaza/state';
 import { Avatar } from './avatar/Avatar';
@@ -13,7 +12,6 @@ import { LabelProjector, type LabelRegistry } from './Labels';
 import type { PlazaPalette } from './palette';
 import type { QualitySettings } from './quality';
 import { MAX_PUSHERS, windUniforms } from './wind';
-import { AquariumTank } from './world/Aquarium';
 import { BulletinBoard } from './world/Board';
 import { CoinToss, FountainWatcher } from './world/CoinToss';
 import { Fireworks, type FireworksProps } from './world/Fireworks';
@@ -155,8 +153,6 @@ export function PlazaScene({
   onNearBuilding,
   weather,
   fireworks,
-  aquarium = [],
-  onAquariumFish,
   onBench,
   onNearSeat,
   onPlayer,
@@ -186,9 +182,6 @@ export function PlazaScene({
   weather?: WeatherVariant | null;
   /** 花火（大みそか・誕生日の夜・花火セット、#28・#40）。上がらないときは null。 */
   fireworks?: FireworksProps | null;
-  /** みんなの水槽に飾った魚（#37）と、魚を押したとき。 */
-  aquarium?: AquariumSection[];
-  onAquariumFish?: (section: AquariumSection, fish: DisplayedFish) => void;
   /** ベンチを押した（#39）と、近くに空いている席がある／なくなった。 */
   onBench?: (bench: number) => void;
   onNearSeat?: (seat: SeatRef | null) => void;
@@ -244,7 +237,6 @@ export function PlazaScene({
         palette={palette}
         state={state}
         models={{
-          aquarium: <AquariumTank sections={aquarium} onFish={onAquariumFish} />,
           board: <BulletinBoard palette={palette} papers={boardPapers} />,
         }}
       />

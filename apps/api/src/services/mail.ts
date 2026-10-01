@@ -38,7 +38,7 @@ export async function sendMail(message: MailMessage): Promise<void> {
 
 /** トーナメントの開催決定（#42）のメールに入れること。 */
 export interface TournamentMail {
-  game: 'checkers' | 'chess' | 'fishing';
+  game: 'checkers' | 'chess';
   startsAt: Date;
   mode: 'gathering' | 'deadline';
   /** それぞれ遊ぶときの、1回戦ごとの期限（時間）。 */
@@ -61,9 +61,9 @@ function listOf(locale: Locale, names: string[]): string {
 }
 
 const tournamentGames = {
-  ja: { checkers: 'チェッカー', chess: 'チェス', fishing: '釣りの勝負' },
-  en: { checkers: 'Checkers', chess: 'Chess', fishing: 'Fishing contest' },
-  ru: { checkers: 'Шашки', chess: 'Шахматы', fishing: 'Рыболовное состязание' },
+  ja: { checkers: 'チェッカー', chess: 'チェス' },
+  en: { checkers: 'Checkers', chess: 'Chess' },
+  ru: { checkers: 'Шашки', chess: 'Шахматы' },
 } as const;
 
 /** 受信者の言語でメールを組み立てる（要件 6章）。 */

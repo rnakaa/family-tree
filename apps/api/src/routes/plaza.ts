@@ -26,13 +26,11 @@ import {
   saveProfile,
   syncCollection,
 } from '../services/achievements.js';
-import { aquarium, displayFish, myTank } from '../services/aquarium.js';
 import { coinHistory, walletSummary } from '../services/coins.js';
 import { claimDaily, dailyStatus } from '../services/daily.js';
 import { plazaDecor } from '../services/decor.js';
 import { economyConfig } from '../services/economy-config.js';
 import { applySpecial, cancelEffect, upcomingEffects } from '../services/effects.js';
-import { fishingDex } from '../services/fishing.js';
 import { gardenView, plantSeed, waterBed } from '../services/garden.js';
 import { inventory, loadout, ownedItems, setLoadout } from '../services/inventory.js';
 import { versusRecord } from '../services/matches.js';
@@ -102,7 +100,7 @@ plazaRoutes.get('/plaza/wardrobe', async (c) => {
     giftStatus(db, user.id),
     unopenedGifts(db, user.id),
   ]);
-  // きせかえの画面なので、服だけを返す（エサなどの持ち物は /plaza/inventory）。
+  // きせかえの画面なので、服だけを返す（花の種などの持ち物は /plaza/inventory）。
   return c.json({ owned: owned.filter((id) => wearItem(id)), today, inbox });
 });
 
@@ -309,7 +307,7 @@ const loadoutInput = z.object({ itemId: z.string().min(1).max(64).nullable() });
 doc({
   method: 'put',
   path: '/api/v1/plaza/loadout/{slot}',
-  summary: 'その場所（竿・エサ・ペットなど）に持っている品を置く。null で外す',
+  summary: 'その場所（いまはペットだけ）に持っている品を置く。null で外す',
   tags: ['plaza'],
   body: loadoutInput,
 });
@@ -405,18 +403,6 @@ doc({
 plazaRoutes.get('/plaza/achievements', async (c) => {
   const user = currentUser(c);
   return c.json(await achievementStatus(getDb(), user.id));
-});
-
-doc({
-  method: 'get',
-  path: '/api/v1/plaza/fishing/dex',
-  summary:
-    '釣りの図鑑（#34）：自分が釣った種類（数・いちばん大きいもの・初めて釣った日）と、家族の記録（種類ごとにいちばん大きい魚と、釣った人）',
-  tags: ['plaza'],
-});
-plazaRoutes.get('/plaza/fishing/dex', async (c) => {
-  const user = currentUser(c);
-  return c.json(await fishingDex(getDb(), user.id));
 });
 
 doc({
@@ -560,46 +546,6 @@ plazaRoutes.patch('/plaza/tournaments/:id', async (c) => {
   const { id } = parseParams(c, tournamentParams);
   const { startsAt } = await parseBody(c, tournamentRescheduleSchema);
   return c.json(await rescheduleTournament(getDb(), user, id, new Date(startsAt)));
-});
-
-doc({
-  method: 'get',
-  path: '/api/v1/plaza/aquarium',
-  summary: 'みんなの水槽（#37）：魚を飾っている人の区画（名前・飾れる数・飾っている魚）',
-  tags: ['plaza'],
-});
-plazaRoutes.get('/plaza/aquarium', async (c) => {
-  currentUser(c);
-  return c.json({ sections: await aquarium(getDb()) });
-});
-
-doc({
-  method: 'get',
-  path: '/api/v1/plaza/aquarium/mine',
-  summary: '自分の区画（#37）：飾れる数・飾っている魚・飾れる候補（とっておいた魚）',
-  tags: ['plaza'],
-});
-plazaRoutes.get('/plaza/aquarium/mine', async (c) => {
-  const user = currentUser(c);
-  return c.json(await myTank(getDb(), user.id));
-});
-
-const slotParams = z.object({ slot: z.coerce.number().int().min(0).max(99) });
-const slotInput = z.object({ catchId: uuidSchema.nullable() });
-
-doc({
-  method: 'put',
-  path: '/api/v1/plaza/aquarium/slots/{slot}',
-  summary:
-    '自分の区画に魚を飾る（#37）。null で外す。とっておいた自分の魚だけ。飾りかえると、ひろばのみんなに届く',
-  tags: ['plaza'],
-  body: slotInput,
-});
-plazaRoutes.put('/plaza/aquarium/slots/:slot', async (c) => {
-  const user = currentUser(c);
-  const { slot } = parseParams(c, slotParams);
-  const input = await parseBody(c, slotInput);
-  return c.json(await displayFish(getDb(), user.id, slot, input.catchId));
 });
 
 const profileInput = z.object({

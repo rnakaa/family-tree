@@ -624,7 +624,7 @@ export const api = {
       items: { itemId: string; quantity: number; expiresAt: string | null }[];
       loadout: Record<string, string>;
     }>('/plaza/inventory'),
-  /** 持ち物の場所に品を置く（釣り道具・エサ、#35）。null で外す。 */
+  /** 持ち物の場所に品を置く（ペット、#44）。null で外す。 */
   setLoadout: (slot: string, itemId: string | null) =>
     request<{ loadout: Record<string, string> }>(`/plaza/loadout/${slot}`, {
       method: 'PUT',
@@ -639,9 +639,6 @@ export const api = {
   plazaEconomy: () => request<{ config: EconomyConfig }>('/plaza/economy'),
   /** ひろばの実績（#29）。 */
   plazaAchievements: () => request<AchievementStatus>('/plaza/achievements'),
-  fishingDex: () => request<FishingDex>('/plaza/fishing/dex'),
-  /** みんなの水槽（#37）：魚を飾っている人の区画。 */
-  plazaAquarium: () => request<{ sections: AquariumSection[] }>('/plaza/aquarium'),
   /** 持っているペットと名前、連れて歩いているペット（#44）。 */
   plazaPets: () =>
     request<{
@@ -701,11 +698,6 @@ export const api = {
   /** 自分とその人の、これまでの成績（#41）。 */
   versus: (userId: string) =>
     request<VersusRecord>(`/plaza/matches/versus/${encodeURIComponent(userId)}`),
-  /** 自分の区画（#37）：飾れる数・飾っている魚・飾れる候補。 */
-  myTank: () => request<MyTank>('/plaza/aquarium/mine'),
-  /** 自分の区画に魚を飾る（null で外す、#37）。 */
-  displayFish: (slot: number, catchId: string | null) =>
-    request<MyTank>(`/plaza/aquarium/slots/${slot}`, { method: 'PUT', body: json({ catchId }) }),
   /** 名札の飾り（飾る実績3つまでと、称号）を変える（#29）。 */
   savePlazaProfile: (input: { badges: string[]; title: string | null }) =>
     request<PlazaProfile>('/plaza/profile', { method: 'PUT', body: json(input) }),
@@ -784,48 +776,6 @@ export interface EconomyOverview {
   };
 }
 
-/** 水槽に飾った魚（#37）。 */
-export interface DisplayedFish {
-  slot: number;
-  catchId: string;
-  species: string;
-  length: number;
-  weight: number;
-  caughtAt: string;
-}
-
-/** みんなの水槽の、1人ぶんの区画。 */
-export interface AquariumSection {
-  userId: string;
-  name: string;
-  capacity: number;
-  fish: DisplayedFish[];
-}
-
-export interface MyTank {
-  capacity: number;
-  displayed: DisplayedFish[];
-  candidates: Omit<DisplayedFish, 'slot'>[];
-}
-
-/** 釣りの図鑑（#34）：自分が釣った種類と、家族の記録。 */
-export interface FishingDex {
-  mine: {
-    species: string;
-    count: number;
-    biggest: { length: number; weight: number; at: string };
-    firstAt: string;
-  }[];
-  records: {
-    species: string;
-    length: number;
-    weight: number;
-    at: string;
-    userId: string;
-    name: string;
-  }[];
-}
-
 /** ひろばの実績（#29）：数える物の値・とった段階・名札の飾り・家族の人数。 */
 export interface AchievementStatus {
   everyone: number;
@@ -853,8 +803,6 @@ export interface StoreEntry {
   itemId: string;
   kind: ItemKind;
   price: number;
-  /** 1回（1袋）で入る数。 */
-  pack: number;
   owned: number;
   /** 期間限定なら、終わる時刻と、あと何回買えるか。 */
   limited: { endsAt: string; remaining: number | null } | null;

@@ -448,7 +448,7 @@ function GardenGate() {
   );
 }
 
-/** 釣り場の入口（#33）：小さな灯台。 */
+/** 灯台：作り直している釣りゲーム「ディープライン」の入口（#61。いまは準備中）。 */
 function Lighthouse() {
   const assets = useMemo(() => {
     const stripes = canvasTexture(64, 256, (ctx) => {
@@ -484,7 +484,7 @@ function Lighthouse() {
       <mesh material={assets.gallery} position={[1.5, 0.5, 1.1]}>
         <boxGeometry args={[0.1, 1, 0.1]} />
       </mesh>
-      <Sign text={m.game_fishing()} position={[1.5, 1.05, 1.16]} width={1.1} />
+      <Sign text={m.game_deep_line()} position={[1.5, 1.05, 1.16]} width={1.4} />
     </group>
   );
 }
@@ -524,7 +524,7 @@ const models: Partial<Record<PortalId, (palette: PlazaPalette) => ReactNode>> = 
   chess: (palette) => <ChessGate palette={palette} />,
   trolley: () => <TrolleyMine />,
   garden: () => <GardenGate />,
-  fishing: () => <Lighthouse />,
+  'deep-line': () => <Lighthouse />,
 };
 
 /** 入口の前の、立つ場所の輪。近くに来るとふくらんで光る。 */
@@ -708,7 +708,7 @@ const buildingModels: Partial<Record<BuildingId, (palette: PlazaPalette) => Reac
 
 /**
  * 広場のまわりの建物（お店など、#25）。入口とちがい、中へは移らない。
- * 中身がデータで変わる建物（みんなの水槽、#37）は、models で形を渡す。
+ * 中身がデータで変わる建物（掲示板、#42）は、models で形を渡す。
  */
 export function Buildings({
   palette,

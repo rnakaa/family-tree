@@ -26,6 +26,7 @@ const reasons: Record<string, { label: () => string; color: string }> = {
   game: { label: m.economy_reason_game, color: '#3b82f6' },
   achievement: { label: m.economy_reason_achievement, color: '#8b5cf6' },
   prize: { label: m.economy_reason_prize, color: '#ec4899' },
+  // 釣りは作り直しで消した（#61）。前の記録の行だけに残る。
   fishing: { label: m.economy_reason_fishing, color: '#06b6d4' },
   tournament: { label: m.economy_reason_tournament, color: '#f97316' },
   admin: { label: m.economy_reason_admin, color: '#6b7280' },
@@ -254,15 +255,13 @@ const configGroups: { title: () => string; fields: ConfigField[] }[] = [
   },
   {
     title: m.economy_group_prices,
-    fields: (['wear', 'bait', 'tackle', 'special'] as const).map((kind) => ({
+    fields: (['wear', 'seed', 'special'] as const).map((kind) => ({
       label:
         kind === 'wear'
           ? m.economy_price_wear
-          : kind === 'bait'
-            ? m.economy_price_bait
-            : kind === 'tackle'
-              ? m.economy_price_tackle
-              : m.economy_price_special,
+          : kind === 'seed'
+            ? m.economy_price_seed
+            : m.economy_price_special,
       get: (c: EconomyConfig) => c.priceScale[kind],
       set: (c: EconomyConfig, v: number) => {
         c.priceScale[kind] = v;

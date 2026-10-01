@@ -8,7 +8,7 @@ import { recordAudit } from './audit.js';
 
 /**
  * 持ち物（rnakaa/family-tree#24）。品物の表（packages/plaza の catalog）の品を、人ごとに持つ。
- * 服は1着ずつ、エサのように数を持てる品は数で持つ。期限のある品は、期限が過ぎると持っていないことになる。
+ * 服は1着ずつ、花の種のように数を持てる品は数で持つ。期限のある品は、期限が過ぎると持っていないことになる。
  */
 
 /** どうやって手に入れたか。 */
@@ -103,7 +103,7 @@ export async function grantItem(
 }
 
 /**
- * 数を持てる品を使う（エサを1つなど）。足りなければ 409（items_short）。残りの数を返す。
+ * 数を持てる品を使う（花の種を1つなど）。足りなければ 409（items_short）。残りの数を返す。
  * 「quantity >= 使う数」のときだけ減らすので、同時に使っても数がマイナスにならない。
  */
 export async function consumeItem(

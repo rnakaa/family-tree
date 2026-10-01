@@ -5,8 +5,8 @@ import type { GameId } from './games/index.js';
  * 受けたら2人だけの部屋ができて、すぐに始まる。60秒たっても返事がなければ取り消す。
  */
 
-/** 対決できるゲーム：チェッカー・チェス・釣りの勝負。 */
-export const duelGames = ['checkers', 'chess', 'fishing'] as const satisfies readonly GameId[];
+/** 対決できるゲーム：チェッカー・チェス。 */
+export const duelGames = ['checkers', 'chess'] as const satisfies readonly GameId[];
 export type DuelGame = (typeof duelGames)[number];
 
 export function isDuelGame(game: string): game is DuelGame {

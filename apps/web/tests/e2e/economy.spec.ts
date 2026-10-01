@@ -14,11 +14,11 @@ async function resetConfig(page: Page): Promise<void> {
   expect(response.ok()).toBe(true);
 }
 
-async function baitPrice(page: Page): Promise<number | undefined> {
+async function seedPrice(page: Page): Promise<number | undefined> {
   const listing = (await (await page.request.get('/api/v1/plaza/store')).json()) as {
     items: { itemId: string; price: number }[];
   };
-  return listing.items.find((entry) => entry.itemId === 'bait-worm')?.price;
+  return listing.items.find((entry) => entry.itemId === 'seed-tulip')?.price;
 }
 
 test('オーナーは経済の様子を見て、値段の倍率を変えられる。ほかの人には見えない（#30）', async ({
@@ -27,7 +27,7 @@ test('オーナーは経済の様子を見て、値段の倍率を変えられ�
 }) => {
   test.slow();
   await resetConfig(page);
-  const base = await baitPrice(page);
+  const base = await seedPrice(page);
   expect(base).toBeGreaterThan(0);
   try {
     await page.goto('/settings#economy');
@@ -37,17 +37,17 @@ test('オーナーは経済の様子を見て、値段の倍率を変えられ�
     await expect(section.getByTestId('economy-chart')).toBeVisible();
     await expect(section.getByTestId('economy-rarity')).toContainText('レア');
 
-    // エサの値段を2倍にすると、お店の値段が変わる。
-    await section.getByLabel('エサ', { exact: true }).fill('200');
+    // 花の種の値段を2倍にすると、お店の値段が変わる。
+    await section.getByLabel('花の種', { exact: true }).fill('200');
     await expect(section.getByText('元の値 100')).toBeVisible();
     await section.getByTestId('economy-save').click();
     await expect(section.getByText('保存しました')).toBeVisible();
-    await expect.poll(() => baitPrice(page)).toBe(base! * 2);
+    await expect.poll(() => seedPrice(page)).toBe(base! * 2);
 
     // 元の値に戻す。
     await section.getByRole('button', { name: '元の値に戻す' }).click();
     await section.getByTestId('economy-save').click();
-    await expect.poll(() => baitPrice(page)).toBe(base);
+    await expect.poll(() => seedPrice(page)).toBe(base);
   } finally {
     await resetConfig(page);
   }
