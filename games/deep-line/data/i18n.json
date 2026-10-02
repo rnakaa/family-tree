@@ -1,0 +1,81 @@
+{
+  "title": { "ja": "ディープライン", "en": "DEEP LINE", "ru": "Глубинная леска" },
+  "cast": { "ja": "投げる", "en": "Cast", "ru": "Забросить" },
+  "port": { "ja": "港のお店", "en": "Harbour shop", "ru": "Лавка в гавани" },
+  "dex": { "ja": "図鑑", "en": "Field guide", "ru": "Атлас" },
+  "best_depth": {
+    "ja": "いちばん深く：{n} m",
+    "en": "Deepest: {n} m",
+    "ru": "Глубже всего: {n} м"
+  },
+  "hold_to_cast": {
+    "ja": "長押しで力をためて、はなすと投げる",
+    "en": "Hold to charge, release to cast",
+    "ru": "Удерживайте, чтобы набрать силу, отпустите — заброс"
+  },
+  "steer_hint": {
+    "ja": "←→ か、指で左右に動かす ／ ↑ か「巻く」で上へ",
+    "en": "←→ or drag to steer / ↑ or “Reel” to rise",
+    "ru": "←→ или палец — в стороны / ↑ или «Мотать» — вверх"
+  },
+  "reel_up": { "ja": "巻く", "en": "Reel", "ru": "Мотать" },
+  "surface": { "ja": "あげる", "en": "Pull up", "ru": "Поднять" },
+  "bite": { "ja": "いまだ！", "en": "Now!", "ru": "Сейчас!" },
+  "hook_hint": {
+    "ja": "押して、針にかける",
+    "en": "Press to hook it",
+    "ru": "Нажмите, чтобы подсечь"
+  },
+  "reel_hint": {
+    "ja": "押しているあいだ巻く。糸が赤くなったら、ゆるめる",
+    "en": "Hold to reel. Ease off when the line turns red",
+    "ru": "Удерживайте, чтобы мотать. Отпустите, когда леска краснеет"
+  },
+  "line_broke": { "ja": "糸が切れた…", "en": "The line snapped…", "ru": "Леска лопнула…" },
+  "escaped": { "ja": "逃げられた…", "en": "It got away…", "ru": "Ушла…" },
+  "missed": { "ja": "合わせそこねた", "en": "Missed the strike", "ru": "Не успели подсечь" },
+  "line_out": { "ja": "糸が出きってしまった", "en": "Ran out of line", "ru": "Леска кончилась" },
+  "caught": { "ja": "釣れた！", "en": "Caught!", "ru": "Поймано!" },
+  "found": { "ja": "拾った", "en": "Found", "ru": "Найдено" },
+  "new_entry": { "ja": "図鑑に登録！", "en": "New in the guide!", "ru": "Новое в атласе!" },
+  "sold_for": {
+    "ja": "{n} コインで売った",
+    "en": "Sold for {n} coins",
+    "ru": "Продано за {n} монет"
+  },
+  "kept_relic": {
+    "ja": "売らずに、とっておいた",
+    "en": "You kept it instead of selling",
+    "ru": "Не стали продавать, оставили себе"
+  },
+  "length": { "ja": "{n} cm", "en": "{n} cm", "ru": "{n} см" },
+  "ok": { "ja": "つづける", "en": "Continue", "ru": "Дальше" },
+  "close": { "ja": "とじる", "en": "Close", "ru": "Закрыть" },
+  "buy": { "ja": "{n} で強くする", "en": "Upgrade ({n})", "ru": "Улучшить ({n})" },
+  "max_level": { "ja": "いちばん上", "en": "Maxed", "ru": "Максимум" },
+  "level": { "ja": "Lv.{n}", "en": "Lv.{n}", "ru": "Ур.{n}" },
+  "not_enough": { "ja": "コインが足りない", "en": "Not enough coins", "ru": "Не хватает монет" },
+  "store_lead": {
+    "ja": "道具を強くすると、もっと深くへ行ける。",
+    "en": "Better gear takes you deeper.",
+    "ru": "Снасти получше — глубже погружение."
+  },
+  "dex_lead": { "ja": "{n} / {m} 種類", "en": "{n} / {m} found", "ru": "{n} / {m} найдено" },
+  "unknown": { "ja": "？？？", "en": "???", "ru": "???" },
+  "caught_count": { "ja": "{n} 匹", "en": "×{n}", "ru": "×{n}" },
+  "best_size": { "ja": "最大 {n} cm", "en": "Best {n} cm", "ru": "Рекорд {n} см" },
+  "depth_limit": {
+    "ja": "これより深くは、リールの糸がとどかない",
+    "en": "Your reel can’t go any deeper",
+    "ru": "Глубже катушка не достаёт"
+  },
+  "zone_enter": { "ja": "{zone}  {n} m", "en": "{zone}  {n} m", "ru": "{zone}  {n} м" },
+  "shock": { "ja": "クラゲだ！", "en": "Jellyfish!", "ru": "Медуза!" },
+  "tension": { "ja": "糸", "en": "Line", "ru": "Леска" },
+  "stamina": { "ja": "魚の力", "en": "Fish", "ru": "Рыба" },
+  "signal": {
+    "ja": "……海の底から、規則正しい音が聞こえた気がする",
+    "en": "…a steady pulse seems to rise from far below",
+    "ru": "…из глубины будто доносится ровный сигнал"
+  }
+}

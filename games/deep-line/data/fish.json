@@ -1,0 +1,233 @@
+[
+  {
+    "id": "goby",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [2, 30],
+    "time": ["morning", "day", "evening"],
+    "weight": 10,
+    "size": "small",
+    "length_cm": [8, 16],
+    "price": 6,
+    "pull": 0.25,
+    "stamina": 2.0,
+    "pattern": "steady",
+    "speed": 14,
+    "name": { "ja": "ハゼ", "en": "Goby", "ru": "Бычок" },
+    "dex": {
+      "ja": "港の砂地にいる、のんびりした魚。底でじっとして、目だけで見ている。",
+      "en": "A laid-back fish of the harbour sand. It sits on the bottom and watches with its eyes alone.",
+      "ru": "Неторопливая рыбка с песчаного дна гавани. Лежит на дне и следит одними глазами."
+    }
+  },
+  {
+    "id": "sillago",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [4, 35],
+    "time": ["morning", "day"],
+    "weight": 8,
+    "size": "small",
+    "length_cm": [15, 28],
+    "price": 10,
+    "pull": 0.3,
+    "stamina": 2.5,
+    "pattern": "dart",
+    "speed": 22,
+    "name": { "ja": "キス", "en": "Sillago", "ru": "Силлаго" },
+    "dex": {
+      "ja": "砂の上をすべるように泳ぐ、浜の女王。天ぷらにすると、おいしい。",
+      "en": "The beach queen that glides over the sand. Delicious as tempura.",
+      "ru": "Королева пляжа, скользящая над песком. Очень вкусна в темпуре."
+    }
+  },
+  {
+    "id": "horse-mackerel",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [6, 50],
+    "time": ["any"],
+    "weight": 10,
+    "size": "small",
+    "length_cm": [12, 30],
+    "price": 12,
+    "pull": 0.35,
+    "stamina": 3.0,
+    "pattern": "dart",
+    "speed": 26,
+    "name": { "ja": "アジ", "en": "Horse mackerel", "ru": "Ставрида" },
+    "dex": {
+      "ja": "群れでまわる、港の人気者。体の横に、かたい「ぜいご」が並ぶ。",
+      "en": "A popular harbour fish that circles in schools. A row of hard scutes runs along its side.",
+      "ru": "Любимица гавани, кружит стаями. Вдоль боков тянется ряд жёстких щитков."
+    }
+  },
+  {
+    "id": "filefish",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [5, 40],
+    "time": ["day", "evening"],
+    "weight": 6,
+    "size": "small",
+    "length_cm": [12, 25],
+    "price": 16,
+    "pull": 0.3,
+    "stamina": 3.0,
+    "pattern": "thrash",
+    "speed": 12,
+    "name": { "ja": "カワハギ", "en": "Filefish", "ru": "Колючий спинорог" },
+    "dex": {
+      "ja": "エサだけ上手に取っていく、えさ取り名人。頭の上に、とげが1本。",
+      "en": "A master bait thief that nibbles the hook clean. One spine stands on its head.",
+      "ru": "Мастер воровать наживку. На голове торчит один шип."
+    }
+  },
+  {
+    "id": "clownfish",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [2, 20],
+    "time": ["day"],
+    "weight": 3,
+    "size": "small",
+    "length_cm": [6, 11],
+    "price": 30,
+    "pull": 0.2,
+    "stamina": 1.5,
+    "pattern": "thrash",
+    "speed": 16,
+    "name": { "ja": "クマノミ", "en": "Clownfish", "ru": "Рыба-клоун" },
+    "dex": {
+      "ja": "南から流れてきたのか、なぜか港の岩場にいる。白い帯が3本。",
+      "en": "Perhaps it drifted up from the south — somehow it lives by the harbour rocks. Three white bands.",
+      "ru": "Наверное, приплыла с юга — почему-то живёт у скал гавани. Три белые полосы."
+    }
+  },
+  {
+    "id": "rockfish",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [15, 50],
+    "time": ["evening", "night"],
+    "weight": 6,
+    "size": "medium",
+    "length_cm": [18, 32],
+    "price": 28,
+    "pull": 0.45,
+    "stamina": 4.0,
+    "pattern": "dive",
+    "speed": 14,
+    "name": { "ja": "メバル", "en": "Rockfish", "ru": "Морской окунь" },
+    "dex": {
+      "ja": "大きな目で、夜の岩かげから上を見ている。月の明るい晩によく釣れる。",
+      "en": "It looks upward from the rocks at night with its big eyes. Bites best on moonlit evenings.",
+      "ru": "Большими глазами смотрит вверх из-под ночных камней. Лучше клюёт в лунные вечера."
+    }
+  },
+  {
+    "id": "sea-bream",
+    "kind": "fish",
+    "zone": "mid",
+    "depth": [50, 120],
+    "time": ["morning", "day"],
+    "weight": 6,
+    "size": "medium",
+    "length_cm": [30, 60],
+    "price": 60,
+    "pull": 0.55,
+    "stamina": 5.0,
+    "pattern": "dive",
+    "speed": 18,
+    "name": { "ja": "マダイ", "en": "Red sea bream", "ru": "Красный пагр" },
+    "dex": {
+      "ja": "桜色の体に、青い点が星のように散る。お祝いの魚。",
+      "en": "A cherry-pink body scattered with blue spots like stars. The fish of celebrations.",
+      "ru": "Вишнёво-розовое тело в голубых точках, как в звёздах. Рыба для праздников."
+    }
+  },
+  {
+    "id": "mackerel",
+    "kind": "fish",
+    "zone": "mid",
+    "depth": [50, 160],
+    "time": ["any"],
+    "weight": 10,
+    "size": "medium",
+    "length_cm": [25, 45],
+    "price": 40,
+    "pull": 0.5,
+    "stamina": 4.0,
+    "pattern": "dart",
+    "speed": 30,
+    "name": { "ja": "サバ", "en": "Mackerel", "ru": "Скумбрия" },
+    "dex": {
+      "ja": "背中に、波のような模様。群れで速く走り、かかると左右に暴れる。",
+      "en": "Wave patterns run down its back. It races in schools and thrashes side to side when hooked.",
+      "ru": "На спине узор, похожий на волны. Быстро носится стаями и мечется на крючке."
+    }
+  },
+  {
+    "id": "yellowtail",
+    "kind": "fish",
+    "zone": "mid",
+    "depth": [70, 200],
+    "time": ["morning", "evening"],
+    "weight": 5,
+    "size": "medium",
+    "length_cm": [50, 90],
+    "price": 110,
+    "pull": 0.7,
+    "stamina": 6.0,
+    "pattern": "dive",
+    "speed": 32,
+    "name": { "ja": "ブリ", "en": "Yellowtail", "ru": "Желтохвост" },
+    "dex": {
+      "ja": "体の真ん中を、黄色い線が走る。大きくなるほど名前が変わる、出世魚。",
+      "en": "A yellow line runs down its middle. Its name changes as it grows — a fish of promotion.",
+      "ru": "По телу тянется жёлтая линия. С возрастом меняет имя — «рыба карьеры»."
+    }
+  },
+  {
+    "id": "tuna",
+    "kind": "fish",
+    "zone": "mid",
+    "depth": [120, 200],
+    "time": ["any"],
+    "weight": 1.5,
+    "size": "large",
+    "length_cm": [120, 220],
+    "price": 600,
+    "pull": 0.95,
+    "stamina": 10.0,
+    "pattern": "dive",
+    "speed": 40,
+    "name": { "ja": "クロマグロ", "en": "Bluefin tuna", "ru": "Синий тунец" },
+    "dex": {
+      "ja": "海の王さま。止まると息ができないので、一生泳ぎつづける。",
+      "en": "King of the sea. It cannot breathe when still, so it swims its whole life long.",
+      "ru": "Король моря. Не может дышать без движения и плывёт всю жизнь."
+    }
+  },
+  {
+    "id": "metal",
+    "kind": "relic",
+    "zone": "mid",
+    "depth": [90, 200],
+    "time": ["any"],
+    "weight": 0.6,
+    "size": "small",
+    "length_cm": [9, 9],
+    "price": 0,
+    "pull": 0.05,
+    "stamina": 0.0,
+    "pattern": "none",
+    "speed": 0,
+    "name": { "ja": "変な形の金属片", "en": "Odd metal shard", "ru": "Странный обломок металла" },
+    "dex": {
+      "ja": "さびていない。溝が、ときどき青く光る。だれが、何のために作ったのだろう。",
+      "en": "It does not rust. Its grooves glow blue now and then. Who made it, and why?",
+      "ru": "Не ржавеет. Бороздки иногда светятся голубым. Кто и зачем его сделал?"
+    }
+  }
+]
