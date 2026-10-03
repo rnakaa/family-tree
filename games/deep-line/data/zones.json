@@ -6,7 +6,11 @@
     "top": "#3fb8b0",
     "bottom": "#2c78b8",
     "dark": 0.0,
-    "name": { "ja": "浅瀬", "en": "Shallows", "ru": "Отмель" }
+    "name": {
+      "ja": "浅瀬",
+      "en": "Shallows",
+      "ru": "Отмель"
+    }
   },
   {
     "id": "mid",
@@ -15,7 +19,11 @@
     "top": "#2c78b8",
     "bottom": "#183a78",
     "dark": 0.35,
-    "name": { "ja": "中層", "en": "Midwater", "ru": "Средние глубины" }
+    "name": {
+      "ja": "中層",
+      "en": "Midwater",
+      "ru": "Средние глубины"
+    }
   },
   {
     "id": "twilight",
@@ -24,7 +32,23 @@
     "top": "#183a78",
     "bottom": "#080c22",
     "dark": 0.85,
-    "locked": true,
-    "name": { "ja": "薄明層", "en": "Twilight zone", "ru": "Сумеречная зона" }
+    "name": {
+      "ja": "薄明層",
+      "en": "Twilight zone",
+      "ru": "Сумеречная зона"
+    }
+  },
+  {
+    "id": "midnight",
+    "from": 1000,
+    "to": 4000,
+    "top": "#080c22",
+    "bottom": "#02030a",
+    "dark": 0.95,
+    "name": {
+      "ja": "深海",
+      "en": "Midnight zone",
+      "ru": "Полночная зона"
+    }
   }
 ]

@@ -34,6 +34,18 @@ local shapes = {
   oval = function(t)
     return math.sin(math.pi * (t ^ 0.85) * 0.92) ^ 0.55
   end,
+  -- 細長い（ウツボ・タチウオ・ラブカ・リュウグウノツカイ）。頭から尾まで、ほぼ同じ太さ。
+  eel = function(t)
+    return math.min(1, (t * 5) ^ 0.5) * math.min(1, ((1 - t) * 9 + 0.15) ^ 0.5)
+  end,
+  -- まん丸（ハリセンボン・ダンゴウオ・アンコウ）。
+  round = function(t)
+    return math.sqrt(math.max(0, 1 - (t * 2 - 1) ^ 2)) ^ 0.8
+  end,
+  -- 頭の大きな流線形（ジンベエザメ・メガマウス）。前が太く、うしろへ細くなる。
+  shark = function(t)
+    return math.sin(math.pi * (t ^ 0.62) * 0.9) ^ 0.7
+  end,
 }
 
 -- 1コマを描く。phase は泳ぎの位相、amp は体のうねりの大きさ、mode は swim / bite / struggle。
@@ -118,7 +130,9 @@ function F.draw(spec, phase, amp, mode, bend)
     for dy = -math.ceil(spread), math.ceil(spread) do
       local a = math.abs(dy)
       local fill = a <= spread
-      if spec.tail == "fork" then
+      if spec.tail == "none" then
+        fill = fill and u < 0.4 and a <= spread * (1 - u * 2.2)
+      elseif spec.tail == "fork" then
         fill = fill and not (u > 0.5 and a < spread * (u - 0.5) * 1.7)
       elseif spec.tail == "lunate" then
         fill = fill and (u < 0.35 or a >= spread * (u ^ 1.6) * 0.8)
@@ -158,7 +172,7 @@ function F.draw(spec, phase, amp, mode, bend)
               local d = math.abs(t - at)
               if d < p.width then
                 color = L.c(p.color)
-              elseif d < p.width + p.edgeWidth and p.edge then
+              elseif p.edge and d < p.width + p.edgeWidth then
                 color = L.c(p.edge)
               end
             end
@@ -210,6 +224,19 @@ function F.draw(spec, phase, amp, mode, bend)
     end
   end
 
+  -- 大きな胸びれ（トビウオ）：体の上に、うしろへ長く広げる。
+  if spec.wing then
+    local t = 0.68
+    local x0 = bx0 + math.floor((bodyLen - 1) * t)
+    local cy = center(t)
+    local lift = math.floor(math.sin(phase) * 1.5 + 0.5)
+    for k = 0, spec.wing do
+      local y = cy - 1 - math.floor(k * 0.35) - lift * (k / spec.wing)
+      L.set(g, x0 - k, y, L.c(fin[2]))
+      L.set(g, x0 - k, y + 1, L.c(fin[1]))
+    end
+  end
+
   -- 口を開ける（食いつく・暴れる）。
   local noseY = center(1) + half(1) * 0.35
   if mode ~= "swim" then
@@ -220,8 +247,44 @@ function F.draw(spec, phase, amp, mode, bend)
     end
   end
 
+  -- とげ（ハリセンボン）：ふちから外へ、数ドットおきに。
+  if spec.spines then
+    local add = {}
+    for y = 0, g.h - 1 do
+      for x = 0, g.w - 1 do
+        if g[y][x] == nil and (x + y * 3) % 4 == 0 then
+          for _, d in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+            local n = L.get(g, x + d[1], y + d[2])
+            if n ~= nil and x > bx0 - 1 then
+              add[#add + 1] = { x, y }
+              break
+            end
+          end
+        end
+      end
+    end
+    for _, p in ipairs(add) do
+      L.set(g, p[1], p[2], L.c(spec.spines))
+    end
+  end
+
   -- 縁取り（その魚のいちばん暗い色）。
   L.outline(g, L.c(spec.outline))
+
+  -- ちょうちん（アンコウ）：頭の上から前へのびる竿と、光る玉。
+  if spec.lantern then
+    local hx = bx0 + math.floor((bodyLen - 1) * 0.8)
+    local top = center(0.8) - half(0.8)
+    local sway = math.floor(math.sin(phase) + 0.5)
+    for k = 1, 5 do
+      L.set(g, hx + math.floor(k * 0.7), top - k, L.c("silver3"))
+    end
+    local bx, by = hx + 4 + sway, top - 6
+    L.set(g, bx, by, L.c("glow2"))
+    L.set(g, bx + 1, by, L.c("glow1"))
+    L.set(g, bx, by - 1, L.c("glow1"))
+    L.set(g, bx + 1, by - 1, L.c("glow2"))
+  end
 
   -- 目。
   local et = spec.eye.t or 0.87
@@ -412,6 +475,292 @@ F.specs = {
     shine = "blue4",
     gillColor = "navy1",
     amp = 1.6, swimMs = 120,
+  },
+  -- 港の海 -------------------------------------------------------------
+  {
+    id = "flying-fish",
+    w = 16, h = 16, len = 15, ht = 4, shape = "fusiform",
+    shades = { "blue2", "blue3", "silver5", "silver6" },
+    outline = "navy2",
+    fin = { "blue3", "blue4" },
+    tail = "fork", tailColor = { "blue2", "blue3" }, tailSize = 1.1,
+    wing = 7,
+    eye = { size = 1, up = 0.2 },
+    shine = "blue5",
+    amp = 0.4, swimMs = 100,
+  },
+  {
+    id = "sanma",
+    w = 16, h = 16, len = 15, ht = 3, shape = "fusiform", tailFrac = 0.16,
+    shades = { "navy3", "blue2", "silver5", "silver6" },
+    outline = "navy1",
+    fin = { "blue2", "gold3" },
+    tail = "fork", tailColor = { "gold2", "gold3" }, tailSize = 1.2,
+    eye = { size = 1, up = 0.1 },
+    shine = "silver6",
+    amp = 0.4, swimMs = 110,
+  },
+  {
+    id = "sunfish",
+    w = 64, h = 64, len = 50, ht = 34, shape = "deep", tailFrac = 0.1,
+    shades = { "silver2", "silver3", "silver4", "silver5", "silver5" },
+    pattern = { { type = "spots", color = "silver3", density = 0.05, seed = 21 } },
+    outline = "ink2",
+    fin = { "silver3", "silver4" },
+    tail = "round", tailColor = { "silver3", "silver4" }, tailSize = 0.9,
+    dorsal = { from = 0.25, to = 0.42, height = 14, peak = 0.8 },
+    anal = { from = 0.22, to = 0.4, height = 13 },
+    eye = { size = 2, up = 0.05, t = 0.86 },
+    amp = 0.8, swimMs = 220,
+  },
+  -- サンゴ礁 -------------------------------------------------------------
+  {
+    id = "blue-tang",
+    w = 16, h = 16, len = 14, ht = 8, shape = "oval",
+    shades = { "navy3", "blue1", "blue2", "blue3" },
+    pattern = { { type = "hstripe", color = "navy1", at = -0.2, width = 0.16, from = 0.2, to = 0.8 } },
+    outline = "navy1",
+    fin = { "navy3", "blue2", "navy2" },
+    tail = "fork", tailColor = { "gold2", "gold3" },
+    dorsal = { from = 0.1, to = 0.85, height = 1.5 },
+    anal = { from = 0.1, to = 0.55, height = 1 },
+    eye = { size = 1, up = 0.2, t = 0.85 },
+    amp = 0.5, swimMs = 120,
+  },
+  {
+    id = "butterflyfish",
+    w = 16, h = 16, len = 13, ht = 10, shape = "deep",
+    shades = { "gold2", "gold3", "gold4", "silver6" },
+    pattern = {
+      { type = "vbands", at = { 0.86 }, width = 0.05, color = "ink2" },
+      { type = "spots", color = "ink2", density = 0.0, seed = 1 },
+    },
+    outline = "sand1",
+    fin = { "gold3", "gold4", "ink2" },
+    tail = "round", tailColor = { "gold3", "gold4" }, tailSize = 0.7,
+    dorsal = { from = 0.15, to = 0.75, height = 2 },
+    anal = { from = 0.1, to = 0.4, height = 2 },
+    eye = { size = 1, up = 0.1, t = 0.86, ring = "ink2" },
+    amp = 0.4, swimMs = 140,
+  },
+  {
+    id = "porcupinefish",
+    w = 32, h = 32, len = 24, ht = 18, shape = "round", tailFrac = 0.16,
+    shades = { "sand2", "sand3", "sand4", "sand5", "silver6" },
+    pattern = { { type = "spots", color = "sand1", density = 0.12, below = 0.4, seed = 9 } },
+    outline = "sand1",
+    fin = { "sand3", "sand4" },
+    spines = "sand2",
+    tail = "round", tailColor = { "sand3", "sand4" }, tailSize = 0.6,
+    pectoral = 0.62,
+    eye = { size = 3, up = 0.3, t = 0.8, ring = "gold3" },
+    amp = 0.6, swimMs = 170,
+  },
+  {
+    id = "napoleon",
+    w = 64, h = 64, len = 58, ht = 28, shape = "deep",
+    shades = { "teal1", "teal2", "teal3", "teal3", "teal4" },
+    pattern = { { type = "waves", color = "teal2", below = 0.6 } },
+    outline = "ink2",
+    fin = { "teal2", "teal3", "blue3" },
+    tail = "round", tailColor = { "teal2", "teal3" },
+    dorsal = { from = 0.15, to = 0.7, height = 5 },
+    anal = { from = 0.15, to = 0.42, height = 5 },
+    pectoral = 0.66,
+    eye = { size = 2, up = 0.25, t = 0.86, ring = "gold3" },
+    gillColor = "teal1",
+    amp = 1.2, swimMs = 160,
+  },
+  -- 海藻の森 -------------------------------------------------------------
+  {
+    id = "scorpionfish",
+    w = 32, h = 32, len = 24, ht = 11, shape = "flat",
+    shades = { "red1", "red2", "red3", "sand4" },
+    pattern = { { type = "blotch", color = "sand2", seed = 4 } },
+    outline = "ink2",
+    fin = { "red2", "red3", "sand4" },
+    tail = "round", tailColor = { "red2", "red3" },
+    dorsal = { from = 0.2, to = 0.82, height = 5, spiky = true },
+    anal = { from = 0.2, to = 0.4, height = 2 },
+    pectoral = 0.7,
+    eye = { size = 2, up = 0.5, ring = "gold3" },
+    amp = 0.7,
+  },
+  {
+    id = "lumpsucker",
+    w = 16, h = 16, len = 11, ht = 10, shape = "round", tailFrac = 0.18,
+    shades = { "pink2", "pink3", "pink4", "pink5" },
+    pattern = { { type = "spots", color = "pink5", density = 0.15, below = -0.2, seed = 12 } },
+    outline = "pink1",
+    fin = { "pink3", "pink4" },
+    tail = "round", tailColor = { "pink3", "pink4" }, tailSize = 0.5,
+    eye = { size = 1, up = 0.25, t = 0.8 },
+    amp = 0.3, swimMs = 200,
+  },
+  {
+    id = "sakura-masu",
+    w = 32, h = 32, len = 28, ht = 9, shape = "fusiform",
+    shades = { "navy3", "pink3", "pink4", "silver5", "silver6" },
+    pattern = { { type = "spots", color = "navy2", density = 0.06, below = -0.3, seed = 14 } },
+    outline = "navy1",
+    fin = { "pink3", "pink4" },
+    tail = "fork", tailColor = { "navy3", "pink3" },
+    dorsal = { from = 0.45, to = 0.62, height = 3 },
+    anal = { from = 0.25, to = 0.38, height = 2 },
+    pectoral = 0.72,
+    eye = { size = 2, up = 0.15 },
+    shine = "silver6",
+    amp = 1.0, swimMs = 120,
+  },
+  -- 沈没船 ---------------------------------------------------------------
+  {
+    id = "moray",
+    w = 32, h = 32, len = 31, ht = 6, shape = "eel", tailFrac = 0.08,
+    shades = { "teal1", "teal2", "sand3", "sand4" },
+    pattern = { { type = "spots", color = "sand5", density = 0.18, seed = 16 } },
+    outline = "ink2",
+    fin = { "teal2", "sand3" },
+    tail = "none", tailColor = { "teal2", "teal2" },
+    dorsal = { from = 0.02, to = 0.8, height = 1.5 },
+    anal = { from = 0.02, to = 0.5, height = 1 },
+    eye = { size = 1, up = 0.3, t = 0.92, ring = "gold3" },
+    amp = 1.6, swimMs = 130,
+  },
+  {
+    id = "grouper",
+    w = 64, h = 64, len = 58, ht = 26, shape = "fusiform",
+    shades = { "sand1", "sand2", "sand3", "sand4" },
+    pattern = {
+      { type = "vbands", at = { 0.2, 0.45, 0.7 }, width = 0.05, color = "sand1" },
+      { type = "spots", color = "sand5", density = 0.05, below = 0.3, seed = 18 },
+    },
+    outline = "ink2",
+    fin = { "sand2", "sand3", "sand1" },
+    tail = "round", tailColor = { "sand2", "sand3" },
+    dorsal = { from = 0.2, to = 0.78, height = 6, spiky = true },
+    anal = { from = 0.18, to = 0.38, height = 5 },
+    pectoral = 0.68,
+    eye = { size = 3, up = 0.3, t = 0.88, ring = "gold3" },
+    gillColor = "sand1",
+    amp = 1.2, swimMs = 170,
+  },
+  {
+    id = "cutlassfish",
+    w = 32, h = 32, len = 31, ht = 4, shape = "eel", tailFrac = 0.1,
+    shades = { "silver3", "silver4", "silver5", "silver6" },
+    outline = "silver2",
+    fin = { "silver5", "silver6" },
+    tail = "none", tailColor = { "silver4", "silver5" },
+    dorsal = { from = 0.05, to = 0.95, height = 1.2 },
+    eye = { size = 1, up = 0.1, t = 0.92, ring = "gold3" },
+    shine = "silver6",
+    amp = 1.2, swimMs = 120,
+  },
+  -- 海底火山 -------------------------------------------------------------
+  {
+    id = "lanternfish",
+    w = 16, h = 16, len = 13, ht = 5, shape = "fusiform",
+    shades = { "navy1", "navy2", "navy3", "blue2" },
+    pattern = { { type = "spots", color = "glow1", density = 0.13, above = 0.0, seed = 20 } },
+    outline = "ink1",
+    fin = { "navy3", "blue2" },
+    tail = "fork", tailColor = { "navy2", "navy3" },
+    eye = { size = 1, up = 0.1, ring = "blue4" },
+    amp = 0.5, swimMs = 120,
+  },
+  {
+    id = "coelacanth",
+    w = 64, h = 64, len = 58, ht = 22, shape = "fusiform", tailFrac = 0.2,
+    shades = { "navy2", "navy3", "blue1", "blue2" },
+    pattern = { { type = "spots", color = "silver5", density = 0.05, seed = 22 } },
+    outline = "ink1",
+    fin = { "navy3", "blue2", "blue3" },
+    tail = "round", tailColor = { "navy3", "blue1", "blue2" }, tailSize = 1.1,
+    dorsal = { from = 0.62, to = 0.74, height = 6, peak = 0.7 },
+    anal = { from = 0.3, to = 0.4, height = 5 },
+    pectoral = 0.64,
+    eye = { size = 3, up = 0.15, t = 0.88, ring = "glow1" },
+    gillColor = "navy1",
+    amp = 1.2, swimMs = 190,
+  },
+  -- 大海溝 ---------------------------------------------------------------
+  {
+    id = "barreleye",
+    w = 16, h = 16, len = 13, ht = 6, shape = "fusiform",
+    shades = { "ink2", "navy2", "navy3", "silver3" },
+    outline = "ink1",
+    fin = { "navy3", "silver3" },
+    tail = "fork", tailColor = { "navy2", "silver3" },
+    eye = { size = 1, up = 0.75, t = 0.82, ring = "glow1" },
+    amp = 0.4, swimMs = 180,
+  },
+  {
+    id = "anglerfish",
+    w = 32, h = 32, len = 24, ht = 16, shape = "round", tailFrac = 0.18,
+    shades = { "ink1", "ink2", "navy2", "navy3" },
+    pattern = { { type = "spots", color = "navy1", density = 0.1, seed = 24 } },
+    outline = "ink1",
+    fin = { "ink2", "navy2" },
+    tail = "round", tailColor = { "ink2", "navy2" }, tailSize = 0.7,
+    lantern = true,
+    eye = { size = 1, up = 0.35, t = 0.82, ring = "silver3" },
+    amp = 0.6, swimMs = 200,
+  },
+  {
+    id = "frilled-shark",
+    w = 64, h = 64, len = 62, ht = 10, shape = "eel", tailFrac = 0.16,
+    shades = { "sand1", "red1", "sand2", "sand3" },
+    outline = "ink1",
+    fin = { "sand1", "sand2" },
+    tail = "fork", tailColor = { "sand1", "sand2" }, tailSize = 0.8,
+    dorsal = { from = 0.12, to = 0.22, height = 3 },
+    anal = { from = 0.15, to = 0.3, height = 3 },
+    pattern = { { type = "vbands", at = { 0.88, 0.91 }, width = 0.01, color = "red2" } },
+    eye = { size = 2, up = 0.2, t = 0.94, ring = "teal4" },
+    amp = 2.0, swimMs = 150,
+  },
+  {
+    id = "oarfish",
+    w = 128, h = 32, len = 124, ht = 9, shape = "eel", tailFrac = 0.05,
+    shades = { "silver3", "silver4", "silver5", "silver6" },
+    pattern = { { type = "spots", color = "silver2", density = 0.05, below = 0.2, seed = 26 } },
+    outline = "silver2",
+    fin = { "red3", "red4", "red5" },
+    tail = "none", tailColor = { "silver4", "silver5" },
+    dorsal = { from = 0.0, to = 1.0, height = 3 },
+    eye = { size = 2, up = 0.1, t = 0.97 },
+    shine = "silver6",
+    amp = 3.0, swimMs = 150,
+  },
+  {
+    id = "megamouth",
+    w = 128, h = 64, len = 120, ht = 36, shape = "shark", tailFrac = 0.22,
+    shades = { "ink2", "navy1", "navy2", "silver3", "silver4" },
+    pattern = { { type = "hstripe", color = "silver5", at = 0.3, width = 0.08, from = 0.9, to = 1.0 } },
+    outline = "ink1",
+    fin = { "navy1", "navy2" },
+    tail = "lunate", tailColor = { "navy1", "navy2" }, tailSize = 1.3,
+    dorsal = { from = 0.45, to = 0.58, height = 8, peak = 0.6 },
+    anal = { from = 0.2, to = 0.3, height = 4 },
+    pectoral = 0.72,
+    eye = { size = 2, up = 0.2, t = 0.92 },
+    amp = 2.0, swimMs = 200,
+  },
+  {
+    id = "whale-shark",
+    w = 128, h = 64, len = 122, ht = 34, shape = "shark", tailFrac = 0.22,
+    shades = { "navy2", "navy3", "blue1", "silver4", "silver5" },
+    pattern = {
+      { type = "spots", color = "silver6", density = 0.08, below = 0.25, seed = 28 },
+    },
+    outline = "ink1",
+    fin = { "navy2", "navy3" },
+    tail = "lunate", tailColor = { "navy2", "navy3" }, tailSize = 1.4,
+    dorsal = { from = 0.4, to = 0.55, height = 9, peak = 0.6 },
+    anal = { from = 0.18, to = 0.28, height = 4 },
+    pectoral = 0.7,
+    eye = { size = 1, up = 0.05, t = 0.95 },
+    amp = 2.0, swimMs = 220,
   },
 }
 

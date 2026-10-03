@@ -1,6 +1,7 @@
 class_name FishActor
 extends Node2D
-## 海の中を泳ぐ魚（と、沈んでいく金属片）。ルアーに気づくと寄ってきて、食いつく。
+## 海の中を泳ぐ魚と生きもの（と、拾うもの：沈んでいく金属片や、底に落ちている宝箱など）。
+## 魚はルアーに気づくと寄ってきて、食いつく。拾うものは、ルアーがふれると上がってくる。
 
 signal bit(actor: FishActor)
 
@@ -19,6 +20,8 @@ var _time := 0.0
 var _bite_timer := 0.0
 var _interest := 0.0
 var _random: RandomNumberGenerator
+## 海の底の y（px）。これより下へは行かない。
+var floor_y := 1.0e9
 
 
 func setup(entry: Dictionary, length: int, random: RandomNumberGenerator) -> void:
@@ -29,7 +32,7 @@ func setup(entry: Dictionary, length: int, random: RandomNumberGenerator) -> voi
 	dir = 1.0 if random.randf() < 0.5 else -1.0
 	sprite = AnimatedSprite2D.new()
 	sprite.sprite_frames = Sheet.frames(entry.id)
-	var anim := "pulse" if entry.kind == "relic" else "swim"
+	var anim := String(sprite.sprite_frames.get_animation_names()[0]) if is_relic() else "swim"
 	sprite.play(anim)
 	sprite.frame = random.randi() % sprite.sprite_frames.get_frame_count(anim)
 	add_child(sprite)
@@ -42,15 +45,22 @@ func _ready() -> void:
 	_base_y = position.y
 
 
+## 拾うもの（金属片・長靴・宝箱…）か。
 func is_relic() -> bool:
-	return data.kind == "relic"
+	return Game.is_item(data)
+
+
+## 海の底に落ちているもの（沈まず、動かない）。
+func rests() -> bool:
+	return data.get("rest", "") == "floor"
 
 
 ## ルアーに気づく広さ（ピクセル）。
 func sense_radius() -> float:
 	if is_relic():
-		return 10.0
-	return 46.0 * _interest
+		return 12.0
+	var reach: float = {"small": 46.0, "medium": 52.0, "large": 64.0, "huge": 90.0}.get(data.size, 46.0)
+	return reach * _interest
 
 
 func _face() -> void:
@@ -63,12 +73,13 @@ func update(dt: float, lure: Vector2, lure_active: bool, bounds: Rect2) -> void:
 	match state:
 		State.WANDER:
 			if is_relic():
-				# ゆっくり沈み、すこしゆらぐ。
-				position.y += 3.0 * dt
-				position.x += sin(_time * 0.8) * 4.0 * dt
+				# ゆっくり沈み、すこしゆらぐ（底に落ちているものは動かない）。
+				if not rests():
+					position.y = minf(floor_y - 4.0, position.y + 3.0 * dt)
+					position.x += sin(_time * 0.8) * 4.0 * dt
 			else:
 				position.x += dir * speed * dt
-				position.y = _base_y + sin(_time * 1.3 + _interest * 6.0) * 3.0
+				position.y = minf(floor_y - _half_height(), _base_y + sin(_time * 1.3 + _interest * 6.0) * 3.0)
 				if position.x < bounds.position.x - 40.0 or position.x > bounds.end.x + 40.0:
 					dir = -dir
 					_face()
@@ -108,6 +119,10 @@ func update(dt: float, lure: Vector2, lure_active: bool, bounds: Rect2) -> void:
 				queue_free()
 		State.HOOKED:
 			pass
+
+
+func _half_height() -> float:
+	return sprite.sprite_frames.get_frame_texture(sprite.animation, 0).get_height() * 0.35
 
 
 ## 魚の口から体の真ん中までの長さ（ルアーを口にくわえて見えるように）。
