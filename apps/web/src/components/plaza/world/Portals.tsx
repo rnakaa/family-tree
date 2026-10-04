@@ -489,6 +489,65 @@ function Lighthouse() {
   );
 }
 
+/** 潜水艇のドック：木の桟橋に、黄色い小さな潜水艇（ディープラインの2人で遊ぶモード、#61）。 */
+function SubDock() {
+  const assets = useMemo(
+    () => ({
+      wood: toon('#9a6b45'),
+      hull: toon('#f2c230'),
+      trim: toon('#3f4f48'),
+      glass: new THREE.MeshBasicMaterial({ color: '#9fe3ff' }),
+      water: new THREE.MeshBasicMaterial({ color: '#3fa7c9', transparent: true, opacity: 0.85 }),
+    }),
+    [],
+  );
+  useEffect(
+    () => () => {
+      for (const material of Object.values(assets)) material.dispose();
+    },
+    [assets],
+  );
+  const sub = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => {
+    if (sub.current) sub.current.position.y = 0.75 + Math.sin(clock.elapsedTime * 1.6) * 0.05;
+  });
+  return (
+    <group>
+      {/* 水のたまりと桟橋。 */}
+      <mesh material={assets.water} position={[0, 0.08, -0.3]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[1.5, 32]} />
+      </mesh>
+      <mesh material={assets.wood} position={[1.45, 0.18, -0.3]}>
+        <boxGeometry args={[0.5, 0.16, 2.6]} />
+      </mesh>
+      {/* 潜水艇（横向き）：胴・窓・塔・プロペラ。 */}
+      <group ref={sub} position={[0, 0.75, -0.3]} rotation={[0, Math.PI / 2, 0]}>
+        <mesh material={assets.hull} rotation={[0, 0, Math.PI / 2]}>
+          <capsuleGeometry args={[0.45, 0.9, 6, 16]} />
+        </mesh>
+        <mesh material={assets.hull} position={[0, 0.48, 0.1]}>
+          <cylinderGeometry args={[0.18, 0.22, 0.35, 16]} />
+        </mesh>
+        <mesh material={assets.trim} position={[0, 0.7, 0.1]}>
+          <cylinderGeometry args={[0.03, 0.03, 0.3, 8]} />
+        </mesh>
+        {[-0.35, 0, 0.35].map((x) => (
+          <mesh key={x} material={assets.glass} position={[x, 0.06, 0.43]}>
+            <circleGeometry args={[0.11, 16]} />
+          </mesh>
+        ))}
+        <mesh material={assets.trim} position={[-0.95, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+          <coneGeometry args={[0.16, 0.25, 12]} />
+        </mesh>
+      </group>
+      <mesh material={assets.trim} position={[1.5, 0.5, 1.1]}>
+        <boxGeometry args={[0.1, 1, 0.1]} />
+      </mesh>
+      <Sign text={m.game_subdive()} position={[1.5, 1.05, 1.16]} width={1.4} />
+    </group>
+  );
+}
+
 /** 表に足したばかりのゲームの入口（建物は、あとで作る）。 */
 function PlainHut() {
   const assets = useMemo(
@@ -525,6 +584,7 @@ const models: Partial<Record<PortalId, (palette: PlazaPalette) => ReactNode>> = 
   trolley: () => <TrolleyMine />,
   garden: () => <GardenGate />,
   'deep-line': () => <Lighthouse />,
+  subdive: () => <SubDock />,
 };
 
 /** 入口の前の、立つ場所の輪。近くに来るとふくらんで光る。 */

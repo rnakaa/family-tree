@@ -96,6 +96,9 @@ void fragment() {
 		float band = exp(-abs(p.x - sun.x) / (6.0 + v * 70.0));
 		float glint = smoothstep(1.05, 1.3, wave) * band;
 		color += sun_color * (glint * 1.1 + band * 0.12 * (1.0 - v));
+		// Sunlit crests sparkle at several scales, concentrated toward the reflection.
+		float sparkle = pow(max(0.0, sin(plane.x * 5.0 + time_s * 0.7) * sin(plane.y * 3.5 - time_s)), 24.0);
+		color += sun_color * sparkle * (0.15 + band * 0.55) * smoothstep(0.0, 0.25, v);
 		// 水平線のかすみ。
 		color = mix(color, sky_bottom, smoothstep(0.25, 0.0, v) * 0.6);
 	} else {
@@ -118,6 +121,12 @@ void fragment() {
 			color += vec3(0.5, 0.7, 0.6) * smoothstep(0.08, 0.0, n) * cz * 0.35;
 			color += vec3(0.10, 0.13, 0.10) * cz * cz;
 		}
+		// Broad shafts and fine caustics add depth in the shallows.
+		float shaft = pow(max(0.0, sin((p.x + cam_x * 0.25 + wy * 0.20) * 0.019 + time_s * 0.12)), 12.0);
+		color += vec3(0.32, 0.53, 0.42) * shaft * exp(-depth / 70.0) * ray_strength * 0.14;
+		vec2 ca = vec2(wx * 0.028, wy * 0.045);
+		float lace = abs(sin(ca.x + sin(ca.y + time_s * 0.35)) * cos(ca.y + sin(ca.x - time_s * 0.22)));
+		color += vec3(0.35, 0.55, 0.45) * pow(1.0 - lace, 18.0) * exp(-depth / 28.0) * ray_strength * 0.13;
 		// 奥の岩の柱（2枚。遠いほどゆっくり動き、水の色にかすむ）。どの深さでも、遠くに岩が見える。
 		for (int i = 0; i < 2; i++) {
 			float par = i == 0 ? 0.3 : 0.55;

@@ -40,7 +40,7 @@ export interface GameEntry {
 /** 入ると移る場所（ゲームの部屋ではない画面）。 */
 export type PlaceId = 'garden';
 
-/** 北（奥）にトロッコ、その左右にチェスとチェッカー、西にみんなの花壇、東に灯台（準備中の釣りゲーム）。 */
+/** 北（奥）にトロッコ、その左右にチェスとチェッカー、西にみんなの花壇、東に灯台（準備中の釣りゲーム）と潜水艇のドック。 */
 export const gameTable = [
   {
     id: 'trolley',
@@ -77,6 +77,16 @@ export const gameTable = [
     name: 'place_garden',
     lead: 'portal_lead_garden',
     players: { min: 1, max: 1 },
+    spectators: 0,
+    stage: 'plain',
+  },
+  {
+    // 灯台のとなりの、潜水艇のドック（ディープラインの2人で遊ぶモード、#61）。2人で潜って網で魚をとる。
+    id: 'subdive',
+    portal: { x: 22, z: 16 },
+    name: 'game_subdive',
+    lead: 'portal_lead_subdive',
+    players: { min: 2, max: 2 },
     spectators: 0,
     stage: 'plain',
   },

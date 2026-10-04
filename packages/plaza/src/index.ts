@@ -10,6 +10,7 @@ export * from './fireworks.js';
 export * as checkers from './games/checkers.js';
 export * as chess from './games/chess.js';
 export * from './games/index.js';
+export * as subdive from './games/subdive.js';
 export * as trolley from './games/trolley.js';
 export * from './garden.js';
 export * from './notices.js';

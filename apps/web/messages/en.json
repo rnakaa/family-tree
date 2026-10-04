@@ -1108,5 +1108,9 @@
   "garden_seed_free": "unlimited",
   "garden_seed_count": "×{count}",
   "garden_seed_hint": "Buy more seeds at the plaza shop",
-  "garden_cancel": "Cancel"
+  "garden_cancel": "Cancel",
+  "game_subdive": "Submarines",
+  "portal_lead_subdive": "Ride two little submarines, net fish together and dive into the deep. Watch out for sharks and electric jellyfish.",
+  "subdive_loading": "Getting the submarines ready…",
+  "room_lead_subdive": "2 players team up. Dive together in your submarines!"
 }

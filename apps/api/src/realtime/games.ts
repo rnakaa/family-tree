@@ -2,6 +2,7 @@ import type { GameId, GameResult, GameReward, MatchKind } from '@family-tree/pla
 import { boardGameRewards } from '@family-tree/plaza';
 import { createCheckers } from './checkers.js';
 import { createChess } from './chess.js';
+import { createSubdive } from './subdive.js';
 import { createTrolley } from './trolley.js';
 
 /**
@@ -182,6 +183,7 @@ export const noGames: SessionFactory = () => null;
 export const gameSessions: Partial<Record<GameId, SessionFactory>> = {
   checkers: createCheckers,
   chess: createChess,
+  subdive: createSubdive,
   trolley: createTrolley,
 };
 

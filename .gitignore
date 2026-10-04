@@ -38,3 +38,6 @@ apps/web/tests/e2e/**/*-snapshots/*-actual.png
 .vscode/*
 !.vscode/extensions.json
 apps/web/tests/e2e/.auth/
+
+# ディープライン（Godot）の Web 書き出し（games/deep-line/export-web.sh が作る）
+apps/web/public/games/deep-line/

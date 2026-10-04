@@ -14,7 +14,8 @@
     "test": "pnpm -r test",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "e2e": "pnpm --filter @family-tree/web e2e"
+    "e2e": "pnpm --filter @family-tree/web e2e",
+    "dev:deep-line": "pnpm --filter @family-tree/api exec tsx ../../games/deep-line/tools/debug-server.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.3.0",

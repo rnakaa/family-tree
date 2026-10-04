@@ -4,6 +4,7 @@ import {
   defaultAvatar,
   type GameReward,
   type ServerMessage,
+  type subdive,
   trolley,
 } from '@family-tree/plaza';
 import { describe, expect, it } from 'vitest';
@@ -301,5 +302,57 @@ describe('トロッコの問題', () => {
         expect(picked[j]!.category).not.toBe(picked[j - 1]!.category);
       }
     }
+  });
+});
+
+describe('潜水艇（サーバー）', () => {
+  function startSubdive() {
+    let clock = 1_000;
+    const hub = new PlazaHub({
+      tickMs: 0,
+      random: () => 0.4,
+      now: () => clock,
+      createSession: createGameSession,
+    });
+    const peers = new Map<string, FakePeer>();
+    for (const id of ['alice', 'bob']) {
+      const peer = new FakePeer();
+      peers.set(id, peer);
+      hub.connect(user(id), peer);
+    }
+    const send = (id: string, message: object) =>
+      hub.receive(id, peers.get(id)!, JSON.stringify(message));
+    send('alice', { t: 'room-enter', game: 'subdive' });
+    const room = peers.get('alice')!.last('room')!.room.id;
+    send('bob', { t: 'room-enter', game: 'subdive', room });
+    send('alice', { t: 'room-start' });
+    const state = (id = 'alice') => peers.get(id)!.last('game')?.state as subdive.SubdiveState;
+    const advance = (ms: number) => {
+      for (let t = 0; t < ms; t += 100) {
+        clock += 100;
+        hub.tick();
+      }
+    };
+    return { send, state, advance };
+  }
+
+  it('2人で始まり、操作すると潜っていく。動きは2人に配られる', () => {
+    const { send, state, advance } = startSubdive();
+    expect(
+      state()
+        .subs.map((sub) => sub.id)
+        .sort(),
+    ).toEqual(['alice', 'bob']);
+    send('alice', { t: 'game', action: { type: 'steer', x: 0, y: 1 } });
+    advance(2000);
+    const alice = state('bob').subs.find((sub) => sub.id === 'alice')!;
+    expect(alice.y).toBeGreaterThan(8);
+  });
+
+  it('網を投げると、出来事が届く', () => {
+    const { send, state, advance } = startSubdive();
+    send('bob', { t: 'game', action: { type: 'net', x: 1, y: 0 } });
+    advance(200);
+    expect(state().events.some((event) => event.k === 'net' && event.who === 'bob')).toBe(true);
   });
 });

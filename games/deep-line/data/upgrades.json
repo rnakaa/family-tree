@@ -58,5 +58,45 @@
     "unit": "",
     "levels": [0, 1, 2],
     "prices": [0, 600, 3500]
+  },
+  "sub_hull": {
+    "group": "sub",
+    "name": { "ja": "船体", "en": "Hull", "ru": "Корпус" },
+    "effect": { "ja": "より頑丈に（こわれにくさ）", "en": "Toughness", "ru": "Прочность" },
+    "unit": "",
+    "levels": [100, 130, 165, 200, 250],
+    "prices": [0, 150, 500, 1500, 4000]
+  },
+  "sub_armor": {
+    "group": "sub",
+    "name": { "ja": "装甲", "en": "Armor", "ru": "Броня" },
+    "effect": { "ja": "ぶつかったときの傷", "en": "Damage taken", "ru": "Получаемый урон" },
+    "unit": "",
+    "levels": [1, 0.85, 0.7, 0.55],
+    "prices": [0, 250, 1200, 4500]
+  },
+  "sub_tank": {
+    "group": "sub",
+    "name": { "ja": "酸素タンク", "en": "Oxygen tank", "ru": "Баллон O₂" },
+    "effect": { "ja": "もぐれる時間", "en": "Dive time", "ru": "Время погружения" },
+    "unit": "s",
+    "levels": [60, 90, 120, 160, 210, 270],
+    "prices": [0, 100, 400, 1200, 3000, 7500]
+  },
+  "sub_engine": {
+    "group": "sub",
+    "name": { "ja": "エンジン", "en": "Engine", "ru": "Двигатель" },
+    "effect": { "ja": "進む速さ", "en": "Speed", "ru": "Скорость" },
+    "unit": "m/s",
+    "levels": [8, 9, 10, 11.5],
+    "prices": [0, 200, 900, 3500]
+  },
+  "sub_net": {
+    "group": "sub",
+    "name": { "ja": "網", "en": "Net", "ru": "Сеть" },
+    "effect": { "ja": "とどく長さと大きさ", "en": "Reach and size", "ru": "Дальность и размер" },
+    "unit": "",
+    "levels": [1, 1.15, 1.3, 1.5],
+    "prices": [0, 150, 700, 2800]
   }
 }

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ja">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DEEP LINE — 遊ぶ・デバッグ</title>
+<style>
+:root{font-family:system-ui,sans-serif;color:#17465a;background:#e4f5ef}*{box-sizing:border-box}body{margin:0}header{padding:18px 24px;background:#fff9e9;border-bottom:1px solid #b2d9cf;display:flex;align-items:center;gap:20px;flex-wrap:wrap}h1{font-size:20px;margin:0}header p{margin:0;font-size:13px;color:#557b82}button,select,input{font:inherit;border-radius:9px;padding:9px 12px;border:1px solid #a6cfc5;background:#fff9e9;color:#17465a}button{cursor:pointer}button:hover{background:#d6eee6}button.active{background:#dd653c;color:white;border-color:#dd653c}nav{display:flex;gap:8px;flex-wrap:wrap;padding:14px 24px}main{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:16px;padding:0 24px 24px}.game{min-width:0}iframe{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:12px;background:#081923}aside{background:#fff9e9;border:1px solid #b2d9cf;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}h2{font-size:16px;margin:0}label{display:flex;flex-direction:column;gap:5px;font-size:13px}.row{display:flex;gap:6px;flex-wrap:wrap}.row>*{flex:1}#notice{margin:12px 0;min-height:20px;font-size:14px}#stats{font:12px/1.7 monospace;white-space:pre-wrap;background:#e4f3ec;padding:10px;border-radius:8px}.subtools,.fish-tools{display:contents}[hidden]{display:none!important}a{color:#14788b}small{color:#557b82}#errors{color:#bc392a;white-space:pre-wrap}#logs{font:11px/1.5 monospace;max-height:100px;overflow:auto;margin:0} @media(max-width:950px){main{grid-template-columns:1fr}aside{flex-direction:row;flex-wrap:wrap}aside>label,aside>.row{min-width:180px}iframe{border-radius:8px}header{padding:12px}nav,main{padding:12px}}
+</style></head>
+<body>
+<header><h1>DEEP LINE</h1><p>全モードを遊ぶ・エフェクトを確かめる</p><small>ローカル専用 / デバッグ中の釣りは記録を保存しません</small></header>
+<nav aria-label="ゲームモード"><button data-mode="fishing" class="active">釣り</button><button data-mode="practice">潜水艇・相棒と練習</button><button data-mode="duo">潜水艇・2人で遊ぶ</button></nav>
+<main><section class="game"><iframe id="game" title="ディープライン" allow="autoplay; gamepad; fullscreen"></iframe><p id="notice">Space 長押しで投げる。潜水艇は WASD・矢印で移動、Spaceで網。</p><div class="row"><button id="restart">もう一度始める</button><button id="fullscreen">画面を大きくする</button><button id="second" hidden>2人目の画面を開く</button></div><p id="errors" role="alert"></p></section>
+<aside><h2>デバッグ</h2>
+<div class="fish-tools">
+<label>場面<select id="scene"><option value="title">メニューから遊ぶ</option><option value="surface">釣り・水面</option><option value="charge">投げる・力をためる</option><option value="dive">海の中を探る</option><option value="bite">食いつき</option><option value="reel">引き上げる</option><option value="ring">合わせの輪</option><option value="land">釣り上げ</option><option value="result">釣果</option><option value="shop">お店</option><option value="dex">図鑑</option><option value="sail">海図</option></select></label>
+<label>場所<select id="area"><option value="11">港の海</option><option value="-120">海藻の森</option><option value="120">サンゴ礁</option><option value="300">沈没船の海</option><option value="-300">海底火山</option><option value="515">大海溝</option></select></label>
+<label>時間<select id="time"><option value="day">昼</option><option value="night">夜</option><option value="morning">朝</option><option value="evening">夕方</option></select></label>
+<label>道具<select id="gear"><option value="0">初期装備</option><option value="3">Lv.4</option><option value="6" selected>最大装備</option></select></label>
+<button id="apply">この場面から遊ぶ</button>
+</div>
+<label>深さ (m)<input id="depth" type="number" value="30" min="0" max="2000"></label>
+<label>魚<select id="fish"></select></label>
+<div class="subtools" hidden>
+<div class="row"><button id="jump">この深さへ</button><button id="spawn">魚を出す</button></div>
+<label>じゃまもの<select id="hazard"><option value="jelly">クラゲ</option><option value="shock">電気クラゲ</option><option value="shark">サメ</option></select></label><button id="spawn-hazard">じゃまものを出す</button>
+<div class="row"><button id="pause">一時停止</button><button id="step">1コマ進める</button></div>
+<div class="row"><button id="repair">船体を修理</button><button id="returned">帰還を試す</button><button id="broken">壊れる結果</button></div>
+<small>練習では相棒が追いかけて網を投げます。2人用では別画面からそれぞれ操作します。</small>
+</div>
+<div id="stats" aria-live="off">釣りのデバッグ</div><pre id="logs"></pre>
+</aside></main>
+<script type="module">
+const $=id=>document.getElementById(id), frame=$('game');
+let mode='fishing', run=null, player='a', ready=false, pending=[], busy=false, paused=false, generation=0, fishCatalog=[], subSpecies=[];
+const errors=$('errors');
+async function api(path,body){const response=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await response.json();if(!response.ok)throw Error(data.error||`HTTP ${response.status}`);return data;}
+function error(e){errors.textContent=e.message||String(e);}
+function send(kind,data){frame.contentWindow?.postMessage({deepline:kind,json:JSON.stringify(data)},location.origin);}
+function update(data){paused=data.paused; $('pause').textContent=paused?'再開':'一時停止';send('state',data.state);const s=data.state;$('stats').textContent=`${paused?'停止中':'進行中'} / ${s.status}${s.result?' · '+s.result:''}\nスコア ${s.score}\n`+s.subs.map(p=>`${p.id===player?'自分':'相棒'}: ${Math.round(p.y)}m / 船体 ${Math.round(p.hull)}%`).join('\n');$('logs').textContent=s.events.slice(-4).map(e=>`${e.seq} ${e.k} ${e.who||''}`).join('\n');if(s.status==='over')$('notice').textContent='終了しました。「もう一度始める」で再挑戦できます。';}
+function appearance(){const chosen=$('fish').value;$('fish').replaceChildren();for(const f of fishCatalog.filter(f=>mode==='fishing'||subSpecies.includes(f.id))){const o=document.createElement('option');o.value=f.id;o.textContent=f.name.ja;$('fish').append(o);}$('fish').value=chosen;if(!$('fish').value)$('fish').selectedIndex=0;document.querySelectorAll('[data-mode]').forEach(b=>{b.classList.toggle('active',b.dataset.mode===mode);});document.querySelectorAll('.fish-tools').forEach(e=>e.hidden=mode!=='fishing');document.querySelectorAll('.subtools').forEach(e=>e.hidden=mode==='fishing');$('second').hidden=mode!=='duo';$('depth').max=mode==='fishing'?2000:798;}
+async function start(next,session=null,who='a'){
+ const current=++generation;mode=next;ready=false;pending=[];run=null;player=who;errors.textContent='';appearance();$('notice').textContent=mode==='fishing'?'Space 長押しで投げる。図鑑やお店も遊べます。':mode==='practice'?'WASD・矢印で移動、Spaceで網。相棒がついてきます。':'2人目の画面を開いて、各画面をクリックしてから操作してください。';
+ if(mode==='fishing'){const q=new URLSearchParams({lang:'ja',debug:'1',state:$('scene').value,x:$('area').value,depth:$('depth').value,fish:$('fish').value||'sea-bream',time:$('time').value,reel:$('gear').value,rod:$('gear').value,line:$('gear').value,chart:'2',seen:'all',dex:'all',seed:'7'});frame.src='/index.html?'+q;$('stats').textContent='記録を書かない釣りのデバッグ';return;}
+ try{const data=session?await api('/api/runs/'+session):await api('/api/runs',{mode});if(current!==generation)return;run=data.id;frame.src='/index.html?mode=subdive&lang=ja';$('fish').value='tuna';}catch(e){error(e);}
+}
+window.addEventListener('message',event=>{if(event.source!==frame.contentWindow||event.origin!==location.origin)return;const data=event.data;if(data?.deepline==='ready'&&run){ready=true;send('init',{self:player,players:[{id:'a',name:'プレイヤー1'},{id:'b',name:mode==='practice'?'相棒':'プレイヤー2'}]});}else if(data?.deepline==='act'&&ready&&run&&['steer','net','loadout'].includes(data.action?.type)){if(data.action.type==='steer')pending=pending.filter(a=>a.type!=='steer');if(pending.length<16)pending.push({...data.action,player});}});
+setInterval(async()=>{if(!run||!ready||busy)return;busy=true;const id=run;try{const actions=pending;pending=[];const data=await api('/api/runs/'+id+'/frame',{actions});if(run===id)update(data);}catch(e){ready=false;error(e);}finally{busy=false;}},100);
+async function debug(body){if(!run)return;try{const data=await api('/api/runs/'+run+'/debug',body);update(data);}catch(e){error(e);}}
+for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>start(b.dataset.mode);
+$('apply').onclick=()=>start('fishing');$('restart').onclick=()=>start(mode);$('second').onclick=()=>window.open('/?session='+encodeURIComponent(run)+'&player=b','_blank','noopener');
+$('fullscreen').onclick=()=>frame.requestFullscreen().catch(error);
+$('jump').onclick=()=>debug({type:'depth',value:Number($('depth').value)});$('spawn').onclick=()=>debug({type:'spawn',kind:'fish',id:$('fish').value});$('spawn-hazard').onclick=()=>debug({type:'spawn',kind:$('hazard').value});$('pause').onclick=()=>debug({type:'pause',value:!paused});$('step').onclick=()=>debug({type:'step'});$('repair').onclick=()=>debug({type:'repair'});$('returned').onclick=()=>debug({type:'return'});$('broken').onclick=()=>debug({type:'broken'});
+try{fishCatalog=await (await fetch('/data/fish.json')).json();subSpecies=await (await fetch('/data/sub-species.json')).json();}catch(e){error(e);}
+const q=new URLSearchParams(location.search);await start(q.has('session')?'duo':'fishing',q.get('session'),q.get('player')==='b'?'b':'a');
+</script></body></html>

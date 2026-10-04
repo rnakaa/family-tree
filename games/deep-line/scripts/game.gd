@@ -6,6 +6,8 @@ signal changed
 
 const SAVE_PATH := "user://save.json"
 const LANGS := ["ja", "en", "ru"]
+## 海底火山の山の真ん中（船からの距離 m）。
+const VOLCANO_X := -330.0
 
 var fish: Array = []
 var fish_by_id := {}
@@ -16,10 +18,13 @@ var area_by_id := {}
 var upgrades := {}
 var texts := {}
 var lang := "ja"
+## 遊び方：fishing（1人で釣り）か subdive（潜水艇、2人）。URL の ?mode= か、--mode= で決まる。
+var mode := "fishing"
 
 ## 記録。
 var coins := 0
-var levels := {"reel": 0, "rod": 0, "line": 0, "chart": 0}
+## 道具の段階。sub_ ではじまるものは潜水艇モードの強化（船体・装甲・酸素タンク・エンジン・網）。
+var levels := {"reel": 0, "rod": 0, "line": 0, "chart": 0, "sub_hull": 0, "sub_armor": 0, "sub_tank": 0, "sub_engine": 0, "sub_net": 0}
 ## 図鑑：id → {count, best_cm}。
 var dex := {}
 var best_depth := 0
@@ -44,6 +49,7 @@ func _ready() -> void:
 	upgrades = _json("res://data/upgrades.json")
 	texts = _json("res://data/i18n.json")
 	lang = _pick_lang()
+	mode = _pick_mode()
 	load_save()
 	# ↓（S）：速く沈む。
 	if not InputMap.has_action("sink"):
@@ -73,6 +79,17 @@ func _pick_lang() -> String:
 				return value
 	# ひろばと同じく、指定がなければ日本語。
 	return "ja"
+
+
+func _pick_mode() -> String:
+	if OS.has_feature("web"):
+		var query: Variant = JavaScriptBridge.eval("new URLSearchParams(location.search).get('mode')", true)
+		if query == "subdive":
+			return "subdive"
+	for arg in OS.get_cmdline_user_args():
+		if arg == "--mode=subdive":
+			return "subdive"
+	return "fishing"
 
 
 ## 画面の言葉。{n} などは args で埋める。
@@ -182,12 +199,29 @@ func floor_at(x_m: float) -> float:
 		var other := float(areas[i + 1].floor)
 		var u := (x_m - float(area.to) + edge) / (edge * 2.0)
 		base = lerpf(base, other, smoothstep(0.0, 1.0, u))
+	# 海底火山の山（火口がある）。
+	if area.id == "volcano":
+		base -= volcano_cone(x_m)
 	# 端の岩山へ、せり上がる。
 	var to_end := minf(x_m - ends.x, ends.y - x_m)
 	if to_end < 25.0:
 		base *= smoothstep(3.0, 25.0, to_end)
 	var bump := minf(2.5, base * 0.045) * (sin(x_m * 0.07) + 0.4 * sin(x_m * 0.21 + 1.0) + 0.15 * sin(x_m * 0.8))
+	# 火口の溶岩の池は、たいら。
+	if area.id == "volcano":
+		bump *= smoothstep(7.0, 10.0, absf(x_m - VOLCANO_X))
 	return maxf(0.0, base + bump)
+
+
+## 海底火山の山の高さ（m）：真ん中（VOLCANO_X）がいちばん高い円すいで、てっぺんに火口のくぼみがある。
+func volcano_cone(x_m: float) -> float:
+	var d := absf(x_m - VOLCANO_X)
+	if d >= 80.0:
+		return 0.0
+	var h := 120.0 * pow(1.0 - smoothstep(12.0, 80.0, d), 1.15)
+	h -= 22.0 * (1.0 - smoothstep(7.0, 12.0, d))
+	h += (sin(x_m * 0.9) * 1.5 + sin(x_m * 0.37) * 2.5) * (1.0 - d / 80.0) * smoothstep(8.0, 11.0, d)
+	return maxf(0.0, h)
 
 
 ## 船で行けるか（海図の段階で決まる）。
@@ -228,8 +262,8 @@ func moon() -> String:
 
 
 ## 何かが出るかを決めるための、いまの状況。
-func context(area_id: String, time_of_day: String) -> Dictionary:
-	return {"area": area_id, "time": time_of_day, "season": season(), "moon": moon(), "dex": dex.size()}
+func context(area_id: String, time_of_day: String, spot := "") -> Dictionary:
+	return {"area": area_id, "time": time_of_day, "season": season(), "moon": moon(), "dex": dex.size(), "spot": spot}
 
 
 ## 釣るのではなく拾うもの（金属片・長靴・宝箱など）。食いつかず、ふれると上がってくる。
@@ -237,7 +271,7 @@ func is_item(entry: Dictionary) -> bool:
 	return entry.kind in ["relic", "junk", "treasure"]
 
 
-## 特別な条件（季節・月・時間帯・図鑑の数）の説明。条件がなければ空。
+## 特別な条件（季節・月・時間帯・図鑑の数・沈没船の中や熱い水の出口）の説明。条件がなければ空。
 func cond_text(entry: Dictionary) -> String:
 	var cond: Dictionary = entry.get("cond", {})
 	if cond.is_empty():
@@ -251,6 +285,8 @@ func cond_text(entry: Dictionary) -> String:
 		parts.append(t("cond_time", {"t": "・".join(cond.time.map(func(x): return t("time_" + x)))}))
 	if cond.has("dex_min"):
 		parts.append(t("cond_dex", {"n": int(cond.dex_min)}))
+	if cond.has("spot"):
+		parts.append(t("cond_spot_" + cond.spot))
 	return t("cond_label") + " ／ ".join(parts)
 
 
@@ -296,6 +332,7 @@ func load_save() -> void:
 	if not data is Dictionary:
 		return
 	coins = int(data.get("coins", 0))
+	# 古い記録には潜水艇の強化がない（0 のまま）。
 	for kind in levels:
 		var max_level: int = upgrades[kind].levels.size() - 1
 		levels[kind] = clampi(int(data.get("levels", {}).get(kind, 0)), 0, max_level)
@@ -314,7 +351,7 @@ func load_save() -> void:
 ## はじめから（テストと、開発用）。
 func reset() -> void:
 	coins = 0
-	levels = {"reel": 0, "rod": 0, "line": 0, "chart": 0}
+	levels = {"reel": 0, "rod": 0, "line": 0, "chart": 0, "sub_hull": 0, "sub_armor": 0, "sub_tank": 0, "sub_engine": 0, "sub_net": 0}
 	dex = {}
 	best_depth = 0
 	seen_areas = {"harbor": true}

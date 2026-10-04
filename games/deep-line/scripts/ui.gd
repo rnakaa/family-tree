@@ -8,11 +8,14 @@ extends CanvasLayer
 ## - 結果・お店・図鑑：うしろをぼかして、窓を重ねる（結果では魚を立体にして回す）
 ## 絵はすべて画面の大きさ（480×270）のドットの単位で置く。
 
+signal menu_opened
 signal cast_pressed
 signal cast_released
 signal shop_opened
 signal dex_opened
 signal reel_button(down: bool)
+## 「はやく」：入れると、上下に速く動く（キーボードでは Ctrl を押しながら）。
+signal fast_toggled(on: bool)
 signal surface_pressed
 signal result_closed
 signal panel_closed
@@ -22,6 +25,7 @@ signal sail_chosen(area_id: String)
 const W := 480
 const H := 270
 
+var menu_button: Button
 var root: Control
 var status_win: Widgets.Win
 var coin_label: Label
@@ -39,6 +43,10 @@ var hint_pill: Control
 var hint_label: Label
 var up_btn: Widgets.Round
 var reel_btn: Widgets.Round
+var fast_btn: Widgets.Round
+## 水温（℃）。
+var temp_label: Label
+var _temp := 20.0
 var foe_win: Widgets.Win
 var foe_name: Label
 var foe_bar: Widgets.Bar
@@ -101,6 +109,8 @@ var _dex_index := 0
 var _dex_cells: Array = []
 var _dex_show: Callable
 var _shop_show: Callable
+## お店のつまみ：fishing（釣り道具）か sub（潜水艇の強化）。
+var _shop_tab := "fishing"
 
 
 func _ready() -> void:
@@ -116,6 +126,8 @@ func _ready() -> void:
 	add_child(root)
 
 	_make_surface_hud()
+	for window in [status_win, clock_win, msg_win, cmd_win]:
+		Widgets.brighten(window)
 	_make_dive_hud()
 	_make_fight_hud()
 	_make_effects()
@@ -140,6 +152,16 @@ func _ready() -> void:
 # 作る ------------------------------------------------------------------------
 
 func _make_surface_hud() -> void:
+	menu_button = Button.new()
+	menu_button.text = "≡ " + Game.t("menu_return")
+	menu_button.position = Vector2(145, 8)
+	menu_button.size = Vector2(90, 23)
+	menu_button.add_theme_font_size_override("font_size", 12)
+	menu_button.add_theme_color_override("font_color", Widgets.SUB)
+	menu_button.add_theme_stylebox_override("normal", Widgets.rounded(Rect2(), 4, Color(Widgets.INK, 0.65), 1, Color(Widgets.TEAL, 0.25)))
+	menu_button.add_theme_stylebox_override("hover", Widgets.rounded(Rect2(), 4, Widgets.FILL_TOP, 1, Widgets.TEAL))
+	menu_button.pressed.connect(func(): menu_opened.emit())
+	root.add_child(menu_button)
 	status_win = Widgets.Win.new(Vector4(9, 5, 11, 6))
 	status_win.position = Vector2(8, 8)
 	root.add_child(status_win)
@@ -259,6 +281,18 @@ func _make_dive_hud() -> void:
 	reel_btn.button_down.connect(func(): reel_button.emit(true))
 	reel_btn.button_up.connect(func(): reel_button.emit(false))
 	root.add_child(reel_btn)
+	fast_btn = Widgets.Round.new(Game.t("fast_button"), 21, Widgets.TEAL, "Ctrl")
+	fast_btn.toggle_mode = true
+	fast_btn.position = Vector2(W - 12 - reel_btn.size.x / 2.0 - fast_btn.size.x / 2.0, reel_btn.position.y - fast_btn.size.y - 16)
+	fast_btn.toggled.connect(func(on):
+		fast_btn.queue_redraw()
+		fast_toggled.emit(on))
+	root.add_child(fast_btn)
+	temp_label = Widgets.outlined("", Widgets.TEXT, 16, 4)
+	temp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	temp_label.position = Vector2(W - 168, 50)
+	temp_label.size = Vector2(160, 16)
+	root.add_child(temp_label)
 
 
 func _make_fight_hud() -> void:
@@ -335,9 +369,14 @@ func _make_effects() -> void:
 
 ## 窓の大きさが決まってから置く（中身で大きさが変わるたびにも置き直す）。
 func _place(win: Control, at: Callable) -> void:
-	var put := func(): win.position = at.call(win.size)
+	var put := _position_window.bind(win, at)
 	win.resized.connect(put)
 	put.call_deferred()
+
+
+func _position_window(win: Control, at: Callable) -> void:
+	if is_instance_valid(win):
+		win.position = at.call(win.size)
 
 
 func refresh() -> void:
@@ -365,6 +404,7 @@ func mode(name: String) -> void:
 	current = name
 	var surface := name == "surface"
 	var under := name in ["dive", "reel"]
+	menu_button.visible = surface
 	status_win.visible = surface or name in ["charge", "sail"]
 	clock_win.visible = surface or name in ["charge", "sail"]
 	msg_win.visible = surface or name == "sail"
@@ -375,6 +415,8 @@ func mode(name: String) -> void:
 	unit_label.visible = under
 	zone_label.visible = under
 	up_btn.visible = name == "dive"
+	fast_btn.visible = name == "dive"
+	temp_label.visible = under
 	reel_btn.visible = under
 	reel_btn.key_hint = "↑" if name == "dive" else "Space"
 	reel_btn.queue_redraw()
@@ -452,6 +494,23 @@ func set_depth(depth_m: float) -> void:
 	depth_label.text = "%d" % int(depth)
 	zone_label.text = Game.pick(Game.zone_at(depth_m).name)
 	meter.queue_redraw()
+
+
+## 水温（℃）。熱いほど、赤く、ふるえる。
+func set_temp(celsius: float) -> void:
+	_temp = celsius
+	temp_label.text = Game.t("water_temp", {"t": int(roundf(celsius))})
+	var color := Widgets.TEAL
+	if celsius >= 60.0:
+		color = Widgets.RED if int(_clock * 6.0) % 2 == 0 else Widgets.GOLD
+	elif celsius >= 30.0:
+		color = Widgets.RED
+	elif celsius >= 22.0:
+		color = Widgets.GOLD
+	elif celsius >= 12.0:
+		color = Widgets.TEXT
+	temp_label.add_theme_color_override("font_color", color)
+	temp_label.position = Vector2(W - 168, 50) + (Vector2(randf_range(-1, 1), randf_range(-0.6, 0.6)) if celsius >= 60.0 else Vector2.ZERO)
 
 
 ## 船のいる場所の名前（水の上の案内に出す）。
@@ -850,6 +909,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_close_panel()
 			else:
 				handled = false
+		elif panel == "shop" and (event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right")):
+			_shop_switch()
 		elif _panel_menu != null:
 			if event.is_action_pressed("ui_up"):
 				_panel_menu.move(-1)
@@ -878,11 +939,11 @@ func _clear_overlay() -> void:
 	_panel_menu = null
 
 
-func _shade(alpha := 0.45) -> void:
+func _shade(alpha := 0.45, bright := false) -> void:
 	var fade := panel == ""
 	_clear_overlay()
 	var shade := ColorRect.new()
-	shade.color = Color(Widgets.INK, alpha)
+	shade.color = Color("#c8ede7") if bright else Color(Widgets.INK, alpha)
 	shade.size = Vector2(W, H)
 	shade.mouse_filter = Control.MOUSE_FILTER_STOP
 	overlay.add_child(shade)
@@ -921,7 +982,7 @@ func _coin_row(text: String, size := 16) -> HBoxContainer:
 
 
 func show_result(entry: Dictionary, length_cm: int, first: bool, price: int) -> void:
-	_shade(0.35)
+	_shade(0.35, true)
 	panel = "result"
 	_lock = 0.7
 	var relic: bool = entry.kind == "relic"
@@ -939,13 +1000,18 @@ func show_result(entry: Dictionary, length_cm: int, first: bool, price: int) -> 
 	var t0 := _clock
 	rays.material.set_shader_parameter("strength", 0.0)
 	var tween := rays.create_tween()
-	tween.tween_method(func(v): rays.material.set_shader_parameter("strength", v), 0.0, 1.0, 0.5)
+	tween.tween_method(func(v): rays.material.set_shader_parameter("strength", v), 0.0, 0.45, 0.5)
 	rays.set_process(true)
 	var ray_timer := Timer.new()
 	ray_timer.wait_time = 1.0 / 30.0
 	ray_timer.autostart = true
 	ray_timer.timeout.connect(func(): rays.material.set_shader_parameter("time_s", _clock - t0))
 	rays.add_child(ray_timer)
+	var display := ShowcaseFX.new()
+	display.celebration = true
+	display.size = Vector2(360, 132)
+	display.position = Vector2(60, 32)
+	overlay.add_child(display)
 	# 立体の魚。
 	var view := VoxelView.new()
 	var box: Vector2 = {"small": Vector2(150, 84), "medium": Vector2(200, 100), "large": Vector2(260, 118), "huge": Vector2(340, 124)}.get(big, Vector2(200, 100))
@@ -957,7 +1023,8 @@ func show_result(entry: Dictionary, length_cm: int, first: bool, price: int) -> 
 	overlay.add_child(sparkle)
 	# 見出し。
 	var title_key: String = {"relic": "found", "treasure": "found_treasure", "junk": "caught_junk"}.get(entry.kind, "caught")
-	var title := Widgets.outlined(Game.t(title_key), Widgets.GOLD, 32, 6)
+	var title := Widgets.outlined(Game.t(title_key), Widgets.CORAL, 32, 3)
+	title.add_theme_color_override("font_outline_color", Widgets.PAPER)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.size = Vector2(W, 36)
 	title.position = Vector2(0, 8)
@@ -968,6 +1035,13 @@ func show_result(entry: Dictionary, length_cm: int, first: bool, price: int) -> 
 	var tt := title.create_tween().set_parallel(true)
 	tt.tween_property(title, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tt.tween_property(title, "modulate:a", 1.0, 0.2)
+	var collection := Widgets.label(Game.t("dex_lead", {"n": Game.dex.size(), "m": Game.fish.size()}), Widgets.SEA_BLUE, 11)
+	collection.position = Vector2(0, 44)
+	collection.size = Vector2(W, 16)
+	collection.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	collection.add_theme_constant_override("shadow_offset_x", 0)
+	collection.add_theme_constant_override("shadow_offset_y", 0)
+	overlay.add_child(collection)
 	if first:
 		var badge := _badge(Game.t("new_badge"))
 		badge.position = Vector2(W / 2.0 + 70, 10)
@@ -1018,6 +1092,7 @@ func show_result(entry: Dictionary, length_cm: int, first: bool, price: int) -> 
 	foot.add_child(menu)
 	_panel_menu = menu
 	_place(win, func(s): return Vector2(roundf((W - s.x) / 2.0), H - 8 - s.y))
+	Widgets.brighten(win)
 	win.open(0.25)
 
 
@@ -1070,7 +1145,7 @@ func _badge(text: String) -> Control:
 ## 船で行く：海の地図と、行き先の一覧（海図がないところは、えらべない）。
 func show_sail(here: String, message := "") -> void:
 	var reopen := panel != "sail"
-	_shade(0.25)
+	_shade(0.25, true)
 	panel = "sail"
 	# 上：海の地図（大きな帯）。
 	var chart_win := Widgets.Win.new(Vector4(12, 8, 12, 8))
@@ -1111,7 +1186,7 @@ func show_sail(here: String, message := "") -> void:
 	strip.draw.connect(func():
 		var bar := Rect2(0, 10, strip.size.x, 10)
 		var to_x := func(m: float) -> float: return bar.position.x + bar.size.x * (m - ends.x) / (ends.y - ends.x)
-		strip.draw_style_box(Widgets.rounded(bar.grow(2), 5, Color(Widgets.INK, 0.8), 1, Color(Widgets.EDGE, 0.6)), bar.grow(2))
+		strip.draw_style_box(Widgets.rounded(bar.grow(2), 5, Color("#d3ebe2"), 1, Color("#92c7bd")), bar.grow(2))
 		var f := Widgets.font()
 		for i in Game.areas.size():
 			var area: Dictionary = Game.areas[i]
@@ -1120,16 +1195,16 @@ func show_sail(here: String, message := "") -> void:
 			var open := Game.area_open(area)
 			var sel := menu.index == i
 			var c := Color(area.tint)
-			strip.draw_rect(Rect2(x0, bar.position.y, x1 - x0, bar.size.y), c.darkened(0.15 if sel else 0.4) if open else Color(c.darkened(0.8), 0.9))
+			strip.draw_rect(Rect2(x0, bar.position.y, x1 - x0, bar.size.y), c.lightened(0.12 if sel else 0.02) if open else c.lerp(Color("#cadad5"), 0.75))
 			if sel:
-				strip.draw_rect(Rect2(x0, bar.position.y, x1 - x0, bar.size.y), Widgets.GOLD, false, 1.5)
+				strip.draw_rect(Rect2(x0, bar.position.y, x1 - x0, bar.size.y), Widgets.CORAL, false, 1.5)
 			var name: String = Game.pick(area.short) if Game.seen_areas.has(area.id) or open else "？"
 			var w := f.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-			strip.draw_string(f, Vector2((x0 + x1) / 2.0 - w / 2.0, bar.end.y + 13), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Widgets.GOLD if sel else (Widgets.TEXT if open else Widgets.SUB))
+			strip.draw_string(f, Vector2((x0 + x1) / 2.0 - w / 2.0, bar.end.y + 13), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Widgets.CORAL if sel else (Widgets.BLUE_INK if open else Color("#6f8e8b")))
 		# 船のいる所。
 		var bx: float = to_x.call(Game.spot_of(Game.area_by_id[here]))
-		strip.draw_colored_polygon(PackedVector2Array([Vector2(bx - 6, 4), Vector2(bx + 6, 4), Vector2(bx + 4, 9), Vector2(bx - 4, 9)]), Widgets.TEXT)
-		strip.draw_line(Vector2(bx, -2), Vector2(bx, 4), Widgets.TEXT, 1.0))
+		strip.draw_colored_polygon(PackedVector2Array([Vector2(bx - 6, 4), Vector2(bx + 6, 4), Vector2(bx + 4, 9), Vector2(bx - 4, 9)]), Widgets.CORAL)
+		strip.draw_line(Vector2(bx, -2), Vector2(bx, 4), Widgets.CORAL, 1.0))
 	var fill := func(i: int) -> void:
 		strip.queue_redraw()
 		if i >= Game.areas.size():
@@ -1155,6 +1230,7 @@ func show_sail(here: String, message := "") -> void:
 	var start: int = Game.areas.find(Game.area_by_id[here])
 	menu.select(start)
 	fill.call(start)
+	Widgets.brighten(overlay)
 	if reopen:
 		chart_win.open(0.03)
 		list.open(0.06)
@@ -1206,6 +1282,11 @@ func burst(kind: String, at: Vector2) -> void:
 				var a := randf_range(-PI * 0.95, -PI * 0.05)
 				particles.append({"k": "coin", "p": at, "v": Vector2.from_angle(a) * randf_range(120, 300), "t": -randf() * 0.25, "life": 1.8, "rot": 0.0, "spin": randf_range(-8, 8), "s": 1.0})
 			_confetti(60)
+
+
+## 大きな字をはずませて出す（点数など）。
+func popup(text: String, at: Vector2, color := Widgets.GOLD, size := 32) -> void:
+	_punch(text, at, color, size)
 
 
 func _shockwave(at: Vector2, radius: float, color: Color, life: float, delay := 0.0) -> void:
@@ -1365,14 +1446,28 @@ func _draw_ring() -> void:
 func show_shop(message := "") -> void:
 	var keep := _panel_menu.index if panel == "shop" and _panel_menu != null else 0
 	var reopen := panel != "shop"
-	_shade(0.3)
+	_shade(0.3, true)
 	panel = "shop"
-	var kinds := ["reel", "line", "rod", "chart"]
+	var sub_tab := _shop_tab == "sub"
+	var kinds := ["sub_hull", "sub_armor", "sub_tank", "sub_engine", "sub_net"] if sub_tab else ["reel", "line", "rod", "chart"]
+	var greet := Game.t("shop_sub_greet") if sub_tab else Game.t("shop_greet")
 	# 見出しとコイン。
 	var head := Widgets.Win.new(Vector4(12, 5, 14, 6))
 	head.position = Vector2(12, 10)
 	head.add_child(Widgets.label(Game.t("port"), Widgets.GOLD))
 	overlay.add_child(head)
+	# つまみ（釣り道具・潜水艇）。←→ か、さわってかえる。
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 4)
+	for tab in ["fishing", "sub"]:
+		var chip := _dex_tab(Game.t("shop_tab_" + tab), tab == _shop_tab)
+		chip.gui_input.connect(func(event: InputEvent):
+			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and _shop_tab != tab:
+				_shop_switch())
+		tabs.add_child(chip)
+	tabs.add_child(Widgets.label(Game.t("shop_tab_hint"), Widgets.BLUE_INK))
+	overlay.add_child(tabs)
+	head.resized.connect(func(): tabs.position = Vector2(head.position.x + head.size.x + 8, 16))
 	var coins := Widgets.Win.new(Vector4(10, 5, 12, 6))
 	coins.add_child(_coin_row(str(Game.coins)))
 	overlay.add_child(coins)
@@ -1404,7 +1499,7 @@ func show_shop(message := "") -> void:
 	talk.custom_minimum_size = Vector2(W - 24, 56)
 	talk.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(talk)
-	var say := Widgets.label(message if message != "" else Game.t("shop_greet"), Widgets.TEXT)
+	var say := Widgets.label(message if message != "" else greet, Widgets.TEXT)
 	say.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	talk.add_child(say)
 	_typewrite(say)
@@ -1427,6 +1522,14 @@ func show_shop(message := "") -> void:
 		var fmt := func(v: float) -> String:
 			if kind == "reel":
 				return "%d m" % int(v)
+			if kind == "sub_hull":
+				return "%d" % int(v)
+			if kind == "sub_armor":
+				return "%d%%" % int(round(v * 100.0))
+			if kind == "sub_tank":
+				return Game.t("sub_seconds", {"n": int(v)})
+			if kind == "sub_engine":
+				return "%.1f m/s" % v
 			if kind == "chart":
 				return Game.t("places_n", {"n": Game.areas.filter(func(a): return int(a.chart) <= int(v)).size()})
 			return "×%.2f" % v
@@ -1439,7 +1542,7 @@ func show_shop(message := "") -> void:
 					names.append(Game.pick(area.name))
 			say.text = Game.t("opens", {"areas": "・".join(names)})
 		elif message == "":
-			say.text = Game.t("shop_greet")
+			say.text = greet
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)
 		dcol.add_child(row)
@@ -1462,6 +1565,7 @@ func show_shop(message := "") -> void:
 			dcol.add_child(buy)
 		else:
 			dcol.add_child(Widgets.label(Game.t("max_level"), Widgets.GOLD))
+		Widgets.brighten(detail)
 	menu.moved.connect(func(i): fill.call(i))
 	menu.chosen.connect(func(i):
 		if i >= kinds.size():
@@ -1479,12 +1583,19 @@ func show_shop(message := "") -> void:
 	_panel_menu = menu
 	menu.select(keep)
 	fill.call(keep)
+	Widgets.brighten(overlay)
 	if reopen:
 		head.open()
 		coins.open(0.03)
 		list.open(0.05)
 		detail.open(0.08)
 		talk.open(0.1)
+
+
+## お店のつまみをかえる。
+func _shop_switch() -> void:
+	_shop_tab = "sub" if _shop_tab == "fishing" else "fishing"
+	show_shop()
 
 
 func _level_up_flash() -> void:
@@ -1514,7 +1625,7 @@ func _pips(level: int, count: int) -> Control:
 
 func show_dex(page := -1) -> void:
 	var reopen := panel != "dex"
-	_shade(0.3)
+	_shade(0.3, true)
 	panel = "dex"
 	if page >= 0:
 		_dex_page = page
@@ -1537,6 +1648,11 @@ func show_dex(page := -1) -> void:
 	prog.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	prog.set_value(float(Game.dex.size()) / total)
 	prog.trail = prog.value
+	if reopen:
+		var complete := prog.value
+		prog.value = 0
+		prog.trail = 0
+		prog.create_tween().tween_method(prog.set_value, 0.0, complete, 0.7).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	hrow.add_child(prog)
 	var fmenu := Widgets.Menu.new()
 	fmenu.custom_minimum_size = Vector2(76, 0)
@@ -1613,6 +1729,9 @@ func show_dex(page := -1) -> void:
 				if e is InputEventMouseButton and e.pressed:
 					_dex_select(k))
 			_dex_grid.add_child(cell)
+			if reopen:
+				cell.modulate.a = 0
+				cell.create_tween().tween_property(cell, "modulate:a", 1.0, 0.18).set_delay(i * 0.025)
 			_dex_cells.append(cell)
 	_dex_show = func(i: int) -> void:
 		for child in view_box.get_children():
@@ -1624,6 +1743,9 @@ func show_dex(page := -1) -> void:
 			return
 		var entry: Dictionary = _dex_list[i]
 		var known: bool = Game.dex.has(entry.id)
+		var exhibit := ShowcaseFX.new()
+		exhibit.size = view_box.custom_minimum_size
+		view_box.add_child(exhibit)
 		var view := VoxelView.new()
 		view.size = view_box.custom_minimum_size
 		view_box.add_child(view)
@@ -1648,6 +1770,7 @@ func show_dex(page := -1) -> void:
 		grid_win.open(0.04)
 		detail.open(0.08)
 		foot.open(0.1)
+	Widgets.brighten(overlay)
 	_dex_select(0 if not _dex_cells.is_empty() else -1)
 
 
@@ -1659,8 +1782,8 @@ func _dex_tab(text: String, on: bool) -> Control:
 	c.mouse_filter = Control.MOUSE_FILTER_STOP
 	c.draw.connect(func():
 		var r := Rect2(Vector2.ZERO, c.size)
-		c.draw_style_box(Widgets.rounded(r, 5, Color("#16245e", 0.95) if on else Color(Widgets.INK, 0.85), 1, Widgets.GOLD if on else Color(Widgets.INNER, 0.6)), r)
-		c.draw_string(f, Vector2(7, 15), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Widgets.GOLD if on else Widgets.SUB))
+		c.draw_style_box(Widgets.rounded(r, 5, Widgets.SEA_BLUE if on else Widgets.PAPER, 1, Widgets.SEA_BLUE if on else Color("#a8d3cd")), r)
+		c.draw_string(f, Vector2(7, 15), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE if on else Widgets.BLUE_INK))
 	return c
 
 
@@ -1702,15 +1825,15 @@ func _dex_cell(entry: Dictionary, known: bool) -> Control:
 	c.draw.connect(func():
 		var r := Rect2(Vector2.ZERO, c.size)
 		var sel: bool = c.get_meta("selected")
-		c.draw_style_box(Widgets.rounded(r.grow(-1), 4, Color("#16245e", 0.9) if known else Color(Widgets.INK, 0.8), 1, Widgets.GOLD if sel else Color(Widgets.INNER, 0.5)), r.grow(-1))
+		c.draw_style_box(Widgets.rounded(r.grow(-1), 4, Color("#e4f3ec") if known else Color("#d0e4e0"), 1, Widgets.CORAL if sel else Color("#a8d3cd")), r.grow(-1))
 		if sel:
-			Widgets.vgradient(c, Rect2(2, 2, c.size.x - 4, c.size.y * 0.5), Color(Widgets.GOLD, 0.25), Color(Widgets.GOLD, 0.0))
+			Widgets.vgradient(c, Rect2(2, 2, c.size.x - 4, c.size.y * 0.5), Color("#ffe6a8"), Color(1, 0.94, 0.80, 0))
 		var s := tsize * scale
 		var at := ((c.size - s) / 2.0 + Vector2(0, -1)).round()
 		c.draw_texture_rect(tex, Rect2(at, s), false, Color.WHITE if known else Color(0.05, 0.07, 0.16, 1.0))
 		if special:
-			Widgets.diamond(c, Vector2(c.size.x - 7, 7), 3.0, Widgets.GOLD)
+			Widgets.diamond(c, Vector2(c.size.x - 7, 7), 3.0, Widgets.CORAL)
 		if not known:
 			var f := Widgets.font()
-			c.draw_string(f, Vector2(c.size.x / 2.0 - 4, c.size.y - 3), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Widgets.SUB))
+			c.draw_string(f, Vector2(c.size.x / 2.0 - 4, c.size.y - 3), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Widgets.BLUE_INK))
 	return c

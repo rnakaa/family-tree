@@ -41,6 +41,7 @@ const roomLead: Record<GameId, () => string> = {
   trolley: m.room_lead_trolley,
   chess: m.room_lead_duel,
   checkers: m.room_lead_duel,
+  subdive: m.room_lead_subdive,
 };
 
 function MemberList({ room, selfId }: { room: RoomView; selfId: string | null }) {

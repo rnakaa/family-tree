@@ -11,6 +11,8 @@ local F = loadfile(src .. "fish.lua")(L)
 local P = loadfile(src .. "props.lua")(L)
 local C = loadfile(src .. "creatures.lua")(L)
 local S = loadfile(src .. "scenery.lua")(L)
+local D = loadfile(src .. "subdive.lua")(L)
+local N = loadfile(src .. "sealife.lua")(L, F, C)
 
 local only = app.params.only
 for _, spec in ipairs(F.specs) do
@@ -23,4 +25,9 @@ if not only then
   C.build(out)
   S.build(out)
 end
+-- 潜水艇モードの絵（サメ・鉱石も）。only=subdive で、これだけ描ける。
+if not only or only == "subdive" then
+  D.build(out)
+end
+N.build(out, only)
 print("描きました")

@@ -3,19 +3,47 @@ class_name Widgets
 ## 紺の半透明に白いふち、内側に細い線、四すみに金の飾り。開くときは、たてに広がる。
 ## 絵は 480×270 のドットの単位で描くが、画面は整数倍に拡大して描くので、線と丸はなめらか。
 
-const INK := Color("#060a1c")
-const FILL_TOP := Color("#13205a")
-const FILL_BOTTOM := Color("#070c2c")
-const EDGE := Color("#f4f0e2")
-const INNER := Color("#7da2e6")
-const GOLD := Color("#ffd84a")
-const GOLD_DARK := Color("#b8862a")
-const TEXT := Color("#eef2f8")
-const SUB := Color("#9fb3d6")
+const INK := Color("#050f1b")
+const FILL_TOP := Color("#13343f")
+const FILL_BOTTOM := Color("#081923")
+const EDGE := Color("#88b9bb")
+const INNER := Color("#4a858e")
+const GOLD := Color("#efcf8b")
+const GOLD_DARK := Color("#997342")
+const TEXT := Color("#e5f2ee")
+const SUB := Color("#8aafb7")
 const RED := Color("#ff5a4a")
 const GREEN := Color("#6fe0a8")
-const TEAL := Color("#4fc8d8")
+const TEAL := Color("#73dfd1")
 const SLACK := Color("#6a7590")
+
+const PAPER := Color("#fff9e9")
+const BLUE_INK := Color("#17465a")
+const CORAL := Color("#dd653c")
+const SEA_BLUE := Color("#14788b")
+
+## Bright harbour panels are scoped; underwater instruments keep their dark palette.
+static func brighten(node: Node) -> void:
+	if node is Win:
+		node.bright = true
+		node.queue_redraw()
+	if node is Bar:
+		node.bright = true
+	if node is Item:
+		node.bright = true
+		node.selected = node.selected
+	if node is Label:
+		var old: Color = node.get_theme_color("font_color")
+		node.add_theme_color_override("font_color", CORAL if old in [GOLD, CORAL] else (Color("#c24235") if old in [RED, Color("#c24235")] else (SEA_BLUE if old in [TEAL, GREEN, SEA_BLUE] else BLUE_INK)))
+		node.add_theme_constant_override("shadow_offset_x", 0)
+		node.add_theme_constant_override("shadow_offset_y", 0)
+	for child in node.get_children():
+		brighten(child)
+
+static func draw_paper(item: CanvasItem, rect: Rect2) -> void:
+	item.draw_style_box(rounded(rect, 7, Color(0.10, 0.35, 0.43, 0.16)), Rect2(rect.position + Vector2(0, 3), rect.size))
+	item.draw_style_box(rounded(rect, 7, PAPER, 1, Color("#b2d9cf")), rect)
+	item.draw_line(rect.position + Vector2(8, 2), Vector2(rect.end.x - 8, rect.position.y + 2), Color.WHITE, 1.0, true)
 
 static var _font: FontFile
 
@@ -94,20 +122,21 @@ static func diamond(item: CanvasItem, at: Vector2, r: float, color: Color) -> vo
 ## 窓の絵（影・中身・ふち・内側の線・四すみの飾り）を、rect に描く。
 static func draw_window(item: CanvasItem, rect: Rect2, alpha := 1.0) -> void:
 	item.draw_style_box(rounded(rect, 5, Color(0, 0, 0, 0.4 * alpha)), Rect2(rect.position + Vector2(0, 3), rect.size).grow(1))
-	var body := rounded(rect, 5, Color(FILL_BOTTOM, 0.92 * alpha), 1, Color(EDGE, alpha))
+	var body := rounded(rect, 5, Color(FILL_BOTTOM, 0.92 * alpha), 1, Color(EDGE, 0.48 * alpha))
 	item.draw_style_box(body, rect)
 	# 上半分が少し明るい（ガラスのような光）。
 	var inner := rect.grow(-2)
 	vgradient(item, Rect2(inner.position, Vector2(inner.size.x, inner.size.y * 0.55)), Color(FILL_TOP, 0.75 * alpha), Color(FILL_TOP, 0.0))
 	item.draw_line(inner.position + Vector2(3, 0.5), Vector2(inner.end.x - 3, inner.position.y + 0.5), Color(1, 1, 1, 0.18 * alpha), 1.0)
-	item.draw_style_box(rounded(rect.grow(-3), 3, Color.TRANSPARENT, 1, Color(INNER, 0.35 * alpha), false), rect.grow(-3))
+	item.draw_style_box(rounded(rect.grow(-3), 3, Color.TRANSPARENT, 1, Color(INNER, 0.16 * alpha), false), rect.grow(-3))
 	for corner in [rect.position + Vector2(3, 3), Vector2(rect.end.x - 3, rect.position.y + 3), rect.end - Vector2(3, 3), Vector2(rect.position.x + 3, rect.end.y - 3)]:
-		diamond(item, corner, 2.2, Color(GOLD, alpha))
-		diamond(item, corner, 0.9, Color(1, 1, 1, 0.8 * alpha))
+		diamond(item, corner, 1.4, Color(GOLD, 0.75 * alpha))
+		diamond(item, corner, 0.5, Color(1, 1, 1, 0.5 * alpha))
 
 
 ## 窓。中に部品を入れると、まわりにすきまをあけて並ぶ。open() で、たてに広がって出てくる。
 class Win extends PanelContainer:
+	var bright := false
 	var pad := Vector4(10, 8, 10, 8)
 
 	func _init(margin := Vector4(10, 8, 10, 8)) -> void:
@@ -121,7 +150,10 @@ class Win extends PanelContainer:
 		mouse_filter = Control.MOUSE_FILTER_STOP
 
 	func _draw() -> void:
-		Widgets.draw_window(self, Rect2(Vector2.ZERO, size))
+		if bright:
+			Widgets.draw_paper(self, Rect2(Vector2.ZERO, size))
+		else:
+			Widgets.draw_window(self, Rect2(Vector2.ZERO, size))
 
 	func open(delay := 0.0) -> Win:
 		modulate.a = 0.0
@@ -136,14 +168,24 @@ class Win extends PanelContainer:
 ## えらぶ項目。えらばれているあいだ、左に金の ▶ がゆれ、うしろに光の帯。
 class Item extends Button:
 	signal focused
+	var bright := false
 	var selected := false:
 		set(value):
+			if selected != value:
+				_selected_time = 0.0
 			selected = value
 			# 選ばれている字は金色。
-			add_theme_color_override("font_color", Widgets.GOLD if value else Widgets.TEXT)
+			add_theme_color_override("font_color", (Color.WHITE if value else Widgets.BLUE_INK) if bright else (Widgets.GOLD if value else Widgets.TEXT))
+			if bright:
+				for state in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+					add_theme_color_override(state, Color.WHITE if value else Widgets.BLUE_INK)
+				add_theme_constant_override("shadow_offset_x", 0)
+				add_theme_constant_override("shadow_offset_y", 0)
 			queue_redraw()
 	var note := ""
 	var _t := 0.0
+	var _hover := 0.0
+	var _selected_time := 0.0
 
 	func _init(text_: String, note_ := "") -> void:
 		text = text_
@@ -168,18 +210,41 @@ class Item extends Button:
 		mouse_entered.connect(func(): focused.emit())
 
 	func _process(dt: float) -> void:
-		if selected:
-			_t += dt
+		_t += dt
+		_selected_time += dt
+		var target := 1.0 if selected or is_hovered() else 0.0
+		_hover = move_toward(_hover, target, dt * 7)
+		if selected or _hover > 0:
 			queue_redraw()
 
 	func _draw() -> void:
+		if bright:
+			var r := Rect2(0, 0, size.x, size.y)
+			var surface := Color("#d6e4df") if disabled else (Widgets.CORAL if selected else Color("#e0f2ed").lerp(Color("#c7e9e4"), _hover))
+			draw_style_box(Widgets.rounded(r, 6, Color(0.1, 0.3, 0.35, 0.10)), Rect2(0, 2, size.x, size.y))
+			draw_style_box(Widgets.rounded(r, 6, surface), r)
+			Widgets.vgradient(self, Rect2(4, 2, size.x - 8, size.y * 0.48), Color(1, 1, 1, 0.18), Color(1, 1, 1, 0))
+			draw_line(Vector2(7, 2), Vector2(size.x - 7, 2), Color(1, 1, 1, 0.28), 1, true)
+			if selected:
+				# One gentle travelling highlight when selection changes.
+				var phase := clampf(_selected_time / 0.7, 0, 1)
+				var x := 6 + phase * (size.x - 12)
+				var shine := sin(phase * PI) * 0.15
+				Widgets.hgradient(self, Rect2(maxf(4, x - 14), 3, minf(14, x - 4), size.y - 6), Color(1, 1, 1, 0), Color(1, 1, 1, shine))
+			var font_size := get_theme_font_size("font_size")
+			draw_string(Widgets.font(), Vector2(16, (size.y + Widgets.font().get_ascent(font_size) - Widgets.font().get_descent(font_size)) / 2), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE if selected else Widgets.BLUE_INK)
+			if selected:
+				Widgets.diamond(self, Vector2(8 + sin(_t * 4), size.y / 2), 3, Color("#ffe59b"))
+			if note != "":
+				draw_string(Widgets.font(), Vector2(size.x - Widgets.font().get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x - 5, size.y / 2 + 6), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE if selected else Widgets.BLUE_INK)
+			return
 		if note != "":
 			var f := Widgets.font()
 			var w := f.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 			draw_string(f, Vector2(size.x - w - 4, size.y / 2.0 + 6), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Widgets.GOLD if not disabled else Widgets.SUB)
 		if not selected:
 			return
-		Widgets.hgradient(self, Rect2(2, 2, size.x - 4, size.y - 4), Color(Widgets.GOLD, 0.22), Color(Widgets.GOLD, 0.0))
+		Widgets.hgradient(self, Rect2(2, 2, size.x - 4, size.y - 4), Color(Widgets.TEAL, 0.18), Color(Widgets.GOLD, 0.0))
 		var x := 4.0 + absf(sin(_t * 5.0)) * 2.0
 		var y := size.y / 2.0
 		draw_colored_polygon(PackedVector2Array([Vector2(x, y - 4), Vector2(x + 6, y), Vector2(x, y + 4)]), Widgets.GOLD)
@@ -272,12 +337,17 @@ class Round extends Button:
 
 ## 体力の棒（魚の力など）：減ると、白い跡が少し遅れてついてくる。
 class Bar extends Control:
+	var bright := false
+	var _clock := 0.0
 	var value := 1.0
 	var trail := 1.0
 	var color := Widgets.GOLD
 	var color_low := Widgets.RED
 
 	func _process(dt: float) -> void:
+		_clock += dt
+		if bright and value > 0:
+			queue_redraw()
 		if trail > value:
 			trail = maxf(value, trail - dt * 0.35)
 			queue_redraw()
@@ -290,7 +360,7 @@ class Bar extends Control:
 
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
-		draw_style_box(Widgets.rounded(r.grow(1), 3, Widgets.INK, 1, Color(Widgets.EDGE, 0.8)), r.grow(1))
+		draw_style_box(Widgets.rounded(r.grow(1), 3, Color("#d6ebe5") if bright else Widgets.INK, 1, Widgets.SEA_BLUE if bright else Color(Widgets.EDGE, 0.8)), r.grow(1))
 		var inner := r.grow(-1)
 		if trail > value:
 			draw_rect(Rect2(inner.position, Vector2(inner.size.x * trail, inner.size.y)), Color(1, 1, 1, 0.85))
@@ -298,3 +368,8 @@ class Bar extends Control:
 		var fill := Rect2(inner.position, Vector2(inner.size.x * value, inner.size.y))
 		Widgets.vgradient(self, fill, c.lightened(0.35), c.darkened(0.2))
 		draw_line(fill.position + Vector2(0, 1), Vector2(fill.end.x, fill.position.y + 1), Color(1, 1, 1, 0.35), 1.0)
+
+		if bright and fill.size.x > 10:
+			var x := fill.position.x + fposmod(_clock * 28, fill.size.x)
+			var w := minf(8, fill.end.x - x)
+			Widgets.hgradient(self, Rect2(x, fill.position.y, w, fill.size.y), Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.35))

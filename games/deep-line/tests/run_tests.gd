@@ -22,6 +22,8 @@ func _initialize() -> void:
 	_conditions(game)
 	_sprites(game)
 	await _play(game)
+	await _deep_sea(game)
+	await _subdive(game)
 	print("%d checks, %d failed" % [checks, failures])
 	quit(1 if failures > 0 else 0)
 
@@ -69,7 +71,7 @@ func _data(game: Node) -> void:
 		if entry.has("cond"):
 			ok(game.cond_text(entry) != "", "条件の説明がある: " + entry.id)
 			for key in entry.cond:
-				ok(key in ["season", "moon", "time", "dex_min"], "条件の名前が正しい: %s %s" % [entry.id, key])
+				ok(key in ["season", "moon", "time", "dex_min", "spot"], "条件の名前が正しい: %s %s" % [entry.id, key])
 		# 大きなもの（huge）は、深い所（600 m より下）だけで、とてもまれ。
 		if entry.size == "huge":
 			ok(float(entry.depth[0]) >= 600.0, "大きなものは深海だけ: " + entry.id)
@@ -165,6 +167,13 @@ func _economy(game: Node) -> void:
 	game.coins = 100
 	ok(game.buy("reel"), "コインがあれば買える")
 	ok(game.coins == 20 and game.stat("reel") == 80.0, "買うと、コインが減って深く行ける")
+	# 潜水艇の強化も、同じコインで買う（酸素タンクで、もぐれる時間がのびる）。
+	ok(game.stat("sub_tank") == 60.0 and game.stat("sub_hull") == 100.0, "潜水艇ははじめ、酸素60秒・船体100")
+	game.coins = 100
+	ok(game.buy("sub_tank") and game.stat("sub_tank") == 90.0 and game.coins == 0, "酸素タンクを買うと90秒")
+	for kind in game.upgrades:
+		ok(game.levels.has(kind), "道具の段階を記録する: " + kind)
+		ok(game.upgrades[kind].levels.size() == game.upgrades[kind].prices.size(), "段階と値段の数が合う: " + kind)
 	ok(game.record_catch("goby", 16), "初めての魚は図鑑に入る")
 	ok(not game.record_catch("goby", 9), "2匹目は新しくない")
 	ok(game.dex.goby.count == 2 and game.dex.goby.best_cm == 16, "図鑑に数といちばん大きいもの")
@@ -250,12 +259,93 @@ func _conditions(game: Node) -> void:
 	ok(text.contains(game.t("cond_moon_full")), "リュウグウノツカイの条件に満月")
 
 
+## 潜水艇モードの画面：届いた状態から、潜水艇・魚・じゃまものを作り、出来事で演出し、終わるとスコアを出す。
+func _subdive(game: Node) -> void:
+	var scene: Node = load("res://scenes/subdive.tscn").instantiate()
+	root.add_child(scene)
+	await process_frame
+	scene._on_joined("a", [{"id": "a", "name": "A"}, {"id": "b", "name": "B"}])
+	var sub := func(id: String, x: float, hull: int) -> Dictionary:
+		return {"id": id, "name": id, "x": x, "y": 30.0, "vx": 0.0, "vy": 0.0, "face": 1, "hull": hull, "hullMax": 130, "inv": false, "cd": 0.0, "deepest": 30, "oxygen": 12.0, "oxygenMax": 90, "emergency": false, "speed": 8, "lv": [1, 0, 1, 0, 0]}
+	var state := {
+		"status": "playing", "t": 1.0,
+		"subs": [sub.call("a", 40.0, 100), sub.call("b", 50.0, 100)],
+		"fish": [[1, "goby", 45.0, 30.0, 1, 0]],
+		"hazards": [[2, "shark", 60.0, 32.0, -1, "windup"], [3, "shock", 30.0, 28.0, 1, "zap"]],
+		"nets": [[4, "a", 44.0, 30.0, 1]],
+		"items": [[5, "repair", 42.0, 25.0], [6, "ore-gold", 20.0, 70.0]],
+		# 岩（左のかべ、はば 30 m）と、その中の洞窟（部屋とトンネル）。
+		"rocks": [[7, 0.0, 60.0, 30.0, 60.0, 6.0, 70.0, 14.0, 12.0, 19.0, 72.0, 12.0, 6.0]],
+		"events": [{"seq": 1, "k": "catch", "by": ["a"], "species": "goby", "points": 10, "x": 45.0, "y": 30.0}],
+		"score": 10, "catches": [{"species": "goby", "by": ["a"], "points": 10}],
+		"result": null, "finalScore": null,
+	}
+	scene._on_state(state)
+	for i in 10:
+		scene._process(1.0 / 60.0)
+	ok(scene.subs.size() == 2 and scene.fish.size() == 1 and scene.hazards.size() == 2 and scene.items.size() == 2, "潜水艇・魚・じゃまもの・ひろうものを作る")
+	ok(scene.last_seq == 1, "出来事を受けとる")
+	ok(scene.items.size() == 2 and scene.rocks.rocks.size() == 1, "鉱石と岩を受けとる")
+	ok(scene.rocks.solid_at(3.0, 100.0) and not scene.rocks.solid_at(12.0, 75.0) and not scene.rocks.solid_at(28.0, 75.0), "岩の当たりと洞窟（サーバーと同じ）")
+	ok(scene.rocks.cave_at(Vector2(12.0, 75.0)) == 7 and scene.rocks.cave_at(Vector2(40.0, 75.0)) == -1, "洞窟の中にいるか")
+	ok(scene.rocks.rocks[7].has("solid") and scene.rocks.rocks[7].has("cave"), "岩の絵を作る")
+	ok(scene.hud.oxygen_bar.visible and is_equal_approx(scene.hud._oxygen_max, 90.0), "右はしに酸素の棒")
+	ok(scene.hud.catch_name("shark") == game.t("sub_item_shark") and scene.hud.catch_name("ore-gold") == game.t("sub_item_ore_gold"), "サメと鉱石の名前")
+	# 酸素がなくなった：緊急浮上の帯。
+	state.subs[0].emergency = true
+	state.subs[0].oxygen = 0.0
+	state.events = [{"seq": 2, "k": "emergency", "who": "a", "x": 40.0, "y": 30.0}]
+	scene._on_state(state)
+	scene._process(0.1)
+	ok(scene.hud._banner_on and scene.hud.banner.visible, "緊急浮上の帯が出る")
+	state.subs[0].emergency = false
+	scene._on_state(state)
+	ok(not scene.hud._banner_on, "海面に着くと帯が消える")
+	var coins_before: int = game.coins
+	state.fish = []
+	state.status = "over"
+	state.result = "returned"
+	state.finalScore = 12
+	scene._on_state(state)
+	ok(scene.fish.is_empty(), "とった魚は消える")
+	ok(scene.over_shown, "終わるとスコアの画面")
+	ok(game.coins == coins_before + 1, "点の10分の1をコインでもらう")
+	scene._on_state(state)
+	ok(game.coins == coins_before + 1, "コインは1回だけ")
+	scene.queue_free()
+	await process_frame
+
+
 ## 本物の画面（main.tscn）で、食いつき → 掛ける → 引き上げる → 図鑑、をひと通り進める。
 func _play(game: Node) -> void:
 	game.reset()
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
+	ok(main.title_screen.visible and main.ui.current == "none", "起動時はタイトルが開き、釣りUIは隠れる")
+	main._charge()
+	ok(main.state == main.State.SURFACE, "タイトル中は釣りを始めない")
+	var tap := InputEventMouseButton.new()
+	tap.button_index = MOUSE_BUTTON_LEFT
+	tap.pressed = true
+	tap.position = Vector2(320, 170)
+	main.title_screen.root.gui_input.emit(tap)
+	ok(main.title_screen.water_ripples.size() == 1 and main.state == main.State.SURFACE, "タイトルの海を押すと波紋が出て、釣りは始めない")
+	main.title_screen._process(1.3)
+	ok(main.title_screen.water_ripples.is_empty(), "タイトルの波紋は消え、蓄積しない")
+
+	main.title_screen._show_guide()
+	ok(main.title_screen.guide.visible, "タイトルから操作案内を開ける")
+	main.title_screen._begin()
+	ok(not main.title_screen.departing, "操作案内中は背後の開始ボタンが反応しない")
+	main.title_screen._close_guide()
+	main.title_screen._begin()
+	await create_timer(1.4).timeout
+	ok(not main.title_screen.visible and main.ui.current == "surface", "開始するとタイトルが消えて釣りUIが出る")
+	main._show_title()
+	ok(main.title_screen.visible, "水面からメニューに戻れる")
+	main.title_screen._begin()
+	await create_timer(1.4).timeout
 	main._start_dive(Vector2(240, 12 * 8))
 	# ルアーのすぐ横に、ハゼを1匹置く。寄ってきて食いつくはず。
 	var goby: Dictionary = game.fish_by_id["goby"]
@@ -304,6 +394,8 @@ func _play(game: Node) -> void:
 	game.levels.reel = 2
 	var floor_m: float = game.floor_at(10.0)
 	main._start_dive(Vector2(150.0 + 10.0 * 8.0, floor_m * 8.0 + 50.0))
+	# 底に落ちている長靴などにふれると、拾って止まるので、このあいだは何も出さない。
+	main.spawn_timer = 99.0
 	main._process(1.0 / 60.0)
 	var x0: float = main.lure_pos.x
 	Input.action_press("steer_right")
@@ -328,4 +420,156 @@ func _play(game: Node) -> void:
 	ok(main.state == main.State.SURFACE and main.spot.id == "reef", "サンゴ礁に着いた")
 	ok(game.seen_areas.has("reef"), "着いた場所を覚える")
 	main.queue_free()
+	game.reset()
+
+
+## 沈没船・海底火山・新しい魚と、潜る速さ（本物の画面で、ルアーを動かして確かめる）。
+func _deep_sea(game: Node) -> void:
+	game.reset()
+	# Wreck と Seabed は Game を使うので、名前で直接は書かず、読みこんで使う。
+	var wreck_script: GDScript = load("res://scripts/wreck.gd")
+	var seabed_script: GDScript = load("res://scripts/seabed.gd")
+	# 新しい魚のデータ：条件 spot は inside（沈没船の中）か vent（熱い水の出口）。
+	var count := 0
+	for entry in game.fish:
+		if entry.kind in ["fish", "creature"]:
+			count += 1
+		var spot: String = entry.get("cond", {}).get("spot", "")
+		if spot != "":
+			ok(spot in ["inside", "vent"], "spot の条件は inside か vent: " + entry.id)
+			ok(game.t("cond_spot_" + spot) != "cond_spot_" + spot, "spot の条件の言葉: " + entry.id)
+	ok(count >= 60, "魚と生きものは60種類以上（いま %d）" % count)
+	for id in ["ishidai", "manta", "opah", "cardinalfish", "scaly-foot", "tubeworm", "peridot", "goblin-shark", "spider-crab", "clione"]:
+		ok(game.fish_by_id.has(id), "新しい魚がいる: " + id)
+	# 図鑑のページ（場所ごと）は、5×3 = 15 までに入る。
+	for area in game.areas:
+		var n: int = game.fish.filter(func(e): return e.home == area.id).size()
+		ok(n <= 15, "図鑑の1ページに入る: %s（%d）" % [area.id, n])
+	var wreck := {"area": "wreck", "season": "summer", "moon": "full", "dex": 0, "spot": ""}
+	ok(not ("cardinalfish" in _ids(game, 110.0, "day", wreck)), "ネンブツダイは沈没船の外にはいない")
+	ok(not ("treasure" in _ids(game, 120.0, "day", wreck)), "宝箱は沈没船の外にはない")
+	wreck.spot = "inside"
+	ok("cardinalfish" in _ids(game, 110.0, "day", wreck) and "treasure" in _ids(game, 120.0, "day", wreck), "沈没船の中に、ネンブツダイと宝箱")
+	var volcano := {"area": "volcano", "season": "summer", "moon": "full", "dex": 0, "spot": ""}
+	ok(not ("scaly-foot" in _ids(game, 420.0, "day", volcano)), "スケーリーフットは噴き出し口の近くだけ")
+	volcano.spot = "vent"
+	ok("scaly-foot" in _ids(game, 420.0, "day", volcano) and "tubeworm" in _ids(game, 420.0, "day", volcano), "噴き出し口の近くに、スケーリーフットとハオリムシ")
+	# 海底火山の山：真ん中は高く（火口の池）、はしは 440 m ほど。
+	ok(game.floor_at(game.VOLCANO_X) < 360.0 and game.floor_at(game.VOLCANO_X) > 320.0, "火口の底は 320〜360 m（%.0f）" % game.floor_at(game.VOLCANO_X))
+	ok(game.floor_at(game.VOLCANO_X - 10.0) < game.floor_at(game.VOLCANO_X), "火口のふちは、火口の底より高い")
+	ok(game.floor_at(-415.0 + 30.0) > 400.0, "山のすそは深い")
+	# 沈没船：甲板と壁は固く、部屋の中は水。
+	var ox: float = seabed_script.to_px(wreck_script.LEFT_M)
+	var at := func(x_m: float, y_m: float) -> Vector2: return Vector2(ox + x_m * 8.0, y_m * 8.0)
+	ok(wreck_script.solid(at.call(35.0, 90.5)), "沈没船の甲板は固い")
+	ok(not wreck_script.solid(at.call(30.0, 96.0)) and wreck_script.inside(at.call(30.0, 96.0)), "調理場の中は水")
+	ok(not wreck_script.solid(at.call(46.5, 90.5)), "ハッチは通れる")
+	ok(wreck_script.room_id(at.call(80.0, 120.0)) == "vault", "宝の部屋がある")
+	ok(not wreck_script.inside(at.call(35.0, 85.0)), "甲板の上は、船の外")
+	ok(wreck_script.bounds().size.x >= 176 * 5, "沈没船は、もとの5倍より大きい")
+
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
+	main.title_screen.hide()
+	game.levels.chart = 2
+	game.levels.reel = game.upgrades.reel.levels.size() - 1
+	# 魚の食いつきやクラゲで止まらないように、テストのあいだは何も出さない（_start_dive のあと）。
+	var step := func(seconds: float) -> void:
+		for i in int(seconds * 60.0):
+			main._process(1.0 / 60.0)
+	# 潜る速さは、深さによらず同じ。Ctrl といっしょだと速い。
+	main._moor(game.area_by_id.trench)
+	main._start_dive(Vector2(seabed_script.to_px(515.0), 100.0 * 8.0))
+	main.spawn_timer = 99.0
+	main.jelly_timer = 99.0
+	var shallow: float = main.vertical_speed()
+	main.lure_pos.y = 1500.0 * 8.0
+	ok(is_equal_approx(main.vertical_speed(), shallow), "沈む速さは、深さで変わらない")
+	var y0: float = main.lure_pos.y
+	step.call(1.0)
+	var slow: float = (main.lure_pos.y - y0) / 8.0
+	ok(slow > 5.0 and slow < 12.0, "ふつうに沈む速さ（%.1f m/秒）" % slow)
+	Input.action_press("sink")
+	Input.action_press("dash")
+	y0 = main.lure_pos.y
+	step.call(1.0)
+	var fast: float = (main.lure_pos.y - y0) / 8.0
+	ok(fast > slow * 8.0, "Ctrl と ↓ で、ずっと速く沈む（%.0f m/秒）" % fast)
+	Input.action_release("sink")
+	Input.action_press("reel_up")
+	y0 = main.lure_pos.y
+	step.call(1.0)
+	ok((y0 - main.lure_pos.y) / 8.0 > 60.0, "Ctrl と ↑ で、速くのぼる")
+	Input.action_release("dash")
+	y0 = main.lure_pos.y
+	step.call(1.0)
+	var rise: float = (y0 - main.lure_pos.y) / 8.0
+	ok(rise > 10.0 and rise < 25.0, "↑ だけなら、ふつうの速さでのぼる（%.1f m/秒）" % rise)
+	Input.action_release("reel_up")
+	main.fast_toggle = true
+	ok(main.vertical_speed() > 80.0, "指の「速く」を入れると、速く沈む")
+	main.fast_toggle = false
+	main._back_to_surface()
+	# 沈没船：甲板の上に落ちたルアーは、甲板をすりぬけない。
+	main._moor(game.area_by_id.wreck)
+	main._start_dive(at.call(35.0, 84.0))
+	main.spawn_timer = 99.0
+	main.jelly_timer = 99.0
+	Input.action_press("sink")
+	Input.action_press("dash")
+	step.call(1.5)
+	ok(main.lure_pos.y < 90.0 * 8.0 and main.lure_pos.y > 88.0 * 8.0, "甲板の上で止まる（%.1f m）" % (main.lure_pos.y / 8.0))
+	ok(main.on_floor, "甲板の上は、底と同じ")
+	main._back_to_surface()
+	# ハッチからは、中へ入れる（砲列甲板の床で止まる）。
+	main._start_dive(at.call(46.5, 84.0))
+	main.spawn_timer = 99.0
+	main.jelly_timer = 99.0
+	step.call(1.5)
+	ok(wreck_script.inside(main.lure_pos), "ハッチから、船の中へ入る")
+	ok(main.lure_pos.y < 102.0 * 8.0 and main.lure_pos.y > 100.0 * 8.0, "砲列甲板の床で止まる（%.1f m）" % (main.lure_pos.y / 8.0))
+	Input.action_release("sink")
+	Input.action_release("dash")
+	step.call(0.5)
+	ok(main.inside_amount > 0.5, "中に入ると、外板がすける")
+	main._back_to_surface()
+	# 横の壁：調理場から右へ進んでも、戸口より上では壁で止まる。
+	main._start_dive(at.call(30.0, 92.0))
+	main.spawn_timer = 99.0
+	main.jelly_timer = 99.0
+	main.lure_pos = at.call(30.0, 92.0)
+	main.stun = 99.0
+	Input.action_press("steer_right")
+	for i in 120:
+		main._move_x(main.lure_pos.x + 3.0)
+	Input.action_release("steer_right")
+	var wall_x: float = (main.lure_pos.x - ox) / 8.0
+	ok(wall_x < 40.0 and wall_x > 37.0, "壁の手前で止まる（%.1f m）" % wall_x)
+	# 戸口の高さなら、となりの部屋（砲列甲板）へ行ける。
+	main.lure_pos = at.call(30.0, 100.0)
+	for i in 120:
+		main._move_x(main.lure_pos.x + 3.0)
+	ok(wreck_script.room_id(main.lure_pos) == "gundeck", "戸口を通って、となりの部屋へ")
+	main.stun = 0.0
+	# 船尾の窓から、外から船長室へ入れる。
+	main.lure_pos = at.call(-3.0, 85.0)
+	for i in 60:
+		main._move_x(main.lure_pos.x + 3.0)
+	ok(wreck_script.room_id(main.lure_pos) == "cabin", "船尾のこわれた窓から、船長室へ")
+	main._back_to_surface()
+	# 海底火山：水温が上がり、画面が熱くなる。
+	main._moor(game.area_by_id.volcano)
+	main._start_dive(Vector2(seabed_script.to_px(game.VOLCANO_X + 3.0), 330.0 * 8.0))
+	main.spawn_timer = 99.0
+	main.jelly_timer = 99.0
+	step.call(2.0)
+	ok(main.water_temp > 40.0, "火口の近くは熱い（%.0f℃）" % main.water_temp)
+	ok(main.heat > 0.4, "火山の熱で、画面がゆらぐ")
+	main.erupt_t = 0.01
+	step.call(3.0)
+	ok(main.erupt_phase == 2 and not main.embers.is_empty(), "ゴゴゴのあと、噴火する")
+	main._back_to_surface()
+	main.queue_free()
+	await process_frame
 	game.reset()

@@ -22,6 +22,10 @@ var _interest := 0.0
 var _random: RandomNumberGenerator
 ## 海の底の y（px）。これより下へは行かない。
 var floor_y := 1.0e9
+## 沈没船の部屋の中にいるもの：その部屋（世界の px）の中だけを泳ぐ。
+var room := Rect2()
+## 金色の、めずらしい1匹（売り値が3倍）。
+var golden := false
 
 
 func setup(entry: Dictionary, length: int, random: RandomNumberGenerator) -> void:
@@ -80,9 +84,12 @@ func update(dt: float, lure: Vector2, lure_active: bool, bounds: Rect2) -> void:
 			else:
 				position.x += dir * speed * dt
 				position.y = minf(floor_y - _half_height(), _base_y + sin(_time * 1.3 + _interest * 6.0) * 3.0)
-				if position.x < bounds.position.x - 40.0 or position.x > bounds.end.x + 40.0:
+				var area := bounds.grow(40.0) if not room.has_area() else room.grow(-6.0)
+				if (position.x < area.position.x and dir < 0.0) or (position.x > area.end.x and dir > 0.0):
 					dir = -dir
 					_face()
+				if room.has_area():
+					position.y = clampf(position.y, room.position.y + 4.0, room.end.y - _half_height())
 			if lure_active and position.distance_to(lure) < sense_radius():
 				state = State.APPROACH
 		State.APPROACH:

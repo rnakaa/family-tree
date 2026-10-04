@@ -4,6 +4,7 @@ extends RefCounted
 ##
 ## ctx（いまの状況。Game.context() が作る）：
 ##   area（場所の id）・season（季節）・moon（月の満ち欠け）・dex（図鑑の種類の数）
+##   spot（その場所の中の、とくべつな所：inside＝沈没船の中・vent＝熱い水の出口の近く。なければ空）
 ## ctx がないときは場所を見ず、特別な条件（cond）のあるものは出さない。
 
 ## その深さと時間帯（と状況）に出るものの一覧。
@@ -38,6 +39,8 @@ static func meets(entry: Dictionary, time_of_day: String, ctx: Dictionary) -> bo
 	if cond.has("time") and not (time_of_day in cond.time):
 		return false
 	if cond.has("dex_min") and int(ctx.get("dex", 0)) < int(cond.dex_min):
+		return false
+	if cond.has("spot") and ctx.get("spot", "") != cond.spot:
 		return false
 	return true
 

@@ -2,6 +2,7 @@ import type { GameId, RoomView } from '@family-tree/plaza';
 import type { ComponentType } from 'react';
 import { CheckersGame } from './checkers/CheckersGame';
 import { ChessGame } from './chess/ChessGame';
+import { SubdiveGame } from './subdive/SubdiveGame';
 import { TrolleyGame } from './trolley/TrolleyGame';
 
 /** 部屋で遊んでいるときに、ゲームの画面へ渡すもの。 */
@@ -17,5 +18,6 @@ export interface GameViewProps {
 export const gameViews: Partial<Record<GameId, ComponentType<GameViewProps>>> = {
   checkers: CheckersGame,
   chess: ChessGame,
+  subdive: SubdiveGame,
   trolley: TrolleyGame,
 };

@@ -762,6 +762,7 @@ F.specs = {
     eye = { size = 1, up = 0.05, t = 0.95 },
     amp = 2.0, swimMs = 220,
   },
+  -- 潜水艇モードのサメは、art/src/subdive.lua で描く（サメらしい形にするため）。
 }
 
 return F

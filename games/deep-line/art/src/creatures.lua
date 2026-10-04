@@ -633,4 +633,15 @@ function C.build(dir)
   C.ancient_gear(dir)
 end
 
+-- ほかのファイル（sealife.lua）からも使えるように。
+C.blob = blob
+C.poly = poly
+C.limb = limb
+C.wavy = wavy
+C.eye = eye
+C.animal = animal
+C.save_animal = save_animal
+C.item = item
+C.shade = shade
+
 return C
