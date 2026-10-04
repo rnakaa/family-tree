@@ -18,6 +18,7 @@ import { publish } from './plaza-events.js';
 export type CoinReason =
   | 'daily'
   | 'game'
+  /** 釣り（#35）。釣りゲームは作り直しで消した（#61）。前の記録の行だけに残る。 */
   | 'fishing'
   | 'achievement'
   | 'tournament'

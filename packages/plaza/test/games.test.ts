@@ -15,11 +15,14 @@ describe('ゲームの表（#32）', () => {
   it('入口・遊べるゲーム・人数の決まりは、表から作る', () => {
     expect(portalIds).toEqual(gameTable.map((entry) => entry.id));
     expect(portals.map((spec) => spec.id)).toEqual(portalIds);
-    expect([...gameIds].sort()).toEqual(['checkers', 'chess', 'fishing', 'trolley']);
+    expect([...gameIds].sort()).toEqual(['checkers', 'chess', 'subdive', 'trolley']);
     expect(gameRules.trolley).toEqual({ minPlayers: 2, maxPlayers: 6, spectators: 0 });
-    // 準備中の入口は、遊べるゲームではない。
-    expect(portals.find((spec) => spec.id === 'soon-garden')?.game).toBeNull();
-    expect(isGameId('soon-garden')).toBe(false);
+    // みんなの花壇（#45）は、ゲームではなく、入ると移る場所。
+    const garden = portals.find((spec) => spec.id === 'garden');
+    expect(garden?.game).toBeNull();
+    expect(garden?.place).toBe('garden');
+    expect(isGameId('garden')).toBe(false);
+    expect(portals.find((spec) => spec.id === 'chess')?.place).toBeNull();
     expect(isGameId('chess')).toBe(true);
     expect(isGameId('no-such-game')).toBe(false);
   });
@@ -42,6 +45,27 @@ describe('ゲームの表（#32）', () => {
     expect(spec?.trigger.z).toBeLessThan(30);
     expect(rulesOf(table).noop).toEqual({ minPlayers: 1, maxPlayers: 1, spectators: 0 });
     expect(playableOf(table).map((entry) => entry.id)).toContain('noop');
+  });
+
+  it('準備中の入口は、遊べるゲームにも、移る場所にもならない', () => {
+    const soon: GameEntry = {
+      id: 'soon-somewhere',
+      soon: true,
+      portal: { x: 0, z: 30 },
+      name: 'portal_soon_somewhere',
+      lead: 'portal_soon_lead',
+      players: { min: 1, max: 1 },
+      spectators: 0,
+      stage: 'plain',
+    };
+    const spec = portalsOf([...gameTable, soon]).find(
+      (entry) => (entry.id as string) === 'soon-somewhere',
+    );
+    expect(spec?.game).toBeNull();
+    expect(spec?.place).toBeNull();
+    expect(playableOf([...gameTable, soon]).map((entry) => entry.id)).not.toContain(
+      'soon-somewhere',
+    );
   });
 
   it('入口どうしは離れていて、名前と説明の文のキーを持つ', () => {

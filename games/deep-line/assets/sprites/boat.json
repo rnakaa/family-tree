@@ -1,0 +1,32 @@
+{ "frames": [
+   {
+    "filename": "0",
+    "frame": { "x": 0, "y": 0, "w": 64, "h": 24 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 64, "h": 24 },
+    "sourceSize": { "w": 64, "h": 24 },
+    "duration": 600
+   },
+   {
+    "filename": "1",
+    "frame": { "x": 64, "y": 0, "w": 64, "h": 24 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 64, "h": 24 },
+    "sourceSize": { "w": 64, "h": 24 },
+    "duration": 600
+   }
+ ],
+ "meta": {
+  "app": "http://www.aseprite.org/",
+  "version": "1.x-89a9ddc-dev",
+  "image": "boat.png",
+  "format": "RGBA8888",
+  "size": { "w": 128, "h": 24 },
+  "scale": "1",
+  "frameTags": [
+   { "name": "bob", "from": 0, "to": 1, "direction": "forward", "color": "#000000ff" }
+  ]
+ }
+}

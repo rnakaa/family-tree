@@ -1,9 +1,8 @@
 import type { GameId, GameResult, GameReward, MatchKind } from '@family-tree/plaza';
 import { boardGameRewards } from '@family-tree/plaza';
-import type { CatchClaim, CatchRecord, LoadedTackle } from '../services/fishing.js';
 import { createCheckers } from './checkers.js';
 import { createChess } from './chess.js';
-import { createFishing } from './fishing.js';
+import { createSubdive } from './subdive.js';
 import { createTrolley } from './trolley.js';
 
 /**
@@ -33,7 +32,7 @@ export interface SessionContext {
   locale?: string;
   /** いまのホスト（出ていくと、ほかの人に代わる）。 */
   host?: () => string;
-  /** 勝負の種類（ふだん・対決・トーナメント、#41）。対決の釣り場は、釣りの勝負になる。 */
+  /** 勝負の種類（ふだん・対決・トーナメント、#41）。 */
   kind?: MatchKind;
   /**
    * 勝ち負けがついた（1局に一度だけ呼ぶ、#41）。winner は勝った人（引き分けなら null）。
@@ -48,20 +47,6 @@ export interface SessionContext {
    * テストでは渡さない。
    */
   reward?: (claim: RewardClaim) => Promise<GameReward>;
-  /** 釣った魚の記録係（#33・#34）。 */
-  catches?: {
-    record: (claim: CatchClaim) => Promise<CatchRecord>;
-    keep: (userId: string, catchId: string, keep: boolean) => Promise<void>;
-    /** 今日まだ宝箱を開けられるか。 */
-    treasureLeft: (userId: string) => Promise<boolean>;
-    /** ボートで沖に出た（#36、実績に数える）。 */
-    boat?: (userIds: string[]) => Promise<void>;
-  };
-  /** 釣り道具とエサ（#35）：選んである道具を読む・エサを1つ使う。 */
-  tackle?: {
-    load: (userId: string) => Promise<LoadedTackle>;
-    useBait: (userId: string, itemId: string) => Promise<boolean>;
-  };
 }
 
 /** ゲームが終わったときの、1人ぶんの報酬の頼み（#27）。 */
@@ -198,8 +183,8 @@ export const noGames: SessionFactory = () => null;
 export const gameSessions: Partial<Record<GameId, SessionFactory>> = {
   checkers: createCheckers,
   chess: createChess,
+  subdive: createSubdive,
   trolley: createTrolley,
-  fishing: createFishing,
 };
 
 /** ゲームごとの1局を作る。 */

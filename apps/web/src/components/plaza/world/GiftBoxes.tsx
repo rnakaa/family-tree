@@ -81,13 +81,9 @@ function GiftBoxMesh({ box }: { box: GiftBox }) {
   const orb = useRef<THREE.Group>(null);
   const ring = useRef<THREE.Mesh>(null);
   const opened = box.opened ? catalogItem(box.opened.item) : undefined;
-  // 中身の色（服はその色、エサはエサの色）。
+  // 中身の色（服はその色）。
   const item =
-    opened?.kind === 'wear'
-      ? { color: opened.wear.color, accent: opened.wear.accent }
-      : opened?.kind === 'bait'
-        ? { color: opened.bait.color, accent: undefined }
-        : undefined;
+    opened?.kind === 'wear' ? { color: opened.wear.color, accent: opened.wear.accent } : undefined;
   const wrap = box.gift.wrap ? giftWrapColors[box.gift.wrap] : null;
   const materials = useMemo(
     () => ({

@@ -1,6 +1,7 @@
 import type { AchievementTier } from './achievements.js';
 import type { DuelGame } from './duels.js';
 import type { GameId } from './games/index.js';
+import type { FlowerId } from './garden.js';
 import type { TournamentGame } from './tournaments.js';
 
 /**
@@ -30,6 +31,17 @@ export interface NoticePayloads {
     event: 'decided' | 'open' | 'won' | 'cancelled' | 'moved';
     startsAt: string | null;
     winner: { id: string; name: string } | null;
+  };
+  /**
+   * みんなの花壇（#45）：自分の花壇に水をもらった（watered）・花が咲いた（bloomed。持ち主と植えた人へ）。
+   * by は水をやった人、person は花壇の人（家系図の人）。own は、受け取る人の花壇か。
+   */
+  garden: {
+    event: 'watered' | 'bloomed';
+    by: { id: string; name: string };
+    person: { id: string; name: string };
+    flower: FlowerId;
+    own: boolean;
   };
 }
 
@@ -62,6 +74,7 @@ export const noticeRules: Record<NoticeKind, NoticeRule> = {
   achievement: { keep: true, everywhere: false, ms: 7_000 },
   duel: { keep: false, everywhere: true, ms: 60_000 },
   tournament: { keep: true, everywhere: true, ms: 12_000 },
+  garden: { keep: true, everywhere: false, ms: 9_000 },
 };
 
 export const noticeKinds = Object.keys(noticeRules) as NoticeKind[];

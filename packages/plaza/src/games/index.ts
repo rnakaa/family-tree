@@ -14,6 +14,11 @@ export interface GameEntry {
   id: string;
   /** まだ遊べない入口（「準備中」の看板が立つ）。 */
   soon?: boolean;
+  /**
+   * ゲームではなく、入ると移る場所（みんなの花壇、#45）。部屋は作らず、その画面（/plaza/花壇）へ移る。
+   * 人数などは使わない。
+   */
+  place?: PlaceId;
   /** 入口の場所（広場の座標）と、建物の大きさ。 */
   portal: { x: number; z: number; size?: number };
   /** 名前と、入口の前で出す説明の、画面の文のキー。 */
@@ -32,7 +37,10 @@ export interface GameEntry {
   stage: 'board' | 'trolley' | 'plain';
 }
 
-/** 北（奥）にトロッコ、その左右にチェスとチェッカー、西に準備中の庭、東に灯台の釣り場。 */
+/** 入ると移る場所（ゲームの部屋ではない画面）。 */
+export type PlaceId = 'garden';
+
+/** 北（奥）にトロッコ、その左右にチェスとチェッカー、西にみんなの花壇、東に灯台（準備中の釣りゲーム）と潜水艇のドック。 */
 export const gameTable = [
   {
     id: 'trolley',
@@ -62,25 +70,36 @@ export const gameTable = [
     stage: 'board',
   },
   {
-    id: 'soon-garden',
-    soon: true,
+    // 生け垣のアーチの先の、みんなの花壇（#45）。家族1人ずつの花壇に、水をやりに行く。
+    id: 'garden',
+    place: 'garden',
     portal: { x: -26, z: 6 },
-    name: 'portal_soon_garden',
-    lead: 'portal_soon_lead',
-    players: { min: 1, max: 8 },
+    name: 'place_garden',
+    lead: 'portal_lead_garden',
+    players: { min: 1, max: 1 },
     spectators: 0,
     stage: 'plain',
   },
   {
-    // 灯台のそばの釣り場（#33）。1人でも遊べ、誘った家族はあとから入れる。2人以上ならボートで沖へ（#36）。
-    id: 'fishing',
-    portal: { x: 26, z: 6 },
-    name: 'game_fishing',
-    lead: 'portal_lead_fishing',
-    players: { min: 1, max: 4 },
+    // 灯台のとなりの、潜水艇のドック（ディープラインの2人で遊ぶモード、#61）。2人で潜って網で魚をとる。
+    id: 'subdive',
+    portal: { x: 22, z: 16 },
+    name: 'game_subdive',
+    lead: 'portal_lead_subdive',
+    players: { min: 2, max: 2 },
     spectators: 0,
     stage: 'plain',
-    dropIn: true,
+  },
+  {
+    // 灯台の入口は、作り直している釣りゲーム「ディープライン」（#61）が入るまで準備中。
+    id: 'deep-line',
+    soon: true,
+    portal: { x: 26, z: 6 },
+    name: 'game_deep_line',
+    lead: 'portal_soon_lead',
+    players: { min: 1, max: 2 },
+    spectators: 0,
+    stage: 'plain',
   },
 ] as const satisfies readonly GameEntry[];
 
@@ -88,8 +107,8 @@ type Entry = (typeof gameTable)[number];
 
 /** 入口のID（準備中の入口も含む）。 */
 export type PortalId = Entry['id'];
-/** 遊べるゲームのID。 */
-export type GameId = Exclude<Entry, { soon: true }>['id'];
+/** 遊べるゲームのID（準備中の入口と、入ると移る場所をのぞく）。 */
+export type GameId = Exclude<Entry, { soon: true } | { place: PlaceId }>['id'];
 
 /** 部屋の人数の決まり。 */
 export interface GameRule {
@@ -104,7 +123,7 @@ export interface GameRule {
 
 /** 遊べるゲームだけ（表から作る。テストでは、ほかの表でも作れる）。 */
 export function playableOf<T extends GameEntry>(table: readonly T[]): T[] {
-  return table.filter((entry) => !entry.soon);
+  return table.filter((entry) => !entry.soon && !entry.place);
 }
 
 /** 人数の決まり（表から作る）。 */

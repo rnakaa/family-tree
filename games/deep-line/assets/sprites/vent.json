@@ -1,0 +1,32 @@
+{ "frames": [
+   {
+    "filename": "0",
+    "frame": { "x": 0, "y": 0, "w": 16, "h": 28 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 16, "h": 28 },
+    "sourceSize": { "w": 16, "h": 28 },
+    "duration": 300
+   },
+   {
+    "filename": "1",
+    "frame": { "x": 16, "y": 0, "w": 16, "h": 28 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 16, "h": 28 },
+    "sourceSize": { "w": 16, "h": 28 },
+    "duration": 300
+   }
+ ],
+ "meta": {
+  "app": "http://www.aseprite.org/",
+  "version": "1.x-89a9ddc-dev",
+  "image": "vent.png",
+  "format": "RGBA8888",
+  "size": { "w": 32, "h": 28 },
+  "scale": "1",
+  "frameTags": [
+   { "name": "glow", "from": 0, "to": 1, "direction": "forward", "color": "#000000ff" }
+  ]
+ }
+}

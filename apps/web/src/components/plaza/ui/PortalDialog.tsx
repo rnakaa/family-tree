@@ -1,5 +1,5 @@
 import type { PortalSpec } from '@family-tree/plaza';
-import { DoorOpen, Hourglass } from 'lucide-react';
+import { DoorOpen, Flower2, Hourglass } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { portalLead, portalName } from '@/lib/games';
@@ -17,7 +17,8 @@ export function PortalDialog({
 }) {
   const yes = useRef<HTMLButtonElement>(null);
   const name = portalName(spec.id);
-  const ready = !!spec.game;
+  // 遊べるゲームの入口と、入ると移る場所（みんなの花壇、#45）は「入りますか？」。準備中は見るだけ。
+  const ready = !!spec.game || !!spec.place;
 
   useEffect(() => {
     yes.current?.focus({ preventScroll: true });
@@ -37,7 +38,13 @@ export function PortalDialog({
         className="glass pointer-events-auto w-full max-w-sm animate-rise-in rounded-[24px] p-5 text-center"
       >
         <span className="mx-auto mb-2 grid size-11 place-items-center rounded-full bg-accent-soft text-accent [&_svg]:size-5">
-          {ready ? <DoorOpen aria-hidden /> : <Hourglass aria-hidden />}
+          {spec.place ? (
+            <Flower2 aria-hidden />
+          ) : ready ? (
+            <DoorOpen aria-hidden />
+          ) : (
+            <Hourglass aria-hidden />
+          )}
         </span>
         <p className="serif text-xl text-ink">
           {ready ? m.portal_enter_question({ name }) : m.portal_soon_title({ name })}

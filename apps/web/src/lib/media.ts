@@ -23,3 +23,19 @@ export function useCompact(): boolean {
 export function useReducedMotion(): boolean {
   return useMediaQuery('(prefers-reduced-motion: reduce)');
 }
+
+/** いまのテーマが暗いか（切り替えにもついていく）。ひろばと花壇は、暗いテーマで夜になる。 */
+export function useDarkTheme(): boolean {
+  const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark');
+  useEffect(() => {
+    const observer = new MutationObserver(() =>
+      setDark(document.documentElement.dataset.theme === 'dark'),
+    );
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    });
+    return () => observer.disconnect();
+  }, []);
+  return dark;
+}

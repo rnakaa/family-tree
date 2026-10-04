@@ -358,15 +358,44 @@ function TrolleyMine() {
   );
 }
 
-/** 準備中：生け垣のアーチ。 */
-function HedgeArch() {
+/** みんなの花壇の入口（#45）：花の咲いた生け垣のアーチと、看板。 */
+function GardenGate() {
   const assets = useMemo(
     () => ({
       hedge: toon('#5f9f55'),
-      flower: toon('#ffb7d0'),
+      flowers: ['#ffb7d0', '#ffd66e', '#ffffff', '#c7a6ff', '#ff8f7a'].map((color) => toon(color)),
       wood: toon('#a77a52'),
+      soil: toon('#7a5236'),
+      leaf: toon('#6fbf5f'),
     }),
     [],
+  );
+  useEffect(
+    () => () => {
+      assets.hedge.dispose();
+      assets.wood.dispose();
+      assets.soil.dispose();
+      assets.leaf.dispose();
+      for (const material of assets.flowers) material.dispose();
+    },
+    [assets],
+  );
+  // アーチに咲く花（生け垣のまわりに、ぐるりと）。
+  const blossoms = useMemo(
+    () =>
+      Array.from({ length: 16 }, (_, index) => {
+        const angle = (index / 15) * Math.PI;
+        const side = index % 2 === 0 ? 0.3 : -0.3;
+        return {
+          position: [Math.cos(angle) * 1.05, 1.45 + Math.sin(angle) * 1.05, side] as [
+            number,
+            number,
+            number,
+          ],
+          material: assets.flowers[index % assets.flowers.length]!,
+        };
+      }),
+    [assets],
   );
   return (
     <group>
@@ -378,20 +407,48 @@ function HedgeArch() {
           <boxGeometry args={[0.66, 1.45, 0.66]} />
         </mesh>
       ))}
-      {[-0.7, -0.2, 0.3, 0.8, 1.2, -1.2].map((x, index) => (
-        <mesh key={x} material={assets.flower} position={[x, 1.5 + Math.sin(index) * 0.8, 0.3]}>
+      {blossoms.map((blossom) => (
+        <mesh
+          key={blossom.position.join(',')}
+          material={blossom.material}
+          position={blossom.position}
+        >
           <sphereGeometry args={[0.1, 10, 8]} />
         </mesh>
       ))}
-      <mesh material={assets.wood} position={[1.8, 0.5, 1.2]}>
+      {/* 入口の両わきの、小さな花壇。 */}
+      {[-1.9, 1.9].map((x) => (
+        <group key={x} position={[x, 0, 0.9]}>
+          <mesh material={assets.wood} position={[0, 0.12, 0]}>
+            <boxGeometry args={[0.9, 0.24, 0.6]} />
+          </mesh>
+          <mesh material={assets.soil} position={[0, 0.25, 0]}>
+            <boxGeometry args={[0.8, 0.04, 0.5]} />
+          </mesh>
+          {[-0.25, 0, 0.25].map((dx, index) => (
+            <group key={dx} position={[dx, 0.27, 0]}>
+              <mesh material={assets.leaf} position={[0, 0.12, 0]}>
+                <cylinderGeometry args={[0.015, 0.015, 0.24, 5]} />
+              </mesh>
+              <mesh
+                material={assets.flowers[(index + (x > 0 ? 2 : 0)) % assets.flowers.length]!}
+                position={[0, 0.27, 0]}
+              >
+                <sphereGeometry args={[0.07, 10, 8]} />
+              </mesh>
+            </group>
+          ))}
+        </group>
+      ))}
+      <mesh material={assets.wood} position={[1.8, 0.5, 1.6]}>
         <boxGeometry args={[0.1, 1, 0.1]} />
       </mesh>
-      <Sign text={m.portal_soon()} position={[1.8, 1.05, 1.26]} width={1.1} />
+      <Sign text={m.place_garden()} position={[1.8, 1.05, 1.66]} width={1.4} />
     </group>
   );
 }
 
-/** 釣り場の入口（#33）：小さな灯台。 */
+/** 灯台：作り直している釣りゲーム「ディープライン」の入口（#61。いまは準備中）。 */
 function Lighthouse() {
   const assets = useMemo(() => {
     const stripes = canvasTexture(64, 256, (ctx) => {
@@ -427,7 +484,66 @@ function Lighthouse() {
       <mesh material={assets.gallery} position={[1.5, 0.5, 1.1]}>
         <boxGeometry args={[0.1, 1, 0.1]} />
       </mesh>
-      <Sign text={m.game_fishing()} position={[1.5, 1.05, 1.16]} width={1.1} />
+      <Sign text={m.game_deep_line()} position={[1.5, 1.05, 1.16]} width={1.4} />
+    </group>
+  );
+}
+
+/** 潜水艇のドック：木の桟橋に、黄色い小さな潜水艇（ディープラインの2人で遊ぶモード、#61）。 */
+function SubDock() {
+  const assets = useMemo(
+    () => ({
+      wood: toon('#9a6b45'),
+      hull: toon('#f2c230'),
+      trim: toon('#3f4f48'),
+      glass: new THREE.MeshBasicMaterial({ color: '#9fe3ff' }),
+      water: new THREE.MeshBasicMaterial({ color: '#3fa7c9', transparent: true, opacity: 0.85 }),
+    }),
+    [],
+  );
+  useEffect(
+    () => () => {
+      for (const material of Object.values(assets)) material.dispose();
+    },
+    [assets],
+  );
+  const sub = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => {
+    if (sub.current) sub.current.position.y = 0.75 + Math.sin(clock.elapsedTime * 1.6) * 0.05;
+  });
+  return (
+    <group>
+      {/* 水のたまりと桟橋。 */}
+      <mesh material={assets.water} position={[0, 0.08, -0.3]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[1.5, 32]} />
+      </mesh>
+      <mesh material={assets.wood} position={[1.45, 0.18, -0.3]}>
+        <boxGeometry args={[0.5, 0.16, 2.6]} />
+      </mesh>
+      {/* 潜水艇（横向き）：胴・窓・塔・プロペラ。 */}
+      <group ref={sub} position={[0, 0.75, -0.3]} rotation={[0, Math.PI / 2, 0]}>
+        <mesh material={assets.hull} rotation={[0, 0, Math.PI / 2]}>
+          <capsuleGeometry args={[0.45, 0.9, 6, 16]} />
+        </mesh>
+        <mesh material={assets.hull} position={[0, 0.48, 0.1]}>
+          <cylinderGeometry args={[0.18, 0.22, 0.35, 16]} />
+        </mesh>
+        <mesh material={assets.trim} position={[0, 0.7, 0.1]}>
+          <cylinderGeometry args={[0.03, 0.03, 0.3, 8]} />
+        </mesh>
+        {[-0.35, 0, 0.35].map((x) => (
+          <mesh key={x} material={assets.glass} position={[x, 0.06, 0.43]}>
+            <circleGeometry args={[0.11, 16]} />
+          </mesh>
+        ))}
+        <mesh material={assets.trim} position={[-0.95, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+          <coneGeometry args={[0.16, 0.25, 12]} />
+        </mesh>
+      </group>
+      <mesh material={assets.trim} position={[1.5, 0.5, 1.1]}>
+        <boxGeometry args={[0.1, 1, 0.1]} />
+      </mesh>
+      <Sign text={m.game_subdive()} position={[1.5, 1.05, 1.16]} width={1.4} />
     </group>
   );
 }
@@ -466,8 +582,9 @@ const models: Partial<Record<PortalId, (palette: PlazaPalette) => ReactNode>> = 
   checkers: (palette) => <CheckersDoor palette={palette} />,
   chess: (palette) => <ChessGate palette={palette} />,
   trolley: () => <TrolleyMine />,
-  'soon-garden': () => <HedgeArch />,
-  fishing: () => <Lighthouse />,
+  garden: () => <GardenGate />,
+  'deep-line': () => <Lighthouse />,
+  subdive: () => <SubDock />,
 };
 
 /** 入口の前の、立つ場所の輪。近くに来るとふくらんで光る。 */
@@ -651,7 +768,7 @@ const buildingModels: Partial<Record<BuildingId, (palette: PlazaPalette) => Reac
 
 /**
  * 広場のまわりの建物（お店など、#25）。入口とちがい、中へは移らない。
- * 中身がデータで変わる建物（みんなの水槽、#37）は、models で形を渡す。
+ * 中身がデータで変わる建物（掲示板、#42）は、models で形を渡す。
  */
 export function Buildings({
   palette,

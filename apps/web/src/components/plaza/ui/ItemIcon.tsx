@@ -1,17 +1,5 @@
-import { type CatalogItem, type ItemText, isTackle } from '@family-tree/plaza';
-import {
-  CloudSun,
-  Disc3,
-  Fish,
-  Package,
-  PawPrint,
-  Sparkles,
-  Spline,
-  Ticket,
-  Wand,
-  Weight,
-  Worm,
-} from 'lucide-react';
+import { type CatalogItem, flowers, type ItemText } from '@family-tree/plaza';
+import { CloudSun, Package, PawPrint, Sparkles, Sprout, Ticket } from 'lucide-react';
 import { getLocale } from '@/paraglide/runtime.js';
 import { ItemSwatch } from './Closet';
 
@@ -33,35 +21,10 @@ const specialLooks = {
   fireworks: { Icon: Sparkles, background: 'linear-gradient(135deg, #2b2f5a, #ff6b8f)' },
 } as const;
 
-/** 釣り道具の印。 */
-export const tackleIcons = { rod: Wand, line: Spline, sinker: Weight, reel: Disc3 } as const;
-
-/** 品物の絵（服は色見本、エサは色の丸に虫、特別な品は印、そのほかは箱）。お店とプレゼントで使う。 */
+/** 品物の絵（服は色見本、ペット・花の種・特別な品は色の丸に印、そのほかは箱）。お店とプレゼントで使う。 */
 export function ItemIcon({ item, size = 56 }: { item: CatalogItem; size?: number }) {
   if (item.kind === 'wear') return <ItemSwatch item={item.wear} size={size} />;
   const icon = { width: size * 0.43, height: size * 0.43 };
-  if (item.kind === 'bait') {
-    return (
-      <span
-        className="grid shrink-0 place-items-center rounded-full shadow-xs ring-1 ring-black/5"
-        style={{ width: size, height: size, background: item.bait.color }}
-      >
-        <Worm style={icon} className="text-black/55" aria-hidden />
-      </span>
-    );
-  }
-  if (isTackle(item)) {
-    // 釣り道具（#35）：竿・糸・おもり・リール。
-    const Icon = tackleIcons[item.kind];
-    return (
-      <span
-        className="grid shrink-0 place-items-center rounded-full shadow-xs ring-1 ring-black/5"
-        style={{ width: size, height: size, background: item.tackle.color }}
-      >
-        <Icon style={icon} className="text-white drop-shadow-sm" aria-hidden />
-      </span>
-    );
-  }
   if (item.kind === 'pet') {
     // おとものペット（#44）：体の色の丸に、足あと。
     return (
@@ -77,18 +40,19 @@ export function ItemIcon({ item, size = 56 }: { item: CatalogItem; size?: number
       </span>
     );
   }
-  if (item.kind === 'aquarium-slot') {
-    // 水槽の拡張（#37）。
+  if (item.kind === 'seed') {
+    // 花の種（#45）：その花の色の丸に、芽。
+    const flower = flowers[item.seed.flower];
     return (
       <span
         className="grid shrink-0 place-items-center rounded-full shadow-xs ring-1 ring-black/5"
         style={{
           width: size,
           height: size,
-          background: 'linear-gradient(135deg, #9be3ff, #2f7fb8)',
+          background: `linear-gradient(135deg, ${flower.petals[0]}, ${flower.petals[1] ?? flower.center})`,
         }}
       >
-        <Fish style={icon} className="text-white drop-shadow-sm" aria-hidden />
+        <Sprout style={icon} className="text-emerald-800/80 drop-shadow-sm" aria-hidden />
       </span>
     );
   }

@@ -162,7 +162,7 @@ test('その日に初めてひろばに入ったときだけスタンプカー�
   await expect(card).toBeHidden();
 });
 
-test('お店の前でお店に入り、持っていない服を試して、エサを買える（#25）', async ({ page }) => {
+test('お店の前でお店に入り、持っていない服を試して、花の種を買える（#25）', async ({ page }) => {
   test.slow();
   await enter(page);
   // テスト用のアカウントはオーナーなので、手でコインを用意できる。
@@ -186,16 +186,16 @@ test('お店の前でお店に入り、持っていない服を試して、エ�
   await notOwned.getByTestId('store-try').click();
   await expect(sheet).toContainText('試着中');
 
-  // エサを1袋買うと、コインが減って、持ち物に入る。
-  await page.getByRole('tab', { name: 'エサ' }).click();
+  // 花の種を1つ買うと、コインが減って、持ち物に入る。
+  await page.getByRole('tab', { name: '花の種' }).click();
   const balance = page.getByTestId('coin-balance');
   await expect(balance).toHaveAttribute('data-balance', /\d+/);
   const before = Number(await balance.getAttribute('data-balance'));
-  const worm = sheet.locator('[data-testid="store-item"][data-item="bait-worm"]');
-  await worm.getByTestId('store-buy').click();
-  await expect(worm.getByTestId('store-buy')).toContainText('買いました');
-  await expect(worm).toContainText('持っています');
-  await expect(balance).toHaveAttribute('data-balance', String(before - 20));
+  const tulip = sheet.locator('[data-testid="store-item"][data-item="seed-tulip"]');
+  await tulip.getByTestId('store-buy').click();
+  await expect(tulip.getByTestId('store-buy')).toContainText('買いました');
+  await expect(tulip).toContainText('持っています');
+  await expect(balance).toHaveAttribute('data-balance', String(before - 60));
 
   // 一度入ったら、上のボタンからも開ける。
   await page.getByTestId('store-close').click();

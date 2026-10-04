@@ -34,7 +34,6 @@ import {
   Cake,
   ClipboardList,
   Coins,
-  Fish,
   Flower2,
   Gamepad2,
   Gift,
@@ -74,7 +73,6 @@ import {
   seasonalPalette,
 } from '@/components/plaza/palette';
 import { detectQuality } from '@/components/plaza/quality';
-import { AquariumFishCard, AquariumSheet } from '@/components/plaza/ui/AquariumSheet';
 import { BagPanel } from '@/components/plaza/ui/BagPanel';
 import { BoardSheet } from '@/components/plaza/ui/BoardSheet';
 import { BubbleEditor } from '@/components/plaza/ui/BubbleEditor';
@@ -88,22 +86,15 @@ import { catalogName } from '@/components/plaza/ui/ItemIcon';
 import { PlayerCard } from '@/components/plaza/ui/PlayerCard';
 import { PortalDialog } from '@/components/plaza/ui/PortalDialog';
 import { StampCard } from '@/components/plaza/ui/StampCard';
-import { AquariumDialog, BoardDialog, StoreDialog } from '@/components/plaza/ui/StoreDialog';
+import { BoardDialog, StoreDialog } from '@/components/plaza/ui/StoreDialog';
 import { StoreSheet } from '@/components/plaza/ui/StoreSheet';
 import { EffectBanner } from '@/components/plaza/ui/WorldEffect';
 import { petSpots } from '@/components/plaza/world/Pet';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/misc';
-import {
-  ApiError,
-  type AquariumSection,
-  api,
-  type DailyClaim,
-  type DailyStatus,
-  type DisplayedFish,
-} from '@/lib/api';
-import { duelGameName, gameName as gameNameOf, portalName } from '@/lib/games';
-import { useReducedMotion } from '@/lib/media';
+import { ApiError, api, type DailyClaim, type DailyStatus } from '@/lib/api';
+import { gameName as gameNameOf, portalName } from '@/lib/games';
+import { useDarkTheme, useReducedMotion } from '@/lib/media';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
@@ -115,22 +106,6 @@ function supportsWebGL(): boolean {
   } catch {
     return false;
   }
-}
-
-/** いまのテーマが暗いか（切り替えにもついていく）。 */
-function useDarkTheme(): boolean {
-  const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark');
-  useEffect(() => {
-    const observer = new MutationObserver(() =>
-      setDark(document.documentElement.dataset.theme === 'dark'),
-    );
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['data-theme'],
-    });
-    return () => observer.disconnect();
-  }, []);
-  return dark;
 }
 
 const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
@@ -519,13 +494,6 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
   const [nearBuilding, setNearBuilding] = useState<BuildingId | null>(null);
   const [declinedBuilding, setDeclinedBuilding] = useState<BuildingId | null>(null);
   const [storeOpen, setStoreOpen] = useState(false);
-  // みんなの水槽（#37）：前に立つと「水槽を見ますか？」。魚を押すとカード。
-  const aquariumQuery = useQuery({ queryKey: ['plaza-aquarium'], queryFn: api.plazaAquarium });
-  const [aquariumOpen, setAquariumOpen] = useState(false);
-  const [fishCard, setFishCard] = useState<{
-    section: AquariumSection;
-    fish: DisplayedFish;
-  } | null>(null);
   const [storeVisited, setStoreVisited] = useState(storeRemembered);
   const onNearBuilding = useCallback((id: BuildingId | null) => {
     setNearBuilding(id);
@@ -533,8 +501,6 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
   }, []);
   const askingStore =
     nearBuilding === 'store' && declinedBuilding !== 'store' && !storeOpen && !asking;
-  const askingAquarium =
-    nearBuilding === 'aquarium' && declinedBuilding !== 'aquarium' && !aquariumOpen && !asking;
   // 噴水のそばの掲示板（#42）：トーナメントの募集と組み合わせ。
   const [boardOpen, setBoardOpen] = useState(false);
   const askingBoard =
@@ -728,6 +694,13 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
     });
   }, [patted]);
 
+  // みんなの花壇（#45）：部屋は作らず、暗くしてから花壇の画面へ移る（戻ると、入口の前に立っている）。
+  const enterPlace = async () => {
+    setEntering(true);
+    await cover();
+    await navigate({ to: '/plaza/garden', search: dateOverride ? { date: dateOverride } : {} });
+  };
+
   const enter = async (game: GameId) => {
     setEntering(true);
     await cover();
@@ -793,8 +766,6 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
         onTap={() => setHintVisible(false)}
         onNearPortal={onNear}
         onNearBuilding={onNearBuilding}
-        aquarium={aquariumQuery.data?.sections ?? []}
-        onAquariumFish={(section, fish) => setFishCard({ section, fish })}
         onBench={onBench}
         onNearSeat={setNearSeat}
         onPlayer={openCard}
@@ -995,13 +966,15 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
                     data-testid={`walk-${spec.id}`}
                     className="flex w-full items-center gap-2 rounded-[12px] px-2 py-1.5 text-left text-sm text-ink transition-colors hover:bg-sunken/70"
                   >
-                    {spec.game ? (
+                    {spec.place ? (
+                      <Flower2 className="size-4 shrink-0 text-accent" aria-hidden />
+                    ) : spec.game ? (
                       <Gamepad2 className="size-4 shrink-0 text-accent" aria-hidden />
                     ) : (
                       <Hourglass className="size-4 shrink-0 text-subtle" aria-hidden />
                     )}
                     <span className="truncate">{portalName(spec.id)}</span>
-                    {!spec.game && (
+                    {!spec.game && !spec.place && (
                       <span className="ml-auto shrink-0 text-xs text-subtle">
                         {m.portal_soon()}
                       </span>
@@ -1019,18 +992,6 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
                 >
                   <Store className="size-4 shrink-0 text-accent" aria-hidden />
                   <span className="truncate">{m.store_name()}</span>
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => walkToBuilding('aquarium')}
-                  aria-label={m.plaza_walk_to({ name: m.aquarium_name() })}
-                  data-testid="walk-aquarium"
-                  className="flex w-full items-center gap-2 rounded-[12px] px-2 py-1.5 text-left text-sm text-ink transition-colors hover:bg-sunken/70"
-                >
-                  <Fish className="size-4 shrink-0 text-accent" aria-hidden />
-                  <span className="truncate">{m.aquarium_name()}</span>
                 </button>
               </li>
               <li>
@@ -1365,7 +1326,7 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
             <span className="min-w-0">
               {m.duel_waiting({
                 name: outgoingDuel.to.name,
-                game: duelGameName(outgoingDuel.game),
+                game: gameNameOf(outgoingDuel.game),
                 seconds: duelLeft,
               })}
             </span>
@@ -1379,21 +1340,12 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
       {asking && !entering && (
         <PortalDialog
           spec={asking}
-          onYes={() => asking.game && void enter(asking.game)}
+          onYes={() => (asking.place ? void enterPlace() : asking.game && void enter(asking.game))}
           onNo={() => setDeclined(asking.id)}
         />
       )}
 
       {askingStore && <StoreDialog onYes={openStore} onNo={() => setDeclinedBuilding('store')} />}
-      {askingAquarium && (
-        <AquariumDialog
-          onYes={() => {
-            setAquariumOpen(true);
-            setPanel(null);
-          }}
-          onNo={() => setDeclinedBuilding('aquarium')}
-        />
-      )}
       {askingBoard && (
         <BoardDialog
           onYes={() => {
@@ -1409,23 +1361,11 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
         compact={coarse || typeof window === 'undefined' || window.innerWidth < 768}
         me={me}
       />
-      <AquariumSheet
-        open={aquariumOpen}
-        onOpenChange={setAquariumOpen}
-        compact={coarse || typeof window === 'undefined' || window.innerWidth < 768}
-      />
       {fortuneShown && (
         <FortuneCard
           fortune={fortuneShown.fortune}
           repeat={fortuneShown.repeat}
           onClose={() => setFortuneShown(null)}
-        />
-      )}
-      {fishCard && (
-        <AquariumFishCard
-          section={fishCard.section}
-          fish={fishCard.fish}
-          onClose={() => setFishCard(null)}
         />
       )}
       {storeOpen && (

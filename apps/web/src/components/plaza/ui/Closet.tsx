@@ -2,7 +2,6 @@ import {
   catalogItem,
   defaultEconomyConfig,
   type EconomyConfig,
-  type FishRarity,
   priceOf,
   type Rarity,
   type Slot,
@@ -11,7 +10,7 @@ import {
   wearItems,
 } from '@family-tree/plaza';
 import { useQuery } from '@tanstack/react-query';
-import { Check, Clock, Crown, Gem, Gift, Sparkles } from 'lucide-react';
+import { Check, Clock, Gem, Gift, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -32,22 +31,15 @@ export const slotLabel: Record<Slot, () => string> = {
   accessory: m.wear_slot_accessory,
 };
 
-const rarityLabel: Record<Rarity | FishRarity, () => string> = {
+const rarityLabel: Record<Rarity, () => string> = {
   common: m.wear_rarity_common,
   uncommon: m.wear_rarity_uncommon,
   rare: m.wear_rarity_rare,
   epic: m.wear_rarity_epic,
-  legendary: m.rarity_legendary,
 };
 
-/** レア度の印（#24 でエピックを、#33 で魚の伝説を足した）。 */
-export function RarityBadge({
-  rarity,
-  className,
-}: {
-  rarity: Rarity | FishRarity;
-  className?: string;
-}) {
+/** レア度の印（#24 でエピックを足した）。 */
+export function RarityBadge({ rarity, className }: { rarity: Rarity; className?: string }) {
   return (
     <span
       className={cn(
@@ -58,14 +50,11 @@ export function RarityBadge({
           'bg-gradient-to-r from-amber-200 via-pink-200 to-violet-200 text-violet-800 dark:text-violet-900',
         rarity === 'epic' &&
           'bg-gradient-to-r from-violet-600 via-fuchsia-500 to-amber-400 text-white shadow-xs',
-        rarity === 'legendary' &&
-          'bg-gradient-to-r from-amber-400 via-yellow-200 to-amber-500 text-amber-950 shadow-xs',
         className,
       )}
     >
       {rarity === 'rare' && <Sparkles className="size-2.5" aria-hidden />}
       {rarity === 'epic' && <Gem className="size-2.5" aria-hidden />}
-      {rarity === 'legendary' && <Crown className="size-2.5" aria-hidden />}
       {rarityLabel[rarity]()}
     </span>
   );

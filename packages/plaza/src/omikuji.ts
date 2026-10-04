@@ -1,7 +1,6 @@
 /**
  * 噴水のおみくじ（rnakaa/family-tree#43）。噴水にコインを投げて願いごとをする。
  * おみくじの結果が決まるのは、その日（日本時間）の1回目だけ。2回目からは願いごとだけ。
- * 結果で、その日だけの小さなおまけ（釣りで、めずらしい魚が少しだけ出やすい）がつく。
  */
 
 export const fortunes = ['daikichi', 'chukichi', 'shokichi', 'kichi', 'suekichi', 'kyo'] as const;
@@ -24,19 +23,6 @@ export const fortuneOdds: Record<Fortune, number> = {
   kichi: 22,
   suekichi: 14,
   kyo: 8,
-};
-
-/**
- * その日だけの、釣りのおまけ（場所のめずらしさに足す。遠くへ投げるより、ずっと小さい）。
- * 強すぎないように、大吉でも、めずらしい魚が少し出やすくなるくらい（#21）。
- */
-export const fortuneLuck: Record<Fortune, number> = {
-  daikichi: 0.15,
-  chukichi: 0.08,
-  shokichi: 0.04,
-  kichi: 0,
-  suekichi: 0,
-  kyo: 0,
 };
 
 export const fortuneNames: Record<Fortune, Text> = {
@@ -62,9 +48,9 @@ export const fortuneMessages: Record<Fortune, Text[]> = {
       'Похоже, скоро хорошие новости. Поделитесь улыбкой с семьёй.',
     ),
     t(
-      '今日はなにをしても、うまくいく日。釣りにも出かけてみては？',
-      'Everything goes your way today. Why not go fishing?',
-      'Сегодня всё получается. Может, сходить на рыбалку?',
+      '今日はなにをしても、うまくいく日。家族と勝負してみては？',
+      'Everything goes your way today. Why not challenge the family to a game?',
+      'Сегодня всё получается. Может, сыграть с родными?',
     ),
     t(
       'ねがいごとが、ぐっと近づいたよ',

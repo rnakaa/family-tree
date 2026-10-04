@@ -2,7 +2,6 @@ import {
   drawFortune,
   type Fortune,
   type FortuneResult,
-  fortuneLuck,
   isFortune,
   prices,
   scaledPrice,
@@ -42,12 +41,6 @@ export async function todaysFortune(
     .where(and(eq(table.userId, userId), eq(table.day, day)));
   if (!row || !isFortune(row.fortune)) return null;
   return { fortune: row.fortune, message: row.message, day };
-}
-
-/** 今日の、釣りのおまけ（おみくじを引いていなければ0）。 */
-export async function todaysLuck(db: Database, userId: string, now = new Date()): Promise<number> {
-  const today = await todaysFortune(db, userId, now);
-  return today ? fortuneLuck[today.fortune] : 0;
 }
 
 export interface Wish {

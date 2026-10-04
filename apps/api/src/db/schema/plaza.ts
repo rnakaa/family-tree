@@ -16,6 +16,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { uuidv7 } from 'uuidv7';
 import { user } from './auth.js';
+import { persons } from './genealogy.js';
 
 const created = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 const updated = () =>
@@ -38,9 +39,9 @@ export const plazaAvatars = pgTable('plaza_avatars', {
 });
 
 /**
- * 持ち物（rnakaa/family-tree#24）。服・エサ・釣り道具・特別な品など、品物の表（catalog）の品を持つ。
+ * 持ち物（rnakaa/family-tree#24）。服・特別な品・ペット・花の種など、品物の表（catalog）の品を持つ。
  * 最初からみんなが持っている服（starterItems）は、ここには入れない。
- * 数を持てる品（エサなど）は quantity で数え、使うと減る。期限のある品は expires_at を過ぎると消える。
+ * 数を持てる品（花の種など）は quantity で数え、使うと減る。期限のある品は expires_at を過ぎると消える。
  */
 export const plazaInventory = pgTable(
   'plaza_inventory',
@@ -62,8 +63,7 @@ export const plazaInventory = pgTable(
 );
 
 /**
- * 身につける物・使う物の組み合わせ（#24）。釣りの竿・リール・糸・おもり・エサ、ペットなど、
- * 場所（slot）ごとに1つ。
+ * 身につける物・使う物の組み合わせ（#24）。いまはペットだけ。場所（slot）ごとに1つ。
  */
 export const plazaLoadout = pgTable(
   'plaza_loadout',
@@ -100,7 +100,7 @@ export const plazaGifts = pgTable(
     kind: text('kind').notNull().default('free'),
     /** 包み紙の色（なければいつもの色）。 */
     wrap: text('wrap'),
-    /** 入る数（エサの袋なら10など）。 */
+    /** 入る数（いまはいつも1。前は、釣りのエサの袋で10などがあった）。 */
     quantity: integer('quantity').notNull().default(1),
     /** 買って贈ったときに使ったコイン（返すときに使う）。 */
     price: integer('price'),
@@ -150,7 +150,7 @@ export const plazaCoinLedger = pgTable(
       .references(() => user.id, { onDelete: 'cascade' }),
     /** 増えた（マイナスなら減った）量。上限で削られて0の行もある。 */
     delta: integer('delta').notNull(),
-    /** daily / game / fishing / achievement / tournament / prize / purchase / gift / refund / admin */
+    /** daily / game / achievement / tournament / prize / purchase / gift / refund / admin（fishing は前の記録だけ） */
     reason: text('reason').notNull(),
     /** 何の報酬か・何を買ったか（部屋のID・品物のIDなど）。 */
     ref: text('ref'),
@@ -270,35 +270,6 @@ export const plazaNotices = pgTable(
     createdAt: created(),
   },
   (table) => [index('plaza_notices_user_idx').on(table.userId, table.createdAt)],
-);
-
-/**
- * 釣った魚（#33）。図鑑（#34）と、ひろばに飾る魚（#37）のもとになる。
- * kept：「飾る候補にとっておく」を選んだ魚（はなした魚は false、選んでいなければ null）。
- * displaySlot：ひろばの水槽の、自分の区画のどこに飾っているか（0から。飾っていなければ null）。
- */
-export const plazaCatches = pgTable(
-  'plaza_catches',
-  {
-    id: uuid('id').primaryKey().$defaultFn(uuidv7),
-    userId: text('user_id')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
-    species: text('species').notNull(),
-    rarity: text('rarity').notNull(),
-    lengthCm: integer('length_cm').notNull(),
-    weightG: integer('weight_g').notNull(),
-    kept: boolean('kept'),
-    displaySlot: integer('display_slot'),
-    caughtAt: timestamp('caught_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (table) => [
-    index('plaza_catches_user_idx').on(table.userId, table.species),
-    // 1つの区画には1匹だけ。
-    uniqueIndex('plaza_catches_display_idx')
-      .on(table.userId, table.displaySlot)
-      .where(sql`${table.displaySlot} is not null`),
-  ],
 );
 
 /**
@@ -440,4 +411,36 @@ export const plazaPetNames = pgTable(
     updatedAt: updated(),
   },
   (table) => [primaryKey({ columns: [table.userId, table.itemId] })],
+);
+
+/**
+ * みんなの花壇（#45）。家系図の生きている人1人ずつの花壇に、植えてある花（空いている花壇は行がない）。
+ * 植えかえると、植えた時刻からあとの水やりだけを数える。
+ */
+export const plazaGardenBeds = pgTable('plaza_garden_beds', {
+  personId: uuid('person_id')
+    .primaryKey()
+    .references(() => persons.id, { onDelete: 'cascade' }),
+  flower: text('flower').notNull(),
+  plantedBy: text('planted_by').references(() => user.id, { onDelete: 'set null' }),
+  plantedAt: timestamp('planted_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 花壇への水やり（#45）。1人が1つの花壇に、1日（日本時間）1回。 */
+export const plazaGardenWaterings = pgTable(
+  'plaza_garden_waterings',
+  {
+    personId: uuid('person_id')
+      .notNull()
+      .references(() => persons.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    day: date('day', { mode: 'string' }).notNull(),
+    wateredAt: timestamp('watered_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.personId, table.userId, table.day] }),
+    index('plaza_garden_waterings_day_idx').on(table.day),
+  ],
 );

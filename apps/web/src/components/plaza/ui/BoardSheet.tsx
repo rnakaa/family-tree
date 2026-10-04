@@ -18,7 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/misc';
 import { Sheet } from '@/components/ui/sheet';
 import { ApiError, api } from '@/lib/api';
-import { duelGameName } from '@/lib/games';
+import { gameName } from '@/lib/games';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
@@ -93,7 +93,7 @@ export function BoardSheet({
         <div className="mb-2 flex items-center justify-between gap-2">
           <h2 className="serif text-2xl text-ink">{m.board_name()}</h2>
           <Button variant="quiet" size="sm" onClick={() => onOpenChange(false)}>
-            {m.aquarium_close()}
+            {m.close()}
           </Button>
         </div>
         <p className="text-sm leading-relaxed text-muted">{m.board_lead()}</p>
@@ -194,7 +194,7 @@ function CreateForm({ onDone }: { onDone: () => void }) {
                   : 'bg-surface text-ink hover:bg-raised',
               )}
             >
-              {duelGameName(option)}
+              {gameName(option)}
             </button>
           ))}
         </div>
@@ -380,7 +380,7 @@ function TournamentCard({ tournament, me }: { tournament: TournamentView; me: Se
         <div className="min-w-0">
           <p className="flex items-center gap-1.5 font-medium text-ink">
             <Swords className="size-4 text-accent" aria-hidden />
-            {m.board_title({ game: duelGameName(tournament.game), count: tournament.size })}
+            {m.board_title({ game: gameName(tournament.game), count: tournament.size })}
           </p>
           <p className="mt-0.5 text-xs text-muted">
             {m.board_by({ name: tournament.organizer.name })} ·{' '}

@@ -20,8 +20,6 @@ export type PlazaEvent =
   | { kind: 'fireworks'; by: string; reason?: 'tournament' }
   /** 掲示板のトーナメントが動いた（#42）。 */
   | { kind: 'tournament' }
-  /** ひろばの水槽の魚が飾りかえられた（#37）。 */
-  | { kind: 'aquarium' }
   /** 本人への知らせ（プレゼント・実績など、#31）。つながっていれば、どの画面にも届ける。 */
   | { kind: 'notice'; to: string; notice: Notice };
 

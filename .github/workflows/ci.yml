@@ -121,7 +121,7 @@ jobs:
       # S3を用意しないので、写真はAPIのディスクに置く（本番では無効）。
       E2E_EMAIL: e2e@example.com
       E2E_PASSWORD: familytree1
-      # 遊び（釣りなど）の乱数を1局ごとに同じ並びにして、E2E を毎回同じように進める（#33）。
+      # 遊び（トロッコなど）の乱数を1局ごとに同じ並びにして、E2E を毎回同じように進める（#33）。
       PLAZA_GAME_SEED: 33
     steps:
       - uses: actions/checkout@v4

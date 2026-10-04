@@ -1,5 +1,5 @@
-import { type FortuneResult, fortuneLuck, fortuneMessages, fortuneNames } from '@family-tree/plaza';
-import { Sparkles, X } from 'lucide-react';
+import { type FortuneResult, fortuneMessages, fortuneNames } from '@family-tree/plaza';
+import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { textOf } from './ItemIcon';
@@ -16,7 +16,6 @@ const tones: Record<FortuneResult['fortune'], string> = {
 
 /**
  * 噴水のおみくじ（#43）。今日の1回目は結果とひとこと、2回目からは「願いごとをしました」。
- * 釣りのおまけがつく日は、そのことも書く。
  */
 export function FortuneCard({
   fortune,
@@ -54,16 +53,7 @@ export function FortuneCard({
           {textOf(fortuneNames[fortune.fortune])}
         </p>
         {message && <p className="mt-3 text-sm leading-relaxed text-ink">{textOf(message)}</p>}
-        {repeat ? (
-          <p className="mt-3 text-xs text-muted">{m.omikuji_repeat()}</p>
-        ) : (
-          fortuneLuck[fortune.fortune] > 0 && (
-            <p className="mt-3 flex items-center justify-center gap-1 text-xs text-accent">
-              <Sparkles className="size-3.5" aria-hidden />
-              {m.omikuji_luck()}
-            </p>
-          )
-        )}
+        {repeat && <p className="mt-3 text-xs text-muted">{m.omikuji_repeat()}</p>}
       </div>
     </div>
   );

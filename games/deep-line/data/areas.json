@@ -1,0 +1,146 @@
+[
+  {
+    "id": "volcano",
+    "from": -420,
+    "to": -230,
+    "floor": 440,
+    "ground": "#3a1c1c",
+    "tint": "#ff6a3a",
+    "name": {
+      "ja": "海底火山",
+      "en": "Undersea volcano",
+      "ru": "Подводный вулкан"
+    },
+    "lead": {
+      "ja": "熱い水がふき出す、黒い岩の山",
+      "en": "Black rock mountains venting hot water",
+      "ru": "Чёрные скалы, из которых бьёт горячая вода"
+    },
+    "short": {
+      "ja": "火山",
+      "en": "Volcano",
+      "ru": "Вулкан"
+    },
+    "chart": 1
+  },
+  {
+    "id": "kelp",
+    "from": -230,
+    "to": -50,
+    "floor": 80,
+    "ground": "#2a3a24",
+    "tint": "#6fd6a0",
+    "name": {
+      "ja": "海藻の森",
+      "en": "Kelp forest",
+      "ru": "Лес водорослей"
+    },
+    "lead": {
+      "ja": "背の高い海藻がゆれる、緑の森",
+      "en": "A green forest of tall swaying kelp",
+      "ru": "Зелёный лес высоких колышущихся водорослей"
+    },
+    "short": {
+      "ja": "海藻",
+      "en": "Kelp",
+      "ru": "Лес"
+    },
+    "chart": 0
+  },
+  {
+    "id": "harbor",
+    "from": -50,
+    "to": 50,
+    "floor": 60,
+    "ground": "#6a5038",
+    "tint": "#8fd3f0",
+    "name": {
+      "ja": "港の海",
+      "en": "Harbour waters",
+      "ru": "Воды гавани"
+    },
+    "lead": {
+      "ja": "船のある、いつもの海",
+      "en": "The familiar sea by your boat",
+      "ru": "Привычное море возле лодки"
+    },
+    "short": {
+      "ja": "港",
+      "en": "Harbour",
+      "ru": "Гавань"
+    },
+    "chart": 0
+  },
+  {
+    "id": "reef",
+    "from": 50,
+    "to": 230,
+    "floor": 35,
+    "ground": "#c8a878",
+    "tint": "#ffa8c8",
+    "name": {
+      "ja": "サンゴ礁",
+      "en": "Coral reef",
+      "ru": "Коралловый риф"
+    },
+    "lead": {
+      "ja": "色とりどりのサンゴと、明るい浅い海",
+      "en": "Bright shallows full of colourful coral",
+      "ru": "Светлое мелководье с разноцветными кораллами"
+    },
+    "short": {
+      "ja": "サンゴ",
+      "en": "Reef",
+      "ru": "Риф"
+    },
+    "chart": 0
+  },
+  {
+    "id": "wreck",
+    "from": 230,
+    "to": 410,
+    "floor": 130,
+    "ground": "#3a4a5a",
+    "tint": "#7a8698",
+    "name": {
+      "ja": "沈没船の海",
+      "en": "Shipwreck waters",
+      "ru": "Место кораблекрушения"
+    },
+    "lead": {
+      "ja": "大きな船が眠る、しずかな海の底",
+      "en": "A quiet seabed where a great ship sleeps",
+      "ru": "Тихое дно, где спит огромный корабль"
+    },
+    "short": {
+      "ja": "沈没船",
+      "en": "Wreck",
+      "ru": "Корабль"
+    },
+    "chart": 1
+  },
+  {
+    "id": "trench",
+    "from": 410,
+    "to": 620,
+    "floor": 2000,
+    "ground": "#14182c",
+    "tint": "#5a7aff",
+    "name": {
+      "ja": "大海溝",
+      "en": "The Great Trench",
+      "ru": "Великий жёлоб"
+    },
+    "lead": {
+      "ja": "底の見えない、深い深い海の谷",
+      "en": "A bottomless valley in the sea",
+      "ru": "Бездонная морская долина"
+    },
+    "short": {
+      "ja": "海溝",
+      "en": "Trench",
+      "ru": "Жёлоб"
+    },
+    "chart": 2
+  }
+]

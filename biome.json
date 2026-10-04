@@ -16,7 +16,8 @@
       "!**/drizzle",
       "!**/routeTree.gen.ts",
       "!**/playwright-report",
-      "!**/test-results"
+      "!**/test-results",
+      "!games/*/assets/sprites"
     ]
   },
   "formatter": {

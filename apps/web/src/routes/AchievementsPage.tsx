@@ -35,7 +35,6 @@ const categoryLabel: Record<AchievementCategory, () => string> = {
   first: m.achievement_cat_first,
   social: m.achievement_cat_social,
   games: m.achievement_cat_games,
-  fishing: m.achievement_cat_fishing,
   collection: m.achievement_cat_collection,
   seasons: m.achievement_cat_seasons,
   secret: m.achievement_cat_secret,

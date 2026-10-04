@@ -1,38 +1,15 @@
-import type { Season } from '../decor.js';
-import {
-  type EconomyConfig,
-  FISH_TANK_BASE,
-  FISH_TANK_MAX,
-  type ItemRarity,
-  prices,
-  scaledPrice,
-  wearPrice,
-} from '../economy.js';
-import type { FishingGear } from '../games/fishing/pond.js';
-import type { BaitId } from '../games/fishing/species.js';
+import { type EconomyConfig, type ItemRarity, prices, scaledPrice, wearPrice } from '../economy.js';
+import { type FlowerId, flowers } from '../garden.js';
 import type { PetSpecies } from '../pets.js';
 import { type WearItem, wearItems } from '../wardrobe.js';
 
 /**
- * 品物の表（rnakaa/family-tree#24）。服・釣り道具・エサ・特別な品・ペットなど、ひろばの品物を
+ * 品物の表（rnakaa/family-tree#24）。服・特別な品・ペット・花の種など、ひろばの品物を
  * すべてここにまとめる（サーバーと画面の両方で使う）。値段と当たり方の数字は economy.ts。
  * id は保存済みの持ち物やアバターが指しているので、一度決めたら変えない。
  */
 
-export const itemKinds = [
-  'wear',
-  'rod',
-  'reel',
-  'line',
-  'sinker',
-  'bait',
-  'special',
-  'pet',
-  'emote',
-  'title',
-  'aquarium-slot',
-  'trophy',
-] as const;
+export const itemKinds = ['wear', 'special', 'pet', 'seed', 'emote', 'title', 'trophy'] as const;
 export type ItemKind = (typeof itemKinds)[number];
 
 export interface ItemText {
@@ -70,7 +47,7 @@ interface ItemBase {
    * wardrobe.ts の giftableItems が決める（期間限定やレアは入らない）。
    */
   giftable: boolean;
-  /** エサのように、数を持てる。 */
+  /** 花の種のように、数を持てる。 */
   stackable: boolean;
   /** 期間限定で売る品（その間だけお店に並ぶ）。 */
   limited?: LimitedWindow;
@@ -82,26 +59,6 @@ export interface WearCatalogItem extends ItemBase {
   wear: WearItem;
 }
 
-/**
- * エサ（#35）。1回投げるたびに1つ使う。種類で寄ってくる魚が変わり、寄りやすいエサほど
- * めずらしい魚も来やすい。お店では何個かまとめて売る。
- */
-export interface BaitCatalogItem extends ItemBase {
-  kind: 'bait';
-  bait: {
-    /** 種類（魚ごとに好きなエサがある）。 */
-    type: BaitId;
-    /** 魚の寄りやすさ（1がふつう）。 */
-    lure: number;
-    /** その季節の魚が、よく寄ってくる。 */
-    season?: Season;
-    /** お店の1袋に入っている数。 */
-    pack: number;
-    /** 見本の色。 */
-    color: string;
-  };
-}
-
 /** 特別な品（#28）。使うと、ひろば全体に効き目がかかる（花火はその場だけ）。 */
 export interface SpecialCatalogItem extends ItemBase {
   kind: 'special';
@@ -110,39 +67,6 @@ export interface SpecialCatalogItem extends ItemBase {
     /** 効き目の続く時間（花火は0。その場で打ち上げる）。 */
     hours: number;
   };
-}
-
-/** 釣り道具（#35）の種類。 */
-export type TackleKind = 'rod' | 'reel' | 'line' | 'sinker';
-export const tackleKinds = [
-  'rod',
-  'line',
-  'sinker',
-  'reel',
-] as const satisfies readonly TackleKind[];
-
-/**
- * 釣り道具（#35）。竿で遠くへ、糸で深くへ、おもりで速く沈み、リールで速く・強く巻ける。
- * 段階が上がるほど強い。こわれない（減るのはエサだけ）。
- */
-export interface TackleCatalogItem extends ItemBase {
-  kind: TackleKind;
-  tackle: {
-    /** 段階（最初の道具が0。お店では1〜4、いちばん上は景品）。 */
-    tier: number;
-    /** 最初の道具から変わる数字。 */
-    stats: Partial<FishingGear>;
-    /** 見本の色。 */
-    color: string;
-  };
-}
-
-/**
- * 水槽の拡張（#37）。買うたびに、ひろばの水槽に飾れる魚が1匹増える（最初は5匹、最大10匹）。
- * 値段は、持っている数で上がる（economy.ts の prices.tankExpansions）。
- */
-export interface AquariumSlotCatalogItem extends ItemBase {
-  kind: 'aquarium-slot';
 }
 
 /** おとものペット（#44）。1匹を連れて歩ける（持ち物の場所 pet）。 */
@@ -161,20 +85,21 @@ export interface TrophyCatalogItem extends ItemBase {
   kind: 'trophy';
 }
 
+/**
+ * 花の種（#45）。みんなの花壇に1つまくと、1つ減る。最初の種（野の花）は品物ではなく、
+ * いくらでもまける（garden.ts の FREE_FLOWER）。
+ */
+export interface SeedCatalogItem extends ItemBase {
+  kind: 'seed';
+  seed: { flower: FlowerId };
+}
+
 export type CatalogItem =
   | WearCatalogItem
-  | BaitCatalogItem
-  | TackleCatalogItem
   | SpecialCatalogItem
-  | AquariumSlotCatalogItem
   | TrophyCatalogItem
-  | PetCatalogItem;
-
-export function isTackle(item: CatalogItem): item is TackleCatalogItem {
-  return (
-    item.kind === 'rod' || item.kind === 'reel' || item.kind === 'line' || item.kind === 'sinker'
-  );
-}
+  | PetCatalogItem
+  | SeedCatalogItem;
 
 /**
  * 期間限定の服（#25）。毎年その季節だけお店に並ぶ。値段は economy.ts の prices.limited の範囲。
@@ -220,374 +145,6 @@ const wearCatalog: WearCatalogItem[] = wearItems.map((wear) => {
   };
 });
 
-function bait(
-  id: string,
-  rarity: ItemRarity,
-  price: number,
-  bait: BaitCatalogItem['bait'],
-  name: ItemText,
-  description: ItemText,
-  limited?: LimitedWindow,
-): BaitCatalogItem {
-  return {
-    id,
-    kind: 'bait',
-    rarity,
-    name,
-    description,
-    price,
-    prizeOnly: false,
-    giftable: true,
-    stackable: true,
-    bait,
-    ...(limited ? { limited } : {}),
-  };
-}
-
-/** エサ。値段は10個入りの1袋（economy.ts の prices.bait の範囲）。 */
-const baitCatalog: BaitCatalogItem[] = [
-  bait(
-    'bait-worm',
-    'common',
-    20,
-    { type: 'worm', lure: 1, pack: 10, color: '#c9776b' },
-    { ja: 'ミミズ', en: 'Worms', ru: 'Черви' },
-    {
-      ja: 'いちばんふつうのエサ。ハゼやキスなど、近くの魚がよく寄ってくる。',
-      en: 'The everyday bait. Gobies, whiting and other nearby fish love it.',
-      ru: 'Самая обычная наживка. Её любят бычки, силлаго и другая рыба у берега.',
-    },
-  ),
-  bait(
-    'bait-shrimp',
-    'uncommon',
-    60,
-    { type: 'shrimp', lure: 1.3, pack: 10, color: '#f2a07b' },
-    { ja: 'エビ', en: 'Shrimp', ru: 'Креветки' },
-    {
-      ja: 'アジやイワシ、マダイが好きなエサ。めずらしい魚も来やすい。',
-      en: 'Loved by horse mackerel, sardines and sea bream. Uncommon fish come more often.',
-      ru: 'Её любят ставрида, сардина и пагр. Чаще клюёт необычная рыба.',
-    },
-  ),
-  bait(
-    'bait-sakura-shrimp',
-    'uncommon',
-    80,
-    { type: 'shrimp', lure: 1.4, season: 'spring', pack: 10, color: '#f7a8b8' },
-    { ja: '桜えび', en: 'Sakura shrimp', ru: 'Креветки сакура' },
-    {
-      ja: '春だけのエサ。桜の季節の魚がよく寄ってくる。1人3袋まで。',
-      en: 'A spring-only bait that springtime fish adore. Up to 3 packs each.',
-      ru: 'Весенняя наживка, которую обожает весенняя рыба. Не больше 3 пачек.',
-    },
-    { from: '03-20', to: '04-30', perUser: 3 },
-  ),
-  bait(
-    'bait-squid',
-    'rare',
-    150,
-    { type: 'squid', lure: 1.6, pack: 10, color: '#e8e1f5' },
-    { ja: 'イカの切り身', en: 'Squid strips', ru: 'Кусочки кальмара' },
-    {
-      ja: 'タコやウツボ、深場の魚が好きなエサ。大物やレアな魚をねらえる。',
-      en: 'Loved by octopus, morays and deep-water fish. Big and rare fish bite on it.',
-      ru: 'Её любят осьминоги, мурены и глубоководная рыба. Клюёт крупная и редкая рыба.',
-    },
-  ),
-  bait(
-    'bait-lure',
-    'uncommon',
-    100,
-    { type: 'lure', lure: 1.3, pack: 10, color: '#8fd3e8' },
-    { ja: 'ルアー', en: 'Lures', ru: 'Блёсны' },
-    {
-      ja: 'スズキやブリ、イカなど、動くものに飛びつく魚をねらう。',
-      en: 'For fish that pounce on anything moving: sea bass, yellowtail and squid.',
-      ru: 'Для рыбы, что бросается на движущееся: лаврака, желтохвоста и кальмара.',
-    },
-  ),
-  bait(
-    'bait-premium-shrimp',
-    'rare',
-    140,
-    { type: 'shrimp', lure: 1.8, pack: 10, color: '#ff8a65' },
-    { ja: '高級エビ', en: 'Premium shrimp', ru: 'Отборные креветки' },
-    {
-      ja: 'エビが好きな魚が、遠くからでも寄ってくる。レアな魚にも会いやすい。',
-      en: 'Shrimp-loving fish come from far away. Rare fish show up more often.',
-      ru: 'Любители креветок приплывают издалека. Чаще попадается редкая рыба.',
-    },
-  ),
-  bait(
-    'bait-glow',
-    'rare',
-    150,
-    { type: 'squid', lure: 1.8, pack: 10, color: '#c6f7e2' },
-    { ja: '光るエサ', en: 'Glowing bait', ru: 'Светящаяся наживка' },
-    {
-      ja: '暗い深場でも目立つエサ。深い海のめずらしい魚が、遠くから寄ってくる。',
-      en: 'Stands out even in the dark depths. Rare deep-sea fish come from far away.',
-      ru: 'Заметна даже в тёмной глубине. Редкая глубоководная рыба приплывает издалека.',
-    },
-  ),
-];
-
-function tackle(
-  id: string,
-  kind: TackleKind,
-  tier: number,
-  stats: Partial<FishingGear>,
-  color: string,
-  name: ItemText,
-  description: ItemText,
-  prize = false,
-): TackleCatalogItem {
-  return {
-    id,
-    kind,
-    rarity: tier >= 4 ? 'epic' : tier >= 3 ? 'rare' : tier >= 2 ? 'uncommon' : 'common',
-    name,
-    description,
-    // 段階ごとの値段（economy.ts の prices.tackleTiers）。景品の道具は売らない。
-    price: prize ? null : (prices.tackleTiers[tier - 1] ?? null),
-    prizeOnly: prize,
-    giftable: !prize,
-    stackable: false,
-    tackle: { tier, stats, color },
-  };
-}
-
-/**
- * 釣り道具（#35）。4段階をお店で売り、いちばん上の金の竿は実績やトーナメントの景品。
- * 最初の道具（竿15m・糸6m・軽いおもり・×1.0のリール）は、みんな持っている（ここには入れない）。
- */
-const tackleCatalog: TackleCatalogItem[] = [
-  tackle(
-    'rod-bamboo',
-    'rod',
-    1,
-    { castDistance: 22, scatter: 0.09 },
-    '#c9a86b',
-    { ja: '竹の竿', en: 'Bamboo rod', ru: 'Бамбуковая удочка' },
-    {
-      ja: '22mまで投げられる。',
-      en: 'Casts up to 22 m.',
-      ru: 'Забрасывает на 22 м.',
-    },
-  ),
-  tackle(
-    'rod-carbon',
-    'rod',
-    2,
-    { castDistance: 32, scatter: 0.06 },
-    '#4a5563',
-    { ja: 'カーボンの竿', en: 'Carbon rod', ru: 'Карбоновое удилище' },
-    {
-      ja: '32mまで投げられ、ねらった所に落ちやすい。',
-      en: 'Casts up to 32 m and lands closer to where you aim.',
-      ru: 'Забрасывает на 32 м и точнее попадает в цель.',
-    },
-  ),
-  tackle(
-    'rod-surf',
-    'rod',
-    3,
-    { castDistance: 45, scatter: 0.04 },
-    '#2f6f8f',
-    { ja: '遠投竿', en: 'Surf-casting rod', ru: 'Удилище для дальнего заброса' },
-    {
-      ja: '45mまで投げられる。沖に近い、深い所をねらえる。',
-      en: 'Casts up to 45 m, out toward the deep water.',
-      ru: 'Забрасывает на 45 м — туда, где глубже.',
-    },
-  ),
-  tackle(
-    'rod-pro',
-    'rod',
-    4,
-    { castDistance: 58, scatter: 0.02 },
-    '#8a2f3c',
-    { ja: 'プロの竿', en: 'Pro rod', ru: 'Профессиональное удилище' },
-    {
-      ja: '58mまで、ねらった所へ正確に投げられる（沖の手前まで）。',
-      en: 'Casts accurately up to 58 m, right to the edge of the open sea.',
-      ru: 'Точно забрасывает на 58 м — до самого края открытого моря.',
-    },
-  ),
-  tackle(
-    'rod-gold',
-    'rod',
-    5,
-    { castDistance: 72, scatter: 0.01 },
-    '#e6b422',
-    { ja: '金の竿', en: 'Golden rod', ru: 'Золотая удочка' },
-    {
-      ja: '桟橋から、沖（72m）まで投げられる特別な竿。実績やトーナメントの景品。',
-      en: 'A special rod that reaches offshore (72 m) from the pier. Won through achievements or tournaments.',
-      ru: 'Особая удочка: достаёт с пирса до открытого моря (72 м). Награда за достижения и турниры.',
-    },
-    true,
-  ),
-  tackle(
-    'line-nylon',
-    'line',
-    1,
-    { maxDepth: 10, lineStrength: 1.1 },
-    '#e8e4d8',
-    { ja: 'ナイロンの糸', en: 'Nylon line', ru: 'Нейлоновая леска' },
-    {
-      ja: '10mまで沈められる。',
-      en: 'Lets the bait sink to 10 m.',
-      ru: 'Опускает наживку на 10 м.',
-    },
-  ),
-  tackle(
-    'line-fluoro',
-    'line',
-    2,
-    { maxDepth: 18, lineStrength: 1.25 },
-    '#bfe3ec',
-    { ja: 'フロロの糸', en: 'Fluorocarbon line', ru: 'Флюорокарбоновая леска' },
-    {
-      ja: '18mまで沈められ、魚が暴れても切れにくい。',
-      en: 'Sinks to 18 m and holds when fish thrash.',
-      ru: 'Опускает на 18 м и держит, когда рыба бьётся.',
-    },
-  ),
-  tackle(
-    'line-braid',
-    'line',
-    3,
-    { maxDepth: 30, lineStrength: 1.45 },
-    '#6fae7a',
-    { ja: 'PEライン', en: 'Braided line', ru: 'Плетёная леска' },
-    {
-      ja: '30mの深場まで沈められる、じょうぶな糸。',
-      en: 'A tough line that reaches the deep zone at 30 m.',
-      ru: 'Прочная леска, достаёт до глубины 30 м.',
-    },
-  ),
-  tackle(
-    'line-deep',
-    'line',
-    4,
-    { maxDepth: 60, lineStrength: 1.7 },
-    '#3a4f8a',
-    { ja: '深海の糸', en: 'Deep-sea line', ru: 'Глубоководная леска' },
-    {
-      ja: '60mの深海まで沈められる。大物に走られても、まず切れない。',
-      en: 'Reaches the abyss at 60 m. Hardly snaps even when big fish run.',
-      ru: 'Достаёт до бездны на 60 м. Почти не рвётся, даже когда рыба рвётся прочь.',
-    },
-  ),
-  tackle(
-    'sinker-split',
-    'sinker',
-    1,
-    { sinkSpeed: 1.8 },
-    '#9aa3ad',
-    { ja: 'ガン玉', en: 'Split shot', ru: 'Дробинка' },
-    {
-      ja: 'エサが少し速く沈む。',
-      en: 'Makes the bait sink a little faster.',
-      ru: 'Наживка тонет чуть быстрее.',
-    },
-  ),
-  tackle(
-    'sinker-bullet',
-    'sinker',
-    2,
-    { sinkSpeed: 2.6 },
-    '#7d8590',
-    { ja: '中通しおもり', en: 'Bullet sinker', ru: 'Скользящее грузило' },
-    {
-      ja: 'エサが速く沈む。',
-      en: 'Makes the bait sink faster.',
-      ru: 'Наживка тонет быстрее.',
-    },
-  ),
-  tackle(
-    'sinker-jet',
-    'sinker',
-    3,
-    { sinkSpeed: 3.5 },
-    '#d0a040',
-    { ja: 'ジェット天びん', en: 'Jet sinker', ru: 'Реактивное грузило' },
-    {
-      ja: 'エサがとても速く沈む。深い所をねらうときに。',
-      en: 'Sinks the bait very fast, for fishing deep.',
-      ru: 'Очень быстро топит наживку — для ловли на глубине.',
-    },
-  ),
-  tackle(
-    'sinker-deep',
-    'sinker',
-    4,
-    { sinkSpeed: 5 },
-    '#4a4f5a',
-    { ja: '深場用おもり', en: 'Deep-water sinker', ru: 'Глубоководное грузило' },
-    {
-      ja: '深場まで、あっというまに沈む。',
-      en: 'Drops the bait to the deep in no time.',
-      ru: 'Мигом опускает наживку на глубину.',
-    },
-  ),
-  tackle(
-    'reel-spin',
-    'reel',
-    1,
-    { reelSpeed: 2, clickPower: 1.15 },
-    '#6a8aa8',
-    { ja: 'スピニングリール', en: 'Spinning reel', ru: 'Безынерционная катушка' },
-    {
-      ja: 'エサを少し速く動かせ、1回で ×1.15 巻ける。',
-      en: 'Moves the bait a little faster and reels ×1.15 per click.',
-      ru: 'Быстрее водит наживку и тянет ×1,15 за нажатие.',
-    },
-  ),
-  tackle(
-    'reel-smooth',
-    'reel',
-    2,
-    { reelSpeed: 2.5, clickPower: 1.3 },
-    '#5f9f8a',
-    { ja: 'なめらかリール', en: 'Smooth reel', ru: 'Плавная катушка' },
-    {
-      ja: 'エサを速く動かせ、1回で ×1.3 巻ける。',
-      en: 'Moves the bait faster and reels ×1.3 per click.',
-      ru: 'Быстро водит наживку и тянет ×1,3 за нажатие.',
-    },
-  ),
-  tackle(
-    'reel-power',
-    'reel',
-    3,
-    { reelSpeed: 3.1, clickPower: 1.5 },
-    '#c0503a',
-    { ja: 'パワーリール', en: 'Power reel', ru: 'Силовая катушка' },
-    {
-      ja: '大物にも負けない。1回で ×1.5 巻ける。',
-      en: 'Stands up to big fish. Reels ×1.5 per click.',
-      ru: 'Не уступит крупной рыбе. Тянет ×1,5 за нажатие.',
-    },
-  ),
-  tackle(
-    'reel-pro',
-    'reel',
-    4,
-    { reelSpeed: 3.8, clickPower: 1.8 },
-    '#2b2f5a',
-    { ja: 'プロのリール', en: 'Pro reel', ru: 'Профессиональная катушка' },
-    {
-      ja: 'エサをとても速く動かせ、1回で ×1.8 巻ける。',
-      en: 'Moves the bait very fast and reels ×1.8 per click.',
-      ru: 'Очень быстро водит наживку и тянет ×1,8 за нажатие.',
-    },
-  ),
-];
-
-/** 特別な品（#28）。値段は economy.ts の prices。宝箱からも出る。 */
 const specialCatalog: SpecialCatalogItem[] = [
   {
     id: 'scenery-ticket',
@@ -640,26 +197,6 @@ const specialCatalog: SpecialCatalogItem[] = [
 ];
 
 /** すべての品物。 */
-/** 水槽の拡張（#37）。値段は、いま持っている数で決まる（tankExpansionPrice）。 */
-const aquariumCatalog: AquariumSlotCatalogItem[] = [
-  {
-    id: 'aquarium-slot',
-    kind: 'aquarium-slot',
-    rarity: 'rare',
-    name: { ja: '水槽の拡張', en: 'Tank expansion', ru: 'Расширение аквариума' },
-    description: {
-      ja: 'ひろばの水槽に飾れる魚が、1匹ふえる（最大10匹まで）。買うたびに値段が上がる。',
-      en: 'Display one more fish in the plaza aquarium (up to 10). The price rises with each one.',
-      ru: 'Ещё одна рыба в аквариуме на площади (до 10). С каждой покупкой цена растёт.',
-    },
-    price: prices.tankExpansions[0],
-    prizeOnly: false,
-    giftable: false,
-    stackable: true,
-  },
-];
-
-/** おとものペット（#44）。レア（きつね）とエピック（ドラゴン）は、宝箱の景品だけ。 */
 function pet(
   id: string,
   species: PetSpecies,
@@ -775,14 +312,103 @@ const trophyCatalog: TrophyCatalogItem[] = [
   },
 ];
 
+function seed(
+  flower: Exclude<FlowerId, 'wild'>,
+  rarity: ItemRarity,
+  price: number,
+  name: ItemText,
+  description: ItemText,
+): SeedCatalogItem {
+  return {
+    id: `seed-${flower}`,
+    kind: 'seed',
+    rarity,
+    name,
+    description,
+    price,
+    prizeOnly: false,
+    giftable: true,
+    stackable: true,
+    seed: { flower },
+  };
+}
+
+/** 花の種（#45）。1つずつ売る。値段は economy.ts の prices.seeds の範囲。 */
+const seedCatalog: SeedCatalogItem[] = [
+  seed(
+    'tulip',
+    'common',
+    60,
+    { ja: 'チューリップの種', en: 'Tulip bulb', ru: 'Луковица тюльпана' },
+    {
+      ja: `みんなの花壇にまく。赤・黄・ピンク・白のチューリップが、水やり${flowers.tulip.days}日で咲く。`,
+      en: `Plant it in a family flower bed. Red, yellow, pink or white tulips bloom after ${flowers.tulip.days} days of watering.`,
+      ru: `Посадите на семейной клумбе. Тюльпаны зацветут после ${flowers.tulip.days} дней полива.`,
+    },
+  ),
+  seed(
+    'cosmos',
+    'common',
+    60,
+    { ja: 'コスモスの種', en: 'Cosmos seeds', ru: 'Семена космеи' },
+    {
+      ja: `風にゆれる、ピンクと白のコスモス。水やり${flowers.cosmos.days}日で咲く。`,
+      en: `Pink and white cosmos that sway in the wind. Blooms after ${flowers.cosmos.days} days of watering.`,
+      ru: `Розовая и белая космея, качающаяся на ветру. Цветёт после ${flowers.cosmos.days} дней полива.`,
+    },
+  ),
+  seed(
+    'sunflower',
+    'common',
+    80,
+    { ja: 'ひまわりの種', en: 'Sunflower seeds', ru: 'Семена подсолнуха' },
+    {
+      ja: `背の高い、大きなひまわり。水やり${flowers.sunflower.days}日で咲く。`,
+      en: `Tall, big sunflowers. Bloom after ${flowers.sunflower.days} days of watering.`,
+      ru: `Высокие большие подсолнухи. Цветут после ${flowers.sunflower.days} дней полива.`,
+    },
+  ),
+  seed(
+    'hydrangea',
+    'uncommon',
+    150,
+    { ja: 'あじさいの苗', en: 'Hydrangea seedling', ru: 'Саженец гортензии' },
+    {
+      ja: `青・むらさき・ピンクの、まるいあじさい。水やり${flowers.hydrangea.days}日で咲く。`,
+      en: `Round hydrangeas in blue, purple and pink. Bloom after ${flowers.hydrangea.days} days of watering.`,
+      ru: `Круглые гортензии: голубые, фиолетовые и розовые. Цветут после ${flowers.hydrangea.days} дней полива.`,
+    },
+  ),
+  seed(
+    'rose',
+    'uncommon',
+    200,
+    { ja: 'バラの苗', en: 'Rose seedling', ru: 'Саженец розы' },
+    {
+      ja: `花びらの重なった、赤とピンクのバラ。水やり${flowers.rose.days}日で咲く。`,
+      en: `Layered red and pink roses. Bloom after ${flowers.rose.days} days of watering.`,
+      ru: `Пышные красные и розовые розы. Цветут после ${flowers.rose.days} дней полива.`,
+    },
+  ),
+  seed(
+    'moonflower',
+    'uncommon',
+    250,
+    { ja: '月下美人の苗', en: 'Moonflower seedling', ru: 'Саженец лунного цветка' },
+    {
+      ja: `白い花が、夜になるとほんのり光る。水やり${flowers.moonflower.days}日で咲く。`,
+      en: `White flowers that softly glow at night. Bloom after ${flowers.moonflower.days} days of watering.`,
+      ru: `Белые цветы, которые мягко светятся ночью. Цветут после ${flowers.moonflower.days} дней полива.`,
+    },
+  ),
+];
+
 export const catalog: CatalogItem[] = [
   ...wearCatalog,
-  ...baitCatalog,
-  ...tackleCatalog,
   ...specialCatalog,
-  ...aquariumCatalog,
   ...trophyCatalog,
   ...petCatalog,
+  ...seedCatalog,
 ];
 
 /** ペットの品物（#44）。 */
@@ -792,14 +418,12 @@ export function isPet(item: CatalogItem | undefined): item is PetCatalogItem {
   return item?.kind === 'pet';
 }
 
-/** 水槽の拡張の、次の値段（もう最大なら null）。持っている数で上がる。 */
-export function tankExpansionPrice(owned: number): number | null {
-  return prices.tankExpansions[Math.max(0, Math.floor(owned))] ?? null;
-}
+/** 花の種（#45）。 */
+export const seedItems: SeedCatalogItem[] = seedCatalog;
 
-/** 飾れる魚の数（最初は5匹、拡張1つで+1、最大10匹）。 */
-export function tankCapacity(expansions: number): number {
-  return Math.min(FISH_TANK_MAX, FISH_TANK_BASE + Math.max(0, Math.floor(expansions)));
+/** その花の種の品物（最初の種・野の花は品物がないので undefined）。 */
+export function seedItemOf(flower: FlowerId): SeedCatalogItem | undefined {
+  return seedCatalog.find((item) => item.seed.flower === flower);
 }
 
 const byId = new Map(catalog.map((item) => [item.id, item]));
@@ -810,11 +434,9 @@ export function priceOf(item: CatalogItem, config: EconomyConfig): number | null
   const scale =
     item.kind === 'wear'
       ? config.priceScale.wear
-      : item.kind === 'bait'
-        ? config.priceScale.bait
-        : isTackle(item)
-          ? config.priceScale.tackle
-          : config.priceScale.special;
+      : item.kind === 'seed'
+        ? config.priceScale.seed
+        : config.priceScale.special;
   return scaledPrice(item.price, scale);
 }
 
@@ -850,8 +472,8 @@ export function onSale(item: CatalogItem, day: string): boolean {
   return inWindow(item.limited, day);
 }
 
-/** 身につける物・使う物の組み合わせの場所（#36 の釣り道具、ペットなど）。 */
-export const loadoutSlots = ['rod', 'reel', 'line', 'sinker', 'bait', 'pet'] as const;
+/** 身につける物・使う物の組み合わせの場所（いまはペットだけ）。 */
+export const loadoutSlots = ['pet'] as const;
 export type LoadoutSlot = (typeof loadoutSlots)[number];
 
 /** その場所に置ける品物か。 */

@@ -41,7 +41,7 @@ const roomLead: Record<GameId, () => string> = {
   trolley: m.room_lead_trolley,
   chess: m.room_lead_duel,
   checkers: m.room_lead_duel,
-  fishing: m.room_lead_fishing,
+  subdive: m.room_lead_subdive,
 };
 
 function MemberList({ room, selfId }: { room: RoomView; selfId: string | null }) {
@@ -122,15 +122,13 @@ export function RoomPage({ game: gameParam, roomId }: { game: string; roomId: st
   const [confirm, confirmDialog] = useConfirm();
   const leave = async () => {
     // 対局の途中で抜けると負けになるので、ひと声かける（1人のゲーム・途中から入れるゲームは、負けにならない）。
-    // 対決の釣り場（釣りの勝負、#41）も、勝負の途中で抜けると負けになる。
-    const current = game?.state as { status?: string; contest?: { over: boolean } } | undefined;
+    const current = game?.state as { status?: string } | undefined;
     const inGame =
       !!gameId &&
       here?.state === 'playing' &&
       here.members.some((member) => member.id === selfId && member.role === 'player') &&
-      (current?.contest
-        ? !current.contest.over
-        : !startsAtOnce(gameRules[gameId]) && current?.status === 'playing');
+      !startsAtOnce(gameRules[gameId]) &&
+      current?.status === 'playing';
     if (
       inGame &&
       !(await confirm({ title: m.game_leave_confirm(), confirmLabel: m.room_back(), danger: true }))
@@ -232,9 +230,7 @@ export function RoomPage({ game: gameParam, roomId }: { game: string; roomId: st
             {name}
           </h1>
           {gameId && (
-            <p className="mt-1.5 text-sm leading-relaxed text-muted">
-              {duel && gameId === 'fishing' ? m.fishing_contest_rule() : roomLead[gameId]()}
-            </p>
+            <p className="mt-1.5 text-sm leading-relaxed text-muted">{roomLead[gameId]()}</p>
           )}
         </header>
 

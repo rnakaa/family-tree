@@ -148,6 +148,20 @@
       "when": 1790498832025,
       "tag": "0020_wise_punisher",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1790501349665,
+      "tag": "0021_bent_fat_cobra",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1790875122597,
+      "tag": "0022_parched_lockheed",
+      "breakpoints": true
     }
   ]
 }

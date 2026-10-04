@@ -210,16 +210,6 @@ export const errorText = {
     en: 'That effect wasn’t found (it may have already ended).',
     ru: 'Эффект не найден (возможно, он уже закончился).',
   },
-  aquariumSlot: {
-    ja: 'その場所には飾れません（水槽を広げると、飾れる数がふえます）',
-    en: 'You can’t display a fish there. Expand your tank to add more spaces.',
-    ru: 'Сюда рыбу поставить нельзя. Расширьте аквариум, чтобы мест стало больше.',
-  },
-  aquariumFish: {
-    ja: '飾れるのは、とっておいた自分の魚だけです',
-    en: 'You can only display fish you caught and kept.',
-    ru: 'Выставлять можно только своих рыб, которых вы оставили.',
-  },
   tournamentActive: {
     ja: 'もう貼り出しているトーナメントがあります（1人1つまで）',
     en: 'You already have a tournament on the board (one at a time).',
@@ -255,10 +245,30 @@ export const errorText = {
     en: 'You don’t have that pet.',
     ru: 'У вас нет такого питомца.',
   },
-  tankFull: {
-    ja: '水槽は、もういちばん大きくなっています',
-    en: 'Your tank is already as big as it gets.',
-    ru: 'Ваш аквариум уже самого большого размера.',
+  bedNotFound: {
+    ja: 'その花壇は見つかりません',
+    en: 'That flower bed doesn’t exist.',
+    ru: 'Такой клумбы нет.',
+  },
+  bedEmpty: {
+    ja: 'まだ何も植えていないので、水はやれません。先に種をまいてください',
+    en: 'Nothing is planted yet, so there is nothing to water. Plant a seed first.',
+    ru: 'Здесь ещё ничего не посажено. Сначала посадите семена.',
+  },
+  alreadyWatered: {
+    ja: 'この花壇には、今日はもう水をやりました。また明日どうぞ',
+    en: 'You already watered this bed today. Come back tomorrow.',
+    ru: 'Сегодня вы уже поливали эту клумбу. Приходите завтра.',
+  },
+  bedTaken: {
+    ja: 'この花壇には花が植わっています。植えかえられるのは、花壇の持ち主と植えた人だけです',
+    en: 'Something is already growing here. Only the bed’s owner or the person who planted it can replant.',
+    ru: 'Здесь уже что-то растёт. Пересадить может только хозяин клумбы или тот, кто сажал.',
+  },
+  unknownFlower: {
+    ja: 'その種はありません',
+    en: 'There is no such seed.',
+    ru: 'Таких семян нет.',
   },
   notOnSale: {
     ja: 'その品物は、いまお店で売っていません',

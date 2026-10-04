@@ -41,8 +41,8 @@ const AvatarEditorPage = lazy(() =>
 const AchievementsPage = lazy(() =>
   import('@/routes/AchievementsPage').then((module) => ({ default: module.AchievementsPage })),
 );
-const DexPage = lazy(() =>
-  import('@/routes/DexPage').then((module) => ({ default: module.DexPage })),
+const GardenPage = lazy(() =>
+  import('@/routes/GardenPage').then((module) => ({ default: module.GardenPage })),
 );
 const PlazaLayout = lazy(() =>
   import('@/routes/PlazaLayout').then((module) => ({ default: module.PlazaLayout })),
@@ -192,14 +192,17 @@ const achievementsRoute = createRoute({
   },
 });
 
-/** 魚の図鑑（#34）。 */
-const dexRoute = createRoute({
+/** みんなの花壇（#45）。開発用に ?date=2026-04-05 で、その日の花壇を見る（本番では使われない）。 */
+const gardenRoute = createRoute({
   getParentRoute: () => plazaLayoutRoute,
-  path: 'dex',
-  component: function Dex() {
+  path: 'garden',
+  validateSearch: (search: Record<string, unknown>): { date?: string } =>
+    typeof search.date === 'string' ? { date: search.date } : {},
+  component: function Garden() {
+    const { date } = gardenRoute.useSearch();
     return (
       <Suspense fallback={<PageFallback />}>
-        <DexPage />
+        <GardenPage dateOverride={date} />
       </Suspense>
     );
   },
@@ -257,7 +260,13 @@ const routeTree = rootRoute.addChildren([
     treeRoute,
     timelineRoute,
     mapRoute,
-    plazaLayoutRoute.addChildren([plazaRoute, avatarRoute, achievementsRoute, dexRoute, roomRoute]),
+    plazaLayoutRoute.addChildren([
+      plazaRoute,
+      avatarRoute,
+      achievementsRoute,
+      gardenRoute,
+      roomRoute,
+    ]),
     settingsRoute,
   ]),
   loginRoute,

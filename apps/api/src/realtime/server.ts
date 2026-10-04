@@ -15,14 +15,6 @@ import {
   syncCollection,
   track,
 } from '../services/achievements.js';
-import {
-  keepCatch,
-  loadTackle,
-  recordBoat,
-  recordCatch,
-  treasureLeft,
-  useBait,
-} from '../services/fishing.js';
 import { recordMatch } from '../services/matches.js';
 import { loadPet } from '../services/pets.js';
 import { loadAvatar } from '../services/plaza.js';
@@ -107,16 +99,6 @@ function createHub(): PlazaHub {
       // 実績（#29）：遊んだ・勝った・全問正解など。報酬で増えたコインと持ち物も数え直す。
       track(recordGame(getDb(), claim).then(() => syncCollection(getDb(), claim.userId)));
       return reward;
-    },
-    catches: {
-      record: (claim) => recordCatch(getDb(), claim),
-      keep: (userId, catchId, keep) => keepCatch(getDb(), userId, catchId, keep),
-      treasureLeft: (userId) => treasureLeft(getDb(), userId),
-      boat: (userIds) => recordBoat(getDb(), userIds),
-    },
-    tackle: {
-      load: (userId) => loadTackle(getDb(), userId),
-      useBait: (userId, itemId) => useBait(getDb(), userId, itemId),
     },
     achievements: achievementSink,
     loadProfile: async (userId) => ({

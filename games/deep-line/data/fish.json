@@ -1,0 +1,2068 @@
+[
+  {
+    "id": "goby",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [2, 30],
+    "time": ["morning", "day", "evening"],
+    "weight": 10,
+    "size": "small",
+    "length_cm": [8, 16],
+    "price": 6,
+    "pull": 0.25,
+    "stamina": 2.0,
+    "pattern": "steady",
+    "speed": 14,
+    "name": {
+      "ja": "ハゼ",
+      "en": "Goby",
+      "ru": "Бычок"
+    },
+    "dex": {
+      "ja": "港の砂地にいる、のんびりした魚。底でじっとして、目だけで見ている。",
+      "en": "A laid-back fish of the harbour sand. It sits on the bottom and watches with its eyes alone.",
+      "ru": "Неторопливая рыбка с песчаного дна гавани. Лежит на дне и следит одними глазами."
+    },
+    "areas": ["harbor", "kelp"],
+    "home": "harbor"
+  },
+  {
+    "id": "sillago",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [4, 35],
+    "time": ["morning", "day"],
+    "weight": 8,
+    "size": "small",
+    "length_cm": [15, 28],
+    "price": 10,
+    "pull": 0.3,
+    "stamina": 2.5,
+    "pattern": "dart",
+    "speed": 22,
+    "name": {
+      "ja": "キス",
+      "en": "Sillago",
+      "ru": "Силлаго"
+    },
+    "dex": {
+      "ja": "砂の上をすべるように泳ぐ、浜の女王。天ぷらにすると、おいしい。",
+      "en": "The beach queen that glides over the sand. Delicious as tempura.",
+      "ru": "Королева пляжа, скользящая над песком. Очень вкусна в темпуре."
+    },
+    "areas": ["harbor", "reef"],
+    "home": "harbor"
+  },
+  {
+    "id": "horse-mackerel",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [6, 50],
+    "time": ["any"],
+    "weight": 10,
+    "size": "small",
+    "length_cm": [12, 30],
+    "price": 12,
+    "pull": 0.35,
+    "stamina": 3.0,
+    "pattern": "dart",
+    "speed": 26,
+    "name": {
+      "ja": "アジ",
+      "en": "Horse mackerel",
+      "ru": "Ставрида"
+    },
+    "dex": {
+      "ja": "群れでまわる、港の人気者。体の横に、かたい「ぜいご」が並ぶ。",
+      "en": "A popular harbour fish that circles in schools. A row of hard scutes runs along its side.",
+      "ru": "Любимица гавани, кружит стаями. Вдоль боков тянется ряд жёстких щитков."
+    },
+    "areas": ["harbor", "reef", "kelp", "wreck"],
+    "home": "harbor"
+  },
+  {
+    "id": "filefish",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [5, 40],
+    "time": ["day", "evening"],
+    "weight": 6,
+    "size": "small",
+    "length_cm": [12, 25],
+    "price": 16,
+    "pull": 0.3,
+    "stamina": 3.0,
+    "pattern": "thrash",
+    "speed": 12,
+    "name": {
+      "ja": "カワハギ",
+      "en": "Filefish",
+      "ru": "Колючий спинорог"
+    },
+    "dex": {
+      "ja": "エサだけ上手に取っていく、えさ取り名人。頭の上に、とげが1本。",
+      "en": "A master bait thief that nibbles the hook clean. One spine stands on its head.",
+      "ru": "Мастер воровать наживку. На голове торчит один шип."
+    },
+    "areas": ["harbor", "reef", "kelp"],
+    "home": "harbor"
+  },
+  {
+    "id": "clownfish",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [2, 20],
+    "time": ["day"],
+    "weight": 3,
+    "size": "small",
+    "length_cm": [6, 11],
+    "price": 30,
+    "pull": 0.2,
+    "stamina": 1.5,
+    "pattern": "thrash",
+    "speed": 16,
+    "name": {
+      "ja": "クマノミ",
+      "en": "Clownfish",
+      "ru": "Рыба-клоун"
+    },
+    "dex": {
+      "ja": "南から流れてきたのか、なぜか港の岩場にいる。白い帯が3本。",
+      "en": "Perhaps it drifted up from the south — somehow it lives by the harbour rocks. Three white bands.",
+      "ru": "Наверное, приплыла с юга — почему-то живёт у скал гавани. Три белые полосы."
+    },
+    "areas": ["reef"],
+    "home": "reef"
+  },
+  {
+    "id": "rockfish",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [15, 50],
+    "time": ["evening", "night"],
+    "weight": 6,
+    "size": "medium",
+    "length_cm": [18, 32],
+    "price": 28,
+    "pull": 0.45,
+    "stamina": 4.0,
+    "pattern": "dive",
+    "speed": 14,
+    "name": {
+      "ja": "メバル",
+      "en": "Rockfish",
+      "ru": "Морской окунь"
+    },
+    "dex": {
+      "ja": "大きな目で、夜の岩かげから上を見ている。月の明るい晩によく釣れる。",
+      "en": "It looks upward from the rocks at night with its big eyes. Bites best on moonlit evenings.",
+      "ru": "Большими глазами смотрит вверх из-под ночных камней. Лучше клюёт в лунные вечера."
+    },
+    "areas": ["harbor", "kelp", "wreck"],
+    "home": "kelp"
+  },
+  {
+    "id": "sea-bream",
+    "kind": "fish",
+    "zone": "mid",
+    "depth": [50, 120],
+    "time": ["morning", "day"],
+    "weight": 6,
+    "size": "medium",
+    "length_cm": [30, 60],
+    "price": 60,
+    "pull": 0.55,
+    "stamina": 5.0,
+    "pattern": "dive",
+    "speed": 18,
+    "name": {
+      "ja": "マダイ",
+      "en": "Red sea bream",
+      "ru": "Красный пагр"
+    },
+    "dex": {
+      "ja": "桜色の体に、青い点が星のように散る。お祝いの魚。",
+      "en": "A cherry-pink body scattered with blue spots like stars. The fish of celebrations.",
+      "ru": "Вишнёво-розовое тело в голубых точках, как в звёздах. Рыба для праздников."
+    },
+    "areas": ["harbor", "wreck"],
+    "home": "harbor"
+  },
+  {
+    "id": "mackerel",
+    "kind": "fish",
+    "zone": "mid",
+    "depth": [50, 160],
+    "time": ["any"],
+    "weight": 10,
+    "size": "medium",
+    "length_cm": [25, 45],
+    "price": 40,
+    "pull": 0.5,
+    "stamina": 4.0,
+    "pattern": "dart",
+    "speed": 30,
+    "name": {
+      "ja": "サバ",
+      "en": "Mackerel",
+      "ru": "Скумбрия"
+    },
+    "dex": {
+      "ja": "背中に、波のような模様。群れで速く走り、かかると左右に暴れる。",
+      "en": "Wave patterns run down its back. It races in schools and thrashes side to side when hooked.",
+      "ru": "На спине узор, похожий на волны. Быстро носится стаями и мечется на крючке."
+    },
+    "areas": ["harbor", "wreck", "trench"],
+    "home": "harbor"
+  },
+  {
+    "id": "yellowtail",
+    "kind": "fish",
+    "zone": "mid",
+    "depth": [70, 200],
+    "time": ["morning", "evening"],
+    "weight": 5,
+    "size": "medium",
+    "length_cm": [50, 90],
+    "price": 110,
+    "pull": 0.7,
+    "stamina": 6.0,
+    "pattern": "dive",
+    "speed": 32,
+    "name": {
+      "ja": "ブリ",
+      "en": "Yellowtail",
+      "ru": "Желтохвост"
+    },
+    "dex": {
+      "ja": "体の真ん中を、黄色い線が走る。大きくなるほど名前が変わる、出世魚。",
+      "en": "A yellow line runs down its middle. Its name changes as it grows — a fish of promotion.",
+      "ru": "По телу тянется жёлтая линия. С возрастом меняет имя — «рыба карьеры»."
+    },
+    "areas": ["harbor", "wreck", "trench"],
+    "home": "harbor"
+  },
+  {
+    "id": "tuna",
+    "kind": "fish",
+    "zone": "mid",
+    "depth": [120, 200],
+    "time": ["any"],
+    "weight": 1.5,
+    "size": "large",
+    "length_cm": [120, 220],
+    "price": 600,
+    "pull": 0.95,
+    "stamina": 10.0,
+    "pattern": "dive",
+    "speed": 40,
+    "name": {
+      "ja": "クロマグロ",
+      "en": "Bluefin tuna",
+      "ru": "Синий тунец"
+    },
+    "dex": {
+      "ja": "海の王さま。止まると息ができないので、一生泳ぎつづける。",
+      "en": "King of the sea. It cannot breathe when still, so it swims its whole life long.",
+      "ru": "Король моря. Не может дышать без движения и плывёт всю жизнь."
+    },
+    "areas": ["wreck", "trench"],
+    "home": "wreck"
+  },
+  {
+    "id": "metal",
+    "kind": "relic",
+    "zone": "mid",
+    "depth": [90, 200],
+    "time": ["any"],
+    "weight": 0.6,
+    "size": "small",
+    "length_cm": [9, 9],
+    "price": 0,
+    "pull": 0.05,
+    "stamina": 0.0,
+    "pattern": "none",
+    "speed": 0,
+    "name": {
+      "ja": "変な形の金属片",
+      "en": "Odd metal shard",
+      "ru": "Странный обломок металла"
+    },
+    "dex": {
+      "ja": "さびていない。溝が、ときどき青く光る。だれが、何のために作ったのだろう。",
+      "en": "It does not rust. Its grooves glow blue now and then. Who made it, and why?",
+      "ru": "Не ржавеет. Бороздки иногда светятся голубым. Кто и зачем его сделал?"
+    },
+    "areas": ["wreck", "trench"],
+    "home": "wreck"
+  },
+  {
+    "id": "flying-fish",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [0, 6],
+    "areas": ["harbor", "reef"],
+    "home": "harbor",
+    "time": ["morning", "day"],
+    "weight": 5,
+    "size": "small",
+    "length_cm": [20, 35],
+    "price": 18,
+    "pull": 0.35,
+    "stamina": 2.0,
+    "pattern": "dart",
+    "speed": 30,
+    "name": {
+      "ja": "トビウオ",
+      "en": "Flying fish",
+      "ru": "Летучая рыба"
+    },
+    "dex": {
+      "ja": "大きな胸びれを広げて、海の上を何百メートルもとぶ。とぶのは、追いかけてくる魚から逃げるため。",
+      "en": "It spreads its huge fins and glides for hundreds of metres over the waves — to escape whatever is chasing it.",
+      "ru": "Расправляет огромные плавники и пролетает над волнами сотни метров — так она спасается от хищников."
+    }
+  },
+  {
+    "id": "sanma",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [0, 25],
+    "areas": ["harbor"],
+    "home": "harbor",
+    "time": ["any"],
+    "weight": 6,
+    "size": "small",
+    "length_cm": [25, 35],
+    "price": 22,
+    "pull": 0.3,
+    "stamina": 2.0,
+    "pattern": "dart",
+    "speed": 28,
+    "cond": {
+      "season": ["autumn"]
+    },
+    "name": {
+      "ja": "サンマ",
+      "en": "Pacific saury",
+      "ru": "Сайра"
+    },
+    "dex": {
+      "ja": "秋の味。むれで北の海から南へ下ってくる。秋にしか、港には来ない。",
+      "en": "The taste of autumn. Schools come down from the north, and visit the harbour only in autumn.",
+      "ru": "Вкус осени. Стаи спускаются с севера и заходят в гавань только осенью."
+    }
+  },
+  {
+    "id": "sunfish",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [1, 40],
+    "areas": ["harbor", "wreck"],
+    "home": "harbor",
+    "time": ["day"],
+    "weight": 0.4,
+    "size": "large",
+    "length_cm": [150, 300],
+    "price": 500,
+    "pull": 0.5,
+    "stamina": 6.0,
+    "pattern": "steady",
+    "speed": 6,
+    "cond": {
+      "time": ["day"]
+    },
+    "name": {
+      "ja": "マンボウ",
+      "en": "Ocean sunfish",
+      "ru": "Луна-рыба"
+    },
+    "dex": {
+      "ja": "晴れた昼、海面に横になって日なたぼっこをする。体についた虫を、カモメにとってもらうため。",
+      "en": "On sunny days it lies flat at the surface to sunbathe, letting gulls pick the parasites off its skin.",
+      "ru": "В солнечный полдень лежит на боку у поверхности и греется, а чайки склёвывают с неё паразитов."
+    }
+  },
+  {
+    "id": "old-boot",
+    "kind": "junk",
+    "zone": "shallow",
+    "depth": [5, 80],
+    "areas": ["harbor", "kelp"],
+    "home": "harbor",
+    "time": ["any"],
+    "weight": 1.2,
+    "size": "small",
+    "length_cm": [26, 26],
+    "price": 1,
+    "pull": 0.1,
+    "stamina": 0.0,
+    "pattern": "none",
+    "speed": 0,
+    "name": {
+      "ja": "古い長靴",
+      "en": "Old boot",
+      "ru": "Старый сапог"
+    },
+    "dex": {
+      "ja": "だれかが落とした長靴。中に小さなカニが住んでいた。売っても1コイン。",
+      "en": "Someone’s lost boot. A tiny crab was living in it. Worth exactly one coin.",
+      "ru": "Чей-то потерянный сапог. Внутри жил крабик. Стоит ровно одну монету."
+    },
+    "rest": "floor"
+  },
+  {
+    "id": "bottle-mail",
+    "kind": "relic",
+    "zone": "shallow",
+    "depth": [0, 15],
+    "areas": ["harbor", "reef", "kelp", "wreck"],
+    "home": "harbor",
+    "time": ["any"],
+    "weight": 0.35,
+    "size": "small",
+    "length_cm": [22, 22],
+    "price": 0,
+    "pull": 0.05,
+    "stamina": 0.0,
+    "pattern": "none",
+    "speed": 0,
+    "name": {
+      "ja": "ボトルメール",
+      "en": "Message in a bottle",
+      "ru": "Письмо в бутылке"
+    },
+    "dex": {
+      "ja": "「この海のいちばん深いところで、光る町を見た。だれか信じてくれ」と書いてある。",
+      "en": "It reads: “I saw a glowing town at the very bottom of this sea. Someone, please believe me.”",
+      "ru": "Внутри записка: «На самом дне этого моря я видел светящийся город. Поверьте мне хоть кто-нибудь»."
+    }
+  },
+  {
+    "id": "blue-tang",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [2, 30],
+    "areas": ["reef"],
+    "home": "reef",
+    "time": ["morning", "day", "evening"],
+    "weight": 8,
+    "size": "small",
+    "length_cm": [12, 25],
+    "price": 16,
+    "pull": 0.3,
+    "stamina": 2.5,
+    "pattern": "dart",
+    "speed": 20,
+    "name": {
+      "ja": "ナンヨウハギ",
+      "en": "Blue tang",
+      "ru": "Голубой хирург"
+    },
+    "dex": {
+      "ja": "あざやかな青に、黄色い尾。しっぽの付け根に、カミソリのようなとげをかくしている。",
+      "en": "Vivid blue with a yellow tail — and a razor-sharp spine hidden at the base of it.",
+      "ru": "Ярко-синий с жёлтым хвостом. У основания хвоста прячет острый, как бритва, шип."
+    }
+  },
+  {
+    "id": "butterflyfish",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [2, 28],
+    "areas": ["reef"],
+    "home": "reef",
+    "time": ["morning", "day"],
+    "weight": 7,
+    "size": "small",
+    "length_cm": [10, 18],
+    "price": 14,
+    "pull": 0.25,
+    "stamina": 2.0,
+    "pattern": "dart",
+    "speed": 18,
+    "name": {
+      "ja": "チョウチョウウオ",
+      "en": "Butterflyfish",
+      "ru": "Рыба-бабочка"
+    },
+    "dex": {
+      "ja": "しっぽの近くの黒い丸は、にせものの目。食べようとした魚は、反対側にかみつく。",
+      "en": "The black spot near its tail is a fake eye. Predators bite the wrong end.",
+      "ru": "Чёрное пятно у хвоста — ложный глаз. Хищники кусают не с той стороны."
+    }
+  },
+  {
+    "id": "porcupinefish",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [3, 30],
+    "areas": ["reef", "harbor"],
+    "home": "reef",
+    "time": ["any"],
+    "weight": 3.5,
+    "size": "medium",
+    "length_cm": [20, 40],
+    "price": 32,
+    "pull": 0.35,
+    "stamina": 3.0,
+    "pattern": "thrash",
+    "speed": 10,
+    "name": {
+      "ja": "ハリセンボン",
+      "en": "Porcupinefish",
+      "ru": "Рыба-ёж"
+    },
+    "dex": {
+      "ja": "おこると水を飲んでふくらみ、とげを立てる。とげは千本ではなく、四百本くらい。",
+      "en": "When angry it gulps water, puffs up and raises its spines — about 400 of them, not a thousand.",
+      "ru": "Рассердившись, глотает воду, раздувается и топорщит иглы — их около четырёхсот."
+    }
+  },
+  {
+    "id": "sea-turtle",
+    "kind": "creature",
+    "zone": "shallow",
+    "depth": [4, 35],
+    "areas": ["reef"],
+    "home": "reef",
+    "time": ["morning", "day", "evening"],
+    "weight": 0.6,
+    "size": "large",
+    "length_cm": [80, 110],
+    "price": 400,
+    "pull": 0.7,
+    "stamina": 8.0,
+    "pattern": "steady",
+    "speed": 12,
+    "name": {
+      "ja": "アオウミガメ",
+      "en": "Green sea turtle",
+      "ru": "Зелёная черепаха"
+    },
+    "dex": {
+      "ja": "百年近く生きる、海の旅人。生まれた浜をおぼえていて、何千キロも泳いで帰ってくる。",
+      "en": "An ocean traveller that can live nearly a century, swimming thousands of kilometres back to the beach where it hatched.",
+      "ru": "Морская странница, живущая почти век. Помнит свой родной пляж и проплывает тысячи километров, чтобы вернуться."
+    }
+  },
+  {
+    "id": "napoleon",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [10, 35],
+    "areas": ["reef"],
+    "home": "reef",
+    "time": ["morning"],
+    "weight": 0.5,
+    "size": "large",
+    "length_cm": [100, 180],
+    "price": 600,
+    "pull": 0.8,
+    "stamina": 9.0,
+    "pattern": "dive",
+    "speed": 14,
+    "cond": {
+      "time": ["morning"]
+    },
+    "name": {
+      "ja": "ナポレオンフィッシュ",
+      "en": "Humphead wrasse",
+      "ru": "Рыба-наполеон"
+    },
+    "dex": {
+      "ja": "おでこのこぶが、ナポレオンの帽子に見える。朝早く、サンゴ礁を見回りにやって来る。",
+      "en": "The bump on its head looks like Napoleon’s hat. It patrols the reef early in the morning.",
+      "ru": "Шишка на лбу похожа на треуголку Наполеона. Рано утром обходит риф дозором."
+    }
+  },
+  {
+    "id": "seahorse",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [3, 45],
+    "areas": ["kelp"],
+    "home": "kelp",
+    "time": ["any"],
+    "weight": 1.5,
+    "size": "small",
+    "length_cm": [8, 15],
+    "price": 80,
+    "pull": 0.15,
+    "stamina": 1.5,
+    "pattern": "steady",
+    "speed": 6,
+    "name": {
+      "ja": "タツノオトシゴ",
+      "en": "Seahorse",
+      "ru": "Морской конёк"
+    },
+    "dex": {
+      "ja": "しっぽを海藻に巻きつけて、流されないようにしている。赤ちゃんを産むのは、お父さん。",
+      "en": "It curls its tail around kelp so it won’t drift away. It is the father who gives birth.",
+      "ru": "Обвивает хвостом водоросли, чтобы не унесло течением. Рожает потомство отец."
+    }
+  },
+  {
+    "id": "scorpionfish",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [10, 80],
+    "areas": ["kelp", "wreck"],
+    "home": "kelp",
+    "time": ["any"],
+    "weight": 6,
+    "size": "medium",
+    "length_cm": [15, 30],
+    "price": 40,
+    "pull": 0.45,
+    "stamina": 3.5,
+    "pattern": "steady",
+    "speed": 10,
+    "name": {
+      "ja": "カサゴ",
+      "en": "Scorpionfish",
+      "ru": "Морской ёрш"
+    },
+    "dex": {
+      "ja": "岩にそっくりな色で、じっと待ちぶせする。背びれのとげに、少し毒がある。",
+      "en": "Coloured just like the rocks, it waits in ambush. The spines on its back are a little venomous.",
+      "ru": "Цветом точь-в-точь как камни — ждёт в засаде. Шипы спинного плавника немного ядовиты."
+    }
+  },
+  {
+    "id": "bigfin-squid",
+    "kind": "creature",
+    "zone": "shallow",
+    "depth": [5, 60],
+    "areas": ["kelp"],
+    "home": "kelp",
+    "time": ["evening", "night"],
+    "weight": 4,
+    "size": "medium",
+    "length_cm": [20, 45],
+    "price": 70,
+    "pull": 0.5,
+    "stamina": 4.0,
+    "pattern": "dart",
+    "speed": 24,
+    "name": {
+      "ja": "アオリイカ",
+      "en": "Bigfin reef squid",
+      "ru": "Кальмар-лолиго"
+    },
+    "dex": {
+      "ja": "体の色を一瞬で変えて、気持ちを伝え合う。夕方から夜に、エサをさがしに出てくる。",
+      "en": "It changes colour in an instant to talk to others. Comes out to hunt from dusk into the night.",
+      "ru": "Мгновенно меняет окраску, чтобы общаться с сородичами. Выходит на охоту с вечера до ночи."
+    }
+  },
+  {
+    "id": "octopus",
+    "kind": "creature",
+    "zone": "shallow",
+    "depth": [10, 130],
+    "areas": ["kelp", "wreck"],
+    "home": "kelp",
+    "time": ["any"],
+    "weight": 3,
+    "size": "medium",
+    "length_cm": [40, 70],
+    "price": 90,
+    "pull": 0.6,
+    "stamina": 5.0,
+    "pattern": "thrash",
+    "speed": 10,
+    "name": {
+      "ja": "マダコ",
+      "en": "Common octopus",
+      "ru": "Осьминог"
+    },
+    "dex": {
+      "ja": "とても頭がよく、びんのふたも開けられる。心臓が三つ、血は青い。",
+      "en": "Very clever — it can even unscrew a jar lid. It has three hearts and blue blood.",
+      "ru": "Очень умён — может даже открутить крышку банки. У него три сердца и голубая кровь."
+    }
+  },
+  {
+    "id": "lumpsucker",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [20, 80],
+    "areas": ["kelp"],
+    "home": "kelp",
+    "time": ["any"],
+    "weight": 2,
+    "size": "small",
+    "length_cm": [2, 5],
+    "price": 150,
+    "pull": 0.1,
+    "stamina": 1.0,
+    "pattern": "steady",
+    "speed": 4,
+    "cond": {
+      "season": ["winter"]
+    },
+    "name": {
+      "ja": "ダンゴウオ",
+      "en": "Lumpsucker",
+      "ru": "Пинагор"
+    },
+    "dex": {
+      "ja": "まんまるで、大きさは1円玉くらい。おなかの吸ばんで岩にくっつく。冬の冷たい海にだけ現れる。",
+      "en": "Perfectly round and no bigger than a coin. Sticks to rocks with the sucker on its belly. Appears only in the cold winter sea.",
+      "ru": "Круглый, размером с монетку. Присасывается к камням присоской на брюшке. Появляется только в холодном зимнем море."
+    }
+  },
+  {
+    "id": "sakura-masu",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [10, 70],
+    "areas": ["kelp"],
+    "home": "kelp",
+    "time": ["morning", "day", "evening"],
+    "weight": 3,
+    "size": "medium",
+    "length_cm": [40, 65],
+    "price": 120,
+    "pull": 0.6,
+    "stamina": 5.0,
+    "pattern": "dart",
+    "speed": 28,
+    "cond": {
+      "season": ["spring"]
+    },
+    "name": {
+      "ja": "サクラマス",
+      "en": "Cherry salmon",
+      "ru": "Сима"
+    },
+    "dex": {
+      "ja": "桜のさくころ、川へ帰る前に海藻の森を通る。体がうっすら桜色になる。",
+      "en": "When the cherry trees bloom it passes through the kelp forest on its way back to the river, its body faintly pink.",
+      "ru": "Когда цветёт сакура, проходит через водорослевый лес на пути к реке, и тело её чуть розовеет."
+    }
+  },
+  {
+    "id": "moray",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [10, 130],
+    "areas": ["wreck", "reef"],
+    "home": "wreck",
+    "time": ["any"],
+    "weight": 4,
+    "size": "medium",
+    "length_cm": [60, 100],
+    "price": 60,
+    "pull": 0.6,
+    "stamina": 4.0,
+    "pattern": "thrash",
+    "speed": 14,
+    "name": {
+      "ja": "ウツボ",
+      "en": "Moray eel",
+      "ru": "Мурена"
+    },
+    "dex": {
+      "ja": "沈んだ船のすき間に住む、海のギャング。口をパクパクするのは、おどしではなく息をしているだけ。",
+      "en": "The gangster of the wreck, living in its cracks. All that gaping isn’t a threat — it’s just breathing.",
+      "ru": "Гангстер затонувшего корабля, живёт в щелях. Разевает пасть не для угрозы — просто так дышит."
+    }
+  },
+  {
+    "id": "grouper",
+    "kind": "fish",
+    "zone": "mid",
+    "depth": [60, 130],
+    "areas": ["wreck"],
+    "home": "wreck",
+    "time": ["any"],
+    "weight": 1.2,
+    "size": "large",
+    "length_cm": [80, 140],
+    "price": 450,
+    "pull": 0.95,
+    "stamina": 8.0,
+    "pattern": "dive",
+    "speed": 10,
+    "name": {
+      "ja": "クエ",
+      "en": "Longtooth grouper",
+      "ru": "Групер"
+    },
+    "dex": {
+      "ja": "沈没船の主。何十年も同じすみかにいて、近づくものを一口でのみこむ。",
+      "en": "Lord of the wreck. It keeps the same lair for decades and swallows intruders in one gulp.",
+      "ru": "Хозяин затонувшего корабля. Десятилетиями живёт в одном логове и глотает незваных гостей целиком."
+    }
+  },
+  {
+    "id": "cutlassfish",
+    "kind": "fish",
+    "zone": "mid",
+    "depth": [50, 200],
+    "areas": ["wreck", "trench"],
+    "home": "wreck",
+    "time": ["evening", "night"],
+    "weight": 4,
+    "size": "medium",
+    "length_cm": [70, 130],
+    "price": 80,
+    "pull": 0.5,
+    "stamina": 4.0,
+    "pattern": "dart",
+    "speed": 26,
+    "name": {
+      "ja": "タチウオ",
+      "en": "Cutlassfish",
+      "ru": "Рыба-сабля"
+    },
+    "dex": {
+      "ja": "銀色の刀のような魚。立ったまま泳ぎ、夜になると浅い所まで上がってくる。",
+      "en": "A fish like a silver sword. It swims standing upright and rises toward the surface at night.",
+      "ru": "Рыба, похожая на серебряный меч. Плавает стоя, а ночью поднимается ближе к поверхности."
+    }
+  },
+  {
+    "id": "treasure",
+    "kind": "treasure",
+    "zone": "mid",
+    "depth": [100, 130],
+    "areas": ["wreck"],
+    "home": "wreck",
+    "time": ["any"],
+    "weight": 0.5,
+    "size": "medium",
+    "length_cm": [60, 60],
+    "price": 1500,
+    "pull": 0.2,
+    "stamina": 0.0,
+    "pattern": "none",
+    "speed": 0,
+    "cond": {
+      "spot": "inside"
+    },
+    "name": {
+      "ja": "宝箱",
+      "en": "Treasure chest",
+      "ru": "Сундук с сокровищами"
+    },
+    "dex": {
+      "ja": "沈没船のいちばん奥の部屋で見つけた。中には古い金貨がぎっしり。海の底にしかない宝もの。",
+      "en": "Found in the deepest room of the wreck, packed with old gold coins.",
+      "ru": "Найден в самой дальней каюте затонувшего корабля, доверху набит старинными золотыми монетами."
+    },
+    "rest": "floor"
+  },
+  {
+    "id": "ghost-bell",
+    "kind": "relic",
+    "zone": "mid",
+    "depth": [90, 130],
+    "areas": ["wreck"],
+    "home": "wreck",
+    "time": ["night"],
+    "weight": 0.6,
+    "size": "medium",
+    "length_cm": [40, 40],
+    "price": 0,
+    "pull": 0.05,
+    "stamina": 0.0,
+    "pattern": "none",
+    "speed": 0,
+    "cond": {
+      "moon": "new",
+      "time": ["night"]
+    },
+    "name": {
+      "ja": "幽霊船の鐘",
+      "en": "Ghost ship’s bell",
+      "ru": "Колокол корабля-призрака"
+    },
+    "dex": {
+      "ja": "月のない夜にだけ、沈没船から鐘の音がする。ふれると、だれもいないのに鳴った。",
+      "en": "Only on moonless nights does a bell ring from the wreck. It rang when touched, though no one was there.",
+      "ru": "Лишь в безлунные ночи с затонувшего корабля доносится звон. От прикосновения колокол зазвонил сам."
+    },
+    "rest": "floor"
+  },
+  {
+    "id": "lanternfish",
+    "kind": "fish",
+    "zone": "twilight",
+    "depth": [200, 1000],
+    "areas": ["volcano", "trench"],
+    "home": "volcano",
+    "time": ["any"],
+    "weight": 8,
+    "size": "small",
+    "length_cm": [5, 10],
+    "price": 40,
+    "pull": 0.2,
+    "stamina": 1.5,
+    "pattern": "dart",
+    "speed": 18,
+    "name": {
+      "ja": "ハダカイワシ",
+      "en": "Lanternfish",
+      "ru": "Светящийся анчоус"
+    },
+    "dex": {
+      "ja": "体の光の点で、仲間に合図する。夜になると、何百メートルも上までのぼってくる。",
+      "en": "It signals to its school with dots of light, and climbs hundreds of metres every night.",
+      "ru": "Подаёт сигналы сородичам светящимися точками и каждую ночь поднимается на сотни метров вверх."
+    }
+  },
+  {
+    "id": "yeti-crab",
+    "kind": "creature",
+    "zone": "twilight",
+    "depth": [300, 450],
+    "areas": ["volcano"],
+    "home": "volcano",
+    "time": ["any"],
+    "weight": 3,
+    "size": "small",
+    "length_cm": [10, 15],
+    "price": 160,
+    "pull": 0.3,
+    "stamina": 2.0,
+    "pattern": "steady",
+    "speed": 5,
+    "name": {
+      "ja": "ゴエモンコシオリエビ",
+      "en": "Yeti crab",
+      "ru": "Краб-йети"
+    },
+    "dex": {
+      "ja": "熱い水がふき出す所に住む。毛にばい菌を育てて、それを食べている。",
+      "en": "Lives where hot water gushes from the seafloor, farming bacteria in its fur and eating them.",
+      "ru": "Живёт у горячих источников на дне. Выращивает бактерий в своём «мехе» и ими питается."
+    }
+  },
+  {
+    "id": "coelacanth",
+    "kind": "fish",
+    "zone": "mid",
+    "depth": [150, 450],
+    "areas": ["volcano"],
+    "home": "volcano",
+    "time": ["any"],
+    "weight": 0.5,
+    "size": "large",
+    "length_cm": [120, 190],
+    "price": 3000,
+    "pull": 1.25,
+    "stamina": 10.0,
+    "pattern": "dive",
+    "speed": 9,
+    "cond": {
+      "dex_min": 20
+    },
+    "name": {
+      "ja": "シーラカンス",
+      "en": "Coelacanth",
+      "ru": "Целакант"
+    },
+    "dex": {
+      "ja": "4億年前から姿が変わらない、生きている化石。たくさんの魚を見てきた人の前にだけ現れるという。",
+      "en": "A living fossil, unchanged for 400 million years. It is said to appear only to those who have seen many fish.",
+      "ru": "Живое ископаемое, не менявшееся 400 миллионов лет. Говорят, показывается лишь тем, кто повидал много рыб."
+    }
+  },
+  {
+    "id": "ancient-gear",
+    "kind": "relic",
+    "zone": "twilight",
+    "depth": [380, 450],
+    "areas": ["volcano"],
+    "home": "volcano",
+    "time": ["any"],
+    "weight": 0.3,
+    "size": "medium",
+    "length_cm": [30, 30],
+    "price": 0,
+    "pull": 0.05,
+    "stamina": 0.0,
+    "pattern": "none",
+    "speed": 0,
+    "name": {
+      "ja": "古代の歯車",
+      "en": "Ancient gear",
+      "ru": "Древняя шестерня"
+    },
+    "dex": {
+      "ja": "溶岩の中から出てきた。金属片と同じ青い光の溝がある。どこかで、二つはかみ合うのかもしれない。",
+      "en": "Came out of the lava. It has the same blue-glowing grooves as the metal shard. Perhaps the two fit together somewhere.",
+      "ru": "Вынесена из лавы. На ней те же светящиеся голубым бороздки, что и на обломке. Может, где-то они сцепляются."
+    },
+    "rest": "floor"
+  },
+  {
+    "id": "barreleye",
+    "kind": "fish",
+    "zone": "twilight",
+    "depth": [400, 800],
+    "areas": ["trench"],
+    "home": "trench",
+    "time": ["any"],
+    "weight": 3,
+    "size": "small",
+    "length_cm": [10, 15],
+    "price": 300,
+    "pull": 0.25,
+    "stamina": 2.0,
+    "pattern": "steady",
+    "speed": 6,
+    "name": {
+      "ja": "デメニギス",
+      "en": "Barreleye",
+      "ru": "Бочкоглаз"
+    },
+    "dex": {
+      "ja": "頭がすき通っていて、中の緑の目が上を向いている。真上にいるエサの影を見つける。",
+      "en": "Its head is see-through, and the green eyes inside point upward to spot the shadows of prey above.",
+      "ru": "Голова прозрачная, а зелёные глаза внутри смотрят вверх — так он замечает тени добычи."
+    }
+  },
+  {
+    "id": "anglerfish",
+    "kind": "fish",
+    "zone": "twilight",
+    "depth": [500, 1500],
+    "areas": ["trench"],
+    "home": "trench",
+    "time": ["any"],
+    "weight": 3,
+    "size": "medium",
+    "length_cm": [20, 60],
+    "price": 400,
+    "pull": 0.5,
+    "stamina": 5.0,
+    "pattern": "thrash",
+    "speed": 6,
+    "name": {
+      "ja": "チョウチンアンコウ",
+      "en": "Anglerfish",
+      "ru": "Удильщик"
+    },
+    "dex": {
+      "ja": "頭のちょうちんが光る。光に寄ってきた魚を、大きな口でぱくり。",
+      "en": "The lantern on its head glows. Whatever comes to the light is swallowed by that huge mouth.",
+      "ru": "Фонарик на голове светится. Кто приплывёт на свет — тот исчезнет в огромной пасти."
+    }
+  },
+  {
+    "id": "giant-isopod",
+    "kind": "creature",
+    "zone": "twilight",
+    "depth": [600, 2000],
+    "areas": ["trench"],
+    "home": "trench",
+    "time": ["any"],
+    "weight": 2,
+    "size": "medium",
+    "length_cm": [20, 45],
+    "price": 500,
+    "pull": 0.5,
+    "stamina": 6.0,
+    "pattern": "steady",
+    "speed": 4,
+    "name": {
+      "ja": "ダイオウグソクムシ",
+      "en": "Giant isopod",
+      "ru": "Гигантская изопода"
+    },
+    "dex": {
+      "ja": "深海のおそうじ屋。何も食べなくても、何年も生きられる。",
+      "en": "The cleaner of the deep sea. It can live for years without eating anything.",
+      "ru": "Уборщик глубин. Может годами обходиться без еды."
+    }
+  },
+  {
+    "id": "dumbo-octopus",
+    "kind": "creature",
+    "zone": "twilight",
+    "depth": [600, 1600],
+    "areas": ["trench"],
+    "home": "trench",
+    "time": ["any"],
+    "weight": 2,
+    "size": "small",
+    "length_cm": [15, 30],
+    "price": 600,
+    "pull": 0.2,
+    "stamina": 2.0,
+    "pattern": "steady",
+    "speed": 5,
+    "name": {
+      "ja": "メンダコ",
+      "en": "Dumbo octopus",
+      "ru": "Осьминог-дамбо"
+    },
+    "dex": {
+      "ja": "耳のようなひれを、ぱたぱたさせて泳ぐ。名前はゾウのダンボから。",
+      "en": "Flaps ear-like fins to swim. Named after Dumbo the elephant.",
+      "ru": "Плавает, хлопая плавниками, похожими на уши. Назван в честь слонёнка Дамбо."
+    }
+  },
+  {
+    "id": "frilled-shark",
+    "kind": "fish",
+    "zone": "twilight",
+    "depth": [500, 1300],
+    "areas": ["trench"],
+    "home": "trench",
+    "time": ["any"],
+    "weight": 0.8,
+    "size": "large",
+    "length_cm": [120, 190],
+    "price": 1800,
+    "pull": 1.1,
+    "stamina": 9.0,
+    "pattern": "dive",
+    "speed": 12,
+    "name": {
+      "ja": "ラブカ",
+      "en": "Frilled shark",
+      "ru": "Плащеносная акула"
+    },
+    "dex": {
+      "ja": "ひだのあるエラと、300本の三つまたの歯。大昔からほとんど変わらないサメ。",
+      "en": "Frilled gills and 300 three-pronged teeth. A shark that has hardly changed since ancient times.",
+      "ru": "Жабры с оборками и 300 трёхзубчатых зубов. Акула, почти не изменившаяся с древних времён."
+    }
+  },
+  {
+    "id": "oarfish",
+    "kind": "fish",
+    "zone": "twilight",
+    "depth": [600, 1200],
+    "areas": ["trench"],
+    "home": "trench",
+    "time": ["night"],
+    "weight": 0.1,
+    "size": "huge",
+    "length_cm": [300, 800],
+    "price": 8000,
+    "pull": 1.3,
+    "stamina": 10.0,
+    "pattern": "dart",
+    "speed": 8,
+    "cond": {
+      "moon": "full",
+      "time": ["night"]
+    },
+    "name": {
+      "ja": "リュウグウノツカイ",
+      "en": "Oarfish",
+      "ru": "Сельдяной король"
+    },
+    "dex": {
+      "ja": "竜宮城の使いといわれる、とても長い魚。満月の夜にだけ、深い海の底から少し上がってくる。",
+      "en": "Called the messenger of the Dragon Palace. This very long fish rises a little from the deep only on full-moon nights.",
+      "ru": "Его зовут посланником Подводного дворца. Эта длиннющая рыба чуть поднимается из глубин только в полнолуние."
+    }
+  },
+  {
+    "id": "megamouth",
+    "kind": "fish",
+    "zone": "twilight",
+    "depth": [800, 1600],
+    "areas": ["trench"],
+    "home": "trench",
+    "time": ["night"],
+    "weight": 0.05,
+    "size": "huge",
+    "length_cm": [400, 550],
+    "price": 15000,
+    "pull": 1.8,
+    "stamina": 16.0,
+    "pattern": "dive",
+    "speed": 8,
+    "cond": {
+      "time": ["night"]
+    },
+    "name": {
+      "ja": "メガマウス",
+      "en": "Megamouth shark",
+      "ru": "Большеротая акула"
+    },
+    "dex": {
+      "ja": "見つかったのは世界で数百匹だけ。夜、口を光らせてエビを集めて食べる。",
+      "en": "Only a few hundred have ever been found. At night it lights up its mouth to lure shrimp.",
+      "ru": "Найдено лишь несколько сотен. Ночью подсвечивает пасть, приманивая креветок."
+    }
+  },
+  {
+    "id": "whale-shark",
+    "kind": "fish",
+    "zone": "twilight",
+    "depth": [700, 1300],
+    "areas": ["trench"],
+    "home": "trench",
+    "time": ["any"],
+    "weight": 0.05,
+    "size": "huge",
+    "length_cm": [800, 1200],
+    "price": 18000,
+    "pull": 1.85,
+    "stamina": 18.0,
+    "pattern": "steady",
+    "speed": 8,
+    "cond": {
+      "season": ["summer"]
+    },
+    "name": {
+      "ja": "ジンベエザメ",
+      "en": "Whale shark",
+      "ru": "Китовая акула"
+    },
+    "dex": {
+      "ja": "世界一大きな魚。でも食べるのは小さなプランクトン。夏にだけ、この海溝を通っていく。",
+      "en": "The largest fish in the world, yet it eats only tiny plankton. It passes through the trench only in summer.",
+      "ru": "Самая большая рыба на свете, а ест лишь планктон. Проходит через этот жёлоб только летом."
+    }
+  },
+  {
+    "id": "giant-squid",
+    "kind": "creature",
+    "zone": "twilight",
+    "depth": [900, 1800],
+    "areas": ["trench"],
+    "home": "trench",
+    "time": ["any"],
+    "weight": 0.03,
+    "size": "huge",
+    "length_cm": [800, 1300],
+    "price": 25000,
+    "pull": 2.0,
+    "stamina": 22.0,
+    "pattern": "thrash",
+    "speed": 10,
+    "name": {
+      "ja": "ダイオウイカ",
+      "en": "Giant squid",
+      "ru": "Гигантский кальмар"
+    },
+    "dex": {
+      "ja": "目の大きさはバレーボールくらい。深海の暗やみで、マッコウクジラとたたかう。",
+      "en": "Its eyes are the size of volleyballs. In the dark of the deep it battles sperm whales.",
+      "ru": "Глаза размером с волейбольный мяч. Во тьме глубин сражается с кашалотами."
+    }
+  },
+  {
+    "id": "sperm-whale",
+    "kind": "creature",
+    "zone": "midnight",
+    "depth": [1000, 2000],
+    "areas": ["trench"],
+    "home": "trench",
+    "time": ["any"],
+    "weight": 0.02,
+    "size": "huge",
+    "length_cm": [1100, 1800],
+    "price": 35000,
+    "pull": 2.3,
+    "stamina": 26.0,
+    "pattern": "dive",
+    "speed": 9,
+    "name": {
+      "ja": "マッコウクジラ",
+      "en": "Sperm whale",
+      "ru": "Кашалот"
+    },
+    "dex": {
+      "ja": "息を止めて、2000メートルの深さまでもぐる。ダイオウイカが大好物。",
+      "en": "Holds its breath and dives as deep as 2,000 metres. Giant squid is its favourite food.",
+      "ru": "Задерживает дыхание и ныряет на глубину до 2000 метров. Обожает гигантских кальмаров."
+    }
+  },
+  {
+    "id": "blue-whale",
+    "kind": "creature",
+    "zone": "midnight",
+    "depth": [1500, 2000],
+    "areas": ["trench"],
+    "home": "trench",
+    "time": ["any"],
+    "weight": 0.01,
+    "size": "huge",
+    "length_cm": [2400, 3000],
+    "price": 60000,
+    "pull": 2.6,
+    "stamina": 30.0,
+    "pattern": "dive",
+    "speed": 7,
+    "name": {
+      "ja": "シロナガスクジラ",
+      "en": "Blue whale",
+      "ru": "Синий кит"
+    },
+    "dex": {
+      "ja": "地球に生きた中で、いちばん大きな生きもの。この海では、海溝のいちばん底で歌っている。",
+      "en": "The largest animal that has ever lived on Earth. In this sea it sings at the very bottom of the trench.",
+      "ru": "Самое большое животное в истории Земли. В этом море оно поёт на самом дне жёлоба."
+    }
+  },
+  {
+    "id": "ishidai",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [5, 45],
+    "time": ["any"],
+    "weight": 4,
+    "size": "medium",
+    "length_cm": [25, 50],
+    "price": 70,
+    "pull": 0.6,
+    "stamina": 4.5,
+    "pattern": "dive",
+    "speed": 16,
+    "name": {
+      "ja": "イシダイ",
+      "en": "Striped beakfish",
+      "ru": "Полосатый клюворыл"
+    },
+    "dex": {
+      "ja": "白と黒のしま模様の、いそ釣りの王さま。かたいくちばしで、サザエのからもかみくだく。",
+      "en": "King of rocky-shore fishing, banded black and white. Its hard beak crunches even turban shells.",
+      "ru": "Король скалистой рыбалки в чёрно-белую полоску. Твёрдым клювом разгрызает даже раковины."
+    },
+    "areas": ["harbor", "kelp"],
+    "home": "harbor"
+  },
+  {
+    "id": "suzuki",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [2, 30],
+    "time": ["morning", "evening", "night"],
+    "weight": 5,
+    "size": "medium",
+    "length_cm": [35, 80],
+    "price": 55,
+    "pull": 0.65,
+    "stamina": 4.5,
+    "pattern": "dart",
+    "speed": 28,
+    "name": {
+      "ja": "スズキ",
+      "en": "Japanese sea bass",
+      "ru": "Японский морской окунь"
+    },
+    "dex": {
+      "ja": "大きくなると名前が変わる出世魚。夕方から夜に、港の明かりの下で小魚をねらう。",
+      "en": "A fish that changes its name as it grows. At dusk it hunts small fry under the harbour lights.",
+      "ru": "Рыба, что меняет имя по мере роста. В сумерках охотится на мальков под огнями гавани."
+    },
+    "areas": ["harbor"],
+    "home": "harbor"
+  },
+  {
+    "id": "hirame",
+    "kind": "fish",
+    "zone": "mid",
+    "depth": [50, 60],
+    "time": ["any"],
+    "weight": 3,
+    "size": "medium",
+    "length_cm": [30, 80],
+    "price": 120,
+    "pull": 0.6,
+    "stamina": 5.0,
+    "pattern": "dive",
+    "speed": 12,
+    "name": {
+      "ja": "ヒラメ",
+      "en": "Olive flounder",
+      "ru": "Японская камбала"
+    },
+    "dex": {
+      "ja": "砂にもぐって、目だけ出して待ちぶせする。両目が体の左がわについている。",
+      "en": "Buries itself in sand with only its eyes showing. Both eyes sit on the left side of its body.",
+      "ru": "Зарывается в песок, выставив одни глаза. Оба глаза у неё на левой стороне тела."
+    },
+    "areas": ["harbor"],
+    "home": "harbor"
+  },
+  {
+    "id": "sea-otter",
+    "kind": "creature",
+    "zone": "shallow",
+    "depth": [0, 4],
+    "time": ["morning", "day", "evening"],
+    "weight": 0.4,
+    "size": "medium",
+    "length_cm": [100, 140],
+    "price": 300,
+    "pull": 0.55,
+    "stamina": 5.0,
+    "pattern": "thrash",
+    "speed": 10,
+    "name": {
+      "ja": "ラッコ",
+      "en": "Sea otter",
+      "ru": "Калан"
+    },
+    "dex": {
+      "ja": "海藻を体にまいて、流されないようにしてねむる。おなかの上で、石で貝をわって食べる。",
+      "en": "Wraps itself in kelp so it won’t drift while it sleeps, and cracks shells with a stone on its belly.",
+      "ru": "Обматывается водорослями, чтобы не унесло во сне, и разбивает раковины камнем на животе."
+    },
+    "areas": ["kelp"],
+    "home": "kelp"
+  },
+  {
+    "id": "nudibranch",
+    "kind": "creature",
+    "zone": "shallow",
+    "depth": [3, 40],
+    "time": ["any"],
+    "weight": 3,
+    "size": "small",
+    "length_cm": [2, 4],
+    "price": 45,
+    "pull": 0.1,
+    "stamina": 1.0,
+    "pattern": "steady",
+    "speed": 3,
+    "name": {
+      "ja": "アオウミウシ",
+      "en": "Blue nudibranch",
+      "ru": "Синий голожаберник"
+    },
+    "dex": {
+      "ja": "あざやかな青と黄色の、海のナメクジ。目立つ色は「わたしはまずいよ」のしるし。",
+      "en": "A sea slug in vivid blue and yellow. The bright colours say: ‘I taste awful.’",
+      "ru": "Морской слизень ярко-синего и жёлтого цвета. Яркий окрас говорит: «Я невкусный»."
+    },
+    "areas": ["kelp", "reef"],
+    "home": "kelp"
+  },
+  {
+    "id": "spiny-lobster",
+    "kind": "creature",
+    "zone": "shallow",
+    "depth": [10, 75],
+    "time": ["evening", "night"],
+    "weight": 2.5,
+    "size": "medium",
+    "length_cm": [20, 40],
+    "price": 260,
+    "pull": 0.55,
+    "stamina": 4.5,
+    "pattern": "thrash",
+    "speed": 8,
+    "name": {
+      "ja": "イセエビ",
+      "en": "Japanese spiny lobster",
+      "ru": "Японский лангуст"
+    },
+    "dex": {
+      "ja": "夜になると岩のすき間から出てくる。長いひげをこすって、ギイギイと音を出す。",
+      "en": "Comes out of rock crevices at night. It creaks by rubbing its long antennae.",
+      "ru": "Выходит из расщелин ночью. Скрипит, потирая длинные усы."
+    },
+    "areas": ["kelp"],
+    "home": "kelp"
+  },
+  {
+    "id": "lionfish",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [3, 34],
+    "time": ["any"],
+    "weight": 4,
+    "size": "medium",
+    "length_cm": [15, 35],
+    "price": 60,
+    "pull": 0.4,
+    "stamina": 3.0,
+    "pattern": "steady",
+    "speed": 8,
+    "name": {
+      "ja": "ミノカサゴ",
+      "en": "Lionfish",
+      "ru": "Крылатка"
+    },
+    "dex": {
+      "ja": "大きなひれを広げて、ゆうがに泳ぐ。せびれのとげには毒があるので、さわらないように。",
+      "en": "Spreads its huge fins and drifts gracefully. Its dorsal spines are venomous — don’t touch.",
+      "ru": "Изящно плывёт, раскинув огромные плавники. Шипы спинного плавника ядовиты — не трогайте."
+    },
+    "areas": ["reef"],
+    "home": "reef"
+  },
+  {
+    "id": "manta",
+    "kind": "creature",
+    "zone": "shallow",
+    "depth": [5, 34],
+    "time": ["morning", "day", "evening"],
+    "weight": 0.25,
+    "size": "large",
+    "length_cm": [300, 500],
+    "price": 900,
+    "pull": 1.0,
+    "stamina": 9.0,
+    "pattern": "steady",
+    "speed": 14,
+    "name": {
+      "ja": "マンタ",
+      "en": "Manta ray",
+      "ru": "Манта"
+    },
+    "dex": {
+      "ja": "つばさのようなひれで、空を飛ぶように泳ぐ大きなエイ。プランクトンだけを食べる、やさしい巨人。",
+      "en": "A giant ray that flies through the water on wing-like fins. A gentle giant that eats only plankton.",
+      "ru": "Огромный скат, что летит в воде на крыльях-плавниках. Добрый великан, питается лишь планктоном."
+    },
+    "areas": ["reef"],
+    "home": "reef"
+  },
+  {
+    "id": "pennant-coralfish",
+    "kind": "fish",
+    "zone": "shallow",
+    "depth": [3, 30],
+    "time": ["morning", "day", "evening"],
+    "weight": 5,
+    "size": "small",
+    "length_cm": [12, 20],
+    "price": 30,
+    "pull": 0.25,
+    "stamina": 2.0,
+    "pattern": "dart",
+    "speed": 16,
+    "name": {
+      "ja": "ハタタテダイ",
+      "en": "Pennant coralfish",
+      "ru": "Вымпельная рыба-бабочка"
+    },
+    "dex": {
+      "ja": "せびれの白いすじを、旗のようになびかせて泳ぐ。むれでサンゴのまわりにいる。",
+      "en": "Its long white dorsal streamer flutters like a flag. Swims in groups around the coral.",
+      "ru": "Длинный белый луч спинного плавника развевается, как флаг. Держится стайками у кораллов."
+    },
+    "areas": ["reef"],
+    "home": "reef"
+  },
+  {
+    "id": "sea-krait",
+    "kind": "creature",
+    "zone": "shallow",
+    "depth": [2, 30],
+    "time": ["any"],
+    "weight": 1.5,
+    "size": "medium",
+    "length_cm": [70, 140],
+    "price": 150,
+    "pull": 0.5,
+    "stamina": 4.0,
+    "pattern": "thrash",
+    "speed": 12,
+    "name": {
+      "ja": "エラブウミヘビ",
+      "en": "Banded sea krait",
+      "ru": "Полосатый плоскохвост"
+    },
+    "dex": {
+      "ja": "海で暮らすヘビ。しっぽが平たいオールのよう。ときどき海面に出て、息をする。",
+      "en": "A snake that lives in the sea, with a flat, oar-like tail. It surfaces now and then to breathe.",
+      "ru": "Морская змея с плоским хвостом-веслом. Время от времени всплывает, чтобы подышать."
+    },
+    "areas": ["reef"],
+    "home": "reef"
+  },
+  {
+    "id": "opah",
+    "kind": "fish",
+    "zone": "mid",
+    "depth": [60, 129],
+    "time": ["any"],
+    "weight": 0.35,
+    "size": "large",
+    "length_cm": [100, 180],
+    "price": 1200,
+    "pull": 0.9,
+    "stamina": 8.0,
+    "pattern": "dive",
+    "speed": 12,
+    "name": {
+      "ja": "アカマンボウ",
+      "en": "Opah",
+      "ru": "Опах"
+    },
+    "dex": {
+      "ja": "赤いひれと白い水玉の、まるい大きな魚。体の中があたたかい、めずらしい魚。",
+      "en": "A big round fish with red fins and white polka dots — one of the few warm-bodied fish.",
+      "ru": "Большая круглая рыба с красными плавниками в белый горошек — одна из немногих теплокровных рыб."
+    },
+    "areas": ["wreck"],
+    "home": "wreck"
+  },
+  {
+    "id": "cardinalfish",
+    "kind": "fish",
+    "zone": "mid",
+    "depth": [85, 130],
+    "time": ["any"],
+    "weight": 7,
+    "size": "small",
+    "length_cm": [6, 12],
+    "price": 20,
+    "pull": 0.2,
+    "stamina": 1.5,
+    "pattern": "dart",
+    "speed": 18,
+    "cond": {
+      "spot": "inside"
+    },
+    "name": {
+      "ja": "ネンブツダイ",
+      "en": "Cardinalfish",
+      "ru": "Кардинал"
+    },
+    "dex": {
+      "ja": "沈没船の中に、大きなむれで住んでいる。お父さんが口の中で卵を守る。",
+      "en": "Lives in big schools inside the wreck. The father guards the eggs in his mouth.",
+      "ru": "Живёт большими стаями внутри затонувшего корабля. Икру охраняет отец — у себя во рту."
+    },
+    "areas": ["wreck"],
+    "home": "wreck"
+  },
+  {
+    "id": "rusty-anchor",
+    "kind": "junk",
+    "zone": "mid",
+    "depth": [100, 130],
+    "time": ["any"],
+    "weight": 1.0,
+    "size": "medium",
+    "length_cm": [120, 120],
+    "price": 5,
+    "pull": 0.3,
+    "stamina": 0.0,
+    "pattern": "none",
+    "speed": 0,
+    "rest": "floor",
+    "name": {
+      "ja": "錆びた錨",
+      "en": "Rusty anchor",
+      "ru": "Ржавый якорь"
+    },
+    "dex": {
+      "ja": "沈没船の錨。重くて、さびだらけ。売っても、ほとんどお金にならない。",
+      "en": "The wreck’s anchor — heavy and covered in rust. It sells for next to nothing.",
+      "ru": "Якорь с затонувшего корабля — тяжёлый и весь в ржавчине. Почти ничего не стоит."
+    },
+    "areas": ["wreck"],
+    "home": "wreck"
+  },
+  {
+    "id": "gold-coin",
+    "kind": "treasure",
+    "zone": "mid",
+    "depth": [85, 130],
+    "time": ["any"],
+    "weight": 1.5,
+    "size": "small",
+    "length_cm": [3, 3],
+    "price": 250,
+    "pull": 0.05,
+    "stamina": 0.0,
+    "pattern": "none",
+    "speed": 0,
+    "rest": "floor",
+    "cond": {
+      "spot": "inside"
+    },
+    "name": {
+      "ja": "金貨",
+      "en": "Gold doubloon",
+      "ru": "Золотой дублон"
+    },
+    "dex": {
+      "ja": "沈没船の中に落ちていた、むかしの金貨。何百年たっても、ぴかぴか光っている。",
+      "en": "An old gold coin found inside the wreck. Centuries later, it still shines.",
+      "ru": "Старинная золотая монета из трюма. Спустя века она всё ещё блестит."
+    },
+    "areas": ["wreck"],
+    "home": "wreck"
+  },
+  {
+    "id": "old-map",
+    "kind": "relic",
+    "zone": "mid",
+    "depth": [85, 126],
+    "time": ["any"],
+    "weight": 0.4,
+    "size": "medium",
+    "length_cm": [40, 40],
+    "price": 0,
+    "pull": 0.05,
+    "stamina": 0.0,
+    "pattern": "none",
+    "speed": 0,
+    "rest": "floor",
+    "cond": {
+      "spot": "inside"
+    },
+    "name": {
+      "ja": "古地図",
+      "en": "Old sea chart",
+      "ru": "Старая морская карта"
+    },
+    "dex": {
+      "ja": "船長の部屋にあった、海の地図。どこにもない島に、赤いばつ印がついている。",
+      "en": "A sea chart from the captain’s cabin. A red X marks an island that is on no other map.",
+      "ru": "Карта из каюты капитана. Красный крест отмечает остров, которого нет ни на одной карте."
+    },
+    "areas": ["wreck"],
+    "home": "wreck"
+  },
+  {
+    "id": "scaly-foot",
+    "kind": "creature",
+    "zone": "twilight",
+    "depth": [380, 445],
+    "time": ["any"],
+    "weight": 1.2,
+    "size": "small",
+    "length_cm": [3, 5],
+    "price": 700,
+    "pull": 0.2,
+    "stamina": 1.5,
+    "pattern": "steady",
+    "speed": 2,
+    "cond": {
+      "spot": "vent"
+    },
+    "name": {
+      "ja": "スケーリーフット",
+      "en": "Scaly-foot snail",
+      "ru": "Чешуйчатоногий гастропод"
+    },
+    "dex": {
+      "ja": "熱い水の出口に住む巻き貝。足のうろこと貝がらに、鉄がふくまれている。",
+      "en": "A snail that lives at hot vents. Its foot scales and shell are plated with iron.",
+      "ru": "Улитка с горячих источников. Чешуя на её ноге и раковина покрыты железом."
+    },
+    "areas": ["volcano"],
+    "home": "volcano"
+  },
+  {
+    "id": "tubeworm",
+    "kind": "creature",
+    "zone": "twilight",
+    "depth": [300, 445],
+    "time": ["any"],
+    "weight": 2.5,
+    "size": "medium",
+    "length_cm": [50, 150],
+    "price": 350,
+    "pull": 0.4,
+    "stamina": 3.5,
+    "pattern": "steady",
+    "speed": 1,
+    "cond": {
+      "spot": "vent"
+    },
+    "name": {
+      "ja": "ハオリムシ",
+      "en": "Giant tubeworm",
+      "ru": "Рифтия"
+    },
+    "dex": {
+      "ja": "白い管の先に、赤いえらの花がさく。口も、おなかもない。体の中のばい菌に、ごはんを作ってもらう。",
+      "en": "A red plume blooms from a white tube. It has no mouth or gut — bacteria inside make its food.",
+      "ru": "Из белой трубки распускается красный «цветок». Ни рта, ни кишечника — пищу ей делают бактерии."
+    },
+    "areas": ["volcano"],
+    "home": "volcano"
+  },
+  {
+    "id": "vent-crab",
+    "kind": "creature",
+    "zone": "twilight",
+    "depth": [300, 445],
+    "time": ["any"],
+    "weight": 3.5,
+    "size": "small",
+    "length_cm": [4, 7],
+    "price": 120,
+    "pull": 0.25,
+    "stamina": 2.0,
+    "pattern": "thrash",
+    "speed": 6,
+    "cond": {
+      "spot": "vent"
+    },
+    "name": {
+      "ja": "ユノハナガニ",
+      "en": "Vent crab",
+      "ru": "Гидротермальный краб"
+    },
+    "dex": {
+      "ja": "温泉の「湯の花」のように白いカニ。光のない所で暮らすので、色がない。",
+      "en": "A crab as white as hot-spring mineral flakes. Living without light, it has no colour.",
+      "ru": "Краб, белый, как налёт горячих источников. Живёт без света, поэтому бесцветен."
+    },
+    "areas": ["volcano"],
+    "home": "volcano"
+  },
+  {
+    "id": "alfonsino",
+    "kind": "fish",
+    "zone": "twilight",
+    "depth": [200, 700],
+    "time": ["any"],
+    "weight": 4,
+    "size": "medium",
+    "length_cm": [25, 50],
+    "price": 140,
+    "pull": 0.55,
+    "stamina": 4.5,
+    "pattern": "dive",
+    "speed": 18,
+    "name": {
+      "ja": "キンメダイ",
+      "en": "Splendid alfonsino",
+      "ru": "Берикс"
+    },
+    "dex": {
+      "ja": "まっかな体に、金色に光る大きな目。深い海の、わずかな光を集める。",
+      "en": "Bright red, with huge eyes that shine gold, gathering the faint light of the deep.",
+      "ru": "Ярко-красный, с огромными золотыми глазами, что ловят слабый свет глубины."
+    },
+    "areas": ["volcano", "trench"],
+    "home": "volcano"
+  },
+  {
+    "id": "orange-roughy",
+    "kind": "fish",
+    "zone": "twilight",
+    "depth": [300, 445],
+    "time": ["any"],
+    "weight": 0.5,
+    "size": "medium",
+    "length_cm": [30, 60],
+    "price": 900,
+    "pull": 0.7,
+    "stamina": 6.0,
+    "pattern": "dive",
+    "speed": 10,
+    "name": {
+      "ja": "オレンジラフィー",
+      "en": "Orange roughy",
+      "ru": "Атлантический большеголов"
+    },
+    "dex": {
+      "ja": "海山のまわりにすむ、だいだい色の魚。150年以上生きるものもいる。",
+      "en": "An orange fish of the seamounts. Some live for more than 150 years.",
+      "ru": "Оранжевая рыба подводных гор. Некоторые живут больше 150 лет."
+    },
+    "areas": ["volcano"],
+    "home": "volcano"
+  },
+  {
+    "id": "obsidian",
+    "kind": "junk",
+    "zone": "twilight",
+    "depth": [300, 445],
+    "time": ["any"],
+    "weight": 1.5,
+    "size": "small",
+    "length_cm": [8, 8],
+    "price": 15,
+    "pull": 0.1,
+    "stamina": 0.0,
+    "pattern": "none",
+    "speed": 0,
+    "rest": "floor",
+    "name": {
+      "ja": "黒曜石",
+      "en": "Obsidian",
+      "ru": "Обсидиан"
+    },
+    "dex": {
+      "ja": "溶岩が水で急に冷えてできた、黒いガラス。むかしは、やじりやナイフにした。",
+      "en": "Black glass formed when lava cooled suddenly in water. Once used for arrowheads and knives.",
+      "ru": "Чёрное стекло — лава, внезапно остывшая в воде. Когда-то из него делали наконечники и ножи."
+    },
+    "areas": ["volcano"],
+    "home": "volcano"
+  },
+  {
+    "id": "peridot",
+    "kind": "treasure",
+    "zone": "twilight",
+    "depth": [380, 445],
+    "time": ["any"],
+    "weight": 0.3,
+    "size": "small",
+    "length_cm": [2, 2],
+    "price": 2000,
+    "pull": 0.05,
+    "stamina": 0.0,
+    "pattern": "none",
+    "speed": 0,
+    "rest": "floor",
+    "cond": {
+      "spot": "vent"
+    },
+    "name": {
+      "ja": "ペリドット",
+      "en": "Peridot",
+      "ru": "Перидот"
+    },
+    "dex": {
+      "ja": "火山の岩の中で育つ、オリーブ色の宝石。「夜のエメラルド」とよばれる。",
+      "en": "An olive-green gem grown inside volcanic rock, called ‘the evening emerald’.",
+      "ru": "Оливковый самоцвет, что растёт в вулканической породе. Его зовут «вечерним изумрудом»."
+    },
+    "areas": ["volcano"],
+    "home": "volcano"
+  },
+  {
+    "id": "viperfish",
+    "kind": "fish",
+    "zone": "twilight",
+    "depth": [300, 1500],
+    "time": ["any"],
+    "weight": 4,
+    "size": "medium",
+    "length_cm": [20, 35],
+    "price": 320,
+    "pull": 0.45,
+    "stamina": 3.5,
+    "pattern": "dart",
+    "speed": 16,
+    "name": {
+      "ja": "ホウライエソ",
+      "en": "Viperfish",
+      "ru": "Рыба-гадюка"
+    },
+    "dex": {
+      "ja": "口に入りきらないほど長い、針のような歯。体の光で、えものをおびきよせる。",
+      "en": "Needle fangs too long to fit in its mouth. It lures prey with lights along its body.",
+      "ru": "Игольчатые зубы так длинны, что не помещаются в пасти. Приманивает добычу огоньками на теле."
+    },
+    "areas": ["trench"],
+    "home": "trench"
+  },
+  {
+    "id": "goblin-shark",
+    "kind": "fish",
+    "zone": "twilight",
+    "depth": [300, 1300],
+    "time": ["any"],
+    "weight": 0.2,
+    "size": "large",
+    "length_cm": [250, 400],
+    "price": 4500,
+    "pull": 1.15,
+    "stamina": 10.0,
+    "pattern": "dive",
+    "speed": 10,
+    "name": {
+      "ja": "ミツクリザメ",
+      "en": "Goblin shark",
+      "ru": "Акула-домовой"
+    },
+    "dex": {
+      "ja": "長い鼻と、ぐいっと前へ飛び出すあご。「生きている化石」とよばれる、ピンク色のサメ。",
+      "en": "A long snout and jaws that shoot forward. A pink shark called a ‘living fossil’.",
+      "ru": "Длинное рыло и челюсти, что выстреливают вперёд. Розовая акула — «живое ископаемое»."
+    },
+    "areas": ["trench"],
+    "home": "trench"
+  },
+  {
+    "id": "gulper-eel",
+    "kind": "fish",
+    "zone": "midnight",
+    "depth": [1000, 2000],
+    "time": ["any"],
+    "weight": 1.2,
+    "size": "large",
+    "length_cm": [60, 100],
+    "price": 1100,
+    "pull": 0.6,
+    "stamina": 5.0,
+    "pattern": "thrash",
+    "speed": 8,
+    "name": {
+      "ja": "フクロウナギ",
+      "en": "Pelican eel",
+      "ru": "Мешкорот"
+    },
+    "dex": {
+      "ja": "体よりも大きく開く、ふくろのような口。しっぽの先が、ピンクに光る。",
+      "en": "A pouch-like mouth that opens wider than its body. The tip of its tail glows pink.",
+      "ru": "Пасть-мешок раскрывается шире тела. Кончик хвоста светится розовым."
+    },
+    "areas": ["trench"],
+    "home": "trench"
+  },
+  {
+    "id": "clione",
+    "kind": "creature",
+    "zone": "shallow",
+    "depth": [10, 60],
+    "time": ["any"],
+    "weight": 2,
+    "size": "small",
+    "length_cm": [1, 3],
+    "price": 180,
+    "pull": 0.05,
+    "stamina": 1.0,
+    "pattern": "steady",
+    "speed": 4,
+    "cond": {
+      "season": ["winter"]
+    },
+    "name": {
+      "ja": "クリオネ",
+      "en": "Sea angel",
+      "ru": "Морской ангел"
+    },
+    "dex": {
+      "ja": "「流氷の天使」。すきとおった体に、赤い心ぞうのようなおなか。冬の冷たい海だけで会える。",
+      "en": "The ‘angel of the drift ice’, with a clear body and a red, heart-like belly. Met only in the cold winter sea.",
+      "ru": "«Ангел дрейфующих льдов» с прозрачным телом и красным, как сердце, животиком. Встречается лишь зимой."
+    },
+    "areas": ["harbor", "kelp", "trench"],
+    "home": "kelp"
+  },
+  {
+    "id": "spider-crab",
+    "kind": "creature",
+    "zone": "twilight",
+    "depth": [200, 800],
+    "time": ["any"],
+    "weight": 1.0,
+    "size": "large",
+    "length_cm": [100, 370],
+    "price": 1600,
+    "pull": 0.9,
+    "stamina": 8.0,
+    "pattern": "steady",
+    "speed": 5,
+    "name": {
+      "ja": "タカアシガニ",
+      "en": "Japanese spider crab",
+      "ru": "Японский краб-паук"
+    },
+    "dex": {
+      "ja": "足を広げると3 mをこえる、世界でいちばん大きなカニ。深い海の底を、ゆっくり歩く。",
+      "en": "The world’s largest crab — over 3 m with legs spread. It walks slowly across the deep floor.",
+      "ru": "Самый большой краб в мире — больше 3 м в размахе ног. Медленно бродит по глубокому дну."
+    },
+    "areas": ["trench"],
+    "home": "trench"
+  }
+]

@@ -6,6 +6,7 @@ import {
   achievementTiers,
   boardGameRewards,
   catalogItem,
+  fireworksShow,
   type GoalContext,
   jstParts,
   reachedTiers,
@@ -345,7 +346,10 @@ export async function birthdayUsers(db: Database, now: Date): Promise<Set<string
   return birthdayCache.users;
 }
 
-/** ひろばにいる人の、日付と時刻の実績（季節・元日・誕生日・夜0時台・朝5時台）。 */
+/**
+ * ひろばにいる人の、日付と時刻の実績（季節・元日・誕生日・夜0時台・朝5時台・大みそかの花火）。
+ * ひろばにいるあいだ、1分ごとに確かめる。
+ */
 export async function presenceUpdates(
   db: Database,
   userId: string,
@@ -354,6 +358,10 @@ export async function presenceUpdates(
   const { month, day, hour } = jstParts(now);
   const updates: StatUpdate[] = [{ key: 'seasons', member: seasonOf(month) }];
   if (month === 1 && day === 1) updates.push({ key: 'new_year', add: 1 });
+  // 大みそかの花火（#40）の時間に、ひろばにいた（実績「年越し」）。
+  if (fireworksShow(now.getTime(), false).occasion === 'new-year') {
+    updates.push({ key: 'nye_fireworks', add: 1 });
+  }
   if (hour === 0) updates.push({ key: 'midnight', add: 1 });
   if (hour === 5) updates.push({ key: 'early', add: 1 });
   const birthdays = await birthdayUsers(db, now);

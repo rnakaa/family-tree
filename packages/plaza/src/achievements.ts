@@ -1,6 +1,5 @@
 import type { ItemText } from './catalog/index.js';
 import { achievementReward } from './economy.js';
-import { dexSpecies } from './games/fishing/index.js';
 import { wearItems } from './wardrobe.js';
 import { benches, portals } from './world.js';
 
@@ -17,7 +16,6 @@ export const achievementCategories = [
   'first',
   'social',
   'games',
-  'fishing',
   'collection',
   'seasons',
   'secret',
@@ -62,19 +60,6 @@ export const statKinds = {
   duel_wins: 'count',
   tournament_podiums: 'count',
   tournament_wins: 'count',
-  fish_caught: 'count',
-  fish_uncommon: 'count',
-  fish_rare: 'count',
-  fish_epic: 'count',
-  fish_legendary: 'count',
-  dex: 'set',
-  big_fish: 'count',
-  night_fish: 'count',
-  dawn_fish: 'count',
-  coop_fish: 'count',
-  boat: 'count',
-  aquarium: 'max',
-  boots: 'count',
   wear_owned: 'max',
   hats_owned: 'max',
   limited_owned: 'max',
@@ -95,6 +80,10 @@ export const statKinds = {
   treasures: 'count',
   daikichi_streak: 'max',
   fountain_coins: 'count',
+  garden_plants: 'count',
+  garden_waters: 'count',
+  garden_beds: 'set',
+  garden_blooms: 'count',
 } as const satisfies Record<string, 'count' | 'max' | 'set'>;
 export type StatKey = keyof typeof statKinds;
 export type StatKind = (typeof statKinds)[StatKey];
@@ -114,7 +103,6 @@ export type AchievementUnit =
   | 'items'
   | 'coins'
   | 'laps'
-  | 'fish'
   | 'cards'
   | 'wins'
   | 'kinds'
@@ -154,15 +142,6 @@ export type AchievementIcon =
   | 'medal'
   | 'award'
   | 'trophy'
-  | 'fish'
-  | 'book-open'
-  | 'ruler'
-  | 'moon'
-  | 'sunrise'
-  | 'hand-helping'
-  | 'sailboat'
-  | 'waves'
-  | 'anchor'
   | 'shirt'
   | 'graduation-cap'
   | 'hourglass'
@@ -179,7 +158,9 @@ export type AchievementIcon =
   | 'rotate-cw'
   | 'droplet'
   | 'gem'
-  | 'clover';
+  | 'clover'
+  | 'sprout'
+  | 'flower';
 
 export interface AchievementStep {
   tier: AchievementTier;
@@ -272,6 +253,20 @@ export const achievements: Achievement[] = [
     unit: 'times',
     name: t('ひと休み', 'Take a break', 'Передышка'),
     description: t('ベンチに座る', 'Sit on a bench', 'Посидеть на скамейке'),
+    steps: [step('bronze', 1)],
+  },
+  {
+    id: 'first-seed',
+    category: 'first',
+    icon: 'sprout',
+    stat: 'garden_plants',
+    unit: 'times',
+    name: t('種まき', 'Sowing', 'Посев'),
+    description: t(
+      'みんなの花壇に、種をまく',
+      'Plant a seed in the family garden',
+      'Посадить семена в семейном саду',
+    ),
     steps: [step('bronze', 1)],
   },
   {
@@ -453,6 +448,52 @@ export const achievements: Achievement[] = [
       'Позвать кого-нибудь в игровую комнату или прийти по приглашению',
     ),
     steps: [step('bronze', 1)],
+  },
+  {
+    id: 'watering',
+    category: 'social',
+    icon: 'droplets',
+    stat: 'garden_waters',
+    unit: 'times',
+    name: t('水やり', 'Watering', 'Полив'),
+    description: t(
+      'みんなの花壇で、花に水をやる',
+      'Water the flowers in the family garden',
+      'Поливать цветы в семейном саду',
+    ),
+    steps: [
+      step('bronze', 1),
+      step('silver', 30),
+      step('gold', 200, t('みどりの手', 'Green thumb', 'Зелёные руки')),
+    ],
+  },
+  {
+    id: 'garden-round',
+    category: 'social',
+    icon: 'sprout',
+    stat: 'garden_beds',
+    unit: 'people',
+    name: t('花壇めぐり', 'Garden round', 'Обход клумб'),
+    description: t(
+      'いろいろな家族の花壇に、水をやる',
+      'Water the flower beds of many family members',
+      'Поливать клумбы многих родных',
+    ),
+    steps: [step('bronze', 3), step('silver', 10), step('gold', 20)],
+  },
+  {
+    id: 'in-bloom',
+    category: 'social',
+    icon: 'flower',
+    stat: 'garden_blooms',
+    unit: 'times',
+    name: t('花ざかり', 'In full bloom', 'В полном цвету'),
+    description: t(
+      '自分がまいた種の花を、みんなの水やりで咲かせる',
+      'See a flower you planted bloom with everyone’s watering',
+      'Увидеть, как посаженный вами цветок расцвёл благодаря общему поливу',
+    ),
+    steps: [step('bronze', 1), step('silver', 5), step('gold', 20)],
   },
 
   /* ゲーム ------------------------------------------------------------------ */
@@ -648,154 +689,6 @@ export const achievements: Achievement[] = [
     steps: [step('gold', 1), step('rainbow', 3, t('チャンピオン', 'Champion', 'Чемпион'))],
   },
 
-  /* 釣り -------------------------------------------------------------------- */
-  {
-    id: 'first-fish',
-    category: 'fishing',
-    icon: 'fish',
-    stat: 'fish_caught',
-    unit: 'fish',
-    name: t('初めての一匹', 'First catch', 'Первый улов'),
-    description: t('魚を釣る', 'Catch fish', 'Ловить рыбу'),
-    steps: [
-      step('bronze', 1),
-      step('silver', 100),
-      step('gold', 1000, t('釣り名人', 'Master angler', 'Мастер рыбалки')),
-    ],
-  },
-  {
-    id: 'catch-uncommon',
-    category: 'fishing',
-    icon: 'fish',
-    stat: 'fish_uncommon',
-    unit: 'fish',
-    name: t('めずらしい魚', 'Uncommon fish', 'Необычная рыба'),
-    description: t('めずらしい魚を釣る', 'Catch an uncommon fish', 'Поймать необычную рыбу'),
-    steps: [step('bronze', 1)],
-  },
-  {
-    id: 'catch-rare',
-    category: 'fishing',
-    icon: 'fish',
-    stat: 'fish_rare',
-    unit: 'fish',
-    name: t('レアな魚', 'Rare fish', 'Редкая рыба'),
-    description: t('レアな魚を釣る', 'Catch a rare fish', 'Поймать редкую рыбу'),
-    steps: [step('silver', 1)],
-  },
-  {
-    id: 'catch-epic',
-    category: 'fishing',
-    icon: 'fish',
-    stat: 'fish_epic',
-    unit: 'fish',
-    name: t('エピックな魚', 'Epic fish', 'Эпическая рыба'),
-    description: t('エピックな魚を釣る', 'Catch an epic fish', 'Поймать эпическую рыбу'),
-    steps: [step('gold', 1)],
-  },
-  {
-    id: 'catch-legendary',
-    category: 'fishing',
-    icon: 'fish',
-    stat: 'fish_legendary',
-    unit: 'fish',
-    name: t('伝説の魚', 'Legendary fish', 'Легендарная рыба'),
-    description: t('伝説の魚を釣る', 'Catch a legendary fish', 'Поймать легендарную рыбу'),
-    steps: [step('rainbow', 1)],
-  },
-  {
-    id: 'fish-dex',
-    category: 'fishing',
-    icon: 'book-open',
-    stat: 'dex',
-    unit: 'kinds',
-    name: t('魚の図鑑', 'Fish guide', 'Рыбный атлас'),
-    description: t('図鑑に魚をそろえる', 'Fill in the fish guide', 'Заполнить рыбный атлас'),
-    steps: [
-      step('silver', 'half'),
-      step('rainbow', 'all', t('魚博士', 'Fish expert', 'Знаток рыб')),
-    ],
-  },
-  {
-    id: 'big-fish',
-    category: 'fishing',
-    icon: 'ruler',
-    stat: 'big_fish',
-    unit: 'fish',
-    name: t('大物', 'Big one', 'Крупная добыча'),
-    description: t('1m以上の魚を釣る', 'Catch a fish over 1 m long', 'Поймать рыбу длиннее 1 м'),
-    steps: [step('silver', 1)],
-  },
-  {
-    id: 'night-angler',
-    category: 'fishing',
-    icon: 'moon',
-    stat: 'night_fish',
-    unit: 'fish',
-    name: t('夜の釣り人', 'Night angler', 'Ночной рыбак'),
-    description: t('夜に魚を釣る', 'Catch a fish at night', 'Поймать рыбу ночью'),
-    steps: [step('bronze', 1)],
-  },
-  {
-    id: 'dawn-angler',
-    category: 'fishing',
-    icon: 'sunrise',
-    stat: 'dawn_fish',
-    unit: 'fish',
-    name: t('朝まずめ', 'Dawn angler', 'Утренний клёв'),
-    description: t(
-      '朝5〜7時に魚を釣る',
-      'Catch a fish between 5 and 7 a.m.',
-      'Поймать рыбу с 5 до 7 утра',
-    ),
-    steps: [step('bronze', 1)],
-  },
-  {
-    id: 'teamwork',
-    category: 'fishing',
-    icon: 'hand-helping',
-    stat: 'coop_fish',
-    unit: 'fish',
-    name: t('力を合わせて', 'Teamwork', 'Вместе веселее'),
-    description: t(
-      '2人で大物を釣り上げる',
-      'Land a big fish together with someone',
-      'Вытащить крупную рыбу вдвоём',
-    ),
-    steps: [step('silver', 1)],
-  },
-  {
-    id: 'offshore',
-    category: 'fishing',
-    icon: 'sailboat',
-    stat: 'boat',
-    unit: 'times',
-    name: t('沖へ', 'Out to sea', 'В открытое море'),
-    description: t('ボートで沖に出る', 'Go out to sea on a boat', 'Выйти в море на лодке'),
-    steps: [step('bronze', 1)],
-  },
-  {
-    id: 'aquarium',
-    category: 'fishing',
-    icon: 'waves',
-    stat: 'aquarium',
-    unit: 'fish',
-    name: t('水族館', 'Aquarium', 'Аквариум'),
-    description: t('ひろばに魚を飾る', 'Display fish in the plaza', 'Выставить рыб на площади'),
-    steps: [step('silver', 5), step('gold', 10)],
-  },
-  {
-    id: 'boot',
-    category: 'fishing',
-    icon: 'anchor',
-    stat: 'boots',
-    unit: 'times',
-    secret: true,
-    name: t('長靴', 'Old boot', 'Старый сапог'),
-    description: t('長靴を釣り上げる', 'Fish up an old boot', 'Выловить старый сапог'),
-    steps: [step('bronze', 1)],
-  },
-
   /* コレクション・お店 ------------------------------------------------------ */
   {
     id: 'fashion',
@@ -912,7 +805,6 @@ export const achievements: Achievement[] = [
       'Посмотреть новогодний салют',
     ),
     steps: [step('gold', 1)],
-    soon: 40,
   },
   {
     id: 'my-birthday',
@@ -1097,8 +989,6 @@ function totalOf(stat: StatKey): number {
       return wearItems.length;
     case 'hats_owned':
       return wearItems.filter((item) => item.slot === 'hat').length;
-    case 'dex':
-      return dexSpecies.length;
     default:
       return 0;
   }

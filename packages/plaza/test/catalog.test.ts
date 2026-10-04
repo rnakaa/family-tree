@@ -60,13 +60,13 @@ describe('品物の表（#24）', () => {
     expect(starterItems.every((id) => catalogItem(id)?.price === null)).toBe(true);
   });
 
-  it('エサは数を持てて、値段は決めごと（economy.ts）の範囲の中', () => {
-    const baits = catalog.filter((item) => item.kind === 'bait');
-    expect(baits.length).toBeGreaterThan(0);
-    for (const item of baits) {
+  it('花の種は数を持てて、値段は決めごと（economy.ts）の範囲の中', () => {
+    const seeds = catalog.filter((item) => item.kind === 'seed');
+    expect(seeds.length).toBeGreaterThan(0);
+    for (const item of seeds) {
       expect(item.stackable).toBe(true);
-      expect(item.price).toBeGreaterThanOrEqual(prices.bait[0]);
-      expect(item.price).toBeLessThanOrEqual(prices.bait[1]);
+      expect(item.price).toBeGreaterThanOrEqual(prices.seeds[0]);
+      expect(item.price).toBeLessThanOrEqual(prices.seeds[1]);
     }
     // 服は1着ずつ。
     expect(catalog.filter((item) => item.kind === 'wear').every((item) => !item.stackable)).toBe(
@@ -75,7 +75,7 @@ describe('品物の表（#24）', () => {
   });
 
   it('期間限定の品は、その期間だけお店に並ぶ。景品だけの品は並ばない', () => {
-    const base = catalogItem('bait-worm')!;
+    const base = catalogItem('seed-tulip')!;
     expect(onSale(base, '2030-01-01')).toBe(true);
     const limited = { ...base, limited: { from: '2030-12-01', to: '2030-12-25' } };
     expect(onSale(limited, '2030-11-30')).toBe(false);
@@ -113,10 +113,10 @@ describe('品物の表（#24）', () => {
   });
 
   it('身につける場所には、その種類の品だけを置ける', () => {
-    expect(loadoutSlots).toContain('bait');
-    expect(fitsLoadout('bait', catalogItem('bait-worm')!)).toBe(true);
-    expect(fitsLoadout('rod', catalogItem('bait-worm')!)).toBe(false);
-    expect(fitsLoadout('bait', catalogItem(wearItems[0]!.id)!)).toBe(false);
+    expect(loadoutSlots).toContain('pet');
+    expect(fitsLoadout('pet', catalogItem('pet-cat')!)).toBe(true);
+    expect(fitsLoadout('pet', catalogItem('seed-tulip')!)).toBe(false);
+    expect(fitsLoadout('pet', catalogItem(wearItems[0]!.id)!)).toBe(false);
   });
 });
 

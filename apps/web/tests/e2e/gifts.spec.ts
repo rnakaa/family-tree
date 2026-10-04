@@ -99,24 +99,24 @@ test('お店で買って贈ると、相手がひろばにいなくても、次�
     await giver.addInitScript(() => localStorage.setItem('family-tree.plaza-store-visited', '1'));
     await enterPlaza(giver);
     await giver.getByTestId('store-button').click();
-    await giver.getByRole('tab', { name: 'エサ' }).click();
+    await giver.getByRole('tab', { name: '花の種' }).click();
     await giver
-      .locator('[data-testid="store-item"][data-item="bait-worm"]')
+      .locator('[data-testid="store-item"][data-item="seed-tulip"]')
       .getByTestId('store-gift')
       .click();
     const form = giver.getByTestId('gift-buy-form');
     await form.getByTestId('gift-buy-to').filter({ hasText: receiverName }).click();
     await form.getByRole('button', { name: '青の包み紙' }).click();
-    await form.getByLabel('ひとこと').fill('つりに行こう');
+    await form.getByLabel('ひとこと').fill('花壇にまいてね');
     await form.getByTestId('gift-buy-send').click();
     await expect(giver.getByTestId('gift-buy-sent')).toContainText(receiverName);
 
-    // 相手が、あとからひろばに来ると、足元に箱が落ちていて、開けるとエサが出る。
+    // 相手が、あとからひろばに来ると、足元に箱が落ちていて、開けると花の種が出る。
     await enterPlaza(receiver);
     const waiting = receiver.getByTestId('gift-waiting');
-    await expect(waiting).toContainText('つりに行こう', { timeout: 15_000 });
+    await expect(waiting).toContainText('花壇にまいてね', { timeout: 15_000 });
     await receiver.getByTestId('gift-open').click();
-    await expect(receiver.getByTestId('gift-item-name')).toHaveText('ミミズ');
+    await expect(receiver.getByTestId('gift-item-name')).toHaveText('チューリップの種');
     await expect(receiver.getByTestId('gift-wear')).toHaveCount(0);
   } finally {
     await context.close();

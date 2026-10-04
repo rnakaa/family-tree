@@ -1,0 +1,420 @@
+{
+  "title": { "ja": "ディープライン", "en": "DEEP LINE", "ru": "Глубинная леска" },
+  "cast": { "ja": "投げる", "en": "Cast", "ru": "Забросить" },
+  "port": { "ja": "港のお店", "en": "Harbour shop", "ru": "Лавка в гавани" },
+  "dex": { "ja": "図鑑", "en": "Field guide", "ru": "Атлас" },
+  "best_depth": {
+    "ja": "いちばん深く：{n} m",
+    "en": "Deepest: {n} m",
+    "ru": "Глубже всего: {n} м"
+  },
+  "hold_to_cast": {
+    "ja": "長押しで力をためて、はなすと投げる",
+    "en": "Hold to charge, release to cast",
+    "ru": "Удерживайте, чтобы набрать силу, отпустите — заброс"
+  },
+  "steer_hint": {
+    "ja": "←→ か指で左右、↓ で速くしずむ ／ ↑ か「巻く」で上へ ／ Ctrl もいっしょに押すと、もっと速い",
+    "en": "←→ or drag to steer, ↓ to sink fast / ↑ or “Reel” to rise / add Ctrl (or “Fast”) for speed",
+    "ru": "←→ или палец — в стороны, ↓ — быстрее вниз / ↑ или «Мотать» — вверх / с Ctrl или «Турбо» — быстрее"
+  },
+  "reel_up": { "ja": "巻く", "en": "Reel", "ru": "Мотать" },
+  "surface": { "ja": "あげる", "en": "Pull up", "ru": "Поднять" },
+  "bite": { "ja": "いまだ！", "en": "Now!", "ru": "Сейчас!" },
+  "hook_hint": {
+    "ja": "押して、針にかける",
+    "en": "Press to hook it",
+    "ru": "Нажмите, чтобы подсечь"
+  },
+  "reel_hint": {
+    "ja": "押しているあいだ巻く。とちゅうで輪が出たら、金の所で押す",
+    "en": "Hold to reel. When a ring appears, press on the gold",
+    "ru": "Держите, чтобы мотать. Появится круг — жмите на золоте"
+  },
+  "line_broke": {
+    "ja": "糸が切れた…",
+    "en": "The line snapped…",
+    "ru": "Леска лопнула…"
+  },
+  "escaped": { "ja": "逃げられた…", "en": "It got away…", "ru": "Ушла…" },
+  "missed": {
+    "ja": "合わせそこねた",
+    "en": "Missed the strike",
+    "ru": "Не успели подсечь"
+  },
+  "line_out": {
+    "ja": "糸が出きってしまった",
+    "en": "Ran out of line",
+    "ru": "Леска кончилась"
+  },
+  "caught": { "ja": "釣れた！", "en": "Caught!", "ru": "Поймано!" },
+  "found": { "ja": "拾った", "en": "Found", "ru": "Найдено" },
+  "new_entry": {
+    "ja": "図鑑に登録！",
+    "en": "New in the guide!",
+    "ru": "Новое в атласе!"
+  },
+  "sold_for": {
+    "ja": "{n} コインで売った",
+    "en": "Sold for {n} coins",
+    "ru": "Продано за {n} монет"
+  },
+  "kept_relic": {
+    "ja": "売らずに、とっておいた",
+    "en": "You kept it instead of selling",
+    "ru": "Не стали продавать, оставили себе"
+  },
+  "length": { "ja": "{n} cm", "en": "{n} cm", "ru": "{n} см" },
+  "ok": { "ja": "つづける", "en": "Continue", "ru": "Дальше" },
+  "close": { "ja": "とじる", "en": "Close", "ru": "Закрыть" },
+  "buy": { "ja": "{n} で強くする", "en": "Upgrade ({n})", "ru": "Улучшить ({n})" },
+  "max_level": { "ja": "いちばん上", "en": "Maxed", "ru": "Максимум" },
+  "level": { "ja": "Lv.{n}", "en": "Lv.{n}", "ru": "Ур.{n}" },
+  "not_enough": {
+    "ja": "コインが足りない",
+    "en": "Not enough coins",
+    "ru": "Не хватает монет"
+  },
+  "store_lead": {
+    "ja": "道具を強くすると、もっと深くへ行ける。",
+    "en": "Better gear takes you deeper.",
+    "ru": "Снасти получше — глубже погружение."
+  },
+  "dex_lead": {
+    "ja": "{n} / {m} 種類",
+    "en": "{n} / {m} found",
+    "ru": "{n} / {m} найдено"
+  },
+  "unknown": { "ja": "？？？", "en": "???", "ru": "???" },
+  "caught_count": { "ja": "{n} 匹", "en": "×{n}", "ru": "×{n}" },
+  "best_size": { "ja": "最大 {n} cm", "en": "Best {n} cm", "ru": "Рекорд {n} см" },
+  "depth_limit": {
+    "ja": "これより深くは、リールの糸がとどかない",
+    "en": "Your reel can’t go any deeper",
+    "ru": "Глубже катушка не достаёт"
+  },
+  "zone_enter": {
+    "ja": "{zone}  {n} m",
+    "en": "{zone}  {n} m",
+    "ru": "{zone}  {n} м"
+  },
+  "shock": { "ja": "クラゲだ！", "en": "Jellyfish!", "ru": "Медуза!" },
+  "tension": { "ja": "糸", "en": "Line", "ru": "Леска" },
+  "stamina": { "ja": "魚の力", "en": "Fish", "ru": "Рыба" },
+  "signal": {
+    "ja": "……海の底から、規則正しい音が聞こえた気がする",
+    "en": "…a steady pulse seems to rise from far below",
+    "ru": "…из глубины будто доносится ровный сигнал"
+  },
+  "time_morning": { "ja": "朝", "en": "Morning", "ru": "Утро" },
+  "time_day": { "ja": "昼", "en": "Day", "ru": "День" },
+  "time_evening": { "ja": "夕方", "en": "Evening", "ru": "Вечер" },
+  "time_night": { "ja": "夜", "en": "Night", "ru": "Ночь" },
+  "best_short": {
+    "ja": "最深 {n} m",
+    "en": "Deepest {n} m",
+    "ru": "Рекорд {n} м"
+  },
+  "power": { "ja": "ちから", "en": "Power", "ru": "Сила" },
+  "tension_long": { "ja": "糸のはり", "en": "Line tension", "ru": "Натяжение" },
+  "line_left": { "ja": "のこり {n} m", "en": "{n} m to go", "ru": "Ещё {n} м" },
+  "rage": {
+    "ja": "{name}が あばれている！",
+    "en": "The {name} is thrashing!",
+    "ru": "{name} бьётся!"
+  },
+  "tired": {
+    "ja": "{name}は よわってきた！",
+    "en": "The {name} is tiring!",
+    "ru": "{name} выдыхается!"
+  },
+  "danger": {
+    "ja": "糸が きしんでいる…！",
+    "en": "The line is straining…!",
+    "ru": "Леска трещит…!"
+  },
+  "slack_warn": {
+    "ja": "糸が たるんでいる！",
+    "en": "The line is going slack!",
+    "ru": "Леска провисла!"
+  },
+  "fight_start": {
+    "ja": "{name}が かかった！",
+    "en": "A {name} is on the line!",
+    "ru": "Попалась {name}!"
+  },
+  "shop_greet": {
+    "ja": "いらっしゃい！ どの道具を強くする？",
+    "en": "Welcome! Which gear shall we improve?",
+    "ru": "Добро пожаловать! Что улучшим?"
+  },
+  "shop_bought": {
+    "ja": "{name}が Lv.{n} になった！",
+    "en": "Your {name} is now Lv.{n}!",
+    "ru": "{name}: теперь ур.{n}!"
+  },
+  "shop_maxed": {
+    "ja": "これ以上は、強くできない",
+    "en": "It can’t get any better",
+    "ru": "Лучше уже некуда"
+  },
+  "now": { "ja": "いま", "en": "Now", "ru": "Сейчас" },
+  "next": { "ja": "つぎ", "en": "Next", "ru": "Далее" },
+  "new_badge": { "ja": "NEW", "en": "NEW", "ru": "НОВОЕ" },
+  "dex_pick": {
+    "ja": "魚をえらぶと、くわしく見られる",
+    "en": "Pick a fish to see more",
+    "ru": "Выберите рыбу, чтобы узнать больше"
+  },
+  "dex_hint": {
+    "ja": "まだ出会っていない。",
+    "en": "Not met yet.",
+    "ru": "Ещё не встречалась."
+  },
+  "record": {
+    "ja": "{n} 匹 ／ 最大 {m} cm",
+    "en": "×{n}  /  best {m} cm",
+    "ru": "×{n}  /  рекорд {m} см"
+  },
+  "record_relic": { "ja": "{n} こ", "en": "×{n}", "ru": "×{n}" },
+  "coins": { "ja": "コイン", "en": "Coins", "ru": "Монеты" },
+  "price": { "ja": "{n} コイン", "en": "{n} coins", "ru": "{n} монет" },
+  "hold": { "ja": "長押し", "en": "Hold", "ru": "Держать" },
+  "season_spring": { "ja": "春", "en": "spring", "ru": "весна" },
+  "season_summer": { "ja": "夏", "en": "summer", "ru": "лето" },
+  "season_autumn": { "ja": "秋", "en": "autumn", "ru": "осень" },
+  "season_winter": { "ja": "冬", "en": "winter", "ru": "зима" },
+  "moon_new": { "ja": "新月", "en": "New moon", "ru": "Новолуние" },
+  "moon_full": { "ja": "満月", "en": "Full moon", "ru": "Полнолуние" },
+  "moon_waxing": { "ja": "上弦", "en": "Waxing", "ru": "Растущая" },
+  "moon_waning": { "ja": "下弦", "en": "Waning", "ru": "Убывающая" },
+  "cond_label": { "ja": "条件：", "en": "Condition: ", "ru": "Условие: " },
+  "cond_season": { "ja": "{s}だけ", "en": "only in {s}", "ru": "только: {s}" },
+  "cond_moon_full": {
+    "ja": "満月の日だけ",
+    "en": "only at full moon",
+    "ru": "только в полнолуние"
+  },
+  "cond_moon_new": {
+    "ja": "新月（月のない）日だけ",
+    "en": "only at new moon",
+    "ru": "только в новолуние"
+  },
+  "cond_time": { "ja": "{t}だけ", "en": "only at {t}", "ru": "только: {t}" },
+  "cond_dex": {
+    "ja": "図鑑に {n} 種類以上",
+    "en": "{n}+ entries in the guide",
+    "ru": "от {n} записей в атласе"
+  },
+  "where": {
+    "ja": "{areas}の {from}〜{to} m",
+    "en": "{areas}, {from}–{to} m",
+    "ru": "{areas}, {from}–{to} м"
+  },
+  "dex_area_unknown": {
+    "ja": "まだ行っていない海",
+    "en": "Unexplored waters",
+    "ru": "Неизведанные воды"
+  },
+  "new_area": {
+    "ja": "新しい海を見つけた！ {area}",
+    "en": "New waters found! {area}",
+    "ru": "Новые воды! {area}"
+  },
+  "hot": {
+    "ja": "あつい！ 熱い水に はじかれた",
+    "en": "Hot! The vent pushed you back",
+    "ru": "Горячо! Источник отбросил вас"
+  },
+  "lights_below": {
+    "ja": "……ずっと下に、規則正しく並んだ光が見える",
+    "en": "…far below, lights glow in neat rows",
+    "ru": "…далеко внизу ровными рядами светятся огни"
+  },
+  "opens": {
+    "ja": "{areas}へ 行けるようになる",
+    "en": "Opens the way to: {areas}",
+    "ru": "Откроет путь: {areas}"
+  },
+  "caught_junk": { "ja": "釣れた……？", "en": "Caught…?", "ru": "Поймано…?" },
+  "found_treasure": { "ja": "見つけた！", "en": "Treasure!", "ru": "Сокровище!" },
+  "x_dist": { "ja": "{d} m {dir}", "en": "{d} m {dir}", "ru": "{d} м {dir}" },
+  "east": { "ja": "東", "en": "E", "ru": "В" },
+  "west": { "ja": "西", "en": "W", "ru": "З" },
+  "sail": { "ja": "船で行く", "en": "Set sail", "ru": "Отплыть" },
+  "here": { "ja": "いまここ", "en": "Here", "ru": "Здесь" },
+  "need_chart": {
+    "ja": "海図 Lv.{n} が要る",
+    "en": "Needs chart Lv.{n}",
+    "ru": "Нужна карта ур.{n}"
+  },
+  "floor_is": { "ja": "海の底：{n} m", "en": "Seabed: {n} m", "ru": "Дно: {n} м" },
+  "sailing": { "ja": "船を走らせている……", "en": "Sailing…", "ru": "Плывём…" },
+  "here_cast": {
+    "ja": "いまは {area}。長押しで力をためて、はなすと投げる",
+    "en": "You are at the {area}. Hold to charge, release to cast",
+    "ru": "Вы здесь: {area}. Удерживайте и отпустите — заброс"
+  },
+  "tether": {
+    "ja": "これより先は、船で行こう",
+    "en": "Go further by boat",
+    "ru": "Дальше — на лодке"
+  },
+  "places_n": { "ja": "{n} か所", "en": "{n} places", "ru": "{n} мест" },
+  "strike_now": {
+    "ja": "{name}が ふんばった！",
+    "en": "The {name} digs in!",
+    "ru": "{name} упирается!"
+  },
+  "ring_miss": { "ja": "ミス……", "en": "Miss…", "ru": "Мимо…" },
+  "ring_good": { "ja": "ナイス！", "en": "Nice!", "ru": "Есть!" },
+  "ring_perfect": { "ja": "パーフェクト！", "en": "Perfect!", "ru": "Идеально!" },
+  "need_chart_short": { "ja": "海図{n}", "en": "Chart {n}", "ru": "Карта {n}" },
+  "ring_key": {
+    "ja": "Space ／ タップ",
+    "en": "Space / Tap",
+    "ru": "Space / касание"
+  },
+  "fx_hit": { "ja": "HIT!!", "en": "HIT!!", "ru": "ЕСТЬ!!" },
+  "fx_get": { "ja": "ゲット！", "en": "GOT IT!", "ru": "ПОЙМАЛ!" },
+  "sub_hint": {
+    "ja": "WASD・矢印で動く ／ Space か タップで前へ網を投げる",
+    "en": "WASD / arrows to move / Space or tap: net forward",
+    "ru": "WASD / стрелки — движение / Space или касание — сеть вперёд"
+  },
+  "sub_you": { "ja": "あなた", "en": "You", "ru": "Вы" },
+  "sub_score": { "ja": "スコア", "en": "Score", "ru": "Очки" },
+  "sub_waiting": {
+    "ja": "もう1人を待っています……",
+    "en": "Waiting for your partner…",
+    "ru": "Ждём напарника…"
+  },
+  "sub_returned": { "ja": "帰還！", "en": "Back home!", "ru": "Вернулись!" },
+  "sub_broken": {
+    "ja": "潜水艇が こわれた……",
+    "en": "A submarine broke down…",
+    "ru": "Батискаф сломался…"
+  },
+  "sub_left": { "ja": "相手が いなくなった", "en": "Your partner left", "ru": "Напарник ушёл" },
+  "sub_bonus": {
+    "ja": "帰還のおまけ ×1.2",
+    "en": "Safe return bonus ×1.2",
+    "ru": "Бонус за возвращение ×1.2"
+  },
+  "sub_total": { "ja": "合計 {n} 点", "en": "Total {n} pts", "ru": "Итого {n} очк." },
+  "sub_player_line": {
+    "ja": "{n} 匹 ／ {p} 点 ／ 最深 {d} m",
+    "en": "{n} caught / {p} pts / {d} m deep",
+    "ru": "{n} шт. / {p} очк. / {d} м"
+  },
+  "sub_best": {
+    "ja": "いちばんの大物：{name}",
+    "en": "Best catch: {name}",
+    "ru": "Лучший улов: {name}"
+  },
+  "sub_none": { "ja": "何もとれなかった", "en": "Nothing caught", "ru": "Ничего не поймано" },
+  "net_more": { "ja": "あと {n} 回！", "en": "{n} more!", "ru": "Ещё {n}!" },
+  "net_both": { "ja": "2人の網で！", "en": "Both nets!", "ru": "Обе сети!" },
+  "sub_repair": { "ja": "修理した！", "en": "Repaired!", "ru": "Починили!" },
+  "sub_treasure": { "ja": "宝箱！", "en": "Treasure!", "ru": "Сокровище!" },
+  "sub_return_hint": {
+    "ja": "2人で海面へ戻ると帰還",
+    "en": "Surface together to head home",
+    "ru": "Всплывите вдвоём, чтобы вернуться"
+  },
+  "sub_emergency": {
+    "ja": "緊急浮上！",
+    "en": "EMERGENCY SURFACING!",
+    "ru": "АВАРИЙНОЕ ВСПЛЫТИЕ!"
+  },
+  "sub_emergency_short": { "ja": "緊急浮上", "en": "SOS", "ru": "SOS" },
+  "sub_coins": { "ja": "+{n} コイン", "en": "+{n} coins", "ru": "+{n} монет" },
+  "sub_item_shark": { "ja": "サメ", "en": "Shark", "ru": "Акула" },
+  "sub_item_treasure": { "ja": "宝箱", "en": "Treasure chest", "ru": "Сундук с сокровищами" },
+  "sub_item_ore_copper": { "ja": "銅の鉱石", "en": "Copper ore", "ru": "Медная руда" },
+  "sub_item_ore_silver": { "ja": "銀の鉱石", "en": "Silver ore", "ru": "Серебряная руда" },
+  "sub_item_ore_gold": { "ja": "金の鉱石", "en": "Gold ore", "ru": "Золотая руда" },
+  "sub_item_ore_crystal": { "ja": "海の水晶", "en": "Sea crystal", "ru": "Морской кристалл" },
+  "sub_seconds": { "ja": "{n} 秒", "en": "{n} s", "ru": "{n} с" },
+  "shop_tab_fishing": { "ja": "釣り道具", "en": "Fishing", "ru": "Снасти" },
+  "shop_tab_sub": { "ja": "潜水艇", "en": "Submarine", "ru": "Батискаф" },
+  "shop_tab_hint": { "ja": "←→ でかえる", "en": "←→ to switch", "ru": "←→ смена" },
+  "shop_sub_greet": {
+    "ja": "潜水艇を強くすると、深い海でも長くもぐれるよ。",
+    "en": "A stronger sub lets you dive deeper for longer.",
+    "ru": "Крепкий батискаф ныряет глубже и дольше."
+  },
+  "menu_tagline": {
+    "ja": "糸をのばすほど、世界の秘密に近づく。",
+    "en": "The deeper the line, the closer the secret.",
+    "ru": "Чем глубже леска, тем ближе тайна."
+  },
+  "menu_keys": {
+    "ja": "↑↓ えらぶ　　Enter 決める",
+    "en": "↑↓ Select    Enter Confirm",
+    "ru": "↑↓ Выбор    Enter Выбрать"
+  },
+  "menu_start": { "ja": "海へ出かける", "en": "Begin the voyage", "ru": "Начать путешествие" },
+  "menu_continue": { "ja": "旅をつづける", "en": "Continue the voyage", "ru": "Продолжить путь" },
+  "menu_help": { "ja": "遊び方", "en": "How to play", "ru": "Как играть" },
+  "menu_controls": {
+    "ja": "01  海へ投げる\nSpace・Enter または「投げる」を長押しして、はなす。\n02  深く探る\n矢印・WASD で動く。Ctrl をいっしょに押すと、上下に速く。「いまだ！」で押して掛ける。\n03  出会いを持ち帰る\nSpace 長押しで巻く。輪の金色に合わせて押そう。\nお店で道具を育て、海図で新しい海へ。",
+    "en": "01  CAST\nHold Space / Enter or Cast, then release.\n02  EXPLORE\nArrows / WASD to steer; add Ctrl to dive or rise fast. Press when “Now!” appears.\n03  BRING IT HOME\nHold Space to reel. Press on the golden ring segment.\nUpgrade your gear and charts to discover new seas.",
+    "ru": "01  ЗАБРОС\nУдерживайте Space / Enter или «Забросить», отпустите.\n02  ПОИСК\nСтрелки / WASD — движение, с Ctrl — быстро вверх и вниз. На «Сейчас!» нажмите.\n03  УЛОВ\nУдерживайте Space. Нажмите на золотом секторе круга.\nУлучшайте снасти и карты для открытия новых морей."
+  },
+  "menu_return": { "ja": "メニュー", "en": "Menu", "ru": "Меню" },
+  "fast_button": { "ja": "速く", "en": "Fast", "ru": "Турбо" },
+  "cond_spot_inside": {
+    "ja": "沈没船の中だけ",
+    "en": "Only inside the wreck",
+    "ru": "Только внутри затонувшего корабля"
+  },
+  "cond_spot_vent": {
+    "ja": "熱い水の出口の近くだけ",
+    "en": "Only near hot vents",
+    "ru": "Только у горячих источников"
+  },
+  "water_temp": { "ja": "水温 {t}℃", "en": "Water {t}°C", "ru": "Вода {t}°C" },
+  "wreck_enter": {
+    "ja": "沈没船の中に入った。奥に、宝がねむっているかも…",
+    "en": "You slipped inside the wreck. Treasure may sleep in its depths…",
+    "ru": "Вы проникли в затонувший корабль. Где-то в глубине спят сокровища…"
+  },
+  "volcano_rumble": {
+    "ja": "ゴゴゴ…… 火山が鳴っている！",
+    "en": "Rumble… the volcano is stirring!",
+    "ru": "Гул… вулкан просыпается!"
+  },
+  "volcano_erupt": { "ja": "噴火だ！", "en": "Eruption!", "ru": "Извержение!" },
+  "volcano_hot": {
+    "ja": "水が熱い！ 火山の熱が伝わってくる",
+    "en": "The water is hot! You can feel the volcano",
+    "ru": "Вода горячая! Чувствуется жар вулкана"
+  },
+  "golden_catch": {
+    "ja": "金色の {name}！ 売り値3倍",
+    "en": "A golden {name}! Sells for 3×",
+    "ru": "Золотой улов — {name}! Цена ×3"
+  },
+  "golden_seen": {
+    "ja": "金色に光る魚がいる！",
+    "en": "Something golden is glinting!",
+    "ru": "Что-то сверкает золотом!"
+  },
+  "ambient_manta": {
+    "ja": "マンタが、頭の上を飛んでいく……",
+    "en": "A manta glides overhead…",
+    "ru": "Над вами пролетает манта…"
+  },
+  "ambient_whale": {
+    "ja": "遠くを、大きな影が通りすぎた……",
+    "en": "A vast shadow passes in the distance…",
+    "ru": "Вдали проплывает огромная тень…"
+  },
+  "ambient_school": { "ja": "魚のむれだ！", "en": "A school of fish!", "ru": "Косяк рыб!" },
+  "ambient_bloom": {
+    "ja": "クラゲの群れが、光っている……",
+    "en": "A bloom of glowing jellyfish…",
+    "ru": "Светящееся облако медуз…"
+  }
+}
