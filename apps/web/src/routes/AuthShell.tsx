@@ -1,21 +1,86 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { type CSSProperties, type ReactNode, useRef, useState } from 'react';
 import { LanguagePicker } from '@/components/LanguagePicker';
+import { LightsCanvas } from '@/components/lights/LightsCanvas';
+import { LookSwitch } from '@/components/lights/LookSwitch';
 import { BrandMark } from '@/components/shell/BrandMark';
+import { useLook } from '@/lib/look';
 import * as m from '@/paraglide/messages.js';
+
+interface AuthShellProps {
+  title: string;
+  lead?: string;
+  children: ReactNode;
+}
+
+/** ログイン前の画面の枠。灯りの演出（試作）と、いままでの見た目を切り替えられる。 */
+export function AuthShell(props: AuthShellProps) {
+  const look = useLook();
+  const [unavailable, setUnavailable] = useState(false);
+  return look === 'lights' && !unavailable ? (
+    <LightsShell {...props} onUnavailable={() => setUnavailable(true)} />
+  ) : (
+    <ClassicShell {...props} />
+  );
+}
+
+/**
+ * 灯りの扉。画面全体を夜にして、集まった灯りが家系図・名前・家並みの形に並ぶ。
+ * PCでは左に、スマホでは上に形が出る。入力欄は不透明な面に置いて、光に重ねない。
+ */
+function LightsShell({
+  title,
+  lead,
+  children,
+  onUnavailable,
+}: AuthShellProps & { onUnavailable: () => void }) {
+  const stage = useRef<HTMLDivElement>(null);
+  return (
+    <main
+      data-theme="dark"
+      className="look-night relative min-h-dvh overflow-hidden bg-paper text-ink lg:grid lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]"
+    >
+      <LightsCanvas stage={stage} word={m.app_name()} onUnavailable={onUnavailable} />
+
+      <section className="pointer-events-none relative flex flex-col px-5 pt-6 lg:justify-between lg:p-12">
+        <p className="flex items-center gap-2 text-sm text-ink/85 lg:gap-2.5 lg:text-base">
+          <BrandMark className="size-5 text-accent lg:size-6" />
+          <span className="serif lg:text-lg">{m.app_name()}</span>
+        </p>
+        <div
+          ref={stage}
+          className="mx-auto my-3 h-[clamp(9.5rem,25dvh,15rem)] w-full max-w-[24rem] lg:my-0 lg:h-[min(58dvh,34rem)] lg:max-w-[44rem]"
+          aria-hidden
+        />
+        <div className="hidden max-w-md lg:block">
+          <p className="serif text-[2rem] leading-snug">{m.auth_tagline()}</p>
+          <p className="mt-3 text-sm leading-relaxed text-muted">{m.auth_tagline_lead()}</p>
+        </div>
+      </section>
+
+      <section className="relative flex items-center justify-center px-5 pb-10 lg:py-10">
+        <div className="w-full max-w-sm animate-rise-in">
+          <div className="mb-5 lg:mb-8">
+            <h1 className="serif text-[1.75rem] leading-snug text-ink lg:text-[2rem]">{title}</h1>
+            {lead && <p className="mt-1.5 text-[0.95rem] leading-relaxed text-muted">{lead}</p>}
+          </div>
+          <div className="rounded-[22px] border border-line bg-surface p-6 shadow-float">
+            {children}
+          </div>
+          <div className="mt-6 flex flex-col items-center gap-3">
+            <LanguagePicker />
+            <LookSwitch />
+          </div>
+        </div>
+      </section>
+    </main>
+  );
+}
 
 /**
  * ログイン前の画面の枠。PCでは左に、家系図の線がひとりでに描かれていく絵を置く。
  * 木の絵ではなく、アプリの中と同じ「夫婦を結ぶ線と、子へ下りる線」で描く（要件 9章）。
  */
-export function AuthShell({
-  title,
-  lead,
-  children,
-}: {
-  title: string;
-  lead?: string;
-  children: ReactNode;
-}) {
+function ClassicShell({ title, lead, children }: AuthShellProps) {
   return (
     <main className="grid min-h-dvh bg-paper lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
       <section className="relative hidden overflow-hidden bg-[#0f1216] p-12 text-white lg:flex lg:flex-col lg:justify-between">
@@ -57,8 +122,9 @@ export function AuthShell({
             {children}
           </div>
 
-          <div className="mt-6 flex justify-center">
+          <div className="mt-6 flex flex-col items-center gap-3">
             <LanguagePicker />
+            <LookSwitch />
           </div>
         </div>
       </section>

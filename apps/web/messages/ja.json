@@ -1113,5 +1113,8 @@
   "game_subdive": "潜水艇",
   "portal_lead_subdive": "2人でそれぞれ小さな潜水艇に乗り、網で魚をとりながら深海へ。サメや電気クラゲに気をつけて。",
   "subdive_loading": "潜水艇を準備しています……",
-  "room_lead_subdive": "2人で協力します。そろったら潜水艇で出発！"
+  "room_lead_subdive": "2人で協力します。そろったら潜水艇で出発！",
+  "look_label": "見た目",
+  "look_lights": "灯り（試作）",
+  "look_classic": "いままで"
 }

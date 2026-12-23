@@ -1113,5 +1113,8 @@
   "game_subdive": "Submarines",
   "portal_lead_subdive": "Ride two little submarines, net fish together and dive into the deep. Watch out for sharks and electric jellyfish.",
   "subdive_loading": "Getting the submarines ready…",
-  "room_lead_subdive": "2 players team up. Dive together in your submarines!"
+  "room_lead_subdive": "2 players team up. Dive together in your submarines!",
+  "look_label": "Look",
+  "look_lights": "Lights (trial)",
+  "look_classic": "Current"
 }

@@ -28,6 +28,8 @@ function read(): DisplaySettings {
 export function applyDisplaySettings(settings: DisplaySettings): void {
   const root = document.documentElement;
   const dark =
+    // 灯りの演出（試作）の画面は、設定にかかわらず夜の色にする。
+    root.classList.contains('look-night') ||
     settings.theme === 'dark' ||
     (settings.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
   root.dataset.theme = dark ? 'dark' : 'light';

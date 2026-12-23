@@ -14,10 +14,22 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { feature, mesh } from 'topojson-client';
 import type { GeometryCollection, Topology } from 'topojson-specification';
 import worldUrl from 'world-atlas/countries-50m.json?url';
+import type { Look } from '@/lib/look';
 import { prefersReducedMotion } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import type { LngLat } from './geo';
+import { LightsOverlay } from './lights-overlay';
 import { type FamilyGeography, homeRegion, type VisiblePlace } from './model';
+import {
+  addNight,
+  buildDots,
+  countryAt,
+  lightNight,
+  NIGHT,
+  paintNight,
+  setDots,
+  showMesh,
+} from './night';
 import { buildStyle, type MapPalette, readPalette, withAlpha } from './style';
 
 export type MapMode = 'globe' | 'flat' | 'relief';
@@ -38,7 +50,13 @@ export interface FamilyMapApi {
 // Vite にまとめてもらった worker を明示的に渡す（渡さないと開発でも本番でも見つからない）。
 setWorkerUrl(maplibreWorkerUrl);
 
-let worldCache: Promise<{ land: FeatureCollection; borders: FeatureCollection }> | null = null;
+interface World {
+  land: FeatureCollection;
+  borders: FeatureCollection;
+  coast: FeatureCollection;
+}
+
+let worldCache: Promise<World> | null = null;
 
 type Ring = number[][];
 
@@ -85,23 +103,23 @@ function loadWorld() {
     .then((response) => response.json() as Promise<Topology>)
     .then((topology) => {
       const countries = topology.objects.countries as GeometryCollection;
+      const lines = (keep: (a: unknown, b: unknown) => boolean): FeatureCollection => ({
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            properties: {},
+            geometry: {
+              type: 'MultiLineString',
+              coordinates: (mesh(topology, countries, keep).coordinates as Ring[]).map(unwrapRing),
+            },
+          },
+        ],
+      });
       return {
         land: unwrapFeatures(feature(topology, countries) as unknown as FeatureCollection),
-        borders: {
-          type: 'FeatureCollection',
-          features: [
-            {
-              type: 'Feature',
-              properties: {},
-              geometry: {
-                type: 'MultiLineString',
-                coordinates: (
-                  mesh(topology, countries, (a, b) => a !== b).coordinates as Ring[]
-                ).map(unwrapRing),
-              },
-            },
-          ],
-        } as FeatureCollection,
+        borders: lines((a, b) => a !== b),
+        coast: lines((a, b) => a === b),
       };
     });
   return worldCache;
@@ -152,6 +170,14 @@ function centerOf(places: VisiblePlace[]): LngLat {
   return [(Math.atan2(y, x) * 180) / Math.PI, (Math.atan2(z, Math.hypot(x, y)) * 180) / Math.PI];
 }
 
+/** 地球のまるごとが画面に収まる拡大率（スマホの幅でも、遠い土地の灯りまで見えるように）。 */
+function wholeGlobeZoom(map: MapLibreMap): number {
+  const { clientWidth, clientHeight } = map.getCanvas();
+  const across = Math.min(clientWidth * 0.94, clientHeight * 0.66);
+  const lat = (map.getCenter().lat * Math.PI) / 180;
+  return Math.min(1.75, Math.log2((across * Math.PI * Math.cos(lat)) / 512));
+}
+
 /**
  * 一族の地図（MapLibre）。地球儀・平面・立体の3つの見え方を持つ。
  * ピンはボタンなので、キーボードや読み上げでも選べる。
@@ -167,8 +193,10 @@ export const FamilyMap = forwardRef<
     onStatus: (status: 'loading' | 'ready' | 'failed') => void;
     /** 地球儀をゆっくり回す（操作すると止まる）。 */
     spin: boolean;
+    /** 見た目。lights は夜の地球に灯りがともる演出、classic はいままでの地図。 */
+    look: Look;
   }
->(function FamilyMap({ mode, geography, layers, selectedId, onSelect, onStatus, spin }, ref) {
+>(function FamilyMap({ mode, geography, layers, selectedId, onSelect, onStatus, spin, look }, ref) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibreMap | null>(null);
   const markers = useRef(
@@ -186,8 +214,10 @@ export const FamilyMap = forwardRef<
   const clusters = useRef<Marker[]>([]);
   const [ready, setReady] = useState(false);
   const interacting = useRef(0);
-  const latest = useRef({ geography, mode, onSelect });
-  latest.current = { geography, mode, onSelect };
+  const latest = useRef({ geography, mode, onSelect, look });
+  latest.current = { geography, mode, onSelect, look };
+  const overlay = useRef<LightsOverlay | null>(null);
+  const [world, setWorld] = useState<World | null>(null);
 
   const frame = (target: MapMode, animate: boolean) => {
     const instance = map.current;
@@ -195,7 +225,8 @@ export const FamilyMap = forwardRef<
     const places = latest.current.geography.places;
     const duration = animate && !prefersReducedMotion() ? 1400 : 0;
     if (target === 'globe') {
-      instance.easeTo({ center: centerOf(places), zoom: 1.7, pitch: 0, bearing: 0, duration });
+      const zoom = latest.current.look === 'lights' ? wholeGlobeZoom(instance) : 1.7;
+      instance.easeTo({ center: centerOf(places), zoom, pitch: 0, bearing: 0, duration });
       return;
     }
     const points =
@@ -237,7 +268,7 @@ export const FamilyMap = forwardRef<
     try {
       const instance = new MapLibre({
         container: container.current,
-        style: buildStyle(readPalette(), mode === 'globe'),
+        style: buildStyle(look === 'lights' ? NIGHT : readPalette(), mode === 'globe'),
         center: [137.5, 36.5],
         zoom: 1.6,
         attributionControl: { compact: true },
@@ -256,12 +287,15 @@ export const FamilyMap = forwardRef<
       });
       instance.addControl(new NavigationControl({ visualizePitch: true }), 'bottom-right');
       instance.on('load', () => {
+        addNight(instance);
+        paintNight(instance, latest.current.look === 'lights');
         setReady(true);
         onStatus('ready');
         void loadWorld()
           .then((world) => {
             (instance.getSource('land') as GeoJSONSource | undefined)?.setData(world.land);
             (instance.getSource('borders') as GeoJSONSource | undefined)?.setData(world.borders);
+            setWorld(world);
           })
           .catch(() => undefined);
       });
@@ -309,7 +343,8 @@ export const FamilyMap = forwardRef<
   useEffect(() => {
     if (!ready) return;
     const observer = new MutationObserver(() => {
-      if (map.current) applyPalette(map.current, readPalette());
+      if (map.current)
+        applyPalette(map.current, latest.current.look === 'lights' ? NIGHT : readPalette());
     });
     observer.observe(document.documentElement, {
       attributes: true,
@@ -318,12 +353,105 @@ export const FamilyMap = forwardRef<
     return () => observer.disconnect();
   }, [ready]);
 
+  // 灯りの見た目。地球の粒を灯し、家族のいる場所をつないでいく。
+  useEffect(() => {
+    const instance = map.current;
+    if (!instance || !ready) return;
+    const lights = look === 'lights';
+    applyPalette(instance, lights ? NIGHT : readPalette());
+    paintNight(instance, lights);
+    container.current?.classList.toggle('map-lights', lights);
+    if (!lights || !world) return;
+
+    const still = prefersReducedMotion();
+    const light = window.matchMedia('(max-width: 767px), (pointer: coarse)').matches;
+    const places = latest.current.geography.places;
+    setDots(instance, buildDots(world, centerOf(places), light));
+    lightNight(instance, still);
+
+    // 灯りのともった国を、一度明るくしてから残り火にする。
+    const glows = new Map<number, number>();
+    let raf = 0;
+    const cool = () => {
+      let warm = false;
+      for (const [id, glow] of glows) {
+        const next = 0.3 + (glow - 0.3) * 0.965;
+        if (Math.abs(next - glow) > 0.002) warm = true;
+        glows.set(id, next);
+        instance.setFeatureState({ source: 'land', id }, { glow: next });
+      }
+      raf = warm ? requestAnimationFrame(cool) : 0;
+    };
+    // はじめに人の多い土地へ寄り、近くがつながったら地球全体へ引く。途中で触ったら、何もしない。
+    const begun = Date.now();
+    const untouched = () => interacting.current < begun && latest.current.mode === 'globe';
+    const element = container.current;
+    if (!still) element?.classList.add('map-lights-intro');
+    const made = new LightsOverlay(instance, {
+      still,
+      light,
+      onBegin: (home) => {
+        if (!still && untouched())
+          instance.easeTo({ center: home, zoom: light ? 3.5 : 3.9, duration: 2200 });
+      },
+      onFar: () => {
+        if (!still && untouched()) {
+          const center = centerOf(latest.current.geography.places);
+          instance.easeTo({ center, zoom: wholeGlobeZoom(instance), duration: 3200 });
+        }
+      },
+      onComplete: () => {
+        showMesh(instance);
+        element?.classList.remove('map-lights-intro');
+      },
+      onLit: (at) => {
+        const id = countryAt(world.land, at);
+        if (id === null) return;
+        glows.set(id, Math.min(1, (glows.get(id) ?? 0) + 0.7));
+        if (!raf) raf = requestAnimationFrame(cool);
+      },
+    });
+    overlay.current = made;
+    made.setGlobe(latest.current.mode === 'globe');
+    if (still)
+      for (const { place } of places) {
+        const id = countryAt(world.land, [place.lng, place.lat]);
+        if (id !== null) instance.setFeatureState({ source: 'land', id }, { glow: 0.3 });
+      }
+    return () => {
+      cancelAnimationFrame(raf);
+      made.destroy();
+      element?.classList.remove('map-lights-intro');
+      overlay.current = null;
+      // 画面を離れるときは、地図が先に片付いている。
+      if (map.current !== instance) return;
+      instance.removeFeatureState({ source: 'land' });
+      instance.setPaintProperty('night-halo', 'line-opacity', 0);
+    };
+  }, [look, ready, world]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 灯りを作り直したときにも渡す
+  useEffect(() => {
+    // 場所の読み込みが終わる前に始めると、灯る順番が決まらない。
+    if (geography.places.length > 0) overlay.current?.setGeography(geography);
+  }, [geography, look, ready, world]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 灯りを作り直したときにも渡す
+  useEffect(() => {
+    overlay.current?.setShowLinks(layers.living);
+  }, [layers.living, look, ready, world]);
+
+  useEffect(() => {
+    if (selectedId) overlay.current?.send(selectedId);
+  }, [selectedId]);
+
   // 見え方（地球儀・平面・立体）の切り替え。frame は最新の場所を参照するだけなので依存に入れない。
   const framed = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: 見え方が変わったときだけ動かす
   useEffect(() => {
     const instance = map.current;
     if (!instance || !ready) return;
+    overlay.current?.setGlobe(mode === 'globe');
     instance.setProjection({ type: mode === 'globe' ? 'globe' : 'mercator' });
     instance.setLayoutProperty('columns', 'visibility', mode === 'relief' ? 'visible' : 'none');
     // 立体では柱そのものをたたいて選ぶ。丸いピンは柱を隠してしまうので出さない。

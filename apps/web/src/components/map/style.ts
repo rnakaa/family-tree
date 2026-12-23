@@ -77,7 +77,7 @@ export function buildStyle(palette: MapPalette, globe: boolean): StyleSpecificat
     projection: { type: globe ? 'globe' : 'mercator' },
     sky: palette.sky,
     sources: {
-      land: { type: 'geojson', data: emptyCollection },
+      land: { type: 'geojson', data: emptyCollection, generateId: true },
       borders: { type: 'geojson', data: emptyCollection },
       grid: { type: 'geojson', data: graticule() },
       osm: {
