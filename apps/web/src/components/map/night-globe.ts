@@ -141,25 +141,27 @@ vec3 dots(float lng, float lat, float s, float texel) {
   float glow = id > 0 ? texelFetch(glows, ivec2(id, 0), 0).r : 0.0;
   float cloud = mottle(p);
 
-  float coast = 1.0 - smoothstep(s * 0.30, s * 0.62, d.x);
-  float border = 1.0 - smoothstep(s * 0.28, s * 0.58, d.y);
-  float line = max(coast, border * 0.62);
+  // 海岸と国境。引いて見るときは main() の細い線にまかせ、寄るにつれて点の列にする。
+  float close = smoothstep(9.0, 22.0, spread);
+  float coast = (1.0 - smoothstep(s * 0.26, s * 0.54, d.x)) * mix(0.30, 1.0, close);
+  float border = (1.0 - smoothstep(s * 0.24, s * 0.50, d.y)) * mix(0.15, 0.62, close);
+  float line = max(coast, border);
   float inland = id > 0 ? 1.0 : 0.0;
   // 街あかり。陸と、海辺の沖にまばらに散る。
   float town = step(id > 0 ? 0.984 : 0.955, h) * (id > 0 ? 1.0 : 1.0 - smoothstep(0.5, 1.7, d.x)) * 0.75;
 
-  float body = inland * (0.10 + 0.80 * cloud * cloud + 0.18 * cloud + glow * 1.05);
-  vec3 tone = mix(vec3(0.74, 0.24, 0.07), vec3(1.0, 0.70, 0.27), clamp(glow * 0.9 + lit.y * 0.5, 0.0, 1.0));
+  float body = inland * (0.24 + 1.05 * cloud * cloud + 0.30 * cloud + glow * 0.95);
+  vec3 tone = mix(vec3(0.92, 0.33, 0.09), vec3(1.0, 0.70, 0.27), clamp(glow * 0.9 + lit.y * 0.5, 0.0, 1.0));
   vec3 made = tone * body;
   made = mix(made, vec3(1.0, 0.64, 0.24) * (0.80 + 0.35 * h), line);
   made += vec3(1.0, 0.80, 0.52) * town * (1.0 - line);
   made *= lit.x * (1.0 + lit.y * 1.1);
 
-  float radius = mix(0.33, 0.43, max(line, town));
+  float radius = mix(0.31, 0.40, max(line, town));
   float soft = clamp(texel / s, 0.02, 1.0);
   float dot_ = 1.0 - smoothstep(radius - soft * 0.6, radius + soft * 0.6, away);
   // 縁の近くなど、点が画素より細かくなるところは、ならした明るさにする（ちらつき・縞を防ぐ）。
-  dot_ = mix(dot_, 3.63 * radius * radius, smoothstep(0.20, 0.52, soft));
+  dot_ = mix(dot_, 3.63 * radius * radius, smoothstep(0.34, 0.62, soft));
   return made * dot_;
 }
 
@@ -182,7 +184,7 @@ void main() {
 
   // 陸の下地。赤茶の光が、むらになって満ちている。
   float land = id > 0 ? 1.0 : 0.0;
-  vec3 ground = vec3(0.230, 0.058, 0.022) * (0.16 + 1.35 * cloud * cloud) + vec3(0.66, 0.29, 0.055) * glow;
+  vec3 ground = vec3(0.150, 0.036, 0.014) * (0.16 + 1.35 * cloud * cloud) + vec3(0.40, 0.15, 0.025) * glow;
   vec3 sum = vec3(0.010, 0.010, 0.016);
   sum += ground * land * lit.x * (1.0 + 0.8 * lit.y);
   // 海岸線のにじみ。海へも少しもれる。
@@ -192,6 +194,13 @@ void main() {
 
   vec3 lamps = dots(lng, lat, level, texel);
   if (finer > 0.0) lamps = mix(lamps, dots(lng, lat, level * 0.5, texel), finer);
+
+  // 引いて見るときの海岸と国境は、点の並びより細い線にする。
+  float thin = 1.0 - smoothstep(9.0, 22.0, spread);
+  float stroke = max(0.75 * texel, 0.06);
+  float shore = max(1.0 - smoothstep(stroke * 0.5, stroke * 1.7, d.x),
+                    0.45 * (1.0 - smoothstep(stroke * 0.5, stroke * 1.5, d.y)));
+  lamps = max(lamps, vec3(1.0, 0.60, 0.24) * shore * thin * lit.x * (1.0 + 0.6 * lit.y));
 
   // 球の縁へ向かって、大気の青が満ちる。左下は明け方の薄紫。
   vec3 view = normalize(eye - p);
@@ -229,7 +238,7 @@ function compile(gl: WebGL2RenderingContext, vertex: string): WebGLProgram {
 }
 
 /** 点の間隔は、画面の上でおよそこの画素数（CSS）を保つ。 */
-const FINEST = 3.1;
+const FINEST = 3.6;
 
 export class NightGlobe implements CustomLayerInterface {
   readonly id = 'night';
