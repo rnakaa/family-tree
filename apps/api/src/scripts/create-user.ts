@@ -1,8 +1,11 @@
+import { catalog } from '@family-tree/plaza';
 import { type Locale, locales, type Role, roles } from '@family-tree/shared';
 import { and, asc, desc, eq, isNotNull, isNull, ne, notInArray, sql } from 'drizzle-orm';
 import { auth } from '../auth.js';
 import { closeDb, getDb, schema } from '../db/index.js';
 import { logger } from '../logger.js';
+import { grantFullGear } from '../services/deep-line.js';
+import { grantItem } from '../services/inventory.js';
 
 /**
  * 手元で試すためのアカウントを作る（`make demo` が2人分を作る）。
@@ -13,6 +16,8 @@ import { logger } from '../logger.js';
  *   USER_ROLE   owner / admin / editor / viewer（既定 viewer）
  *   USER_LOCALE ja / en / ru（既定 ja）
  *   USER_PERSON auto（まだ誰にもつながっていない、生きている人を選ぶ）/ 人物のID / none（既定 auto）
+ *   USER_ALL_ITEMS 1 にすると、品物の表の品をすべて持たせる（ひろばを見せるデモ用。花の種などは99個）
+ *   USER_DEEP_LINE_GEAR 1 にすると、ディープラインの道具をすべて、いちばん上の段階で持たせる（デモ用）
  *
  * 何度流しても同じ結果になる。すでにあれば、役割・名前・言語・人物を合わせ直す（パスワードは変えない）。
  */
@@ -95,6 +100,26 @@ async function personName(id: string | null): Promise<string> {
   return person ? [person.family, person.given].filter(Boolean).join(' ') || id : id;
 }
 
+/** 品物の表の品を、すべて持たせる（数を持てる品は99個まで足す）。流し直しても増えすぎない。 */
+async function grantAllItems(userId: string): Promise<void> {
+  const db = getDb();
+  const inventory = schema.plazaInventory;
+  for (const item of catalog) {
+    if (!item.stackable) {
+      await grantItem(db, userId, item.id, 'admin');
+      continue;
+    }
+    await db
+      .insert(inventory)
+      .values({ userId, itemId: item.id, quantity: 99, source: 'admin' })
+      .onConflictDoUpdate({
+        target: [inventory.userId, inventory.itemId],
+        set: { quantity: sql`greatest(${inventory.quantity}, 99)`, expiresAt: null },
+      });
+  }
+  console.log(`品物を${catalog.length}種類、すべて持たせました。`);
+}
+
 async function main(): Promise<void> {
   const email = process.env.USER_EMAIL?.trim().toLowerCase();
   const password = process.env.USER_PASSWORD ?? '';
@@ -134,6 +159,12 @@ async function main(): Promise<void> {
     .update(schema.user)
     .set({ role, name, locale, personId })
     .where(eq(schema.user.id, userId));
+
+  if (process.env.USER_ALL_ITEMS === '1') await grantAllItems(userId);
+  if (process.env.USER_DEEP_LINE_GEAR === '1') {
+    await grantFullGear(db, userId);
+    console.log('ディープラインの道具を、すべて持たせました。');
+  }
 
   const who = `${roleNames[role]}・${locale}・家系図の人物：${await personName(personId)}`;
   console.log(

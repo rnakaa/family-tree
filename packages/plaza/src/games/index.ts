@@ -38,9 +38,9 @@ export interface GameEntry {
 }
 
 /** 入ると移る場所（ゲームの部屋ではない画面）。 */
-export type PlaceId = 'garden';
+export type PlaceId = 'garden' | 'deep-line';
 
-/** 北（奥）にトロッコ、その左右にチェスとチェッカー、西にみんなの花壇、東に灯台（準備中の釣りゲーム）と潜水艇のドック。 */
+/** 北（奥）にトロッコ、その左右にチェスとチェッカー、西にみんなの花壇、東に灯台（1人の釣りゲーム）と潜水艇のドック。 */
 export const gameTable = [
   {
     id: 'trolley',
@@ -91,13 +91,14 @@ export const gameTable = [
     stage: 'plain',
   },
   {
-    // 灯台の入口は、作り直している釣りゲーム「ディープライン」（#61）が入るまで準備中。
+    // 灯台の先の、1人の釣りゲーム「ディープライン」（#61）。部屋は作らず、ゲームの画面へ移る
+    // （記録は端末に保存する。ひろばとはまだつないでいない）。
     id: 'deep-line',
-    soon: true,
+    place: 'deep-line',
     portal: { x: 26, z: 6 },
     name: 'game_deep_line',
-    lead: 'portal_soon_lead',
-    players: { min: 1, max: 2 },
+    lead: 'portal_lead_deep_line',
+    players: { min: 1, max: 1 },
     spectators: 0,
     stage: 'plain',
   },

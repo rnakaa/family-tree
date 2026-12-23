@@ -666,6 +666,8 @@ export const api = {
       `/plaza/garden/${personId}/plant${date ? `?date=${encodeURIComponent(date)}` : ''}`,
       { method: 'POST', body: json({ flower }) },
     ),
+  /** ディープライン（#61）の自分の設定（道具を全部持つか。デモ用）。 */
+  deepLine: () => request<{ fullGear: boolean }>('/plaza/deep-line'),
   /** 今日のおみくじ（まだなら null）と、1回の値段（#43）。 */
   omikuji: () => request<{ today: FortuneResult | null; price: number }>('/plaza/omikuji'),
   /** 噴水にコインを投げる。今日の1回目なら、おみくじを引く（#43）。 */

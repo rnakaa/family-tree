@@ -29,6 +29,7 @@ import {
 import { coinHistory, walletSummary } from '../services/coins.js';
 import { claimDaily, dailyStatus } from '../services/daily.js';
 import { plazaDecor } from '../services/decor.js';
+import { deepLineSettings } from '../services/deep-line.js';
 import { economyConfig } from '../services/economy-config.js';
 import { applySpecial, cancelEffect, upcomingEffects } from '../services/effects.js';
 import { gardenView, plantSeed, waterBed } from '../services/garden.js';
@@ -617,6 +618,17 @@ plazaRoutes.delete('/plaza/effects/:id', requireRole('owner'), async (c) => {
   await cancelEffect(getDb(), user, id, dailyNow(c));
   await publish({ kind: 'world' });
   return c.json({ ok: true });
+});
+
+doc({
+  method: 'get',
+  path: '/api/v1/plaza/deep-line',
+  summary: 'ディープライン（#61）の自分の設定（道具を全部持つか。デモ用）',
+  tags: ['plaza'],
+});
+plazaRoutes.get('/plaza/deep-line', async (c) => {
+  const user = currentUser(c);
+  return c.json(await deepLineSettings(getDb(), user.id));
 });
 
 doc({

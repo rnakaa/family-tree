@@ -44,6 +44,9 @@ const AchievementsPage = lazy(() =>
 const GardenPage = lazy(() =>
   import('@/routes/GardenPage').then((module) => ({ default: module.GardenPage })),
 );
+const DeepLinePage = lazy(() =>
+  import('@/routes/DeepLinePage').then((module) => ({ default: module.DeepLinePage })),
+);
 const PlazaLayout = lazy(() =>
   import('@/routes/PlazaLayout').then((module) => ({ default: module.PlazaLayout })),
 );
@@ -208,6 +211,19 @@ const gardenRoute = createRoute({
   },
 });
 
+/** 灯台の先の、1人の釣りゲーム「ディープライン」（#61）。 */
+const deepLineRoute = createRoute({
+  getParentRoute: () => plazaLayoutRoute,
+  path: 'deep-line',
+  component: function DeepLine() {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <DeepLinePage />
+      </Suspense>
+    );
+  },
+});
+
 const roomRoute = createRoute({
   getParentRoute: () => plazaLayoutRoute,
   path: '$game/$roomId',
@@ -265,6 +281,7 @@ const routeTree = rootRoute.addChildren([
       avatarRoute,
       achievementsRoute,
       gardenRoute,
+      deepLineRoute,
       roomRoute,
     ]),
     settingsRoute,

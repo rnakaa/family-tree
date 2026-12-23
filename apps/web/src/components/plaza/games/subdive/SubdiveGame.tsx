@@ -2,8 +2,8 @@ import type { subdive } from '@family-tree/plaza';
 import { RotateCcw, Undo2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { useDeepLineSrc } from '@/lib/deep-line';
 import * as m from '@/paraglide/messages.js';
-import { getLocale } from '@/paraglide/runtime.js';
 import type { GameViewProps } from '../registry';
 
 /**
@@ -28,6 +28,7 @@ function isState(value: unknown): value is State {
 export function SubdiveGame({ room, state, selfId, send }: GameViewProps) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
+  const src = useDeepLineSrc('subdive');
   const sendRef = useRef(send);
   sendRef.current = send;
 
@@ -78,14 +79,16 @@ export function SubdiveGame({ room, state, selfId, send }: GameViewProps) {
       data-depth={mine ? Math.round(mine.y) : 0}
       data-nets={isState(state) ? state.events.filter((e) => e.k === 'net').length : 0}
     >
-      <iframe
-        ref={frame}
-        title={m.game_subdive()}
-        data-testid="subdive-frame"
-        src={`/games/deep-line/index.html?mode=subdive&lang=${getLocale()}`}
-        className="size-full border-0"
-        allow="autoplay; gamepad; fullscreen"
-      />
+      {src && (
+        <iframe
+          ref={frame}
+          title={m.game_subdive()}
+          data-testid="subdive-frame"
+          src={src}
+          className="size-full border-0"
+          allow="autoplay; gamepad; fullscreen"
+        />
+      )}
       {!ready && (
         <p className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-white/70">
           {m.subdive_loading()}

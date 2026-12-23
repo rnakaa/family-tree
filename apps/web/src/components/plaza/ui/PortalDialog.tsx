@@ -17,7 +17,7 @@ export function PortalDialog({
 }) {
   const yes = useRef<HTMLButtonElement>(null);
   const name = portalName(spec.id);
-  // 遊べるゲームの入口と、入ると移る場所（みんなの花壇、#45）は「入りますか？」。準備中は見るだけ。
+  // 遊べるゲームの入口と、入ると移る場所（みんなの花壇 #45・ディープライン #61）は「入りますか？」。準備中は見るだけ。
   const ready = !!spec.game || !!spec.place;
 
   useEffect(() => {
@@ -38,7 +38,7 @@ export function PortalDialog({
         className="glass pointer-events-auto w-full max-w-sm animate-rise-in rounded-[24px] p-5 text-center"
       >
         <span className="mx-auto mb-2 grid size-11 place-items-center rounded-full bg-accent-soft text-accent [&_svg]:size-5">
-          {spec.place ? (
+          {spec.place === 'garden' ? (
             <Flower2 aria-hidden />
           ) : ready ? (
             <DoorOpen aria-hidden />

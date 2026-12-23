@@ -120,10 +120,11 @@ export async function redeemResetCode(email: string, code: string): Promise<stri
 /**
  * CSRF対策で許可する送信元。`localhost` と `127.0.0.1` は同じ場所なので、
  * どちらで開いてもログインできるようにしておく（手元で開発するときの詰まりどころ）。
+ * EXTRA_ORIGINS に書いた送信元も許す。
  */
 export function trustedOrigins(): string[] {
   const appUrl = env().APP_URL;
-  const origins = new Set([appUrl]);
+  const origins = new Set([appUrl, ...env().EXTRA_ORIGINS]);
   try {
     const url = new URL(appUrl);
     if (url.hostname === 'localhost') {

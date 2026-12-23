@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import tailwindcss from '@tailwindcss/vite';
+import basicSsl from '@vitejs/plugin-basic-ssl';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -47,6 +48,9 @@ const apiTarget = process.env.VITE_API_URL ?? 'http://localhost:3001';
 export default defineConfig({
   plugins: [
     serviceWorkerEscapeHatch(),
+    // 手元のデモを同じネットワークの別の端末から開くとき（`make demo DEMO_HOST=0.0.0.0`）は、
+    // 自己署名の HTTPS で配る。ディープライン（Godot の Web 書き出し）は HTTPS でないと動かないため。
+    ...(process.env.DEMO_HTTPS === '1' ? [basicSsl()] : []),
     react(),
     tailwindcss(),
     // 画面の文言はParaglideで型付きに（要件 6章）。使う文言だけがバンドルされる。
@@ -79,8 +83,10 @@ export default defineConfig({
         // 写真は署名付きURLで失効するのでキャッシュしない。画面の骨格だけ持つ。
         globPatterns: ['**/*.{js,css,html,svg,woff2}'],
         // ひろばはつながっているときしか遊べないので、3Dの描画ライブラリは先に取り込まない。
-        globIgnores: ['**/three-*.js', '**/PlazaPage-*.js'],
-        navigateFallbackDenylist: [/^\/api/, /^\/img/],
+        // ディープライン（Godot の Web 書き出し、#61）も、ひろばの中でしか遊ばないので取り込まない。
+        globIgnores: ['**/three-*.js', '**/PlazaPage-*.js', 'games/**'],
+        // ディープラインは iframe で開くページなので、アプリの画面（index.html）に置き換えない。
+        navigateFallbackDenylist: [/^\/api/, /^\/img/, /^\/games\//],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\//,

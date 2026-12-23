@@ -1060,6 +1060,7 @@
   "economy_board_label": "{game} · {result}",
   "place_garden": "Family garden",
   "portal_lead_garden": "Every family member has a flower bed here. Plant seeds and water them.",
+  "portal_lead_deep_line": "Beyond the lighthouse the sea goes on and on. Drop a line and fish the deep.",
   "garden_notice_caption": "Family garden",
   "garden_notice_watered": "{name} watered your flower bed",
   "garden_notice_bloomed_own": "{flower} bloomed in your flower bed",

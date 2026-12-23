@@ -5,6 +5,8 @@ extends Node
 signal changed
 
 const SAVE_PATH := "user://save.json"
+## 道具を全部持つアカウントの記録（ひろばが ?gear=max で開いたとき）。ふだんの記録とは分けて、こわさない。
+const FULL_GEAR_SAVE_PATH := "user://save-full-gear.json"
 const LANGS := ["ja", "en", "ru"]
 ## 海底火山の山の真ん中（船からの距離 m）。
 const VOLCANO_X := -330.0
@@ -35,6 +37,9 @@ var force_month := 0
 var force_moon := ""
 ## 記録を書かない（テストと、開発用に道具の段階を決めて試すとき。本物の記録をこわさないように）。
 var no_save := false
+## 道具を全部、いちばん上の段階にする（ひろばで、そう決めたアカウント。URL の ?gear=max）。
+var full_gear := false
+var save_path := SAVE_PATH
 
 
 
@@ -50,7 +55,13 @@ func _ready() -> void:
 	texts = _json("res://data/i18n.json")
 	lang = _pick_lang()
 	mode = _pick_mode()
+	full_gear = _pick_full_gear()
+	if full_gear:
+		save_path = FULL_GEAR_SAVE_PATH
 	load_save()
+	if full_gear:
+		for kind in levels:
+			levels[kind] = upgrades[kind].levels.size() - 1
 	# ↓（S）：速く沈む。
 	if not InputMap.has_action("sink"):
 		InputMap.add_action("sink")
@@ -90,6 +101,13 @@ func _pick_mode() -> String:
 		if arg == "--mode=subdive":
 			return "subdive"
 	return "fishing"
+
+
+func _pick_full_gear() -> bool:
+	if OS.has_feature("web"):
+		var query: Variant = JavaScriptBridge.eval("new URLSearchParams(location.search).get('gear')", true)
+		return query == "max"
+	return "--gear=max" in OS.get_cmdline_user_args()
 
 
 ## 画面の言葉。{n} などは args で埋める。
@@ -311,7 +329,7 @@ func time_of_day() -> String:
 func save() -> void:
 	if no_save:
 		return
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var file := FileAccess.open(save_path, FileAccess.WRITE)
 	if file == null:
 		return
 	file.store_string(JSON.stringify({
@@ -325,9 +343,9 @@ func save() -> void:
 
 
 func load_save() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
+	if not FileAccess.file_exists(save_path):
 		return
-	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	var file := FileAccess.open(save_path, FileAccess.READ)
 	var data: Variant = JSON.parse_string(file.get_as_text())
 	if not data is Dictionary:
 		return

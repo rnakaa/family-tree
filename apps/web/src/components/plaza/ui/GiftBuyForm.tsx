@@ -11,7 +11,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/field';
 import { ApiError, api } from '@/lib/api';
-import { cn } from '@/lib/utils';
+import { cn, randomId } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 import { RarityBadge } from './Closet';
@@ -55,7 +55,7 @@ export function GiftBuyForm({
   const send = useMutation({
     mutationFn: () =>
       api.buyGift(
-        { to: to!, itemId: item.id, message, wrap, idempotencyKey: crypto.randomUUID() },
+        { to: to!, itemId: item.id, message, wrap, idempotencyKey: randomId() },
         dateOverride,
       ),
     onSuccess: () => {

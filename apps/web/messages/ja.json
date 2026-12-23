@@ -1060,6 +1060,7 @@
   "economy_board_label": "{game}・{result}",
   "place_garden": "みんなの花壇",
   "portal_lead_garden": "家族1人ずつの花壇があります。種をまいて、水をやりに行きましょう。",
+  "portal_lead_deep_line": "灯台の先は、どこまでも続く海。糸をたらして、深い海の魚をつりに行きましょう。",
   "garden_notice_caption": "みんなの花壇",
   "garden_notice_watered": "{name}さんが、花壇に水をくれました",
   "garden_notice_bloomed_own": "あなたの花壇に、{flower}が咲きました",

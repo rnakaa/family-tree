@@ -11,6 +11,7 @@ import {
   nearestSeat,
   newYearCountdown,
   PAT_REACH,
+  type PlaceId,
   type PlazaDecor,
   type PortalId,
   parseDecorDate,
@@ -694,11 +695,14 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
     });
   }, [patted]);
 
-  // みんなの花壇（#45）：部屋は作らず、暗くしてから花壇の画面へ移る（戻ると、入口の前に立っている）。
-  const enterPlace = async () => {
+  // みんなの花壇（#45）・ディープライン（#61）：部屋は作らず、暗くしてからその画面へ移る
+  // （戻ると、入口の前に立っている）。
+  const enterPlace = async (place: PlaceId) => {
     setEntering(true);
     await cover();
-    await navigate({ to: '/plaza/garden', search: dateOverride ? { date: dateOverride } : {} });
+    if (place === 'deep-line') await navigate({ to: '/plaza/deep-line' });
+    else
+      await navigate({ to: '/plaza/garden', search: dateOverride ? { date: dateOverride } : {} });
   };
 
   const enter = async (game: GameId) => {
@@ -966,9 +970,9 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
                     data-testid={`walk-${spec.id}`}
                     className="flex w-full items-center gap-2 rounded-[12px] px-2 py-1.5 text-left text-sm text-ink transition-colors hover:bg-sunken/70"
                   >
-                    {spec.place ? (
+                    {spec.place === 'garden' ? (
                       <Flower2 className="size-4 shrink-0 text-accent" aria-hidden />
-                    ) : spec.game ? (
+                    ) : spec.game || spec.place ? (
                       <Gamepad2 className="size-4 shrink-0 text-accent" aria-hidden />
                     ) : (
                       <Hourglass className="size-4 shrink-0 text-subtle" aria-hidden />
@@ -1340,7 +1344,9 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
       {asking && !entering && (
         <PortalDialog
           spec={asking}
-          onYes={() => (asking.place ? void enterPlace() : asking.game && void enter(asking.game))}
+          onYes={() =>
+            asking.place ? void enterPlace(asking.place) : asking.game && void enter(asking.game)
+          }
           onNo={() => setDeclined(asking.id)}
         />
       )}

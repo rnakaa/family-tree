@@ -1060,6 +1060,7 @@
   "economy_board_label": "{game} · {result}",
   "place_garden": "Семейный сад",
   "portal_lead_garden": "Здесь у каждого члена семьи своя клумба. Сажайте цветы и поливайте их.",
+  "portal_lead_deep_line": "За маяком — бескрайнее море. Забросьте леску и ловите рыбу в глубине.",
   "garden_notice_caption": "Семейный сад",
   "garden_notice_watered": "{name} полил(а) вашу клумбу",
   "garden_notice_bloomed_own": "На вашей клумбе расцвели: {flower}",

@@ -25,6 +25,9 @@ pnpm dev            # API :3000 / 画面 :5173
 ```
 
 `make demo` は PostgreSQL だけを Docker で立て、APIと画面をホストで動かします（README の「3分で試す」）。
+同じネットワークのスマホなどからも開くときは `make demo DEMO_HOST=0.0.0.0`（自己署名の HTTPS で配るので、
+各端末で最初に一度、警告を通す。ディープラインは HTTPS でないと動かない）。DB を作り直さずに
+APIと画面だけ立ち上げ直すときは `make demo-run`。
 アカウントを増やすときは `pnpm --filter @family-tree/api create-user`（使い方は
 `apps/api/src/scripts/create-user.ts` の先頭）を使います。
 

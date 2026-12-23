@@ -16,6 +16,19 @@ const schema = z.object({
 
   /** ブラウザから見えるアプリのURL。招待リンクやメールの本文に使う。 */
   APP_URL: z.url().default('http://localhost:5173'),
+  /**
+   * APP_URL のほかに、ログインとひろばの接続を許す送信元（カンマ区切り）。
+   * 手元のデモを、同じネットワークのスマホなどから開くときに使う（`make demo DEMO_HOST=0.0.0.0`）。
+   */
+  EXTRA_ORIGINS: z
+    .string()
+    .default('')
+    .transform((value) =>
+      value
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean),
+    ),
   /** Cookieとトークンの署名に使う秘密鍵。`make setup` が生成する。 */
   AUTH_SECRET: z.string().min(32),
   /** ログイン状態を保つ日数（要件 5章：最大90日）。 */

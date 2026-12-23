@@ -9,7 +9,7 @@ PNPM ?= pnpm
 DATE := $(shell date +%Y%m%d-%H%M)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup setup-storage dev demo demo-setup demo-down up down restart scale migrate \
+.PHONY: help setup setup-storage dev demo demo-setup demo-run demo-down up down restart scale migrate \
         init-admin seed place-names test lint typecheck e2e build backup restore update logs ps clean
 
 help: ## このヘルプを表示する
@@ -50,10 +50,18 @@ DEMO_DB ?= family-tree-demo-db
 DEMO_DB_PORT ?= 55432
 DEMO_API_PORT ?= 3011
 DEMO_WEB_PORT ?= 4173
+# 同じネットワークのスマホなどからも開くときは DEMO_HOST=0.0.0.0（この端末のIPからのログインも許す）。
+DEMO_HOST ?= 127.0.0.1
+# そのときは、ディープライン（Godot）が HTTPS でしか動かないので、自己署名の HTTPS で配る（最初に警告が出る）。
+DEMO_IPS = $(if $(filter 0.0.0.0,$(DEMO_HOST)),$(shell hostname -I 2>/dev/null | tr ' ' '\n' | grep -v :))
+DEMO_SCHEME = $(if $(DEMO_IPS),https,http)
 DEMO_ENV = DATABASE_URL=postgres://family:family@localhost:$(DEMO_DB_PORT)/family_tree \
            AUTH_SECRET=demo-secret-demo-secret-demo-secret-1234 \
            NODE_ENV=development LOG_LEVEL=warn \
-           APP_URL=http://localhost:$(DEMO_WEB_PORT)
+           APP_URL=$(DEMO_SCHEME)://localhost:$(DEMO_WEB_PORT) \
+           EXTRA_ORIGINS=$(subst $(space),$(comma),$(foreach ip,$(DEMO_IPS),https://$(ip):$(DEMO_WEB_PORT)))
+comma := ,
+space := $(subst ,, )
 
 demo-setup: ## デモ用のDBを立てて、架空の家系図200人とデモアカウント2人を入れる
 	@docker rm -f $(DEMO_DB) >/dev/null 2>&1 || true
@@ -66,21 +74,24 @@ demo-setup: ## デモ用のDBを立てて、架空の家系図200人とデモア
 	@$(DEMO_ENV) $(PNPM) --filter @family-tree/api seed
 	@# 2人とも、家系図のまだ誰にもつながっていない生きている人につなぐ（プレゼントや対決を2人で試せる）。
 	@$(DEMO_ENV) USER_EMAIL=demo@example.com USER_PASSWORD=familytree1 USER_NAME=デモ \
-	  USER_ROLE=owner USER_LOCALE=ja $(PNPM) --silent --filter @family-tree/api create-user
+	  USER_ROLE=owner USER_LOCALE=ja USER_ALL_ITEMS=1 $(PNPM) --silent --filter @family-tree/api create-user
 	@$(DEMO_ENV) USER_EMAIL=demo2@example.com USER_PASSWORD=familytree2 USER_NAME=Test \
-	  USER_ROLE=editor USER_LOCALE=en $(PNPM) --silent --filter @family-tree/api create-user
+	  USER_ROLE=editor USER_LOCALE=en USER_DEEP_LINE_GEAR=1 $(PNPM) --silent --filter @family-tree/api create-user
 	@echo
 	@echo '  http://localhost:$(DEMO_WEB_PORT)'
 	@echo '    demo@example.com  / familytree1  オーナー'
 	@echo '    demo2@example.com / familytree2  編集者（2人で試すときは、別のブラウザかシークレットウィンドウで）'
 	@echo
 
-demo: demo-setup ## デモデータで手元に立ち上げる（Ctrl-Cで止める）
+demo: demo-setup demo-run ## デモデータで手元に立ち上げる（Ctrl-Cで止める）
+
+demo-run: ## デモ用のDBはそのままで、APIと画面だけ立ち上げる（Ctrl-Cで止める）
+	@$(foreach ip,$(DEMO_IPS),echo '  https://$(ip):$(DEMO_WEB_PORT)';)
 	@VITE_API_URL=http://localhost:$(DEMO_API_PORT) $(PNPM) --filter @family-tree/web build
 	@$(DEMO_ENV) PORT=$(DEMO_API_PORT) $(PNPM) --filter @family-tree/api dev & \
 	 API_PID=$$!; trap "kill $$API_PID 2>/dev/null" EXIT INT TERM; \
-	 VITE_API_URL=http://localhost:$(DEMO_API_PORT) \
-	   $(PNPM) --filter @family-tree/web preview --port $(DEMO_WEB_PORT) --host 127.0.0.1
+	 VITE_API_URL=http://localhost:$(DEMO_API_PORT) DEMO_HTTPS=$(if $(DEMO_IPS),1,0) \
+	   $(PNPM) --filter @family-tree/web preview --port $(DEMO_WEB_PORT) --host $(DEMO_HOST)
 
 demo-down: ## デモ用のDBを片付ける
 	@docker rm -f $(DEMO_DB) >/dev/null 2>&1 || true

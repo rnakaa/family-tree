@@ -22,6 +22,9 @@ describe('ゲームの表（#32）', () => {
     expect(garden?.game).toBeNull();
     expect(garden?.place).toBe('garden');
     expect(isGameId('garden')).toBe(false);
+    // 1人のディープライン（#61）も、部屋を作らずにゲームの画面へ移る場所。
+    expect(portals.find((spec) => spec.id === 'deep-line')?.place).toBe('deep-line');
+    expect(isGameId('deep-line')).toBe(false);
     expect(portals.find((spec) => spec.id === 'chess')?.place).toBeNull();
     expect(isGameId('chess')).toBe(true);
     expect(isGameId('no-such-game')).toBe(false);

@@ -12,7 +12,7 @@ import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { ApiError, api, type StoreEntry } from '@/lib/api';
-import { cn } from '@/lib/utils';
+import { cn, randomId } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 import { AvatarPreview } from '../editor/AvatarPreview';
@@ -211,7 +211,7 @@ export function StoreSheet({
   const buy = useMutation({
     mutationFn: (itemId: string) =>
       // 押すたびに新しい鍵。二度押しで同じ押し方が2回届いても、サーバーが1回分にまとめる。
-      api.purchase({ itemId, idempotencyKey: crypto.randomUUID() }, dateOverride),
+      api.purchase({ itemId, idempotencyKey: randomId() }, dateOverride),
     onSuccess: (result) => {
       setFailure(null);
       setBought(result.itemId);
