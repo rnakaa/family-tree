@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { LedText } from '@/components/lights/LedText';
 import { Skeleton } from '@/components/ui/misc';
 import { cn } from '@/lib/utils';
 
@@ -42,7 +43,7 @@ export function PageShell({
           <div className="min-w-0 animate-rise-in">
             {eyebrow && <p className="eyebrow mb-2">{eyebrow}</p>}
             <h1 className="serif text-[1.875rem] leading-tight text-ink md:text-[2.5rem]">
-              {title}
+              <LedText>{title}</LedText>
             </h1>
             {lead && (
               <p className="mt-2 max-w-2xl text-[0.95rem] leading-relaxed text-muted">{lead}</p>

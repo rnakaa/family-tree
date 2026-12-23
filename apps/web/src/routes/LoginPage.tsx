@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
 import { Spinner } from '@/components/ui/misc';
+import { api } from '@/lib/api';
 import { signIn } from '@/lib/auth-client';
 import * as m from '@/paraglide/messages.js';
 import { AuthShell } from './AuthShell';
@@ -28,6 +29,10 @@ export function LoginPage() {
       return;
     }
     await queryClient.invalidateQueries();
+    // 初めての人かどうかを先に確かめておき、開いた画面の明るさが途中で変わらないようにする。
+    await queryClient
+      .fetchQuery({ queryKey: ['onboarding'], queryFn: api.onboarding, staleTime: 0 })
+      .catch(() => undefined);
     await navigate({ to: '/', search: { person: undefined } });
   }
 

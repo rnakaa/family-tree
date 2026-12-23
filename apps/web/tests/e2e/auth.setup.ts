@@ -24,7 +24,7 @@ async function logIn(page: Page, email: string, password: string): Promise<boole
  * 案内そのものは onboarding.spec.ts で、新しく作った人で確かめる。
  */
 async function skipTours(page: Page): Promise<void> {
-  for (const tour of ['welcome', 'plaza']) {
+  for (const tour of ['welcome', 'plaza', 'first-theme']) {
     await page.request.put(`/api/v1/me/onboarding/${tour}`, {
       data: { version: 1000, status: 'completed' },
     });

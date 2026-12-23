@@ -65,7 +65,7 @@ async function signIn(
   await page.getByRole('button', { name: 'ログイン', exact: true }).click();
   await page.waitForURL((url) => !url.pathname.startsWith('/login'));
   // 案内ツアーが重ならないよう、見たことにしておく（案内そのものは別に撮る）。
-  for (const tour of ['welcome', 'plaza']) {
+  for (const tour of ['welcome', 'plaza', 'first-theme']) {
     await page.request.put(`${base}/api/v1/me/onboarding/${tour}`, {
       data: { version: 1000, status: 'completed' },
     });

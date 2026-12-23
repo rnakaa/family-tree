@@ -9,7 +9,7 @@ PNPM ?= pnpm
 DATE := $(shell date +%Y%m%d-%H%M)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup setup-storage dev demo demo-setup demo-run demo-down up down restart scale migrate \
+.PHONY: help setup setup-storage dev demo demo-setup demo-run demo-down first-login up down restart scale migrate \
         init-admin seed place-names test lint typecheck e2e build backup restore update logs ps clean
 
 help: ## このヘルプを表示する
@@ -96,6 +96,9 @@ demo-run: ## デモ用のDBはそのままで、APIと画面だけ立ち上げ�
 demo-down: ## デモ用のDBを片付ける
 	@docker rm -f $(DEMO_DB) >/dev/null 2>&1 || true
 	@echo 'デモ用のDBを消しました。'
+
+first-login: ## デモで、最初のログインの流れを最初から試す（新しい招待リンクを作って開く）
+	@DEMO_API=http://localhost:$(DEMO_API_PORT) $(PNPM) --silent --filter @family-tree/web first-login
 
 up: ## 本番環境を起動する
 	$(PROD) up -d --build

@@ -159,6 +159,18 @@ export function SettingsPage({ me }: { me: SessionUser }) {
                 ]}
               />
             </Row>
+            <Row label={m.settings_motion()} description={m.settings_motion_hint()}>
+              <SegmentedControl
+                label={m.settings_motion()}
+                value={settings.motion}
+                onChange={(motion) => update({ motion })}
+                options={[
+                  { value: 'system', label: m.settings_theme_system() },
+                  { value: 'full', label: m.settings_motion_full() },
+                  { value: 'reduce', label: m.settings_motion_reduce() },
+                ]}
+              />
+            </Row>
             <Row label={m.settings_calendar()}>
               <SegmentedControl
                 label={m.settings_calendar()}

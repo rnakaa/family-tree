@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { LedText } from '@/components/lights/LedText';
 import {
   FamilyMap,
   type FamilyMapApi,
@@ -28,6 +29,7 @@ import { FilterChip, Hint, SegmentedControl, Spinner } from '@/components/ui/mis
 import { api } from '@/lib/api';
 import { type DisplayContext, lifeSpan, nameOf } from '@/lib/display';
 import { useDisplaySettings } from '@/lib/display-settings';
+import { useLook } from '@/lib/look';
 import { useCompact, useReducedMotion } from '@/lib/media';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
@@ -51,13 +53,14 @@ function savedMode(): MapMode {
  * 地球儀・平面・立体の3つの見え方と、年を動かして一族が広がっていく様子を見る仕掛けがある。
  */
 export function MapPage() {
-  const [settings] = useDisplaySettings();
+  const [settings, setDisplay] = useDisplaySettings();
   const context: DisplayContext = {
     locale: getLocale() as DisplayContext['locale'],
     calendar: settings.calendar,
   };
   const compact = useCompact();
   const reduced = useReducedMotion();
+  const look = useLook();
   const mapApi = useRef<FamilyMapApi>(null);
   const [mode, setModeState] = useState<MapMode>(savedMode);
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
@@ -147,7 +150,9 @@ export function MapPage() {
       className="relative h-dvh w-full overflow-hidden"
       style={{
         background:
-          'radial-gradient(ellipse at 50% 45%, color-mix(in oklab, var(--color-surface) 70%, var(--color-sunken)), var(--color-sunken) 70%)',
+          look === 'lights'
+            ? '#030304'
+            : 'radial-gradient(ellipse at 50% 45%, color-mix(in oklab, var(--color-surface) 70%, var(--color-sunken)), var(--color-sunken) 70%)',
       }}
     >
       <FamilyMap
@@ -159,6 +164,7 @@ export function MapPage() {
         onSelect={select}
         onStatus={setStatus}
         spin={!selectedId && !playing}
+        look={look}
       />
 
       {(loading || status === 'loading') && (
@@ -176,7 +182,9 @@ export function MapPage() {
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="eyebrow">{m.map_eyebrow()}</p>
-              <h1 className="serif mt-1 text-2xl leading-tight text-ink">{m.map_title()}</h1>
+              <h1 className="serif mt-1 text-2xl leading-tight text-ink">
+                <LedText>{m.map_title()}</LedText>
+              </h1>
             </div>
             <button
               type="button"
@@ -191,6 +199,25 @@ export function MapPage() {
               />
             </button>
           </div>
+
+          {/* スマホで操作をたたんでいるあいだも、2色の灯りの意味がわかるようにする。 */}
+          {!panelOpen && look === 'lights' && (
+            <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+              {[
+                { tone: 'var(--color-kind-birth)', label: m.map_kind_birth() },
+                { tone: 'var(--color-kind-grave)', label: m.map_kind_grave() },
+              ].map(({ tone, label }) => (
+                <span key={label} className="flex items-center gap-1.5">
+                  <span
+                    className="size-2 rounded-full"
+                    style={{ background: tone, boxShadow: `0 0 8px ${tone}` }}
+                    aria-hidden
+                  />
+                  {label}
+                </span>
+              ))}
+            </p>
+          )}
 
           {panelOpen && (
             <div className="mt-3 flex flex-col gap-3">
@@ -258,8 +285,21 @@ export function MapPage() {
                   ? m.map_lead_globe()
                   : mode === 'relief'
                     ? m.map_lead_relief()
-                    : m.map_lead()}
+                    : look === 'lights'
+                      ? m.map_lead_lights()
+                      : m.map_lead()}
               </p>
+              {look === 'lights' && (
+                <ReplayButton
+                  reduced={reduced}
+                  onPlay={() => {
+                    setDisplay({ motion: reduced ? 'full' : settings.motion });
+                    setSelectedId(null);
+                    setMode('globe');
+                    mapApi.current?.replay();
+                  }}
+                />
+              )}
               {layers.living && year < now && (
                 <p className="text-xs leading-relaxed text-muted">{m.map_living_now_only()}</p>
               )}
@@ -384,6 +424,19 @@ export function MapPage() {
           onFly={() => mapApi.current?.flyToPlace(selected.place.id)}
         />
       )}
+    </div>
+  );
+}
+
+/** 灯りがともっていく演出を、はじめから見るボタン。動きを減らす設定の端末では、その理由も書く。 */
+function ReplayButton({ reduced, onPlay }: { reduced: boolean; onPlay: () => void }) {
+  return (
+    <div className="flex flex-col items-start gap-1.5">
+      {reduced && <p className="text-xs leading-relaxed text-muted">{m.motion_off_note()}</p>}
+      <Button size="sm" variant="outline" onClick={onPlay}>
+        <Play aria-hidden />
+        {reduced ? m.motion_play() : m.map_replay()}
+      </Button>
     </div>
   );
 }

@@ -1,21 +1,174 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { Moon, Play, Sun } from 'lucide-react';
+import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { LanguagePicker } from '@/components/LanguagePicker';
+import { LedText } from '@/components/lights/LedText';
+import { LightsCanvas } from '@/components/lights/LightsCanvas';
 import { BrandMark } from '@/components/shell/BrandMark';
+import { Button } from '@/components/ui/button';
+import { SegmentedControl } from '@/components/ui/misc';
+import { holdNight, setDisplaySettings } from '@/lib/display-settings';
+import { useLook } from '@/lib/look';
+import { useReducedMotion } from '@/lib/media';
+import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
+
+interface AuthShellProps {
+  title: string;
+  lead?: string;
+  children: ReactNode;
+}
+
+/** 題字の演出は、ページを開いたときの1回だけ（ログアウトして戻ったときなどは出さない）。 */
+let opened = false;
+
+/**
+ * ログイン前の画面の枠。はじめは灯りの夜で見せ、ライトモードを選んだ端末では、いままでの見た目にする。
+ */
+export function AuthShell(props: AuthShellProps) {
+  const look = useLook();
+  const [unavailable, setUnavailable] = useState(false);
+  const [run, setRun] = useState(0);
+  useLayoutEffect(() => holdNight(true), []);
+  return look === 'lights' && !unavailable ? (
+    <LightsShell
+      key={run}
+      {...props}
+      onUnavailable={() => setUnavailable(true)}
+      onReplay={() => {
+        opened = false;
+        setDisplaySettings({ motion: 'full' });
+        window.scrollTo(0, 0);
+        setRun((value) => value + 1);
+      }}
+    />
+  ) : (
+    <ClassicShell {...props} />
+  );
+}
+
+/** 扉での明るさの切り替え。設定の「テーマ」と同じもの。 */
+function ThemeSwitch() {
+  const look = useLook();
+  return (
+    <SegmentedControl
+      label={m.settings_theme()}
+      value={look === 'lights' ? 'dark' : 'light'}
+      onChange={(theme) => setDisplaySettings({ theme })}
+      size="sm"
+      options={[
+        { value: 'dark' as const, label: m.settings_theme_dark(), icon: <Moon /> },
+        { value: 'light' as const, label: m.settings_theme_light(), icon: <Sun /> },
+      ]}
+    />
+  );
+}
+
+/**
+ * 灯りの扉。最初に題字を大きく灯し、それがほどけた粒が、家系図・名前・家並みの形に並びなおす。
+ * PCでは左に、スマホでは上に形が出る。入力欄は不透明な面に置いて、光に重ねない。
+ * 題字のあいだも入力欄はそこにあり、押す・打つなどすればすぐに出る。
+ */
+function LightsShell({
+  title,
+  lead,
+  children,
+  onUnavailable,
+  onReplay,
+}: AuthShellProps & { onUnavailable: () => void; onReplay: () => void }) {
+  const stage = useRef<HTMLDivElement>(null);
+  const reduced = useReducedMotion();
+  const [intro] = useState(() => {
+    const first = !opened && !reduced;
+    opened = true;
+    return first;
+  });
+  const [open, setOpen] = useState(!intro);
+  // 位置は動かさない（題字のあいだに押したボタンが、指の下からずれないように）。
+  const veil = cn('transition-opacity duration-700 ease-out', !open && 'opacity-0');
+  return (
+    <main className="relative min-h-dvh overflow-clip bg-paper text-ink lg:grid lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+      <LightsCanvas
+        stage={stage}
+        word={m.app_name()}
+        intro={intro}
+        onReveal={() => setOpen(true)}
+        onUnavailable={onUnavailable}
+      />
+
+      <section className="pointer-events-none relative flex flex-col px-5 pt-6 lg:justify-between lg:p-12">
+        <p className={cn('flex items-center gap-2 lg:gap-3', veil)}>
+          <BrandMark className="size-5 text-accent lg:size-7" />
+          <LedText className="text-lg lg:text-2xl" delay={open ? 0.2 : null}>
+            {m.app_name()}
+          </LedText>
+        </p>
+        <div
+          ref={stage}
+          className="mx-auto my-3 h-[clamp(9.5rem,25dvh,15rem)] w-full max-w-[24rem] lg:my-0 lg:h-[min(56dvh,34rem)] lg:max-w-[44rem]"
+          aria-hidden
+        />
+        <div className={cn('hidden max-w-xl lg:block', veil)}>
+          <p className="text-[2.25rem] leading-snug">
+            <LedText delay={open ? 0.5 : null}>{m.auth_tagline()}</LedText>
+          </p>
+          <p className="mt-3 text-sm leading-relaxed text-muted">
+            <LedText small delay={open ? 0.8 : null}>
+              {m.auth_tagline_lead()}
+            </LedText>
+          </p>
+        </div>
+      </section>
+
+      <section className="relative flex items-center justify-center px-5 pb-10 lg:py-10">
+        <div className={cn('w-full max-w-sm', veil)}>
+          <div className="mb-5 lg:mb-8">
+            <h1 className="text-[2rem] leading-snug text-ink lg:text-[2.5rem]">
+              <LedText delay={open ? 0.15 : null}>{title}</LedText>
+            </h1>
+            {lead && (
+              <p className="mt-1.5 text-[0.95rem] leading-relaxed text-muted">
+                <LedText small delay={open ? 0.4 : null}>
+                  {lead}
+                </LedText>
+              </p>
+            )}
+          </div>
+          <div className="rounded-[22px] border border-line bg-surface p-6 shadow-float">
+            {children}
+          </div>
+          <div className="mt-6 flex flex-col items-center gap-3">
+            <LanguagePicker />
+            <ThemeSwitch />
+            {reduced && (
+              <p className="text-center text-xs leading-relaxed text-muted">
+                {m.motion_off_note()}
+              </p>
+            )}
+            <Button size="sm" variant={reduced ? 'outline' : 'ghost'} onClick={onReplay}>
+              <Play aria-hidden />
+              {reduced ? m.motion_play() : m.motion_replay()}
+            </Button>
+          </div>
+        </div>
+      </section>
+
+      {!open && (
+        <p
+          className="pointer-events-none fixed inset-x-0 bottom-8 animate-fade-in text-center text-sm text-muted"
+          aria-hidden
+        >
+          {m.intro_skip()}
+        </p>
+      )}
+    </main>
+  );
+}
 
 /**
  * ログイン前の画面の枠。PCでは左に、家系図の線がひとりでに描かれていく絵を置く。
  * 木の絵ではなく、アプリの中と同じ「夫婦を結ぶ線と、子へ下りる線」で描く（要件 9章）。
  */
-export function AuthShell({
-  title,
-  lead,
-  children,
-}: {
-  title: string;
-  lead?: string;
-  children: ReactNode;
-}) {
+function ClassicShell({ title, lead, children }: AuthShellProps) {
   return (
     <main className="grid min-h-dvh bg-paper lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
       <section className="relative hidden overflow-hidden bg-[#0f1216] p-12 text-white lg:flex lg:flex-col lg:justify-between">
@@ -57,8 +210,9 @@ export function AuthShell({
             {children}
           </div>
 
-          <div className="mt-6 flex justify-center">
+          <div className="mt-6 flex flex-col items-center gap-3">
             <LanguagePicker />
+            <ThemeSwitch />
           </div>
         </div>
       </section>
