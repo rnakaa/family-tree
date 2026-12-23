@@ -1125,5 +1125,13 @@
   "first_theme_stay_hint": "ダークモード",
   "first_theme_switch": "切り替える",
   "first_theme_switch_hint": "ライトモード",
-  "map_lead_lights": "琥珀色の灯りが出身地、青白い灯りと輪が墓地です。線は、いま生きている家族どうしを出身地で結んでいます。"
+  "map_lead_lights": "琥珀色の灯りが出身地、青白い灯りと輪が墓地です。線は、いま生きている家族どうしを出身地で結んでいます。",
+  "settings_motion": "動きの演出",
+  "settings_motion_hint": "灯りが集まる・線がつながるなどの動きです。この端末だけの設定です。",
+  "settings_motion_full": "見せる",
+  "settings_motion_reduce": "減らす",
+  "motion_play": "演出を見る",
+  "motion_replay": "演出をもう一度見る",
+  "motion_off_note": "この端末は「動きを減らす」設定なので、止まった絵で出しています。",
+  "map_replay": "はじめから見る"
 }

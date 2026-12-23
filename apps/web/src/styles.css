@@ -236,8 +236,9 @@
     border-radius: 6px;
   }
 
-  /* OSの「視差効果を減らす」設定では動きを止める（要件 9章）。 */
-  @media (prefers-reduced-motion: reduce) {
+  /* OSの「視差効果を減らす」設定では動きを止める（要件 9章）。印は display-settings.ts が付ける
+     （アプリの「動きの演出」で、この端末だけ変えられる）。 */
+  :root[data-motion="reduce"] {
     *,
     *::before,
     *::after {
@@ -389,10 +390,10 @@
 ::view-transition-group(app-nav) {
   animation: none;
 }
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
+:root[data-motion="reduce"] {
+  &::view-transition-group(*),
+  &::view-transition-old(*),
+  &::view-transition-new(*) {
     animation: none !important;
   }
 }
@@ -407,7 +408,7 @@
   transition: transform 280ms var(--ease-spring);
 }
 
-@media (prefers-reduced-motion: reduce) {
+:root[data-motion="reduce"] {
   .react-flow__node {
     transition: none;
   }
@@ -512,7 +513,8 @@
 }
 
 /*
- * 灯りの地図。丸いピンの代わりに、下の絵の灯りをそのまま見せて、人数だけを小さく添える。
+ * 灯りの地図。丸いピンの代わりに、下の絵の灯りと地名をそのまま見せる。人数は、指した・選んだ
+ * ときだけ出す（いつも出すと、地名と重なって読めない）。
  * ボタンの大きさは変えないので、押しやすさと読み上げは同じ。
  */
 .map-lights .family-marker__dot {
@@ -520,7 +522,7 @@
   background: none;
   box-shadow: none;
   color: #ffe2b0;
-  font-size: 0.6875rem;
+  font-size: 0;
   text-shadow:
     0 0 3px #1a0a00,
     0 0 6px #1a0a00,
@@ -532,6 +534,9 @@
 /* つながっていくあいだは、地名が読めるように人数を隠しておく。 */
 .map-lights-intro .family-marker__dot {
   opacity: 0;
+}
+.map-lights .family-marker:is(:hover, :focus-visible, [data-selected="true"]) .family-marker__dot {
+  font-size: 0.6875rem;
 }
 .map-lights .maplibregl-ctrl-group {
   background: var(--color-surface);
@@ -653,7 +658,7 @@
     transform: scale(1);
   }
 }
-@media (prefers-reduced-motion: reduce) {
+:root[data-motion="reduce"] {
   .gift-confetti {
     display: none;
   }
@@ -686,7 +691,7 @@
   box-shadow: 0 16px 40px -12px rgb(0 0 0 / 0.5);
   animation: bubble-pop 520ms var(--ease-spring) both;
 }
-@media (prefers-reduced-motion: reduce) {
+:root[data-motion="reduce"] {
   .trolley-count,
   .trolley-banner {
     animation: none;
@@ -833,7 +838,7 @@
     transform: scale(1);
   }
 }
-@media (prefers-reduced-motion: reduce) {
+:root[data-motion="reduce"] {
   .plaza-bubble {
     animation: none;
   }
@@ -913,7 +918,7 @@
     transform: translateX(120%);
   }
 }
-@media (prefers-reduced-motion: reduce) {
+:root[data-motion="reduce"] {
   .event-festive::after {
     display: none;
   }
@@ -939,7 +944,7 @@
       0 0 0 9px color-mix(in oklab, var(--color-accent) 35%, transparent);
   }
 }
-@media (prefers-reduced-motion: reduce) {
+:root[data-motion="reduce"] {
   .tour-hole {
     animation: none;
   }
@@ -962,7 +967,7 @@
     transform: translateY(-14px);
   }
 }
-@media (prefers-reduced-motion: reduce) {
+:root[data-motion="reduce"] {
   .coin-gain {
     animation: none;
   }
@@ -1023,7 +1028,7 @@
     transform: scale(1);
   }
 }
-@media (prefers-reduced-motion: reduce) {
+:root[data-motion="reduce"] {
   .store-bought {
     animation: none;
   }

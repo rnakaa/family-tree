@@ -44,7 +44,7 @@ export const SCATTER = 2.6;
 export const OVERLAP = 1.1;
 export const CYCLE = GATHER + HOLD + SCATTER - OVERLAP;
 /** 扉を開いた最初に、題字がそろったまま灯っている秒数。 */
-export const INTRO_HOLD = 1.25;
+export const INTRO_HOLD = 1.6;
 
 const clamp01 = (value: number) => (value < 0 ? 0 : value > 1 ? 1 : value);
 const smooth = (from: number, to: number, value: number) => {

@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { ledAll, useLook } from '@/lib/look';
 import { useReducedMotion } from '@/lib/media';
 import { cn } from '@/lib/utils';
-import { drawLed, LED_GATHER, planLed } from './led-draw';
+import { drawLed, LED_GATHER, type LedPlan, planLed } from './led-draw';
 
 /**
  * 灯りの粒でできた文字。ダークモードのときだけ粒で描き、ライトモードではふつうの文字になる。
@@ -47,40 +47,51 @@ function LedCanvasText({
   const reduced = useReducedMotion();
   const gathered = useRef(false);
 
+  /** 集まりはじめる時刻。待っているあいだは null。 */
+  const start = useRef<number | null>(null);
+  const play = useRef(() => {});
+
+  // 粒の並びは、出番を待っているあいだに計算しておく（出る瞬間に画面が詰まらないように）。
   useEffect(() => {
     const element = host.current;
     const sheet = canvas.current;
     const ctx = sheet?.getContext('2d');
-    if (!element || !sheet || !ctx || delay === null) return;
-    let plan = planLed(element);
+    if (!element || !sheet || !ctx) return;
+    let plan: LedPlan | null = null;
     let raf = 0;
-    const started = performance.now() + delay * 1000;
-    const resize = () => {
-      if (!plan) return;
-      sheet.width = plan.width;
-      sheet.height = plan.height;
-      sheet.style.width = `${plan.width / plan.ratio}px`;
-      sheet.style.height = `${plan.height / plan.ratio}px`;
-      sheet.style.left = `${-plan.left}px`;
-      sheet.style.top = `${-plan.top}px`;
-    };
+    let gone = false;
     const tick = (now: number) => {
-      const t = gathered.current || reduced ? LED_GATHER : (now - started) / 1000;
+      const t =
+        gathered.current || reduced
+          ? LED_GATHER
+          : start.current === null
+            ? -1
+            : (now - start.current) / 1000;
       if (plan && t >= 0) drawLed(ctx, plan, t);
+      if (t < 0 && start.current === null) return;
       if (t < LED_GATHER) raf = requestAnimationFrame(tick);
       else gathered.current = true;
     };
-    const again = () => {
-      plan = planLed(element);
-      resize();
+    play.current = () => {
       cancelAnimationFrame(raf);
       tick(performance.now());
     };
-    resize();
-    tick(performance.now());
+    const again = () => {
+      if (gone) return;
+      plan = planLed(element);
+      if (plan) {
+        sheet.width = plan.width;
+        sheet.height = plan.height;
+        sheet.style.width = `${plan.width / plan.ratio}px`;
+        sheet.style.height = `${plan.height / plan.ratio}px`;
+        sheet.style.left = `${-plan.left}px`;
+        sheet.style.top = `${-plan.top}px`;
+      }
+      play.current();
+    };
+    again();
     // 書体が届いたとき・折り返しや文字の大きさが変わったときは、並べ直す。
-    let gone = false;
-    void document.fonts.ready.then(() => !gone && again());
+    if (document.fonts.status !== 'loaded') void document.fonts.ready.then(again);
     let width = element.offsetWidth;
     let height = element.offsetHeight;
     const observer = new ResizeObserver(() => {
@@ -95,7 +106,13 @@ function LedCanvasText({
       cancelAnimationFrame(raf);
       observer.disconnect();
     };
-  }, [delay, reduced]);
+  }, [reduced]);
+
+  useEffect(() => {
+    if (delay === null) return;
+    start.current = performance.now() + delay * 1000;
+    play.current();
+  }, [delay]);
 
   return (
     <span ref={host} className={cn('led-text', className)}>

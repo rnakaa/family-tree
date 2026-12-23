@@ -1125,5 +1125,13 @@
   "first_theme_stay_hint": "Dark mode",
   "first_theme_switch": "Switch",
   "first_theme_switch_hint": "Light mode",
-  "map_lead_lights": "Amber lights are birthplaces; pale blue lights and rings are graves. Lines join living family members by birthplace."
+  "map_lead_lights": "Amber lights are birthplaces; pale blue lights and rings are graves. Lines join living family members by birthplace.",
+  "settings_motion": "Animations",
+  "settings_motion_hint": "Gathering lights, lines being drawn and so on. Applies to this device only.",
+  "settings_motion_full": "Show",
+  "settings_motion_reduce": "Reduce",
+  "motion_play": "Play the animation",
+  "motion_replay": "Play again",
+  "motion_off_note": "This device asks for reduced motion, so you are seeing a still picture.",
+  "map_replay": "Play from the start"
 }

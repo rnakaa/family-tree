@@ -29,6 +29,11 @@
           (saved.theme !== 'light' &&
             (night || matchMedia('(prefers-color-scheme: dark)').matches));
         document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        document.documentElement.dataset.motion =
+          saved.motion === 'reduce' ||
+          (saved.motion !== 'full' && matchMedia('(prefers-reduced-motion: reduce)').matches)
+            ? 'reduce'
+            : 'full';
         if (saved.textSize === 'large') document.documentElement.dataset.textSize = 'large';
       } catch {}
     </script>

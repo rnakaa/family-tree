@@ -252,6 +252,7 @@ export function TourProvider({ me, children }: { me: SessionUser; children: Reac
           total={steps.length}
           selector={step.target?.(context) ?? null}
           advance={step.advance}
+          clear={step.clear}
           onNext={next}
           onBack={canGoBack ? back : null}
           onLater={later}

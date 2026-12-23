@@ -19,6 +19,14 @@ export const LED_GATHER = 1.15;
 
 const clamp01 = (value: number) => (value < 0 ? 0 : value > 1 ? 1 : value);
 
+/**
+ * ブラウザは描く命令をためておき、はじめて使うときにまとめて描く。にじみは重いので、
+ * 1画素だけ読んで、いま描ききらせておく（文字が出る瞬間に詰まらないように）。
+ */
+function settle(ctx: CanvasRenderingContext2D) {
+  ctx.getImageData(0, 0, 1, 1);
+}
+
 /** 画面に並んだ文字（折り返しもそのまま）を写し取り、粒の並びにする。 */
 export function planLed(host: HTMLElement): LedPlan | null {
   const text = [...host.childNodes].find((node) => node.nodeType === Node.TEXT_NODE) as
@@ -87,6 +95,7 @@ export function planLed(host: HTMLElement): LedPlan | null {
     for (const glyph of glyphs) paint.fillText(glyph.text, glyph.x, glyph.y);
   }
 
+  settle(paint);
   const { data } = ctx.getImageData(0, 0, width, height);
   const found: number[] = [];
   for (let y = 0; y + cell <= height; y += cell)
@@ -126,4 +135,65 @@ export function drawLed(ctx: CanvasRenderingContext2D, plan: LedPlan, t: number)
     ctx.fillRect(moved * cell + inset, y * cell + inset, core, core);
   }
   ctx.globalAlpha = 1;
+}
+
+export interface LedSprite {
+  image: HTMLCanvasElement;
+  /** 文字そのものの幅（CSS の画素）。まわりに、にじみの余白がつく。 */
+  width: number;
+  ratio: number;
+}
+
+/** 1行の短い文字（地名）を、そろって灯った粒の絵にしておく。warm でなければ月の色にする。 */
+export function ledSprite(text: string, size: number, ratio: number, warm: boolean): LedSprite {
+  const image = document.createElement('canvas');
+  const cell = Math.max(3, Math.round((size * ratio) / 7));
+  const font = `700 ${size}px "Noto Sans JP", "Noto Sans CJK JP", "Inter", system-ui, sans-serif`;
+  const measure = image.getContext('2d');
+  if (!measure) return { image, width: 0, ratio };
+  measure.font = font;
+  measure.letterSpacing = '0.06em';
+  const width = measure.measureText(text).width;
+  const pad = size * 0.6;
+  image.width = Math.ceil((width + pad * 2) * ratio);
+  image.height = Math.ceil((size * 1.3 + pad * 2) * ratio);
+  const mask = document.createElement('canvas');
+  mask.width = image.width;
+  mask.height = image.height;
+  const ctx = mask.getContext('2d');
+  const paint = image.getContext('2d');
+  if (!ctx || !paint) return { image, width, ratio };
+  for (const target of [ctx, paint]) {
+    target.setTransform(ratio, 0, 0, ratio, 0, 0);
+    target.font = font;
+    target.letterSpacing = '0.06em';
+    target.textBaseline = 'middle';
+  }
+  const middle = image.height / ratio / 2;
+  ctx.fillText(text, pad, middle);
+  // 地図の灯りの上でも読めるよう、まず暗いふちを敷く。
+  paint.lineJoin = 'round';
+  paint.lineWidth = 5;
+  paint.strokeStyle = 'rgba(8,4,2,0.72)';
+  paint.strokeText(text, pad, middle);
+  paint.fillStyle = warm ? '#ffdca6' : '#d2e1ff';
+  paint.shadowColor = warm ? 'rgba(255,120,24,0.95)' : 'rgba(80,130,255,0.95)';
+  paint.shadowBlur = size * 0.45 * ratio;
+  paint.fillText(text, pad, middle);
+  paint.shadowBlur = 0;
+  paint.fillText(text, pad, middle);
+  // 小さい字を粒だけで描くと読めないので、明るい字に細い格子の影を落として、粒の並びに見せる。
+  // 影は字の中だけにかける（下の絵の、字のところだけを取り出して重ねる）。
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = 'source-in';
+  ctx.fillStyle = warm ? 'rgba(140,52,4,0.46)' : 'rgba(30,60,140,0.44)';
+  const lines = new Path2D();
+  const thin = Math.max(1, Math.round(ratio * 0.8));
+  for (let x = 0; x < mask.width; x += cell) lines.rect(x, 0, thin, mask.height);
+  for (let y = 0; y < mask.height; y += cell) lines.rect(0, y, mask.width, thin);
+  ctx.fill(lines);
+  paint.setTransform(1, 0, 0, 1, 0, 0);
+  paint.drawImage(mask, 0, 0);
+  settle(paint);
+  return { image, width, ratio };
 }

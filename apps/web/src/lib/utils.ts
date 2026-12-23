@@ -10,10 +10,9 @@ export function isCompactViewport(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
 }
 
+/** 動きを減らすか。端末の設定と、このアプリの「動きの演出」の設定から決まる（display-settings.ts）。 */
 export function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
+  return typeof document !== 'undefined' && document.documentElement.dataset.motion === 'reduce';
 }
 
 /**

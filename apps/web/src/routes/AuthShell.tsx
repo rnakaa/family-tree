@@ -1,9 +1,10 @@
-import { Moon, Sun } from 'lucide-react';
+import { Moon, Play, Sun } from 'lucide-react';
 import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { LedText } from '@/components/lights/LedText';
 import { LightsCanvas } from '@/components/lights/LightsCanvas';
 import { BrandMark } from '@/components/shell/BrandMark';
+import { Button } from '@/components/ui/button';
 import { SegmentedControl } from '@/components/ui/misc';
 import { holdNight, setDisplaySettings } from '@/lib/display-settings';
 import { useLook } from '@/lib/look';
@@ -26,9 +27,20 @@ let opened = false;
 export function AuthShell(props: AuthShellProps) {
   const look = useLook();
   const [unavailable, setUnavailable] = useState(false);
+  const [run, setRun] = useState(0);
   useLayoutEffect(() => holdNight(true), []);
   return look === 'lights' && !unavailable ? (
-    <LightsShell {...props} onUnavailable={() => setUnavailable(true)} />
+    <LightsShell
+      key={run}
+      {...props}
+      onUnavailable={() => setUnavailable(true)}
+      onReplay={() => {
+        opened = false;
+        setDisplaySettings({ motion: 'full' });
+        window.scrollTo(0, 0);
+        setRun((value) => value + 1);
+      }}
+    />
   ) : (
     <ClassicShell {...props} />
   );
@@ -61,7 +73,8 @@ function LightsShell({
   lead,
   children,
   onUnavailable,
-}: AuthShellProps & { onUnavailable: () => void }) {
+  onReplay,
+}: AuthShellProps & { onUnavailable: () => void; onReplay: () => void }) {
   const stage = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
   const [intro] = useState(() => {
@@ -126,6 +139,15 @@ function LightsShell({
           <div className="mt-6 flex flex-col items-center gap-3">
             <LanguagePicker />
             <ThemeSwitch />
+            {reduced && (
+              <p className="text-center text-xs leading-relaxed text-muted">
+                {m.motion_off_note()}
+              </p>
+            )}
+            <Button size="sm" variant={reduced ? 'outline' : 'ghost'} onClick={onReplay}>
+              <Play aria-hidden />
+              {reduced ? m.motion_play() : m.motion_replay()}
+            </Button>
           </div>
         </div>
       </section>

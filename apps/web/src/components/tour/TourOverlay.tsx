@@ -123,6 +123,8 @@ export interface TourOverlayProps {
   total: number;
   selector: string | null;
   advance: Advance;
+  /** まわりを暗くしない。 */
+  clear?: boolean;
   onNext: () => void;
   onBack: (() => void) | null;
   /** あとで（この場では閉じ、次に開いたとき続きから）。 */
@@ -244,7 +246,10 @@ export function TourOverlay(props: TourOverlayProps) {
     }
   }
 
-  const shade = 'pointer-events-auto absolute bg-[rgb(12_14_18/0.5)] dark:bg-[rgb(4_3_3/0.5)]';
+  const shade = cn(
+    'pointer-events-auto absolute',
+    !props.clear && 'bg-[rgb(12_14_18/0.5)] dark:bg-[rgb(4_3_3/0.5)]',
+  );
   const waiting = props.advance !== 'next' && hole;
 
   // aria-live：手順が変わったら読み上げる。スマホの人物のページのように、ほかを読み上げの外に

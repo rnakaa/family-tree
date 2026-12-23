@@ -53,7 +53,7 @@ function savedMode(): MapMode {
  * 地球儀・平面・立体の3つの見え方と、年を動かして一族が広がっていく様子を見る仕掛けがある。
  */
 export function MapPage() {
-  const [settings] = useDisplaySettings();
+  const [settings, setDisplay] = useDisplaySettings();
   const context: DisplayContext = {
     locale: getLocale() as DisplayContext['locale'],
     calendar: settings.calendar,
@@ -151,7 +151,7 @@ export function MapPage() {
       style={{
         background:
           look === 'lights'
-            ? 'radial-gradient(ellipse at 50% 45%, #0a0d18, #050404 65%)'
+            ? '#030304'
             : 'radial-gradient(ellipse at 50% 45%, color-mix(in oklab, var(--color-surface) 70%, var(--color-sunken)), var(--color-sunken) 70%)',
       }}
     >
@@ -289,6 +289,17 @@ export function MapPage() {
                       ? m.map_lead_lights()
                       : m.map_lead()}
               </p>
+              {look === 'lights' && (
+                <ReplayButton
+                  reduced={reduced}
+                  onPlay={() => {
+                    setDisplay({ motion: reduced ? 'full' : settings.motion });
+                    setSelectedId(null);
+                    setMode('globe');
+                    mapApi.current?.replay();
+                  }}
+                />
+              )}
               {layers.living && year < now && (
                 <p className="text-xs leading-relaxed text-muted">{m.map_living_now_only()}</p>
               )}
@@ -413,6 +424,19 @@ export function MapPage() {
           onFly={() => mapApi.current?.flyToPlace(selected.place.id)}
         />
       )}
+    </div>
+  );
+}
+
+/** 灯りがともっていく演出を、はじめから見るボタン。動きを減らす設定の端末では、その理由も書く。 */
+function ReplayButton({ reduced, onPlay }: { reduced: boolean; onPlay: () => void }) {
+  return (
+    <div className="flex flex-col items-start gap-1.5">
+      {reduced && <p className="text-xs leading-relaxed text-muted">{m.motion_off_note()}</p>}
+      <Button size="sm" variant="outline" onClick={onPlay}>
+        <Play aria-hidden />
+        {reduced ? m.motion_play() : m.map_replay()}
+      </Button>
     </div>
   );
 }

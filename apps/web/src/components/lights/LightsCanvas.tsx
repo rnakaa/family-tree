@@ -28,7 +28,7 @@ const smooth = (from: number, to: number, value: number) => {
  *
  * stage は形を置く場所（この枠の中に、形がちょうど収まる）。入力中は光を弱める。
  * intro を渡すと、最初に題字を画面いっぱいに灯してからほどき、その粒を最初の形へつなぐ。
- * 画面を押すかキーを打つと、題字はすぐにほどける。
+ * 画面を押すかキーを打つと、題字はすぐにほどける。スクロールや、Ctrl などの単独のキーではほどけない。
  */
 export function LightsCanvas({
   stage,
@@ -70,8 +70,8 @@ export function LightsCanvas({
 
     // スマホでは画素の細かさとコマ数を抑える（電池と熱のため）。
     const light = window.matchMedia('(max-width: 1023px), (pointer: coarse)').matches;
-    const maxRatio = light ? 1.5 : 2;
-    const interval = light ? 1000 / 30 : 1000 / 60;
+    let maxRatio = light ? 1.5 : 2;
+    let interval = light ? 1000 / 30 : 1000 / 60;
     const flyCount = light ? 26 : 54;
     const ballCount = light ? 5 : 10;
 
@@ -228,6 +228,15 @@ export function LightsCanvas({
     let last = 0;
     let clock = 0;
     let late = 0;
+    let lighter = false;
+    /**
+     * 題字は、書体が届いて、コマがなめらかに出はじめてから灯す（長くても0.9秒まで待つ）。
+     * 読み込みで詰まっているあいだに、いちばんの見せ場が過ぎてしまわないように。
+     */
+    let waiting = opening.current && !frozen;
+    let lettered = document.fonts.status === 'loaded';
+    let steady = 0;
+    const mounted = performance.now();
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
       const passed = now - last;
@@ -235,6 +244,14 @@ export function LightsCanvas({
       last = now;
       // 描くのが追いつかない（毎秒12コマに届かない）ことが続いたら、動かすのをやめる。
       late = passed > 85 && passed < 2000 ? late + 1 : Math.max(0, late - 1);
+      if (late > 6 && !lighter) {
+        // まず、画素の細かさとコマ数を落として続ける。
+        lighter = true;
+        late = 0;
+        maxRatio = 1;
+        interval = 1000 / 30;
+        layout();
+      }
       if (late > 12) {
         cancelAnimationFrame(raf);
         frozen = true;
@@ -244,9 +261,26 @@ export function LightsCanvas({
         still();
         return;
       }
-      // 裏に回っていたあいだの時間は進めない。
-      const step = Math.min(passed, 100) / 1000;
+      if (waiting) {
+        steady = passed < 45 ? steady + 1 : 0;
+        if ((lettered && steady >= 3) || now - mounted > 900) waiting = false;
+        renderer.draw({
+          light: grid.fill(0),
+          cols,
+          rows,
+          cell: cell * ratio,
+          level: 1,
+          lens: [0, 0, 1],
+          sparks: { data: sparks.data, count: 0 },
+          flies: flies.fill(0),
+        });
+        return;
+      }
+      // 裏に回っていたあいだの時間は進めない。詰まったときも、コマを飛ばさずに待たせる。
+      const step = Math.min(passed, 50) / 1000;
       clock += step;
+      // しばらく開いたままなら、コマ数を半分にして電池と熱を抑える。
+      if (clock > 30) interval = 1000 / 30;
       level += ((calm ? 0.55 : 1) - level) * Math.min(1, step * 3);
       if (shapes.length > 0) paint(clock);
       if (opening.current && clock >= introHold) begin();
@@ -259,10 +293,17 @@ export function LightsCanvas({
       reveal.current();
     };
     if (opening.current && frozen) begin();
-    const skip = () => begin();
-    window.addEventListener('pointerdown', skip);
-    window.addEventListener('keydown', skip);
-    window.addEventListener('wheel', skip, { passive: true });
+    // 「演出を見る」を押したクリックそのものでは、飛ばさない。
+    const skip = (event: MouseEvent) => event.timeStamp > mounted && begin();
+    const skipKey = (event: KeyboardEvent) => {
+      // 音量・切り替え・ショートカットなど、文字を打つ・進めるつもりのないキーでは飛ばさない。
+      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key.length > 1 && !['Enter', 'Escape', 'Tab', 'Process'].includes(event.key))
+        return;
+      begin();
+    };
+    window.addEventListener('click', skip);
+    window.addEventListener('keydown', skipKey);
 
     const start = () => {
       layout();
@@ -270,7 +311,10 @@ export function LightsCanvas({
     };
     start();
     // 文字の形は、書体が届いてから取り直す。
-    void document.fonts.ready.then(start);
+    void document.fonts.ready.then(() => {
+      if (!lettered) start();
+      lettered = true;
+    });
     const observer = new ResizeObserver(start);
     observer.observe(canvas);
     observer.observe(frameElement);
@@ -288,9 +332,8 @@ export function LightsCanvas({
 
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener('pointerdown', skip);
-      window.removeEventListener('keydown', skip);
-      window.removeEventListener('wheel', skip);
+      window.removeEventListener('click', skip);
+      window.removeEventListener('keydown', skipKey);
       observer.disconnect();
       document.removeEventListener('focusin', typing);
       document.removeEventListener('focusout', typing);

@@ -28,3 +28,17 @@ test('使えない招待リンクは、やさしく断る', async ({ page }) => 
   await page.goto('/invite/this-token-does-not-exist-000000');
   await expect(page.getByText('この招待リンクは使えません')).toBeVisible();
 });
+
+test('「動きを減らす」設定の端末でも、扉の「演出を見る」で動かせて、次からも覚えている', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/login');
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-motion', 'reduce');
+  await page.getByRole('button', { name: '演出を見る' }).click();
+  await expect(root).toHaveAttribute('data-motion', 'full');
+  await expect(page.getByLabel('メールアドレス')).toBeVisible();
+  await page.reload();
+  await expect(root).toHaveAttribute('data-motion', 'full');
+});

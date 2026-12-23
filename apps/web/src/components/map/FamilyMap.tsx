@@ -15,21 +15,14 @@ import { feature, mesh } from 'topojson-client';
 import type { GeometryCollection, Topology } from 'topojson-specification';
 import worldUrl from 'world-atlas/countries-50m.json?url';
 import type { Look } from '@/lib/look';
+import { useReducedMotion } from '@/lib/media';
 import { prefersReducedMotion } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import type { LngLat } from './geo';
 import { LightsOverlay } from './lights-overlay';
 import { type FamilyGeography, homeRegion, type VisiblePlace } from './model';
-import {
-  addNight,
-  buildDots,
-  countryAt,
-  lightNight,
-  NIGHT,
-  paintNight,
-  setDots,
-  showMesh,
-} from './night';
+import { NIGHT, paintNight, showMesh } from './night';
+import { countryAt, loadNightWorld, NightGlobe, type NightWorld } from './night-globe';
 import { buildStyle, type MapPalette, readPalette, withAlpha } from './style';
 
 export type MapMode = 'globe' | 'flat' | 'relief';
@@ -44,6 +37,8 @@ export interface MapLayers {
 export interface FamilyMapApi {
   flyToPlace: (placeId: string) => void;
   reset: () => void;
+  /** 灯りがともっていく演出を、はじめから見せる。 */
+  replay: () => void;
 }
 
 // MapLibre は描画の下ごしらえを Web Worker で行う。worker の場所を実行時に探す作りなので、
@@ -170,7 +165,8 @@ function centerOf(places: VisiblePlace[]): LngLat {
   return [(Math.atan2(y, x) * 180) / Math.PI, (Math.atan2(z, Math.hypot(x, y)) * 180) / Math.PI];
 }
 
-const SEEN_KEY = 'family-tree.map-lights-seen';
+// 前の印（map-lights-seen）は、止まった絵を見ただけでも付いてしまっていたので使わない。
+const SEEN_KEY = 'family-tree.map-lights-shown';
 
 function seenLights(): boolean {
   try {
@@ -191,9 +187,9 @@ function rememberLights() {
 /** 地球のまるごとが画面に収まる拡大率（スマホの幅でも、遠い土地の灯りまで見えるように）。 */
 function wholeGlobeZoom(map: MapLibreMap): number {
   const { clientWidth, clientHeight } = map.getCanvas();
-  const across = Math.min(clientWidth * 0.94, clientHeight * 0.66);
+  const across = Math.min(clientWidth * 0.94, clientHeight * 0.76);
   const lat = (map.getCenter().lat * Math.PI) / 180;
-  return Math.min(1.75, Math.log2((across * Math.PI * Math.cos(lat)) / 512));
+  return Math.min(2.2, Math.log2((across * Math.PI * Math.cos(lat)) / 512));
 }
 
 /**
@@ -231,11 +227,15 @@ export const FamilyMap = forwardRef<
   );
   const clusters = useRef<Marker[]>([]);
   const [ready, setReady] = useState(false);
+  const reduced = useReducedMotion();
   const interacting = useRef(0);
   const latest = useRef({ geography, mode, onSelect, look, layers });
   latest.current = { geography, mode, onSelect, look, layers };
   const overlay = useRef<LightsOverlay | null>(null);
-  const [world, setWorld] = useState<World | null>(null);
+  /** 灯りの地球のもとになる絵。読めなかったときは、灯りだけを紙の地図の上に出す。 */
+  const [night, setNight] = useState<NightWorld | 'failed' | null>(null);
+  /** 演出をはじめから見せる回数。0 なら、初めての端末でだけ長く見せる。 */
+  const [run, setRun] = useState(0);
 
   const frame = (target: MapMode, animate: boolean) => {
     const instance = map.current;
@@ -276,6 +276,7 @@ export const FamilyMap = forwardRef<
       });
     },
     reset: () => frame(latest.current.mode, true),
+    replay: () => setRun((value) => value + 1),
   }));
 
   // 地図そのものは一度だけ作る。見え方の切り替えは下の effect で行う（作り直すと点滅する）。
@@ -305,17 +306,8 @@ export const FamilyMap = forwardRef<
       });
       instance.addControl(new NavigationControl({ visualizePitch: true }), 'bottom-right');
       instance.on('load', () => {
-        addNight(instance);
-        paintNight(instance, latest.current.look === 'lights');
         setReady(true);
         onStatus('ready');
-        void loadWorld()
-          .then((world) => {
-            (instance.getSource('land') as GeoJSONSource | undefined)?.setData(world.land);
-            (instance.getSource('borders') as GeoJSONSource | undefined)?.setData(world.borders);
-            setWorld(world);
-          })
-          .catch(() => undefined);
       });
       instance.on('error', (event) => {
         // タイルが1枚読めないくらいでは止めない。地図そのものが作れないときだけ知らせる。
@@ -371,46 +363,96 @@ export const FamilyMap = forwardRef<
     return () => observer.disconnect();
   }, [ready]);
 
-  // 灯りの見た目。地球の粒を灯し、家族のいる場所をつないでいく。
+  // 紙の地図の陸と国境は、その見た目のときだけ読む（灯りの地球では使わない）。
+  const paper = look !== 'lights' || night === 'failed';
+  useEffect(() => {
+    const instance = map.current;
+    if (!instance || !ready || !paper) return;
+    let gone = false;
+    void loadWorld()
+      .then((world) => {
+        if (gone) return;
+        (instance.getSource('land') as GeoJSONSource | undefined)?.setData(world.land);
+        (instance.getSource('borders') as GeoJSONSource | undefined)?.setData(world.borders);
+      })
+      .catch(() => undefined);
+    return () => {
+      gone = true;
+    };
+  }, [ready, paper]);
+
+  // 灯りの地球の絵は、地図の準備を待たずに読みはじめる。
+  useEffect(() => {
+    if (look !== 'lights') return;
+    let gone = false;
+    loadNightWorld().then(
+      (loaded) => !gone && setNight(loaded),
+      () => !gone && setNight('failed'),
+    );
+    return () => {
+      gone = true;
+    };
+  }, [look]);
+
+  // 灯りの見た目。地球に灯りを広げ、家族のいる場所をつないでいく。
+  // biome-ignore lint/correctness/useExhaustiveDependencies: frame は最新の場所を参照するだけ
   useEffect(() => {
     const instance = map.current;
     if (!instance || !ready) return;
     const lights = look === 'lights';
     applyPalette(instance, lights ? NIGHT : readPalette());
-    paintNight(instance, lights);
     container.current?.classList.toggle('map-lights', lights);
-    if (!lights || !world) return;
+    if (!lights || !night) {
+      paintNight(instance, null);
+      return;
+    }
 
-    const still = prefersReducedMotion();
+    const still = reduced;
     const light = window.matchMedia('(max-width: 767px), (pointer: coarse)').matches;
     const places = latest.current.geography.places;
-    // 長い演出は、この端末で初めて見るときだけ。次からは短くする。
-    const brief = seenLights();
-    setDots(instance, buildDots(world, centerOf(places), light));
-    lightNight(instance, still, brief);
+    // 長い演出は、この端末で初めて見るときだけ。次からは短くする（「はじめから見る」で、また長く見せる）。
+    const brief = run === 0 && seenLights();
+    const globe = night === 'failed' ? null : new NightGlobe(night);
+    paintNight(instance, globe);
+    globe?.setHome(centerOf(places));
 
     // 灯りのともった国を、一度明るくしてから残り火にする。
     const glows = new Map<number, number>();
-    let raf = 0;
-    const cool = () => {
-      let warm = false;
-      for (const [id, glow] of glows) {
-        const next = 0.3 + (glow - 0.3) * 0.965;
-        if (Math.abs(next - glow) > 0.002) warm = true;
-        glows.set(id, next);
-        instance.setFeatureState({ source: 'land', id }, { glow: next });
-      }
-      raf = warm ? requestAnimationFrame(cool) : 0;
-    };
+    if (globe && still) {
+      globe.front = 220;
+      for (const { place } of places) globe.setGlow(countryOf([place.lng, place.lat]), 0.3);
+    }
+    function countryOf(at: LngLat): number {
+      return night && night !== 'failed' ? countryAt(night, at) : 0;
+    }
     // はじめに人の多い土地へ寄り、近くがつながったら地球全体へ引く。途中で触ったら、何もしない。
     const begun = Date.now();
     const untouched = () => interacting.current < begun && latest.current.mode === 'globe';
     const element = container.current;
     if (!still) element?.classList.add('map-lights-intro');
+    if (run > 0 && latest.current.mode === 'globe') frame('globe', false);
     const made = new LightsOverlay(instance, {
       still,
       light,
       brief,
+      onStep: (clock, step, eye) => {
+        if (!globe) return;
+        globe.eye = eye;
+        if (still || step === 0) return;
+        // 地球の灯りも演出の時計で進める。読み込みで詰まっても、そのぶん待って最初から見せる。
+        const front = brief ? clock * 190 - 10 : clock ** 1.35 * 34 - 6;
+        const spreading = globe.front < 210;
+        if (spreading) globe.front = Math.min(210, front);
+        let warm = false;
+        for (const [id, glow] of glows) {
+          const next = 0.3 + (glow - 0.3) * Math.exp(-step * 1.7);
+          if (glow - next < 0.0004) continue;
+          warm = true;
+          glows.set(id, next);
+          globe.setGlow(id, next);
+        }
+        if (spreading || warm) instance.triggerRepaint();
+      },
       onBegin: (home) => {
         if (!still && untouched())
           instance.easeTo({ center: home, zoom: light ? 3.5 : 3.9, duration: 2200 });
@@ -423,47 +465,41 @@ export const FamilyMap = forwardRef<
       },
       onComplete: () => {
         showMesh(instance);
-        rememberLights();
+        // 止まった絵を見ただけでは「見た」ことにしない。
+        if (!still) rememberLights();
         element?.classList.remove('map-lights-intro');
       },
       onLit: (at) => {
-        const id = countryAt(world.land, at);
-        if (id === null) return;
-        glows.set(id, Math.min(1, (glows.get(id) ?? 0) + 0.7));
-        if (!raf) raf = requestAnimationFrame(cool);
+        const id = countryOf(at);
+        if (id === 0) return;
+        const next = Math.min(1, (glows.get(id) ?? 0) + 0.7);
+        glows.set(id, next);
+        globe?.setGlow(id, next);
       },
     });
     overlay.current = made;
     made.setKinds(latest.current.layers);
     made.setGlobe(latest.current.mode === 'globe');
-    if (still)
-      for (const { place } of places) {
-        const id = countryAt(world.land, [place.lng, place.lat]);
-        if (id !== null) instance.setFeatureState({ source: 'land', id }, { glow: 0.3 });
-      }
     return () => {
-      cancelAnimationFrame(raf);
       made.destroy();
       element?.classList.remove('map-lights-intro');
       overlay.current = null;
       // 画面を離れるときは、地図が先に片付いている。
-      if (map.current !== instance) return;
-      instance.removeFeatureState({ source: 'land' });
-      instance.setPaintProperty('night-halo', 'line-opacity', 0);
+      if (map.current === instance) paintNight(instance, null);
     };
-  }, [look, ready, world]);
+  }, [look, ready, night, reduced, run]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: 灯りを作り直したときにも渡す
   useEffect(() => {
     // 場所の読み込みが終わる前に始めると、灯る順番が決まらない。
     if (geography.places.length > 0) overlay.current?.setGeography(geography);
-  }, [geography, look, ready, world]);
+  }, [geography, look, ready, night, reduced, run]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: 灯りを作り直したときにも渡す
   useEffect(() => {
     overlay.current?.setShowLinks(layers.living);
     overlay.current?.setKinds(layers);
-  }, [layers, look, ready, world]);
+  }, [layers, look, ready, night, reduced, run]);
 
   useEffect(() => {
     if (selectedId) overlay.current?.send(selectedId);
@@ -512,28 +548,31 @@ export const FamilyMap = forwardRef<
   }, [layers, ready]);
 
   // 地球儀はゆっくり回す。触ってから4秒は止めておく。
+  // ゆっくりなので毎秒30コマで足りる（眺めているあいだの、電池と熱を半分にする）。
+  const spinning = useRef(false);
   useEffect(() => {
     const instance = map.current;
-    if (!instance || !ready || mode !== 'globe' || !spin || prefersReducedMotion()) return;
-    let stopped = false;
-    const turn = () => {
-      if (stopped) return;
-      const idle = Date.now() - interacting.current > 4000;
-      if (idle && instance.getZoom() < 3.2 && !instance.isMoving()) {
-        const center = instance.getCenter();
-        instance.easeTo({
-          center: [center.lng + 4, center.lat],
-          duration: 1000,
-          easing: (t) => t,
-        });
+    if (!instance || !ready || mode !== 'globe' || !spin || reduced) return;
+    let last = 0;
+    let gathered = 0;
+    let raf = requestAnimationFrame(function turn(now) {
+      raf = requestAnimationFrame(turn);
+      if (now - last < 31) return;
+      const step = Math.min(50, now - last) / 1000;
+      last = now;
+      if (Date.now() - interacting.current < 4000) return;
+      if (instance.getZoom() >= 3.2 || instance.isMoving()) return;
+      const center = instance.getCenter();
+      spinning.current = true;
+      instance.jumpTo({ center: [center.lng + 4 * step, center.lat] });
+      spinning.current = false;
+      if (now - gathered > 1000) {
+        gathered = now;
+        recluster.current();
       }
-    };
-    const timer = window.setInterval(turn, 1000);
-    return () => {
-      stopped = true;
-      window.clearInterval(timer);
-    };
-  }, [ready, mode, spin]);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [ready, mode, spin, reduced]);
 
   /**
    * 近すぎて重なるピンは、画面上でひとつの丸にまとめる（地球儀で日本を遠くから見るときなど）。
@@ -617,7 +656,8 @@ export const FamilyMap = forwardRef<
   useEffect(() => {
     const instance = map.current;
     if (!instance || !ready) return;
-    const run = () => recluster.current();
+    // 回しているあいだは毎コマ終わりの合図が来るので、まとめ直しは回す側が1秒に1回する。
+    const run = () => !spinning.current && recluster.current();
     instance.on('moveend', run);
     return () => {
       instance.off('moveend', run);

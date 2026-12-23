@@ -32,6 +32,8 @@ export interface TourStep {
   skip?: (context: TourContext) => boolean;
   /** 開いている人物のページを閉じてから指す（スマホでは、人物のページが下のナビを隠すため）。 */
   closePerson?: boolean;
+  /** まわりを暗くしない（地図のように、後ろの動きも見てほしい画面）。 */
+  clear?: boolean;
 }
 
 export interface Tour {
@@ -143,6 +145,7 @@ export const welcomeTour: Tour = {
       title: m.tour_map_title,
       body: () => m.tour_map_body(),
       advance: 'next',
+      clear: true,
     },
     {
       // ひろばの中は3Dの画面や、アバター作りへの誘いと重なるので、入口だけを指す。

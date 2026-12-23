@@ -20,22 +20,28 @@ export function useCompact(): boolean {
   return useMediaQuery('(max-width: 767px)');
 }
 
+/** <html> に付けた印（テーマ・動き）についていく。 */
+function useRootFlag(name: 'theme' | 'motion', value: string): boolean {
+  const [on, setOn] = useState(() => document.documentElement.dataset[name] === value);
+  useEffect(() => {
+    const read = () => setOn(document.documentElement.dataset[name] === value);
+    read();
+    const observer = new MutationObserver(read);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: [`data-${name}`],
+    });
+    return () => observer.disconnect();
+  }, [name, value]);
+  return on;
+}
+
+/** 動きを減らすか（端末の設定と、このアプリの「動きの演出」の設定から決まる）。 */
 export function useReducedMotion(): boolean {
-  return useMediaQuery('(prefers-reduced-motion: reduce)');
+  return useRootFlag('motion', 'reduce');
 }
 
 /** いまのテーマが暗いか（切り替えにもついていく）。ひろばと花壇は、暗いテーマで夜になる。 */
 export function useDarkTheme(): boolean {
-  const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark');
-  useEffect(() => {
-    const observer = new MutationObserver(() =>
-      setDark(document.documentElement.dataset.theme === 'dark'),
-    );
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['data-theme'],
-    });
-    return () => observer.disconnect();
-  }, []);
-  return dark;
+  return useRootFlag('theme', 'dark');
 }

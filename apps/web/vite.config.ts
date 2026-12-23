@@ -98,9 +98,9 @@ export default defineConfig({
           },
           {
             // 地球儀の国境データ。地図を一度開けば、電波がなくても陸地は描ける。
-            urlPattern: /\/assets\/countries-[\w-]+\.json$/,
+            urlPattern: /\/assets\/(countries-[\w-]+\.json|night-world-[\w-]+\.webp)$/,
             handler: 'CacheFirst',
-            options: { cacheName: 'atlas', expiration: { maxEntries: 2 } },
+            options: { cacheName: 'atlas', expiration: { maxEntries: 4 } },
           },
         ],
       },
