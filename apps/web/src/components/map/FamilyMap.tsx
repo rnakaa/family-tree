@@ -170,6 +170,24 @@ function centerOf(places: VisiblePlace[]): LngLat {
   return [(Math.atan2(y, x) * 180) / Math.PI, (Math.atan2(z, Math.hypot(x, y)) * 180) / Math.PI];
 }
 
+const SEEN_KEY = 'family-tree.map-lights-seen';
+
+function seenLights(): boolean {
+  try {
+    return localStorage.getItem(SEEN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function rememberLights() {
+  try {
+    localStorage.setItem(SEEN_KEY, '1');
+  } catch {
+    // 覚えられなければ、次も最初から見せる。
+  }
+}
+
 /** 地球のまるごとが画面に収まる拡大率（スマホの幅でも、遠い土地の灯りまで見えるように）。 */
 function wholeGlobeZoom(map: MapLibreMap): number {
   const { clientWidth, clientHeight } = map.getCanvas();
@@ -214,8 +232,8 @@ export const FamilyMap = forwardRef<
   const clusters = useRef<Marker[]>([]);
   const [ready, setReady] = useState(false);
   const interacting = useRef(0);
-  const latest = useRef({ geography, mode, onSelect, look });
-  latest.current = { geography, mode, onSelect, look };
+  const latest = useRef({ geography, mode, onSelect, look, layers });
+  latest.current = { geography, mode, onSelect, look, layers };
   const overlay = useRef<LightsOverlay | null>(null);
   const [world, setWorld] = useState<World | null>(null);
 
@@ -366,8 +384,10 @@ export const FamilyMap = forwardRef<
     const still = prefersReducedMotion();
     const light = window.matchMedia('(max-width: 767px), (pointer: coarse)').matches;
     const places = latest.current.geography.places;
+    // 長い演出は、この端末で初めて見るときだけ。次からは短くする。
+    const brief = seenLights();
     setDots(instance, buildDots(world, centerOf(places), light));
-    lightNight(instance, still);
+    lightNight(instance, still, brief);
 
     // 灯りのともった国を、一度明るくしてから残り火にする。
     const glows = new Map<number, number>();
@@ -390,6 +410,7 @@ export const FamilyMap = forwardRef<
     const made = new LightsOverlay(instance, {
       still,
       light,
+      brief,
       onBegin: (home) => {
         if (!still && untouched())
           instance.easeTo({ center: home, zoom: light ? 3.5 : 3.9, duration: 2200 });
@@ -402,6 +423,7 @@ export const FamilyMap = forwardRef<
       },
       onComplete: () => {
         showMesh(instance);
+        rememberLights();
         element?.classList.remove('map-lights-intro');
       },
       onLit: (at) => {
@@ -412,6 +434,7 @@ export const FamilyMap = forwardRef<
       },
     });
     overlay.current = made;
+    made.setKinds(latest.current.layers);
     made.setGlobe(latest.current.mode === 'globe');
     if (still)
       for (const { place } of places) {
@@ -439,7 +462,8 @@ export const FamilyMap = forwardRef<
   // biome-ignore lint/correctness/useExhaustiveDependencies: 灯りを作り直したときにも渡す
   useEffect(() => {
     overlay.current?.setShowLinks(layers.living);
-  }, [layers.living, look, ready, world]);
+    overlay.current?.setKinds(layers);
+  }, [layers, look, ready, world]);
 
   useEffect(() => {
     if (selectedId) overlay.current?.send(selectedId);

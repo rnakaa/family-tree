@@ -14,8 +14,8 @@ import {
   Waypoints,
   X,
 } from 'lucide-react';
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { LookSwitch } from '@/components/lights/LookSwitch';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { LedText } from '@/components/lights/LedText';
 import {
   FamilyMap,
   type FamilyMapApi,
@@ -28,11 +28,7 @@ import { Button } from '@/components/ui/button';
 import { FilterChip, Hint, SegmentedControl, Spinner } from '@/components/ui/misc';
 import { api } from '@/lib/api';
 import { type DisplayContext, lifeSpan, nameOf } from '@/lib/display';
-import {
-  applyDisplaySettings,
-  getDisplaySettings,
-  useDisplaySettings,
-} from '@/lib/display-settings';
+import { useDisplaySettings } from '@/lib/display-settings';
 import { useLook } from '@/lib/look';
 import { useCompact, useReducedMotion } from '@/lib/media';
 import { cn } from '@/lib/utils';
@@ -65,17 +61,6 @@ export function MapPage() {
   const compact = useCompact();
   const reduced = useReducedMotion();
   const look = useLook();
-  // 灯りの見た目では、上の棒や操作の面もふくめて画面全体を夜にする（離れたら元に戻す）。
-  useLayoutEffect(() => {
-    if (look !== 'lights') return;
-    const root = document.documentElement;
-    root.classList.add('look-night');
-    applyDisplaySettings(getDisplaySettings());
-    return () => {
-      root.classList.remove('look-night');
-      applyDisplaySettings(getDisplaySettings());
-    };
-  }, [look]);
   const mapApi = useRef<FamilyMapApi>(null);
   const [mode, setModeState] = useState<MapMode>(savedMode);
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
@@ -197,7 +182,9 @@ export function MapPage() {
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="eyebrow">{m.map_eyebrow()}</p>
-              <h1 className="serif mt-1 text-2xl leading-tight text-ink">{m.map_title()}</h1>
+              <h1 className="serif mt-1 text-2xl leading-tight text-ink">
+                <LedText>{m.map_title()}</LedText>
+              </h1>
             </div>
             <button
               type="button"
@@ -212,6 +199,25 @@ export function MapPage() {
               />
             </button>
           </div>
+
+          {/* スマホで操作をたたんでいるあいだも、2色の灯りの意味がわかるようにする。 */}
+          {!panelOpen && look === 'lights' && (
+            <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+              {[
+                { tone: 'var(--color-kind-birth)', label: m.map_kind_birth() },
+                { tone: 'var(--color-kind-grave)', label: m.map_kind_grave() },
+              ].map(({ tone, label }) => (
+                <span key={label} className="flex items-center gap-1.5">
+                  <span
+                    className="size-2 rounded-full"
+                    style={{ background: tone, boxShadow: `0 0 8px ${tone}` }}
+                    aria-hidden
+                  />
+                  {label}
+                </span>
+              ))}
+            </p>
+          )}
 
           {panelOpen && (
             <div className="mt-3 flex flex-col gap-3">
@@ -279,9 +285,10 @@ export function MapPage() {
                   ? m.map_lead_globe()
                   : mode === 'relief'
                     ? m.map_lead_relief()
-                    : m.map_lead()}
+                    : look === 'lights'
+                      ? m.map_lead_lights()
+                      : m.map_lead()}
               </p>
-              <LookSwitch className="w-full [&>label]:flex-1" />
               {layers.living && year < now && (
                 <p className="text-xs leading-relaxed text-muted">{m.map_living_now_only()}</p>
               )}

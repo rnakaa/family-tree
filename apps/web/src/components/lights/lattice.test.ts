@@ -6,7 +6,7 @@ const shape: Shape = { grains: [grain], sweep: 'down', x0: 0, y0: 0, width: 40, 
 
 function lightAt(t: number) {
   const light = new Float32Array(40 * 10);
-  splat(shape, t, light, 40, 10);
+  splat(shape, t, light, 40, 10, { data: new Float32Array(9), count: 0 });
   return light;
 }
 

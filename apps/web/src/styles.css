@@ -142,41 +142,11 @@
   color-scheme: light;
 }
 
-:root[data-theme="dark"] {
-  --accent: #46cf9e;
-  color-scheme: dark;
-
-  --color-paper: #0d0f12;
-  --color-surface: #16191e;
-  --color-raised: #1b1f25;
-  --color-sunken: #0a0c0f;
-  --color-ink: #eceef1;
-  --color-muted: #9ba4b0;
-  --color-subtle: #717a86;
-  --color-line: #2a2f37;
-  --color-hairline: rgb(255 255 255 / 0.08);
-  --color-branch: #3d444e;
-  --color-on-accent: #07120d;
-  --color-danger: #f97066;
-  --color-kind-death: #8b93a0;
-  --color-kind-grave: #c3cad4;
-  --color-kind-other: #6e7682;
-
-  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.4);
-  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.3), 0 6px 18px -8px rgb(0 0 0 / 0.5);
-  --shadow-float:
-    0 1px 1px rgb(0 0 0 / 0.3), 0 12px 32px -10px rgb(0 0 0 / 0.55),
-    0 30px 70px -30px rgb(0 0 0 / 0.6);
-  --shadow-panel: 0 2px 8px rgb(0 0 0 / 0.3), 0 40px 100px -30px rgb(0 0 0 / 0.7);
-}
-
 /*
- * 灯りの演出（試作）の夜。端末の明るい・暗いにかかわらず、この中だけ暖かい夜の色にする。
- * 一族のアクセント色も、ここでは灯りの琥珀色に置き換える。
+ * ダークモードは「灯り」。黒に近い暖かい夜に、琥珀色の灯り。
+ * 一族のアクセント色（設定で選ぶ色）は明るいテーマで使い、夜はいつも灯りの色にする。
  */
-:root.look-night,
-.look-night {
-  --accent: #ffb454;
+:root[data-theme="dark"] {
   color-scheme: dark;
 
   --color-paper: #080607;
@@ -188,14 +158,23 @@
   --color-subtle: #8f8173;
   --color-line: #342b26;
   --color-hairline: rgb(255 226 190 / 0.1);
+  --color-branch: #5a4a3e;
   --color-accent: #ffb454;
   --color-accent-soft: rgb(255 180 84 / 0.14);
   --color-accent-strong: #e2932f;
   --color-on-accent: #241300;
   --color-danger: #ff8a7a;
   --color-kind-birth: #ffb454;
-  --color-kind-grave: #d9e2f2;
-  --shadow-float: 0 1px 1px rgb(0 0 0 / 0.4), 0 24px 60px -20px rgb(0 0 0 / 0.8);
+  --color-kind-death: #a2958a;
+  --color-kind-grave: #a8c4ff;
+  --color-kind-other: #857669;
+
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.3), 0 6px 18px -8px rgb(0 0 0 / 0.5);
+  --shadow-float:
+    0 1px 1px rgb(0 0 0 / 0.3), 0 12px 32px -10px rgb(0 0 0 / 0.55),
+    0 30px 70px -30px rgb(0 0 0 / 0.6);
+  --shadow-panel: 0 2px 8px rgb(0 0 0 / 0.3), 0 40px 100px -30px rgb(0 0 0 / 0.7);
 }
 
 @layer base {
@@ -296,7 +275,7 @@
   }
 
   :root[data-theme="dark"] .glass {
-    background: color-mix(in oklab, var(--color-surface) 70%, transparent);
+    background: color-mix(in oklab, var(--color-surface) 86%, transparent);
     box-shadow:
       inset 0 1px 0 rgb(255 255 255 / 0.06),
       var(--shadow-float);
@@ -533,7 +512,7 @@
 }
 
 /*
- * 灯りの地図（試作）。丸いピンの代わりに、下の絵の灯りをそのまま見せて、人数だけを小さく添える。
+ * 灯りの地図。丸いピンの代わりに、下の絵の灯りをそのまま見せて、人数だけを小さく添える。
  * ボタンの大きさは変えないので、押しやすさと読み上げは同じ。
  */
 .map-lights .family-marker__dot {
@@ -554,14 +533,17 @@
 .map-lights-intro .family-marker__dot {
   opacity: 0;
 }
-:root.look-night .maplibregl-ctrl-group {
+.map-lights .maplibregl-ctrl-group {
   background: var(--color-surface);
   border: 1px solid var(--color-line);
 }
-:root.look-night .maplibregl-ctrl-group .maplibregl-ctrl-icon {
+.map-lights .maplibregl-ctrl-group .maplibregl-ctrl-icon {
   filter: invert(1) sepia(0.3);
 }
-:root.look-night .maplibregl-ctrl-attrib {
+.map-lights .maplibregl-ctrl-attrib-inner {
+  color: var(--color-muted) !important;
+}
+.map-lights .maplibregl-ctrl-attrib {
   background: rgb(23 19 17 / 0.7);
   color: var(--color-muted);
 }
@@ -576,6 +558,32 @@
 }
 .map-lights .family-marker:focus-visible .family-marker__dot {
   box-shadow: 0 0 0 2.5px var(--color-accent);
+}
+
+/* 灯りの文字（LedText）。本物の文字は透明にして残し、同じ場所に灯りの粒で描く。 */
+.led-text {
+  position: relative;
+  display: block;
+  font-family: var(--font-sans);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  /* 「家/系図」のように言葉の途中で折れないようにする（対応するブラウザだけ）。 */
+  word-break: auto-phrase;
+  color: transparent;
+}
+.led-text canvas {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+}
+/* 案内のカードは、後ろの文字が透けて読みにくくならないよう、夜では濃くする。 */
+:root[data-theme="dark"] .glass.tour-card {
+  background: color-mix(in oklab, var(--color-surface) 95%, transparent);
+}
+/* 灯りに照らされた文字。小さい文字は粒にせず、にじみだけを添えて読みやすさを守る。 */
+:root[data-theme="dark"] .glow-text {
+  color: #fbe6c8;
+  text-shadow: 0 0 0.9em rgb(255 138 36 / 0.45);
 }
 
 /* 地図の操作部品を、アプリの面の見た目にそろえる。 */

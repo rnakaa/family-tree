@@ -28,13 +28,30 @@ function read(): DisplaySettings {
 export function applyDisplaySettings(settings: DisplaySettings): void {
   const root = document.documentElement;
   const dark =
-    // 灯りの演出（試作）の画面は、設定にかかわらず夜の色にする。
-    root.classList.contains('look-night') ||
     settings.theme === 'dark' ||
-    (settings.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+    (settings.theme !== 'light' &&
+      (root.hasAttribute('data-first-night') ||
+        matchMedia('(prefers-color-scheme: dark)').matches));
   root.dataset.theme = dark ? 'dark' : 'light';
   if (settings.textSize === 'large') root.dataset.textSize = 'large';
   else delete root.dataset.textSize;
+}
+
+const FIRST_NIGHT_KEY = 'family-tree.first-night';
+
+/**
+ * ログイン前の扉と、初めての案内が終わるまでは、端末の明るい・暗いにかかわらず灯りの夜で見せる。
+ * 「明るい」を自分で選んだ人には、かけない。印は、開き直しても白く光らないように覚えておく。
+ */
+export function holdNight(on: boolean): void {
+  document.documentElement.toggleAttribute('data-first-night', on);
+  try {
+    if (on) localStorage.setItem(FIRST_NIGHT_KEY, '1');
+    else localStorage.removeItem(FIRST_NIGHT_KEY);
+  } catch {
+    // 覚えられなくても、この画面の色は変わる。
+  }
+  applyDisplaySettings(getDisplaySettings());
 }
 
 export function applyAccentColor(color: string | null | undefined): void {

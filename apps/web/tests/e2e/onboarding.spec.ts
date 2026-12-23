@@ -90,7 +90,15 @@ test.describe('はじめての案内', () => {
     await page.getByRole('button', { name: '次へ', exact: true }).click();
     await expect(step(page, '案内はここまでです')).toBeVisible();
     await page.getByRole('button', { name: 'おわる' }).click();
+
+    // 端末が明るい設定でも、ここまでは灯りの夜で通し、最後にライトモードにするかを聞く。
+    await expect(step(page, 'つづけて、アバターを作りませんか？')).toBeVisible();
+    await page.getByRole('button', { name: 'また今度' }).click();
+    await expect(step(page, 'ライトモードに切り替えますか？')).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.getByRole('button', { name: /^切り替える/ }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 
     // もう一度開いても出ない。
     await page.goto('/');
@@ -121,8 +129,13 @@ test.describe('はじめての案内', () => {
     await expect(step(page, 'ようこそ')).toBeVisible();
     await page.getByRole('button', { name: /^案内をやめる/ }).click();
     await expect(step(page, 'ようこそ')).toHaveCount(0);
+    // やめた人にはアバター作りをすすめず、最後の質問だけを出す。「このまま」を選ぶとダークモードが残る。
+    await expect(step(page, 'ライトモードに切り替えますか？')).toBeVisible();
+    await page.getByRole('button', { name: /^このまま灯りで/ }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
 
     await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.locator('[data-person-id]').first().waitFor();
     await page.waitForTimeout(1500);
     await expect(step(page, 'ようこそ')).toHaveCount(0);
@@ -138,9 +151,10 @@ test.describe('はじめての案内', () => {
   }) => {
     const { page, close } = await newcomer(browser);
     // 家系図の案内は見たことにして、ひろばの案内だけを見る。
-    await page.request.put('/api/v1/me/onboarding/welcome', {
-      data: { version: 1, status: 'completed' },
-    });
+    for (const tour of ['welcome', 'first-theme'])
+      await page.request.put(`/api/v1/me/onboarding/${tour}`, {
+        data: { version: 1, status: 'completed' },
+      });
     await page.goto('/plaza');
     // その日に初めて来たので、まずスタンプカードが出る（閉じるまで、ほかのカードも案内も出ない）。
     await expect(page.getByTestId('stamp-card')).toBeVisible({ timeout: 30_000 });

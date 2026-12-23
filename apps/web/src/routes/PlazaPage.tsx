@@ -61,6 +61,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { LedText } from '@/components/lights/LedText';
 import { NoticeBell } from '@/components/notices/NoticeBell';
 import { createCameraView, useSkyGlance } from '@/components/plaza/controls/CameraRig';
 import { Joystick } from '@/components/plaza/controls/Joystick';
@@ -792,7 +793,7 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
             <div className="min-w-0">
               <p className="eyebrow whitespace-nowrap">{m.plaza_eyebrow()}</p>
               <h1 className="serif mt-1 whitespace-nowrap text-2xl leading-tight text-ink">
-                {m.plaza_title()}
+                <LedText>{m.plaza_title()}</LedText>
               </h1>
               {decor && SeasonIcon && (
                 <p
@@ -1220,8 +1221,12 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
             className="glass pointer-events-auto w-full max-w-sm animate-rise-in rounded-[24px] p-5 text-center"
             data-tour-block
           >
-            <p className="serif text-xl text-ink">{m.plaza_avatar_prompt_title()}</p>
-            <p className="mt-2 text-sm leading-relaxed text-muted">{m.plaza_avatar_prompt()}</p>
+            <p className="serif text-2xl text-ink">
+              <LedText>{m.plaza_avatar_prompt_title()}</LedText>
+            </p>
+            <p className="mt-2 text-sm leading-relaxed text-muted">
+              <LedText small>{m.plaza_avatar_prompt()}</LedText>
+            </p>
             <div className="mt-4 flex justify-center gap-2">
               <Button
                 variant="quiet"

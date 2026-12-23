@@ -2,8 +2,10 @@ import type { Season } from '@family-tree/plaza';
 import { Coins, Crown } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { LedText } from '@/components/lights/LedText';
 import { Button } from '@/components/ui/button';
 import type { DailyClaim, DailyStatus } from '@/lib/api';
+import { useDarkTheme } from '@/lib/media';
 import { cn, prefersReducedMotion } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 
@@ -98,7 +100,11 @@ export function StampCard({
   const close = useRef<HTMLButtonElement>(null);
   const coin = useRef<HTMLSpanElement>(null);
   const card = useRef<HTMLDivElement>(null);
-  const colors = palette[status.season];
+  // ダークモードでは、夜の紙に季節の色の灯りを押す。
+  const dark = useDarkTheme();
+  const colors = dark
+    ? { ...palette[status.season], paper: '#171311', ink: '#fbe6c8', slot: '#33271f' }
+    : palette[status.season];
   const done = claimed ?? status;
   // 押したマス（1から）。押してあったなら、そのカードの今日のマス。
   const pressed = claimed && !claimed.duplicate ? claimed.stamps : 0;
@@ -158,12 +164,12 @@ export function StampCard({
         aria-describedby="stamp-reward"
         data-testid="stamp-card"
         data-stamps={done.stamps}
-        className="w-full max-w-sm animate-pop-in rounded-[28px] p-5 shadow-float dark:brightness-95"
+        className="w-full max-w-sm animate-pop-in rounded-[28px] p-5 shadow-float"
         style={{ background: colors.paper, color: colors.ink }}
       >
         <div className="flex items-baseline justify-between gap-3">
           <h2 id="stamp-title" className="serif text-xl">
-            {m.stamp_title()}
+            <LedText>{m.stamp_title()}</LedText>
           </h2>
           {done.streak > 1 && (
             <span className="text-xs opacity-80" data-testid="stamp-streak">

@@ -1,6 +1,7 @@
 import { MousePointerClick } from 'lucide-react';
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { LedText } from '@/components/lights/LedText';
 import { Button } from '@/components/ui/button';
 import { cn, prefersReducedMotion } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
@@ -243,7 +244,7 @@ export function TourOverlay(props: TourOverlayProps) {
     }
   }
 
-  const shade = 'pointer-events-auto absolute bg-[rgb(12_14_18/0.5)]';
+  const shade = 'pointer-events-auto absolute bg-[rgb(12_14_18/0.5)] dark:bg-[rgb(4_3_3/0.5)]';
   const waiting = props.advance !== 'next' && hole;
 
   // aria-live：手順が変わったら読み上げる。スマホの人物のページのように、ほかを読み上げの外に
@@ -292,7 +293,7 @@ export function TourOverlay(props: TourOverlayProps) {
         aria-labelledby="tour-title"
         aria-describedby="tour-body"
         className={cn(
-          'glass pointer-events-auto absolute w-auto max-w-[min(24rem,calc(100vw-1.5rem))] animate-rise-in rounded-[20px] p-5 shadow-float md:w-[22rem]',
+          'glass tour-card pointer-events-auto absolute w-auto max-w-[min(24rem,calc(100vw-1.5rem))] animate-rise-in rounded-[20px] p-5 shadow-float md:w-[22rem]',
         )}
         style={cardStyle}
         key={props.stepKey}
@@ -300,11 +301,11 @@ export function TourOverlay(props: TourOverlayProps) {
         <p className="year text-[0.6875rem] text-subtle" aria-hidden>
           {props.position} / {props.total}
         </p>
-        <h2 id="tour-title" className="serif mt-1 text-lg leading-snug text-ink">
-          {props.title}
+        <h2 id="tour-title" className="serif mt-1 text-lg leading-snug text-ink dark:text-2xl">
+          <LedText>{props.title}</LedText>
         </h2>
         <p id="tour-body" className="mt-2 text-sm leading-relaxed text-muted">
-          {props.body}
+          <LedText small>{props.body}</LedText>
         </p>
         {waiting && (
           <p className="mt-3 flex items-center gap-2 text-sm font-medium text-accent-strong dark:text-accent">

@@ -1114,7 +1114,16 @@
   "portal_lead_subdive": "Ride two little submarines, net fish together and dive into the deep. Watch out for sharks and electric jellyfish.",
   "subdive_loading": "Getting the submarines ready…",
   "room_lead_subdive": "2 players team up. Dive together in your submarines!",
-  "look_label": "Look",
-  "look_lights": "Lights (trial)",
-  "look_classic": "Current"
+  "intro_skip": "Tap or press any key to begin",
+  "first_plaza_title": "Shall we make your avatar next?",
+  "first_plaza_body": "In the Plaza you can create your own face and outfit. After that, we will show you around.",
+  "first_plaza_go": "Make my avatar",
+  "first_plaza_no": "Maybe later",
+  "first_theme_title": "Switch to light mode?",
+  "first_theme_body": "You are in dark mode, where little lights glow at night. Whichever you choose, you can change it any time under Theme in Settings.",
+  "first_theme_stay": "Keep the lights",
+  "first_theme_stay_hint": "Dark mode",
+  "first_theme_switch": "Switch",
+  "first_theme_switch_hint": "Light mode",
+  "map_lead_lights": "Amber lights are birthplaces; pale blue lights and rings are graves. Lines join living family members by birthplace."
 }

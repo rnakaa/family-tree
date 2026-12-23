@@ -5,7 +5,9 @@ import {
   GATHER,
   HOLD,
   hash,
+  INTRO_HOLD,
   type Shape,
+  type Sparks,
   type Stage,
   splat,
   townShape,
@@ -25,28 +27,42 @@ const smooth = (from: number, to: number, value: number) => {
  * 形がそろうときだけ、またたきの調子もそろう。
  *
  * stage は形を置く場所（この枠の中に、形がちょうど収まる）。入力中は光を弱める。
+ * intro を渡すと、最初に題字を画面いっぱいに灯してからほどき、その粒を最初の形へつなぐ。
+ * 画面を押すかキーを打つと、題字はすぐにほどける。
  */
 export function LightsCanvas({
   stage,
   word,
+  intro,
+  onReveal,
   onUnavailable,
 }: {
   stage: RefObject<HTMLElement | null>;
   word: string;
+  intro: boolean;
+  /** 題字がほどけはじめた（ここで入力欄などを出す）。 */
+  onReveal: () => void;
   onUnavailable: () => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const reduced = useReducedMotion();
   const unavailable = useRef(onUnavailable);
   unavailable.current = onUnavailable;
+  const reveal = useRef(onReveal);
+  reveal.current = onReveal;
+  // 題字は、この扉を開いたときの1回だけ。
+  const opening = useRef(intro);
 
   useEffect(() => {
     const canvas = ref.current;
     const frameElement = stage.current;
     if (!canvas || !frameElement) return;
     let renderer: LatticeRenderer;
+    /** 動かさず、そろって灯った1枚だけを出す（動きを減らす設定・描くのが追いつかない端末）。 */
+    let frozen = reduced;
     try {
       renderer = createLatticeRenderer(canvas);
+      frozen ||= renderer.slow;
     } catch {
       unavailable.current();
       return;
@@ -67,6 +83,10 @@ export function LightsCanvas({
     let calm = false;
     let grid = new Float32Array(1);
     let shapes: Shape[] = [];
+    let title: Shape | null = null;
+    /** 題字がほどけはじめる時刻。題字がなければ 0 より前。 */
+    let introHold = opening.current && !frozen ? INTRO_HOLD : -1;
+    let sparks: Sparks = { data: new Float32Array(3), count: 0 };
     let center = { x: 0, y: 0, width: 1, height: 1 };
     const flies = new Float32Array((flyCount + ballCount) * 5);
 
@@ -89,6 +109,27 @@ export function LightsCanvas({
         height: Math.floor(inner.height / cell),
       };
       shapes = [treeShape(area), wordShape(area, word), townShape(area)];
+      const wide = Math.floor(Math.min(box.width * 0.9, 1100) / cell);
+      const tall = Math.floor(Math.min(window.innerHeight * 0.62, 520) / cell);
+      const opened: Stage = {
+        x: Math.round((cols - wide) / 2),
+        y: Math.round((window.innerHeight / cell - tall) / 2),
+        width: wide,
+        height: tall,
+      };
+      title = null;
+      if (introHold >= 0) {
+        title = wordShape(opened, word);
+        title.drift = {
+          x: area.x + area.width / 2 - opened.x - opened.width / 2,
+          y: area.y + area.height / 2 - opened.y - opened.height / 2,
+        };
+      }
+      const most = Math.max(...shapes.map((shape) => shape.grains.length));
+      sparks = {
+        data: new Float32Array((most * 2 + (title?.grains.length ?? 0)) * 3),
+        count: 0,
+      };
       center = {
         x: inner.left - box.left + inner.width / 2,
         y: inner.top - box.top + inner.height / 2,
@@ -131,42 +172,101 @@ export function LightsCanvas({
       }
     };
 
-    const paint = (t: number) => {
+    const paint = (now: number) => {
       grid.fill(0);
-      const turn = Math.floor(t / CYCLE);
-      const local = t - turn * CYCLE;
-      splat(shapes[turn % shapes.length]!, local, grid, cols, rows);
-      if (turn > 0) splat(shapes[(turn - 1) % shapes.length]!, local + CYCLE, grid, cols, rows);
-      const order =
-        smooth(GATHER * 0.6, GATHER + 0.4, local) * (1 - smooth(GATHER + HOLD, CYCLE, local));
-      swarm(t, order);
-      renderer.draw({ light: grid, cols, rows, cell: cell * ratio, level, flies });
+      sparks.count = 0;
+      let lens: [number, number, number] = [center.x * ratio, center.y * ratio, 1];
+      let flash = 1;
+      // 題字がある扉では、題字の帯が残っているうちに最初の形が集まりはじめる。
+      const t = introHold < 0 ? now : now - introHold - 1.15;
+      if (introHold >= 0 && title) {
+        splat(title, GATHER + now, grid, cols, rows, sparks, introHold);
+        // ドンと大きく出て止まり、そのあとゆっくり遠ざかる。
+        const hit = Math.exp(-now * 9);
+        const away = 1 - smooth(introHold, introHold + 2, now);
+        lens = [
+          canvas.width / 2,
+          (window.innerHeight * ratio) / 2,
+          1 + (0.22 * hit + 0.05 * Math.max(0, 1 - now / 3)) * away,
+        ];
+        flash = 1 + 0.9 * Math.exp(-now * 5);
+        if (now > introHold + 3) title = null;
+      }
+      let order = 0;
+      if (t >= 0) {
+        const turn = Math.floor(t / CYCLE);
+        const local = t - turn * CYCLE;
+        splat(shapes[turn % shapes.length]!, local, grid, cols, rows, sparks);
+        if (turn > 0)
+          splat(shapes[(turn - 1) % shapes.length]!, local + CYCLE, grid, cols, rows, sparks);
+        order =
+          smooth(GATHER * 0.6, GATHER + 0.4, local) * (1 - smooth(GATHER + HOLD, CYCLE, local));
+        // 形は、集まりながらごくゆっくり近づき、そろったあと遠ざかる。
+        if (introHold < 0 || turn > 0)
+          lens[2] = 1 + 0.02 * (1 - Math.cos((local / CYCLE) * Math.PI * 2));
+      }
+      swarm(now, order);
+      renderer.draw({
+        light: grid,
+        cols,
+        rows,
+        cell: cell * ratio,
+        level: level * flash,
+        lens,
+        sparks,
+        flies,
+      });
     };
 
     // 動きを減らす設定では、家系図がそろって灯った1枚だけを出す。
     const still = () => {
-      level = 0.9;
-      if (shapes.length > 0) paint(GATHER + 0.2);
+      level = 0.95;
+      if (shapes.length > 0) paint(GATHER + HOLD - 0.4);
     };
 
     let raf = 0;
     let last = 0;
     let clock = 0;
+    let late = 0;
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
       const passed = now - last;
       if (passed < interval - 2) return;
       last = now;
+      // 描くのが追いつかない（毎秒12コマに届かない）ことが続いたら、動かすのをやめる。
+      late = passed > 85 && passed < 2000 ? late + 1 : Math.max(0, late - 1);
+      if (late > 12) {
+        cancelAnimationFrame(raf);
+        frozen = true;
+        begin();
+        introHold = -1;
+        title = null;
+        still();
+        return;
+      }
       // 裏に回っていたあいだの時間は進めない。
       const step = Math.min(passed, 100) / 1000;
       clock += step;
       level += ((calm ? 0.55 : 1) - level) * Math.min(1, step * 3);
       if (shapes.length > 0) paint(clock);
+      if (opening.current && clock >= introHold) begin();
     };
+    /** 題字をほどきはじめ、扉の中身を出す。 */
+    const begin = () => {
+      if (!opening.current) return;
+      opening.current = false;
+      introHold = Math.min(introHold, clock);
+      reveal.current();
+    };
+    if (opening.current && frozen) begin();
+    const skip = () => begin();
+    window.addEventListener('pointerdown', skip);
+    window.addEventListener('keydown', skip);
+    window.addEventListener('wheel', skip, { passive: true });
 
     const start = () => {
       layout();
-      if (reduced) still();
+      if (frozen) still();
     };
     start();
     // 文字の形は、書体が届いてから取り直す。
@@ -174,7 +274,7 @@ export function LightsCanvas({
     const observer = new ResizeObserver(start);
     observer.observe(canvas);
     observer.observe(frameElement);
-    if (!reduced) raf = requestAnimationFrame(tick);
+    if (!frozen) raf = requestAnimationFrame(tick);
 
     const typing = () => {
       calm =
@@ -188,6 +288,9 @@ export function LightsCanvas({
 
     return () => {
       cancelAnimationFrame(raf);
+      window.removeEventListener('pointerdown', skip);
+      window.removeEventListener('keydown', skip);
+      window.removeEventListener('wheel', skip);
       observer.disconnect();
       document.removeEventListener('focusin', typing);
       document.removeEventListener('focusout', typing);

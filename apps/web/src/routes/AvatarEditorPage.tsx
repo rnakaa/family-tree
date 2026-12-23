@@ -29,6 +29,7 @@ import {
   Smile,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { LedText } from '@/components/lights/LedText';
 import type { EmoteSignal } from '@/components/plaza/avatar/Avatar';
 import type { FacePart } from '@/components/plaza/avatar/face';
 import { AvatarPreview, type PreviewFocus } from '@/components/plaza/editor/AvatarPreview';
@@ -533,7 +534,9 @@ export function AvatarEditorPage() {
 
       <section className="flex min-h-0 min-w-0 flex-col border-line bg-surface/90 backdrop-blur md:border-l md:pt-[4.5rem]">
         <header className="flex items-center justify-between gap-3 px-4 pb-2 pt-4">
-          <h1 className="serif text-2xl text-ink">{m.avatar_title()}</h1>
+          <h1 className="serif text-2xl text-ink">
+            <LedText>{m.avatar_title()}</LedText>
+          </h1>
           <Button
             variant="outline"
             size="sm"

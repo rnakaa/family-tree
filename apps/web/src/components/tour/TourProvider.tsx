@@ -7,11 +7,16 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
 import { api } from '@/lib/api';
+import { getDisplaySettings, holdNight, setDisplaySettings } from '@/lib/display-settings';
+import { PlazaInvitation, ThemeQuestion } from './FirstNight';
+import { FIRST_THEME, inFirstNight, nextQuestion } from './first-night';
+import { forgetLater, laterTours, rememberLater } from './later';
 import { TourOverlay } from './TourOverlay';
 import { type Tour, tourContext, tours } from './tours';
 
@@ -32,36 +37,6 @@ const TourContext = createContext<TourApi>({
 
 export function useTour(): TourApi {
   return useContext(TourContext);
-}
-
-/** 「あとで」を押したツアー。このタブを閉じるまでは、ひとりでに出さない。 */
-const LATER_KEY = 'family-tree.tour-later';
-
-function laterTours(): string[] {
-  try {
-    return JSON.parse(sessionStorage.getItem(LATER_KEY) ?? '[]') as string[];
-  } catch {
-    return [];
-  }
-}
-
-function rememberLater(tourId: string): void {
-  try {
-    sessionStorage.setItem(LATER_KEY, JSON.stringify([...new Set([...laterTours(), tourId])]));
-  } catch {
-    // 覚えられなくても、閉じることはできる。
-  }
-}
-
-function forgetLater(tourId: string): void {
-  try {
-    sessionStorage.setItem(
-      LATER_KEY,
-      JSON.stringify(laterTours().filter((candidate) => candidate !== tourId)),
-    );
-  } catch {
-    // 覚えられなくても、案内はできる。
-  }
 }
 
 /**
@@ -102,6 +77,39 @@ export function TourProvider({ me, children }: { me: SessionUser; children: Reac
         tours: { ...previous?.tours, [saved.tourId]: saved },
       })),
   });
+
+  // 初めての人には、最後の質問に答えるまで灯りの夜で通す。流れに入った印は、すぐにサーバーへ残す
+  // （案内を終えたあとに開き直しても、続きからになるように）。
+  const first = !!progress.data && inFirstNight(progress.data.tours);
+  const settled = !!progress.data || progress.isError;
+  useLayoutEffect(() => {
+    if (settled) holdNight(first);
+  }, [settled, first]);
+  const marked = !!progress.data?.tours[FIRST_THEME];
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 印を付けるのは1回だけ
+  useEffect(() => {
+    if (first && !marked) save.mutate({ tourId: FIRST_THEME, version: 1, status: 'active' });
+  }, [first, marked]);
+  const question =
+    active || !progress.data ? null : nextQuestion(progress.data.tours, path, laterTours());
+
+  const answerTheme = useCallback(
+    (theme: 'dark' | 'light') => {
+      setDisplaySettings({ theme });
+      void api.updateMe({ theme }).then(
+        (updated) => queryClient.setQueryData(['me'], updated),
+        () => undefined,
+      );
+      save.mutate({ tourId: FIRST_THEME, version: 1, status: 'completed' });
+    },
+    [save, queryClient],
+  );
+  // 途中で自分から「明るい」を選んでいた人には、もう聞かない。
+  const chosen = question === 'theme' && getDisplaySettings().theme === 'light';
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 答えるのは1回だけ
+  useEffect(() => {
+    if (chosen) answerTheme('light');
+  }, [chosen]);
 
   // この人に見せる手順だけ（役割や、家系図につながっているかで変わる）。
   const steps = useMemo(
@@ -196,11 +204,20 @@ export function TourProvider({ me, children }: { me: SessionUser; children: Reac
       if (!tour) return;
       forgetLater(tourId);
       closed.current.delete(tourId);
+      // 前からいる人が見直すときは、最初の流れ（灯りの夜と最後の質問）には入れない。
+      if (!queryClient.getQueryData<typeof progress.data>(['onboarding'])?.tours[FIRST_THEME])
+        save.mutate({ tourId: FIRST_THEME, version: 1, status: 'completed' });
       save.mutate({ tourId, version: tour.version, status: 'reset' });
       // 覚えている進み具合も、すぐに「まだ見ていない」にする（ひとりでに始まるように）。
       queryClient.setQueryData(['onboarding'], (previous: typeof progress.data) => ({
         tours: {
           ...previous?.tours,
+          [FIRST_THEME]: previous?.tours[FIRST_THEME] ?? {
+            version: 1,
+            step: null,
+            completedAt: new Date().toISOString(),
+            dismissedAt: null,
+          },
           [tourId]: { version: tour.version, step: null, completedAt: null, dismissedAt: null },
         },
       }));
@@ -241,6 +258,15 @@ export function TourProvider({ me, children }: { me: SessionUser; children: Reac
           onSkip={() => finish('dismissed')}
         />
       )}
+      {question === 'plaza' && (
+        <PlazaInvitation
+          onAnswer={(go) => {
+            save.mutate({ tourId: FIRST_THEME, version: 1, step: 'asked', status: 'active' });
+            if (go) void navigate({ to: '/plaza' });
+          }}
+        />
+      )}
+      {question === 'theme' && !chosen && <ThemeQuestion onAnswer={answerTheme} />}
     </TourContext.Provider>
   );
 }

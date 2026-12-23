@@ -1,9 +1,14 @@
-import { type CSSProperties, type ReactNode, useRef, useState } from 'react';
+import { Moon, Sun } from 'lucide-react';
+import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { LanguagePicker } from '@/components/LanguagePicker';
+import { LedText } from '@/components/lights/LedText';
 import { LightsCanvas } from '@/components/lights/LightsCanvas';
-import { LookSwitch } from '@/components/lights/LookSwitch';
 import { BrandMark } from '@/components/shell/BrandMark';
+import { SegmentedControl } from '@/components/ui/misc';
+import { holdNight, setDisplaySettings } from '@/lib/display-settings';
 import { useLook } from '@/lib/look';
+import { useReducedMotion } from '@/lib/media';
+import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 
 interface AuthShellProps {
@@ -12,10 +17,16 @@ interface AuthShellProps {
   children: ReactNode;
 }
 
-/** ログイン前の画面の枠。灯りの演出（試作）と、いままでの見た目を切り替えられる。 */
+/** 題字の演出は、ページを開いたときの1回だけ（ログアウトして戻ったときなどは出さない）。 */
+let opened = false;
+
+/**
+ * ログイン前の画面の枠。はじめは灯りの夜で見せ、ライトモードを選んだ端末では、いままでの見た目にする。
+ */
 export function AuthShell(props: AuthShellProps) {
   const look = useLook();
   const [unavailable, setUnavailable] = useState(false);
+  useLayoutEffect(() => holdNight(true), []);
   return look === 'lights' && !unavailable ? (
     <LightsShell {...props} onUnavailable={() => setUnavailable(true)} />
   ) : (
@@ -23,9 +34,27 @@ export function AuthShell(props: AuthShellProps) {
   );
 }
 
+/** 扉での明るさの切り替え。設定の「テーマ」と同じもの。 */
+function ThemeSwitch() {
+  const look = useLook();
+  return (
+    <SegmentedControl
+      label={m.settings_theme()}
+      value={look === 'lights' ? 'dark' : 'light'}
+      onChange={(theme) => setDisplaySettings({ theme })}
+      size="sm"
+      options={[
+        { value: 'dark' as const, label: m.settings_theme_dark(), icon: <Moon /> },
+        { value: 'light' as const, label: m.settings_theme_light(), icon: <Sun /> },
+      ]}
+    />
+  );
+}
+
 /**
- * 灯りの扉。画面全体を夜にして、集まった灯りが家系図・名前・家並みの形に並ぶ。
+ * 灯りの扉。最初に題字を大きく灯し、それがほどけた粒が、家系図・名前・家並みの形に並びなおす。
  * PCでは左に、スマホでは上に形が出る。入力欄は不透明な面に置いて、光に重ねない。
+ * 題字のあいだも入力欄はそこにあり、押す・打つなどすればすぐに出る。
  */
 function LightsShell({
   title,
@@ -34,44 +63,81 @@ function LightsShell({
   onUnavailable,
 }: AuthShellProps & { onUnavailable: () => void }) {
   const stage = useRef<HTMLDivElement>(null);
+  const reduced = useReducedMotion();
+  const [intro] = useState(() => {
+    const first = !opened && !reduced;
+    opened = true;
+    return first;
+  });
+  const [open, setOpen] = useState(!intro);
+  // 位置は動かさない（題字のあいだに押したボタンが、指の下からずれないように）。
+  const veil = cn('transition-opacity duration-700 ease-out', !open && 'opacity-0');
   return (
-    <main
-      data-theme="dark"
-      className="look-night relative min-h-dvh overflow-hidden bg-paper text-ink lg:grid lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]"
-    >
-      <LightsCanvas stage={stage} word={m.app_name()} onUnavailable={onUnavailable} />
+    <main className="relative min-h-dvh overflow-clip bg-paper text-ink lg:grid lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+      <LightsCanvas
+        stage={stage}
+        word={m.app_name()}
+        intro={intro}
+        onReveal={() => setOpen(true)}
+        onUnavailable={onUnavailable}
+      />
 
       <section className="pointer-events-none relative flex flex-col px-5 pt-6 lg:justify-between lg:p-12">
-        <p className="flex items-center gap-2 text-sm text-ink/85 lg:gap-2.5 lg:text-base">
-          <BrandMark className="size-5 text-accent lg:size-6" />
-          <span className="serif lg:text-lg">{m.app_name()}</span>
+        <p className={cn('flex items-center gap-2 lg:gap-3', veil)}>
+          <BrandMark className="size-5 text-accent lg:size-7" />
+          <LedText className="text-lg lg:text-2xl" delay={open ? 0.2 : null}>
+            {m.app_name()}
+          </LedText>
         </p>
         <div
           ref={stage}
-          className="mx-auto my-3 h-[clamp(9.5rem,25dvh,15rem)] w-full max-w-[24rem] lg:my-0 lg:h-[min(58dvh,34rem)] lg:max-w-[44rem]"
+          className="mx-auto my-3 h-[clamp(9.5rem,25dvh,15rem)] w-full max-w-[24rem] lg:my-0 lg:h-[min(56dvh,34rem)] lg:max-w-[44rem]"
           aria-hidden
         />
-        <div className="hidden max-w-md lg:block">
-          <p className="serif text-[2rem] leading-snug">{m.auth_tagline()}</p>
-          <p className="mt-3 text-sm leading-relaxed text-muted">{m.auth_tagline_lead()}</p>
+        <div className={cn('hidden max-w-xl lg:block', veil)}>
+          <p className="text-[2.25rem] leading-snug">
+            <LedText delay={open ? 0.5 : null}>{m.auth_tagline()}</LedText>
+          </p>
+          <p className="mt-3 text-sm leading-relaxed text-muted">
+            <LedText small delay={open ? 0.8 : null}>
+              {m.auth_tagline_lead()}
+            </LedText>
+          </p>
         </div>
       </section>
 
       <section className="relative flex items-center justify-center px-5 pb-10 lg:py-10">
-        <div className="w-full max-w-sm animate-rise-in">
+        <div className={cn('w-full max-w-sm', veil)}>
           <div className="mb-5 lg:mb-8">
-            <h1 className="serif text-[1.75rem] leading-snug text-ink lg:text-[2rem]">{title}</h1>
-            {lead && <p className="mt-1.5 text-[0.95rem] leading-relaxed text-muted">{lead}</p>}
+            <h1 className="text-[2rem] leading-snug text-ink lg:text-[2.5rem]">
+              <LedText delay={open ? 0.15 : null}>{title}</LedText>
+            </h1>
+            {lead && (
+              <p className="mt-1.5 text-[0.95rem] leading-relaxed text-muted">
+                <LedText small delay={open ? 0.4 : null}>
+                  {lead}
+                </LedText>
+              </p>
+            )}
           </div>
           <div className="rounded-[22px] border border-line bg-surface p-6 shadow-float">
             {children}
           </div>
           <div className="mt-6 flex flex-col items-center gap-3">
             <LanguagePicker />
-            <LookSwitch />
+            <ThemeSwitch />
           </div>
         </div>
       </section>
+
+      {!open && (
+        <p
+          className="pointer-events-none fixed inset-x-0 bottom-8 animate-fade-in text-center text-sm text-muted"
+          aria-hidden
+        >
+          {m.intro_skip()}
+        </p>
+      )}
     </main>
   );
 }
@@ -124,7 +190,7 @@ function ClassicShell({ title, lead, children }: AuthShellProps) {
 
           <div className="mt-6 flex flex-col items-center gap-3">
             <LanguagePicker />
-            <LookSwitch />
+            <ThemeSwitch />
           </div>
         </div>
       </section>

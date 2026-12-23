@@ -1114,7 +1114,16 @@
   "portal_lead_subdive": "2人でそれぞれ小さな潜水艇に乗り、網で魚をとりながら深海へ。サメや電気クラゲに気をつけて。",
   "subdive_loading": "潜水艇を準備しています……",
   "room_lead_subdive": "2人で協力します。そろったら潜水艇で出発！",
-  "look_label": "見た目",
-  "look_lights": "灯り（試作）",
-  "look_classic": "いままで"
+  "intro_skip": "押すと、すぐに始められます",
+  "first_plaza_title": "つづけて、アバターを作りませんか？",
+  "first_plaza_body": "「ひろば」で、自分の顔や服を作れます。ひろばの歩き方も、そのあとご案内します。",
+  "first_plaza_go": "作りに行く",
+  "first_plaza_no": "また今度",
+  "first_theme_title": "ライトモードに切り替えますか？",
+  "first_theme_body": "いまは、夜に灯りがともる「ダークモード」です。どちらを選んでも、設定の「テーマ」からいつでも変えられます。",
+  "first_theme_stay": "このまま灯りで",
+  "first_theme_stay_hint": "ダークモード",
+  "first_theme_switch": "切り替える",
+  "first_theme_switch_hint": "ライトモード",
+  "map_lead_lights": "琥珀色の灯りが出身地、青白い灯りと輪が墓地です。線は、いま生きている家族どうしを出身地で結んでいます。"
 }

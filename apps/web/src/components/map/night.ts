@@ -9,7 +9,7 @@ import { angularDistance, emptyCollection, type LngLat } from './geo';
 import type { MapPalette } from './style';
 
 /**
- * 灯りの地球（試作）。陸地と国境を、小さな灯りの粒で描く。
+ * 灯りの地球。陸地と国境を、小さな灯りの粒で描く。
  * 粒は家族の多い土地からの近さで組に分け、近い組から順に灯す
  * （組ごとに不透明度を1回変えるだけなので、毎コマの計算がいらない）。
  */
@@ -25,7 +25,7 @@ export const NIGHT: MapPalette = {
   coast: '#3a1c0c',
   grid: 'rgba(120,150,220,0.05)',
   accent: '#ffb454',
-  grave: '#d9e2f2',
+  grave: '#a8c4ff',
   sky: {
     'sky-color': '#0a1c4a',
     'horizon-color': '#1f4fb0',
@@ -161,10 +161,10 @@ export function showMesh(map: MapLibreMap) {
 }
 
 /** 家族の多い土地から外へ、順に灯していく。immediate なら最初から全部灯す。 */
-export function lightNight(map: MapLibreMap, immediate: boolean) {
+export function lightNight(map: MapLibreMap, immediate: boolean, brief: boolean) {
   const fade = (ring: number) => ({
-    duration: immediate ? 0 : 1100,
-    delay: immediate ? 0 : 150 + ring * 260,
+    duration: immediate ? 0 : brief ? 700 : 1100,
+    delay: immediate ? 0 : brief ? ring * 70 : 150 + ring * 260,
   });
   for (let ring = 0; ring < RINGS; ring++) {
     map.setPaintProperty(`night-land-${ring}`, 'circle-opacity-transition', fade(ring));

@@ -3,11 +3,14 @@ import { angularDistance, type LngLat } from './geo';
 import type { FamilyGeography } from './model';
 
 /**
- * 地図の上に重ねる灯り（試作）。人のいる場所に灯りがともり、灯りから灯りへ光の線が伸びていく。
+ * 地図の上に重ねる灯り。人のいる場所に灯りがともり、灯りから灯りへ光の線が伸びていく。
  *
  * 1. 小さな粒が集まって、いちばん人の多い場所の灯りになる。
  * 2. そこから線が伸び、届いた先で次の灯りがともって、地名が出る。近い場所から順に、全員がつながる。
  * 3. そのあとも、ときどき光が線の上を渡っていく。場所を選ぶと、そこからつながる全員へ光が走る。
+ *
+ * 生まれた場所は琥珀色、眠る場所は月のような青白い灯り。両方ある場所は、琥珀色の灯りに青白い輪が付く。
+ * 遠くから見て灯りが重なるところでは、いちばん大きな灯りだけを残し、ほかは小さな点にする。
  *
  * 線は「いま生きている家族どうしのつながり」のデータだけを使う（データにない線は引かない）。
  */
@@ -15,12 +18,15 @@ interface Lamp {
   id: string;
   name: string;
   at: LngLat;
-  weight: number;
+  births: number;
+  graves: number;
   /** ともる時刻（秒）。 */
   lit: number;
   /** 最後に光が届いた時刻。 */
   flare: number;
   seed: number;
+  /** 地名を出す側。一度決めたら、画面からはみ出すまで変えない。 */
+  side?: number;
 }
 
 interface Link {
@@ -71,12 +77,29 @@ export class LightsOverlay {
   private globe = true;
   private eye: [number, number, number] = [1, 0, 0];
   private labels: { x: number; y: number; w: number }[] = [];
+  private kinds = { birth: true, grave: true };
+  /** このコマで描く灯りの、画面の上の場所と大きさ。 */
+  private spots: {
+    lamp: Lamp;
+    x: number;
+    y: number;
+    size: number;
+    apart: number;
+    ring: boolean;
+  }[] = [];
   private warm = glowSprite([
     [0, 'rgba(255,244,214,1)'],
     [0.08, 'rgba(255,205,120,0.85)'],
     [0.25, 'rgba(255,140,40,0.32)'],
     [0.6, 'rgba(255,90,10,0.08)'],
     [1, 'rgba(255,70,0,0)'],
+  ]);
+  private moon = glowSprite([
+    [0, 'rgba(240,246,255,1)'],
+    [0.08, 'rgba(176,204,255,0.85)'],
+    [0.25, 'rgba(96,142,255,0.34)'],
+    [0.6, 'rgba(60,100,240,0.09)'],
+    [1, 'rgba(40,80,220,0)'],
   ]);
   private font = getComputedStyle(document.body).fontFamily;
 
@@ -85,6 +108,8 @@ export class LightsOverlay {
     private options: {
       still: boolean;
       light: boolean;
+      /** 2回目からは、近くへ寄らずに、みじかく全部ともす。 */
+      brief: boolean;
       /** 灯りがともった（国を明るくするのに使う）。 */
       onLit: (at: LngLat) => void;
       /** 最初の灯りがともるところ（ここへ寄る）。 */
@@ -118,6 +143,11 @@ export class LightsOverlay {
     this.redraw();
   }
 
+  setKinds(kinds: { birth: boolean; grave: boolean }) {
+    this.kinds = kinds;
+    this.redraw();
+  }
+
   /** 場所とつながりを渡す。新しく増えた場所だけが、これから順にともる。 */
   setGeography(geography: FamilyGeography) {
     const keep = new Set<string>();
@@ -126,14 +156,16 @@ export class LightsOverlay {
       keep.add(place.id);
       byPoint.set(`${place.lng},${place.lat}`, place.id);
       const known = this.lamps.get(place.id);
-      const weight = births.length + graves.length;
-      if (known) known.weight = weight;
-      else
+      if (known) {
+        known.births = births.length;
+        known.graves = graves.length;
+      } else
         this.lamps.set(place.id, {
           id: place.id,
           name: place.name,
           at: [place.lng, place.lat],
-          weight,
+          births: births.length,
+          graves: graves.length,
           lit: Number.POSITIVE_INFINITY,
           flare: Number.NEGATIVE_INFINITY,
           seed: this.lamps.size * 1.618,
@@ -211,8 +243,9 @@ export class LightsOverlay {
       [...this.lamps.values()].filter((lamp) => !waiting.has(lamp)).map((lamp) => lamp.id),
     );
     // 最初は、地球の粒がひととおり灯ってから始める。
-    let time = still ? -100 : this.clock + (this.first ? 1.7 : 0);
-    const pace = Math.min(0.42, 8 / waiting.size);
+    let time = still ? -100 : this.clock + (this.first ? (this.options.brief ? 0.5 : 1.7) : 0);
+    const quick = this.first && this.options.brief;
+    const pace = quick ? 1.1 / waiting.size : Math.min(0.42, 8 / waiting.size);
     const light = (lamp: Lamp, when: number) => {
       lamp.lit = when;
       lamp.flare = when;
@@ -223,11 +256,13 @@ export class LightsOverlay {
     if (reached.size === 0) {
       const inPairs = new Set(this.pairs.flatMap(({ a, b }) => [a, b]));
       const home = [...waiting].sort(
-        (a, b) => Number(inPairs.has(b.id)) - Number(inPairs.has(a.id)) || b.weight - a.weight,
+        (a, b) =>
+          Number(inPairs.has(b.id)) - Number(inPairs.has(a.id)) ||
+          b.births + b.graves - (a.births + a.graves),
       )[0]!;
       light(home, time);
-      this.options.onBegin(home.at);
-      time += 0.7;
+      if (!quick) this.options.onBegin(home.at);
+      time += quick ? 0.2 : 0.7;
     }
     const measured = this.pairs
       .map((pair) => ({
@@ -240,7 +275,7 @@ export class LightsOverlay {
       if (!next) break;
       const from = reached.has(next.pair.a) ? next.pair.a : next.pair.b;
       const link = this.launch(next.pair, from, time, Number.POSITIVE_INFINITY);
-      if (this.first && link.angle > 12 && this.farAt === Number.POSITIVE_INFINITY) {
+      if (this.first && !quick && link.angle > 12 && this.farAt === Number.POSITIVE_INFINITY) {
         // 引いていくあいだに伸びはじめるよう、少し間を置く。
         this.farAt = time + 0.5;
         time += 1.3;
@@ -253,13 +288,13 @@ export class LightsOverlay {
       time += pace;
     }
     // 線のない場所（墓地だけの場所など）は、灯りだけがともる。
-    for (const lamp of [...waiting].sort((a, b) => b.weight - a.weight)) {
+    for (const lamp of [...waiting].sort((a, b) => b.births + b.graves - a.births - a.graves)) {
       light(lamp, time);
       time += Math.min(0.2, pace);
     }
-    if (this.farAt === Number.POSITIVE_INFINITY) this.farAt = time + 1.2;
-    this.doneAt = time + 1;
-    this.nextVisit = time + 2.5;
+    if (!quick && this.farAt === Number.POSITIVE_INFINITY) this.farAt = time + 1.2;
+    this.doneAt = time + (quick ? 2.8 : 3.6);
+    this.nextVisit = this.doneAt + 0.5;
     this.first = false;
   }
 
@@ -324,11 +359,14 @@ export class LightsOverlay {
     if (this.showLinks) for (const link of this.links) this.drawLink(ctx, link, t, middle, radius);
 
     this.labels = [];
-    const lamps = [...this.lamps.values()].sort((a, b) => b.flare - a.flare);
-    for (const lamp of lamps) {
+    this.arrange(t, width, height);
+    for (const lamp of this.lamps.values())
       if (lamp.lit > before && lamp.lit <= t) this.options.onLit(lamp.at);
-      this.drawLamp(ctx, lamp, t, width, height);
-    }
+    for (const spot of this.spots) this.drawLamp(ctx, spot, t);
+    // 地名は灯りをすべて描いてから、新しくともったものを先に置く。
+    const fresh = this.spots.filter(({ lamp }) => t - lamp.flare < 3.4 && t >= lamp.lit);
+    fresh.sort((a, b) => b.lamp.flare - a.lamp.flare);
+    for (const spot of fresh) this.drawLabel(ctx, spot, t, width, height);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   }
@@ -429,6 +467,14 @@ export class LightsOverlay {
       if (index !== count && i + stride > count) i = count - stride;
     }
 
+    // 画面の上でごく短い線は、灯りと重なってかたまりに見えるので薄くする。
+    const long = Math.hypot(
+      path[path.length - 1]!.x - path[0]!.x,
+      path[path.length - 1]!.y - path[0]!.y,
+    );
+    const clearer = clamp01((long - 8) / 34);
+    if (clearer <= 0) return;
+
     // 点を等間隔に並べる。線ではなく、灯りの列に見せる。
     const gap = this.options.light ? 7 : 5.5;
     let left = 0;
@@ -444,14 +490,14 @@ export class LightsOverlay {
         const f = length === 0 ? 0 : left / length;
         const s = p.s + (q.s - p.s) * f;
         left += gap;
-        if (s > head) return this.drawHead(ctx, path, head, fade);
+        if (s > head) return this.drawHead(ctx, path, head, fade * clearer);
         const behind = head - s;
         // 走っている光の尾と、残る線の明るさ。残った線の上も、ときどき光が渡る。
         const trail = Math.exp(-behind * 7) * (1 - settled);
         const wander = lasting ? (((t * 0.16 + link.angle * 0.37) % 1.9) - s) * 9 : 9;
         const passing =
           wander > 0 ? Math.exp(-wander * wander * 0.9) : Math.exp(-wander * wander * 9);
-        const v = (0.34 + trail * 0.66 + passing * 0.5) * fade;
+        const v = (0.34 + trail * 0.66 + passing * 0.5) * fade * clearer;
         const size = 1.5 + (trail + passing) * 1.1;
         ctx.globalAlpha = Math.min(1, v);
         ctx.fillStyle = trail + passing > 0.45 ? '#ffe3ae' : '#ff9d3c';
@@ -463,7 +509,7 @@ export class LightsOverlay {
       }
       left -= length;
     }
-    if (settled < 1) this.drawHead(ctx, path, head, fade * (1 - settled));
+    if (settled < 1) this.drawHead(ctx, path, head, fade * clearer * (1 - settled));
   }
 
   /** 走る光の先頭。 */
@@ -484,69 +530,154 @@ export class LightsOverlay {
     ctx.drawImage(this.warm, x - 15, y - 15, 30, 30);
   }
 
+  /** 画面に見えている灯りの場所を求め、込み合っているところでは小さくする。 */
+  private arrange(t: number, width: number, height: number) {
+    this.spots = [];
+    const near = 0.62 + 0.38 * clamp01((this.map.getZoom() - 1.6) / 2.4);
+    const lamps = [...this.lamps.values()].sort(
+      (a, b) => this.count(b) - this.count(a) || a.seed - b.seed,
+    );
+    for (const lamp of lamps) {
+      if (t - lamp.lit < -1 || this.count(lamp) === 0 || this.hidden(lamp.at)) continue;
+      const { x, y } = this.map.project(lamp.at);
+      if (x < -60 || y < -60 || x > width + 60 || y > height + 60) continue;
+      const size = near * (26 + Math.min(26, Math.log2(this.count(lamp) + 1) * 6));
+      // 先に置いた（人の多い）灯りとの近さ。0 は重なっている、1 は離れている。
+      let apart = 1;
+      let closest: LightsOverlay['spots'][number] | undefined;
+      for (const other of this.spots) {
+        const d = Math.hypot(other.x - x, other.y - y) - other.size * other.apart * 0.12;
+        const gap = clamp01((d - 5) / 17);
+        if (gap < apart) {
+          apart = gap;
+          closest = other;
+        }
+        if (apart === 0) break;
+      }
+      const rests = this.kinds.grave && lamp.graves > 0;
+      // 眠る場所が、近くの大きな灯りに隠れるときは、その灯りのほうに青白い輪を付けて知らせる。
+      if (rests && closest && apart < 0.6) closest.ring = true;
+      this.spots.push({ lamp, x, y, size, apart, ring: rests && apart >= 0.6 });
+    }
+  }
+
+  private count(lamp: Lamp): number {
+    return (this.kinds.birth ? lamp.births : 0) + (this.kinds.grave ? lamp.graves : 0);
+  }
+
   private drawLamp(
     ctx: CanvasRenderingContext2D,
-    lamp: Lamp,
+    { lamp, x, y, size: full, apart, ring }: LightsOverlay['spots'][number],
     t: number,
-    width: number,
-    height: number,
   ) {
+    const born = this.kinds.birth && lamp.births > 0;
+    const sprite = born ? this.warm : this.moon;
     const since = t - lamp.lit;
-    if (since < -1 || this.hidden(lamp.at)) return;
-    const { x, y } = this.map.project(lamp.at);
-    if (x < -60 || y < -60 || x > width + 60 || y > height + 60) return;
-
     if (since < 0) {
       // ともる前。まわりのホタルが渦を描いて集まってくる。
       const p = 1 + since;
-      const count = this.options.light ? 5 : 9;
+      const count = Math.round((this.options.light ? 5 : 9) * (0.25 + apart * 0.75));
       for (let i = 0; i < count; i++) {
         const angle = lamp.seed * 7 + i * 2.399 + p * 2.2;
         const r = (22 + ((i * 37) % 60)) * (1 - p) ** 1.5;
         ctx.globalAlpha = Math.min(1, p * 1.6) * 0.8;
-        ctx.drawImage(this.warm, x + Math.cos(angle) * r - 4, y + Math.sin(angle) * r - 4, 8, 8);
+        ctx.drawImage(sprite, x + Math.cos(angle) * r - 4, y + Math.sin(angle) * r - 4, 8, 8);
       }
       return;
     }
 
     const flare = Math.exp(-Math.max(0, t - lamp.flare) * 1.5);
     const breath = 0.86 + 0.14 * Math.sin(t * 1.3 + lamp.seed * 5);
-    // 遠くから見るときは灯りを小さくして、近い町どうしが白くつぶれないようにする。
-    const near = 0.62 + 0.38 * clamp01((this.map.getZoom() - 1.6) / 2.4);
-    const size =
-      near * (26 + Math.min(26, Math.log2(lamp.weight + 1) * 6)) * (breath + flare * 1.5);
-    ctx.globalAlpha = 0.85;
-    ctx.drawImage(this.warm, x - size / 2, y - size / 2, size, size);
-    if (flare > 0.03) {
-      // 灯った瞬間だけ、横に細く光がのびる。
-      const long = 60 + 240 * flare;
-      ctx.globalAlpha = flare * 0.8;
-      ctx.drawImage(this.warm, x - long / 2, y - 2.5, long, 5);
+    // 込み合うところでは、にじみのない小さな点になる。
+    const size = 7 + (full - 7) * apart;
+    const lit = size * (breath + flare * (0.4 + apart * 1.1));
+    ctx.globalAlpha = 0.5 + 0.35 * apart;
+    ctx.drawImage(sprite, x - lit / 2, y - lit / 2, lit, lit);
+    if (born && ring) {
+      // 生まれた人も眠る人もいる場所。琥珀色の灯りのまわりに、月の輪をかける。
+      const r = Math.max(6.5, size * 0.2 + 3);
+      ctx.globalAlpha = 0.4;
+      ctx.drawImage(this.moon, x - r * 2.4, y - r * 2.4, r * 4.8, r * 4.8);
+      ctx.globalAlpha = 0.95;
+      ctx.strokeStyle = '#9dbcff';
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.stroke();
     }
+    if (flare > 0.03 && apart > 0.2) {
+      // 灯った瞬間だけ、横に細く光がのびる。
+      const long = (60 + 240 * flare) * apart;
+      ctx.globalAlpha = flare * 0.8;
+      ctx.drawImage(sprite, x - long / 2, y - 2.5, long, 5);
+    }
+  }
 
+  /** 地名。灯り・ほかの地名・画面の端を避けて、右・左・上・下のうち空いている側に出す。 */
+  private drawLabel(
+    ctx: CanvasRenderingContext2D,
+    { lamp, x, y, size, apart }: LightsOverlay['spots'][number],
+    t: number,
+    width: number,
+    height: number,
+  ) {
     const shown = t - lamp.flare;
-    const alpha = clamp01(shown / 0.25) * (1 - clamp01((shown - 2.4) / 0.9));
+    const alpha =
+      clamp01(shown / 0.25) * (1 - clamp01((shown - (this.options.brief ? 1.7 : 2.4)) / 0.8));
     if (alpha <= 0) return;
-    const zoom = 1 + 0.9 * (1 - clamp01(shown / 0.38)) ** 3;
-    ctx.font = `600 ${13 * zoom}px ${this.font}`;
+    const zoom = 1 + 0.5 * (1 - clamp01(shown / 0.38)) ** 3;
+    ctx.font = `600 13px ${this.font}`;
     const w = ctx.measureText(lamp.name).width;
-    const box = { x: x + 9, y: y - 13, w };
-    // 近くに出たばかりの地名と重なるときは、新しいほうだけを出す。
-    if (
-      this.labels.some(
+    const away = 6 + size * apart * 0.26;
+    // x は左端、y は文字の中心。
+    const sides = [
+      { x: x + away, y },
+      { x: x - away - w, y },
+      { x: x - w / 2, y: y - away - 9 },
+      { x: x - w / 2, y: y + away + 9 },
+    ];
+    const inside = (box: { x: number; y: number }) =>
+      box.x >= 8 && box.x + w <= width - 8 && box.y >= 14 && box.y <= height - 14;
+    const free = (box: { x: number; y: number }) =>
+      inside(box) &&
+      !this.labels.some(
         (other) =>
-          Math.abs(other.y - box.y) < 21 &&
+          Math.abs(other.y - box.y) < 20 &&
           box.x < other.x + other.w + 6 &&
-          other.x < box.x + box.w + 6,
-      )
-    )
-      return;
-    this.labels.push(box);
+          other.x < box.x + w + 6,
+      ) &&
+      !this.spots.some(
+        (spot) =>
+          spot.lamp !== lamp &&
+          t >= spot.lamp.lit &&
+          Math.abs(spot.y - box.y) < 9 + spot.size * spot.apart * 0.14 &&
+          spot.x > box.x - 5 &&
+          spot.x < box.x + w + 5,
+      );
+    const kept = lamp.side === undefined ? undefined : sides[lamp.side];
+    let box = kept && free(kept) ? kept : undefined;
+    if (!box) {
+      const side = sides.findIndex(free);
+      if (side < 0) return;
+      lamp.side = side;
+      box = sides[side]!;
+    }
+    this.labels.push({ ...box, w });
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.textBaseline = 'middle';
+    ctx.translate(box.x + w / 2, box.y);
+    ctx.scale(zoom, zoom);
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = '#fff0d6';
-    ctx.shadowColor = 'rgba(255,130,30,0.9)';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(8,5,4,0.8)';
+    ctx.strokeText(lamp.name, -w / 2, 0);
+    ctx.fillStyle = this.kinds.birth && lamp.births > 0 ? '#fff0d6' : '#dfe9ff';
+    ctx.shadowColor =
+      this.kinds.birth && lamp.births > 0 ? 'rgba(255,130,30,0.9)' : 'rgba(90,140,255,0.9)';
     ctx.shadowBlur = 8;
-    ctx.fillText(lamp.name, box.x, box.y);
-    ctx.shadowBlur = 0;
+    ctx.fillText(lamp.name, -w / 2, 0);
+    ctx.restore();
   }
 }
