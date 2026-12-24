@@ -6,7 +6,7 @@ test.use({ storageState: { cookies: [], origins: [] } });
 test('ログインしていないと家系図は見えない', async ({ page }) => {
   await page.goto('/');
   await page.waitForURL(/\/login/);
-  await expect(page.getByRole('heading', { name: 'おかえりなさい' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'ようこそ' })).toBeVisible();
 });
 
 test('間違ったパスワードでは入れない', async ({ page }) => {
@@ -21,7 +21,14 @@ test('間違ったパスワードでは入れない', async ({ page }) => {
 test('英語に切り替えられる', async ({ page }) => {
   await page.goto('/login');
   await page.getByRole('radio', { name: 'English' }).click();
-  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Welcome' })).toBeVisible();
+  // 打ちかけのメールアドレスは、言語を変えても残る（パスワードは残さない）。
+  await page.getByLabel('Email').fill('nobody-here@example.com');
+  await page.getByLabel('Password').fill('typed-before');
+  await page.getByRole('radio', { name: 'Русский' }).click();
+  await expect(page.getByLabel('Электронная почта')).toHaveValue('nobody-here@example.com');
+  await expect(page.getByLabel('Пароль')).toHaveValue('');
+  await expect(page).toHaveTitle('Корни');
 });
 
 test('使えない招待リンクは、やさしく断る', async ({ page }) => {
@@ -41,4 +48,38 @@ test('「動きを減らす」設定の端末でも、扉の「演出を見る�
   await expect(page.getByLabel('メールアドレス')).toBeVisible();
   await page.reload();
   await expect(root).toHaveAttribute('data-motion', 'full');
+});
+
+test('初めての端末では「はじめての方」の入口が先にあり、使ったことのある端末では下に小さく出る', async ({
+  page,
+}) => {
+  await page.goto('/login');
+  const entrance = page.getByTestId('join-entrance');
+  await expect(entrance).toContainText('はじめての方');
+  const above = async () =>
+    (await entrance.boundingBox())!.y < (await page.getByLabel('メールアドレス').boundingBox())!.y;
+  expect(await above()).toBe(true);
+
+  await page.evaluate(() => localStorage.setItem('family-tree.side', 'family'));
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'おかえりなさい' })).toBeVisible();
+  expect(await above()).toBe(false);
+  await entrance.click();
+  await page.waitForURL('/join');
+});
+
+test('最初の演出は1回だけ。見終えた印が残り、「もう一度見る」で見直して、押すと飛ばせる', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/login');
+  // 端末が明るい設定でも、はじめは灯りの夜。
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.keyboard.press('Escape');
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('family-tree.opening-seen')))
+    .toBe('1');
+  await page.getByRole('button', { name: '演出をもう一度見る' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByLabel('メールアドレス')).toBeVisible();
 });

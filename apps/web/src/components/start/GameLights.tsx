@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { type Beats, gameShapes, onStage, type Shape } from '@/components/lights/lattice';
+import { useEffect, useRef, useState } from 'react';
+import { type Beats, GRAIN, gameShapes, onStage, type Shape } from '@/components/lights/lattice';
 import {
   createLatticeRenderer,
   type LatticeRenderer,
@@ -18,40 +18,91 @@ const TINTS = {
   cup: [1, 0.76, 0.26],
 } as const;
 
-/** 選ぶ画面の「ゲーム」の絵。色とりどりの灯りが、駒・花・魚・優勝カップに並びなおす。 */
+/** 絵の大きさ（目の数と1目の画素）と置き場所。文字は下にあるので上寄りに、低いカードでは右に寄せる。 */
+function frame(canvas: HTMLCanvasElement) {
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  const width = Math.round(canvas.clientWidth * ratio);
+  const height = Math.round(canvas.clientHeight * ratio);
+  const low = canvas.clientHeight < 340;
+  const room = low ? height * 0.86 : Math.min(height * 0.52, width * 0.5);
+  const cell = Math.max(3, Math.round(Math.max(3, room / ratio / 62) * ratio));
+  const middle = low ? width * 0.7 : width * 0.5;
+  const top = Math.round(height * (low ? 0.05 : 0.1));
+  return { width, height, cell, size: Math.floor(room / cell), middle, top };
+}
+
+const PLACE = 'absolute left-1/2 top-0 h-full w-full -translate-x-1/2 md:w-[62vw]';
+
+/** 選ぶ画面の「ゲーム」の絵。描くのが追いつかない端末では、動かない1枚にする。 */
 export function GameLights({ lively }: { lively: boolean }) {
+  const [still, setStill] = useState(false);
+  return still ? <StillLights /> : <LivingLights lively={lively} onSlow={() => setStill(true)} />;
+}
+
+/** 灯った優勝カップを1枚だけ、ふつうの絵として描く（GPU のない端末でも一瞬で済む）。 */
+function StillLights() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    const draw = () => {
+      const { width, height, cell, size, middle, top } = frame(canvas);
+      canvas.width = width;
+      canvas.height = height;
+      if (size < 8) return;
+      const { grains, count, width: cols } = gameShapes(size).cup;
+      const left = Math.round(middle - (cols * cell) / 2);
+      ctx.fillStyle = 'rgb(255 202 92)';
+      for (let i = 0; i < count * GRAIN; i += GRAIN) {
+        ctx.globalAlpha = 0.3 + 0.7 * grains[i + 2]!;
+        ctx.beginPath();
+        ctx.arc(
+          left + (grains[i]! + 0.5) * cell,
+          top + (grains[i + 1]! + 0.5) * cell,
+          cell * 0.4,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+      }
+    };
+    draw();
+    const observer = new ResizeObserver(draw);
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, []);
+  return <canvas ref={ref} className={PLACE} aria-hidden />;
+}
+
+/** 色とりどりの灯りが、駒・花・魚・優勝カップに並びなおす。 */
+function LivingLights({ lively, onSlow }: { lively: boolean; onSlow: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const reduced = useReducedMotion();
   const excited = useRef(lively);
   excited.current = lively;
+  const slow = useRef(onSlow);
+  slow.current = onSlow;
 
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
     let renderer: LatticeRenderer;
     try {
-      renderer = createLatticeRenderer(canvas, SKY);
+      renderer = createLatticeRenderer(canvas, SKY, true);
     } catch {
-      canvas.style.display = 'none';
+      slow.current();
       return;
     }
-    const frozen = reduced || renderer.slow;
     let panels: Panel[] = [];
     const none = new Float32Array(0);
     const layout = () => {
-      const ratio = Math.min(window.devicePixelRatio || 1, 2);
-      const width = canvas.clientWidth * ratio;
-      const height = canvas.clientHeight * ratio;
-      if (width === 0 || height === 0) return;
-      canvas.width = Math.round(width);
-      canvas.height = Math.round(height);
+      const { width, height, cell, size, middle, top } = frame(canvas);
+      if (size < 8) return;
+      canvas.width = width;
+      canvas.height = height;
       for (const panel of panels) renderer.drop(panel);
-      // 文字は下にあるので、絵は上寄りに置く。スマホの低いカードでは右に寄せる。
-      const low = canvas.clientHeight < 340;
-      const room = low ? height * 0.86 : Math.min(height * 0.52, width * 0.5);
-      const cell = Math.max(3, Math.round(Math.max(3, room / ratio / 62) * ratio));
-      const shapes = gameShapes(Math.floor(room / cell));
-      const middle = low ? width * 0.7 : width * 0.5;
+      const shapes = gameShapes(size);
       panels = ORDER.map((name) => {
         const shape: Shape = shapes[name];
         const left = Math.round(middle - (shape.width * cell) / 2);
@@ -59,7 +110,7 @@ export function GameLights({ lively }: { lively: boolean }) {
           shape,
           cell,
           left,
-          top: Math.round(low ? height * 0.05 : height * 0.1),
+          top,
           margin: {
             left: Math.ceil(left / cell),
             right: Math.ceil((width - left) / cell - shape.width),
@@ -87,9 +138,14 @@ export function GameLights({ lively }: { lively: boolean }) {
     layout();
     let raf = 0;
     let last = 0;
+    let late = 0;
     let clock = 0.5;
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
+      // 開いてしばらくしても追いつかないようなら、動かない絵に替える。
+      if (clock > 1.5 && now - last > 55 && now - last < 1000) late++;
+      else late = Math.max(0, late - 0.25);
+      if (late > 12) return slow.current();
       const step = Math.min(now - last, 50) / 1000;
       last = now;
       clock += step;
@@ -97,11 +153,11 @@ export function GameLights({ lively }: { lively: boolean }) {
       paint(clock);
     };
     const still = () => paint(BEATS.gather + BEATS.hold * 0.9);
-    if (frozen) still();
+    if (reduced) still();
     else raf = requestAnimationFrame(tick);
     const observer = new ResizeObserver(() => {
       layout();
-      if (frozen) still();
+      if (reduced) still();
     });
     observer.observe(canvas);
     return () => {
@@ -112,11 +168,5 @@ export function GameLights({ lively }: { lively: boolean }) {
   }, [reduced]);
 
   // カードの幅が動いても描き直さずに済むよう、幅はカードではなく画面から決める。
-  return (
-    <canvas
-      ref={ref}
-      className="absolute left-1/2 top-0 h-full w-full -translate-x-1/2 md:w-[62vw]"
-      aria-hidden
-    />
-  );
+  return <canvas ref={ref} className={PLACE} aria-hidden />;
 }

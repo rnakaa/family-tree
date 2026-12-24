@@ -301,16 +301,29 @@ const SWEEPS = { down: 0, across: 1, twinkle: 2 } as const;
 /** 夜の地の色。ページの地（styles.css の --color-paper）と同じにして、境目を見せない。 */
 const NIGHT = [8 / 255, 6 / 255, 7 / 255] as const;
 
+/** GPU の代わりに、計算だけで描いているか。ブラウザが教えてくれないこともあるので、名前でも見分ける。 */
+function drawnByCpu(gl: WebGL2RenderingContext): boolean {
+  if (!gl.getContextAttributes()?.failIfMajorPerformanceCaveat) return true;
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
+  return /swiftshader|llvmpipe|software|basic render/i.test(name);
+}
+
 /** WebGL2 が使えない端末では例外を投げる（呼ぶ側で、いままでの絵に戻す）。 */
 export function createLatticeRenderer(
   canvas: HTMLCanvasElement,
   night: readonly [number, number, number] = NIGHT,
+  /** 画面の部品（GPU）が使えなければ、計算では描かずに例外を投げる。 */
+  fastOnly = false,
 ): LatticeRenderer {
   const options: WebGLContextAttributes = { alpha: false, antialias: false, depth: false };
-  const fast = canvas.getContext('webgl2', { ...options, failIfMajorPerformanceCaveat: true });
-  const context = fast ?? canvas.getContext('webgl2', options);
+  const context =
+    canvas.getContext('webgl2', { ...options, failIfMajorPerformanceCaveat: true }) ??
+    (fastOnly ? null : canvas.getContext('webgl2', options));
   if (!context) throw new Error('webgl2');
   const gl = context;
+  const fast = !drawnByCpu(gl);
+  if (fastOnly && !fast) throw new Error('slow');
 
   const grains = program(gl, GRAIN_VERTEX, GRAIN_FRAGMENT);
   const sheet = program(gl, PANEL_VERTEX, PANEL_FRAGMENT);
