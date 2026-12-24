@@ -365,7 +365,8 @@ describe('潜水艇', () => {
         expect(best).toBeGreaterThanOrEqual(ROCK_PASS - 0.5);
       }
     }
-  });
+    // 全部の場所を総当たりで調べるので、混んだ機械では5秒を超える。
+  }, 30_000);
 
   it('潜水艇は岩を通りぬけられない。洞窟のトンネルからは中へ入れる', () => {
     const game = run(2);
