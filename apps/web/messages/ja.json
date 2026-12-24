@@ -175,6 +175,7 @@
   "date_clear": "日付を消す",
   "date_calendar": "暦",
   "date_needs_year": "年も入れてください。年が分からないと残せません。",
+  "date_needs_month": "日を書くときは、月も入れてください。",
   "date_not_real": "この日付はカレンダーにありません。月と日を確かめてください。",
   "history_empty": "まだ変更はありません。",
   "history_by": "{name} さん",

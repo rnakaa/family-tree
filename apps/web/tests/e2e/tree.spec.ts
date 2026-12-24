@@ -82,8 +82,12 @@ test.describe('見た目', () => {
 
   test('詳細パネル', async ({ page }) => {
     await page.addStyleTag({ content: '[data-question-card] { visibility: hidden !important; }' });
-    await page.locator('.react-flow__node').first().click();
+    // 見えている顔ぶれや年齢で画像が変わらないよう、亡くなっている人を名前で決めて開く。
+    await page.getByRole('button', { name: 'さがす' }).click();
+    await page.getByPlaceholder('名前でさがす').fill('やまだ きよし');
+    await page.locator('[role="dialog"] button[data-group="people"]').first().click();
     await page.getByRole('tab', { name: '基本' }).waitFor();
+    await expect(page.getByRole('heading', { name: '山田 清' })).toBeVisible();
     // スマホの下から出るシートは動きながら出てくるので、パネルそのものを比べる。
     // 画面全体で比べると、止まる位置のわずかな差で落ちてしまう。
     await expect(page.getByRole('dialog')).toHaveScreenshot('person-panel.png');

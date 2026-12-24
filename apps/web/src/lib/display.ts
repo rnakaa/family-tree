@@ -28,7 +28,9 @@ export function formatDate(
   context: DisplayContext,
 ): string {
   if (!date) return '';
-  if (date.text && date.qualifier !== 'exact' && !date.month) return date.text;
+  // 「昭和七年ごろ」のような日本語の原文は、日本語の画面でだけそのまま見せる。
+  const readable = context.locale === 'ja' || !/[\u3040-\u30ff\u4e00-\u9fff]/.test(date.text ?? '');
+  if (date.text && readable && date.qualifier !== 'exact' && !date.month) return date.text;
 
   const useWareki = context.calendar === 'wareki' && context.locale === 'ja';
   const wareki = useWareki ? toWareki(date) : null;
@@ -58,6 +60,20 @@ export function formatDate(
       return body;
   }
 }
+
+/** いくつかの言葉を並べる。読点は日本語だけ。 */
+export const listOf = (items: string[], locale: Locale): string =>
+  items.join(locale === 'ja' ? '、' : ', ');
+
+/** 呼び名などを、その言語の引用符でくくる。 */
+export function quoted(text: string, locale: Locale): string {
+  if (locale === 'ja') return `「${text}」`;
+  return locale === 'ru' ? `«${text}»` : `“${text}”`;
+}
+
+/** 言葉に補足を付ける。全角の括弧は日本語だけ。 */
+export const withNote = (text: string, note: string, locale: Locale): string =>
+  locale === 'ja' ? `${text}（${note}）` : `${text} (${note})`;
 
 /** 「頃」「以前」「以降」の言い回し。言語ごとに語順も前後も変わる。 */
 const qualifierWording: Record<

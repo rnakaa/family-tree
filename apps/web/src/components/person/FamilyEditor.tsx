@@ -15,7 +15,7 @@ import { useConfirm } from '@/components/ui/confirm';
 import { Field, Select } from '@/components/ui/field';
 import { Spinner } from '@/components/ui/misc';
 import { api, type PersonDetail } from '@/lib/api';
-import { type DisplayContext, nameOf } from '@/lib/display';
+import { type DisplayContext, nameOf, withNote } from '@/lib/display';
 import * as m from '@/paraglide/messages.js';
 import { AmbiguousDateField } from './AmbiguousDateField';
 import { AddRelativeButtons, type RelativeKind } from './FamilyView';
@@ -168,7 +168,7 @@ export function FamilyEditor({
                 })}
               </div>
               <p className="serif min-w-0 flex-1 truncate text-[0.95rem] text-ink">
-                {union.parentIds.map(nameFor).join(' ・ ')}
+                {union.parentIds.map(nameFor).join(context.locale === 'ja' ? ' ・ ' : ' & ')}
               </p>
               <UnlinkButton
                 label={m.family_unlink_parent()}
@@ -201,7 +201,11 @@ export function FamilyEditor({
                   >
                     {childRelations.map((value) => (
                       <option key={value} value={value}>
-                        {childRelationLabel[value]()}（{parentRelationLabel[value]()}）
+                        {withNote(
+                          childRelationLabel[value](),
+                          parentRelationLabel[value](),
+                          context.locale,
+                        )}
                       </option>
                     ))}
                   </Select>

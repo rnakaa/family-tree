@@ -15,19 +15,15 @@ import { detailOf } from './model';
 const EDO = 'Edo';
 const EDO_START = 1603;
 
-const ruNames: Record<string, string> = {
-  Edo: 'Эдо',
-  Meiji: 'Мэйдзи',
-  Taisho: 'Тайсё',
-  Showa: 'Сёва',
-  Heisei: 'Хэйсэй',
-  Reiwa: 'Рэйва',
-};
+/** 章の分け方。日本語は元号、ほかの言語は西暦の10年ごと（元号は、知らない人には区切りにならない）。 */
+export type ChapterStyle = 'era' | 'decade';
 
-/** 元号の名前。日本語以外ではローマ字・キリル文字で出す。 */
-export function eraName(key: string, locale: Locale): string {
-  if (locale === 'ru') return ruNames[key] ?? key;
-  if (locale !== 'ja') return key;
+export const chapterStyleOf = (locale: Locale): ChapterStyle =>
+  locale === 'ja' ? 'era' : 'decade';
+
+/** 章の名前。日本語は「昭和」、英語は「1980s」、ロシア語は「1980-е」。 */
+export function chapterName(key: string, locale: Locale): string {
+  if (/^\d+$/.test(key)) return locale === 'ru' ? `${key}-е` : `${key}s`;
   return key === EDO ? '江戸' : (waerekiEras.find((era) => era.romaji === key)?.name ?? key);
 }
 
@@ -39,10 +35,12 @@ export function eraKeyOf(date: TimelineEvent['date']): string {
   return toWareki(date as AmbiguousDate)?.era.romaji ?? EDO;
 }
 
+const decadeOf = (year: number) => Math.floor(year / 10) * 10;
+
 export interface YearBlock {
   key: string;
   year: number;
-  /** 元号での年（「平成6年」の6）。明治より前は null。 */
+  /** 元号での年（「平成6年」の6）。明治より前と、西暦の章では null。 */
   eraYear: number | null;
   /** 前の出来事の年から、何も起きなかった年の数。 */
   quiet: number;
@@ -76,6 +74,7 @@ export interface ScrollLayout {
 export interface ScrollMetrics {
   /** 縦書き（日本語）か。 */
   vertical: boolean;
+  chapters: ChapterStyle;
   /** 出来事を置ける高さ（px）。 */
   band: number;
   /** 1rem の px（「大きい文字」で変わる）。 */
@@ -138,12 +137,17 @@ function toColumns(events: TimelineEvent[], metrics: ScrollMetrics, rows: number
   return columns;
 }
 
-/** 元号ごと・年ごとにまとめる。章の中の並びは、もとの順のまま。 */
-function group(events: TimelineEvent[]) {
-  const order = [EDO, ...[...waerekiEras].reverse().map((era) => era.romaji)];
+/** 章ごと・年ごとにまとめる。章の中の並びは、もとの順のまま。 */
+function group(events: TimelineEvent[], style: ChapterStyle) {
+  const order: string[] =
+    style === 'era'
+      ? [EDO, ...[...waerekiEras].reverse().map((era) => era.romaji)]
+      : [...new Set(events.map((event) => decadeOf(event.date.year)))]
+          .sort((a, b) => a - b)
+          .map(String);
   const eras = new Map<string, Map<number, TimelineEvent[]>>();
   for (const event of events) {
-    const key = eraKeyOf(event.date);
+    const key = style === 'era' ? eraKeyOf(event.date) : String(decadeOf(event.date.year));
     const years = eras.get(key) ?? new Map<number, TimelineEvent[]>();
     eras.set(key, years);
     const list = years.get(event.date.year);
@@ -156,7 +160,8 @@ function group(events: TimelineEvent[]) {
   });
 }
 
-function eraRange(key: string, firstYear: number): [number, number] {
+function chapterRange(key: string, firstYear: number, style: ChapterStyle): [number, number] {
+  if (style === 'decade') return [Number(key), Number(key) + 9];
   if (key === EDO) return [Math.min(firstYear, EDO_START), 1868];
   const ordered = [...waerekiEras].reverse();
   const index = ordered.findIndex((era) => era.romaji === key);
@@ -171,12 +176,12 @@ export function layoutScroll(events: TimelineEvent[], metrics: ScrollMetrics): S
     : 1;
   const slot = Math.min(STRIP_MAX, (band / rem - GAP * (rows - 1)) / rows);
   const letters = vertical ? Math.max(5, (slot - 3.9) / 1.24) : 9.5;
-  const opening = Math.round((vertical ? (metrics.compact ? 8.5 : 12.5) : 18) * rem);
+  const opening = Math.round((vertical ? (metrics.compact ? 8.5 : 12.5) : 15) * rem);
   let cursor = metrics.preface;
   let previousYear: number | null = null;
 
-  const chapters = group(events).map(({ key, years }): Chapter => {
-    const [from, to] = eraRange(key, years[0]![0]);
+  const chapters = group(events, metrics.chapters).map(({ key, years }): Chapter => {
+    const [from, to] = chapterRange(key, years[0]![0], metrics.chapters);
     const chapterOffset = cursor;
     cursor += opening;
     let first = true;
@@ -194,7 +199,7 @@ export function layoutScroll(events: TimelineEvent[], metrics: ScrollMetrics): S
       const block: YearBlock = {
         key: `${key}-${year}`,
         year,
-        eraYear: key === EDO ? null : year - from + 1,
+        eraYear: metrics.chapters === 'decade' || key === EDO ? null : year - from + 1,
         quiet,
         columns,
         offset: cursor + gap,
@@ -298,4 +303,108 @@ export function readingAt(
     for (const year of chapter.years) if (year.offset <= offset) found = { chapter, year };
   }
   return found;
+}
+
+/** 読んでいるところを、年で言い表したもの。章の分け方や1年の長さが変わっても、同じ年へ戻れる。 */
+export interface Place {
+  key: string;
+  year: number;
+  /** その年から次の年までの、どのあたりか（0〜1）。 */
+  into: number;
+}
+
+const blocksOf = (layout: ScrollLayout) => layout.chapters.flatMap((chapter) => chapter.years);
+
+/** 巻頭を読んでいるときは null。 */
+export function placeAt(layout: ScrollLayout, offset: number): Place | null {
+  const blocks = blocksOf(layout);
+  const index = blocks.findLastIndex((block) => block.offset <= offset);
+  const block = blocks[index];
+  if (!block) return null;
+  const end = blocks[index + 1]?.offset ?? layout.total;
+  const into = Math.min(1, (offset - block.offset) / Math.max(1, end - block.offset));
+  return { key: block.key, year: block.year, into };
+}
+
+/** その年がいまの割り付けのどこにあるか。絞り込みでその年がなければ、次に古い年。 */
+export function offsetOfPlace(layout: ScrollLayout, place: Place): number {
+  const blocks = blocksOf(layout);
+  // 改元の年は同じ年が2つあるので、まず章まで同じものを探す。
+  let index = blocks.findIndex((block) => block.key === place.key);
+  if (index < 0) index = blocks.findIndex((block) => block.year === place.year);
+  const same = index >= 0;
+  if (!same) index = blocks.findLastIndex((block) => block.year < place.year);
+  const block = blocks[index];
+  if (!block) return 0;
+  const end = blocks[index + 1]?.offset ?? layout.total;
+  return block.offset + (same ? place.into * (end - block.offset) : 0);
+}
+
+export interface RulerLabel {
+  /** 押したときに開く章（まとめた中で、いちばん古い章）。 */
+  key: string;
+  /** まとめた章ぜんぶ。 */
+  keys: string[];
+  text: string;
+  span: number;
+}
+
+/**
+ * 目盛りの下の名前。元号は1つずつ。西暦の章は、その幅で字が切れなくなるまで
+ * 20年・50年・100年とまとめて「1950–1999」のように出す。
+ *
+ * width は目盛りの幅（文字の大きさの何倍か）。
+ */
+export function rulerLabels(
+  parts: RulerPart[],
+  locale: Locale,
+  width: number,
+  thisYear = new Date().getFullYear(),
+): RulerLabel[] {
+  const single = (part: RulerPart): RulerLabel => ({
+    key: part.key,
+    keys: [part.key],
+    text: chapterName(part.key, locale),
+    span: part.span,
+  });
+  if (chapterStyleOf(locale) === 'era') return parts.map(single);
+
+  const join = (group: RulerPart[]): RulerLabel => {
+    if (group.length === 1) return single(group[0]!);
+    const last = Number(group.at(-1)!.key) + 9;
+    return {
+      key: group[0]!.key,
+      keys: group.map((part) => part.key),
+      // 今も続いている年代は、先を開けておく。
+      text: `${group[0]!.key}–${last >= thisYear ? '' : last}`,
+      span: group.reduce((sum, part) => sum + part.span, 0),
+    };
+  };
+  const fits = (label: RulerLabel) => label.span * width >= label.text.length * 0.6 + 0.7;
+
+  let groups: RulerPart[][] = [];
+  for (const step of [10, 20, 50, 100]) {
+    const by = new Map<number, RulerPart[]>();
+    for (const part of parts) {
+      const start = Math.floor(Number(part.key) / step) * step;
+      by.set(start, [...(by.get(start) ?? []), part]);
+    }
+    groups = [...by.values()];
+    // 両端は年代の途中で切れて短くなりやすいので、入らなければ隣とまとめる。
+    if (step > 10) {
+      if (groups.length > 1 && !fits(join(groups[0]!)))
+        groups.splice(0, 2, [...groups[0]!, ...groups[1]!]);
+      if (groups.length > 1 && !fits(join(groups.at(-1)!)))
+        groups.splice(-2, 2, [...groups.at(-2)!, ...groups.at(-1)!]);
+    }
+    if (groups.every((group) => fits(join(group)))) return groups.map(join);
+  }
+  // それでも入らなければ、入らないものを前の年代に足していく。
+  const merged: RulerPart[][] = [];
+  for (const group of groups) {
+    const previous = merged.at(-1);
+    if (previous && !(fits(join(previous)) && fits(join(group)))) previous.push(...group);
+    else merged.push([...group]);
+  }
+  return merged.map(join);
 }

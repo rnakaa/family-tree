@@ -17,9 +17,10 @@ import { Field, Input, Select } from '@/components/ui/field';
 import { SegmentedControl, Spinner, Toggle } from '@/components/ui/misc';
 import { ModalContent } from '@/components/ui/sheet';
 import { api } from '@/lib/api';
-import { type DisplayContext, nameOf, relativeTime } from '@/lib/display';
+import { type DisplayContext, listOf, nameOf, relativeTime, withNote } from '@/lib/display';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
+import { getLocale } from '@/paraglide/runtime.js';
 
 export type AddPersonTarget =
   | { kind: 'standalone' }
@@ -226,7 +227,7 @@ function AddPersonForm({
       {relative?.kind === 'spouse' && single && (
         <div className="mt-4 rounded-[16px] border border-line bg-raised px-4 py-2">
           <Toggle
-            label={m.add_join_children({ names: single.children.join('、') })}
+            label={m.add_join_children({ names: listOf(single.children, getLocale()) })}
             checked={joinChildren}
             onCheckedChange={setJoinChildren}
           />
@@ -321,7 +322,7 @@ function AddPersonForm({
           {more && (
             <div className="flex animate-pop-in flex-col gap-4">
               <div className="grid grid-cols-2 gap-x-3">
-                <Field label={`${m.field_kana()}（${m.field_family_name()}）`}>
+                <Field label={withNote(m.field_kana(), m.field_family_name(), getLocale())}>
                   {(id) => (
                     <Input
                       id={id}
@@ -331,7 +332,7 @@ function AddPersonForm({
                     />
                   )}
                 </Field>
-                <Field label={`${m.field_kana()}（${m.field_given_name()}）`}>
+                <Field label={withNote(m.field_kana(), m.field_given_name(), getLocale())}>
                   {(id) => (
                     <Input
                       id={id}
