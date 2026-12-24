@@ -42,7 +42,9 @@ export function formatDate(
 
   const parts: string[] = [year];
   if (date.month !== undefined) {
-    parts.push(context.locale === 'ja' ? `${date.month}月` : monthName(date.month, context.locale));
+    parts.push(
+      context.locale === 'ja' ? `${date.month}月` : monthName(date.month, context.locale, date.day),
+    );
   }
   if (date.day !== undefined)
     parts.push(context.locale === 'ja' ? `${date.day}日` : String(date.day));
@@ -75,6 +77,10 @@ export function quoted(text: string, locale: Locale): string {
 export const withNote = (text: string, note: string, locale: Locale): string =>
   locale === 'ja' ? `${text}（${note}）` : `${text} (${note})`;
 
+/** 入力欄の名前。「ふりがな（姓）」「Family name · Kana reading」。 */
+export const partLabel = (text: string, part: string, locale: Locale): string =>
+  locale === 'ja' ? `${text}（${part}）` : `${part} · ${text}`;
+
 /** 「頃」「以前」「以降」の言い回し。言語ごとに語順も前後も変わる。 */
 const qualifierWording: Record<
   string,
@@ -97,10 +103,14 @@ const qualifierWording: Record<
   },
 };
 
-function monthName(month: number, locale: Locale): string {
-  return new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(
-    new Date(Date.UTC(2000, month - 1, 1)),
-  );
+/** ロシア語は、日が付くと月の形が変わる（「май 1999」と「12 мая 1999」）。 */
+function monthName(month: number, locale: Locale, day?: number): string {
+  const parts = new Intl.DateTimeFormat(locale, {
+    month: 'short',
+    day: day === undefined ? undefined : 'numeric',
+    timeZone: 'UTC',
+  }).formatToParts(new Date(Date.UTC(2000, month - 1, day ?? 1)));
+  return parts.find((part) => part.type === 'month')?.value ?? String(month);
 }
 
 /** 英語・ロシア語は「日 月 年」の順。 */

@@ -176,7 +176,7 @@ export function layoutScroll(events: TimelineEvent[], metrics: ScrollMetrics): S
     : 1;
   const slot = Math.min(STRIP_MAX, (band / rem - GAP * (rows - 1)) / rows);
   const letters = vertical ? Math.max(5, (slot - 3.9) / 1.24) : 9.5;
-  const opening = Math.round((vertical ? (metrics.compact ? 8.5 : 12.5) : 15) * rem);
+  const opening = Math.round((vertical ? (metrics.compact ? 8.5 : 12.5) : 16) * rem);
   let cursor = metrics.preface;
   let previousYear: number | null = null;
 
@@ -309,35 +309,41 @@ export function readingAt(
 export interface Place {
   key: string;
   year: number;
-  /** その年から次の年までの、どのあたりか（0〜1）。 */
+  /** その年から次の年（または次の章の扉）までの、どのあたりか（0〜1）。扉を見ているときは負（-1〜0）。 */
   into: number;
 }
 
-const blocksOf = (layout: ScrollLayout) => layout.chapters.flatMap((chapter) => chapter.years);
+/** 年ごとの、はじまり・おわりと、章のはじめの年なら扉の長さ。 */
+function stretches(layout: ScrollLayout) {
+  return layout.chapters.flatMap((chapter, c) =>
+    chapter.years.map((block, i) => ({
+      block,
+      door: i === 0 ? block.offset - chapter.offset : 0,
+      end: chapter.years[i + 1]?.offset ?? layout.chapters[c + 1]?.offset ?? layout.total,
+    })),
+  );
+}
 
 /** 巻頭を読んでいるときは null。 */
 export function placeAt(layout: ScrollLayout, offset: number): Place | null {
-  const blocks = blocksOf(layout);
-  const index = blocks.findLastIndex((block) => block.offset <= offset);
-  const block = blocks[index];
-  if (!block) return null;
-  const end = blocks[index + 1]?.offset ?? layout.total;
-  const into = Math.min(1, (offset - block.offset) / Math.max(1, end - block.offset));
+  const found = stretches(layout).findLast(({ block, door }) => block.offset - door <= offset);
+  if (!found) return null;
+  const { block, door, end } = found;
+  const past = offset - block.offset;
+  const into = past < 0 ? past / door : Math.min(1, past / Math.max(1, end - block.offset));
   return { key: block.key, year: block.year, into };
 }
 
 /** その年がいまの割り付けのどこにあるか。絞り込みでその年がなければ、次に古い年。 */
 export function offsetOfPlace(layout: ScrollLayout, place: Place): number {
-  const blocks = blocksOf(layout);
+  const all = stretches(layout);
   // 改元の年は同じ年が2つあるので、まず章まで同じものを探す。
-  let index = blocks.findIndex((block) => block.key === place.key);
-  if (index < 0) index = blocks.findIndex((block) => block.year === place.year);
-  const same = index >= 0;
-  if (!same) index = blocks.findLastIndex((block) => block.year < place.year);
-  const block = blocks[index];
-  if (!block) return 0;
-  const end = blocks[index + 1]?.offset ?? layout.total;
-  return block.offset + (same ? place.into * (end - block.offset) : 0);
+  const same =
+    all.find(({ block }) => block.key === place.key) ??
+    all.find(({ block }) => block.year === place.year);
+  if (!same) return all.findLast(({ block }) => block.year < place.year)?.block.offset ?? 0;
+  const { block, door, end } = same;
+  return block.offset + place.into * (place.into < 0 ? door : end - block.offset);
 }
 
 export interface RulerLabel {

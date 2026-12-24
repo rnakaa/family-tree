@@ -269,7 +269,9 @@ interface SavedPlace {
 
 /** 目の位置にその年が来る、巻物の位置。 */
 function toOffset(layout: ScrollLayout, place: Place | null, box: HTMLElement | null): number {
-  return place ? offsetOfPlace(layout, place) - (box?.clientWidth ?? 0) * EYE : 0;
+  if (!place) return 0;
+  // 位置は端数が丸められるので、手前の年に落ちないよう1px だけ先へ。
+  return Math.ceil(offsetOfPlace(layout, place) - (box?.clientWidth ?? 0) * EYE) + 1;
 }
 
 function takePlace(): SavedPlace | null {

@@ -230,7 +230,7 @@
   flex-direction: column;
   justify-content: center;
   gap: 0.75rem;
-  padding-inline: 2.5rem 1.5rem;
+  padding-inline: 2.5rem 1rem;
 }
 .emaki--tate .emaki__chapter {
   flex-direction: column;
@@ -247,6 +247,7 @@
 }
 .emaki--yoko .emaki__era {
   font-family: var(--font-serif);
+  white-space: nowrap;
 }
 .emaki--tate .emaki__era {
   font-size: clamp(3.75rem, 17cqh, 7.25rem);
@@ -317,6 +318,22 @@
 }
 [data-era="Reiwa"] {
   --era-tint: #d58496;
+}
+/* 西暦の10年ごとの章は、同じ5色を順にめぐる。 */
+.emaki--yoko :is([data-era$="00"], [data-era$="50"]) {
+  --era-tint: #4d9a9c;
+}
+.emaki--yoko :is([data-era$="10"], [data-era$="60"]) {
+  --era-tint: #d58496;
+}
+.emaki--yoko :is([data-era$="20"], [data-era$="70"]) {
+  --era-tint: #5d7fa6;
+}
+.emaki--yoko :is([data-era$="30"], [data-era$="80"]) {
+  --era-tint: #a2627e;
+}
+.emaki--yoko :is([data-era$="40"], [data-era$="90"]) {
+  --era-tint: #8e9a4f;
 }
 
 /* 何もなかった年。糸の上に、1年ごとに小さな玉をひとつ。 */

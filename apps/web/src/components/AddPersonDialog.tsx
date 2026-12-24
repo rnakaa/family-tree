@@ -17,7 +17,7 @@ import { Field, Input, Select } from '@/components/ui/field';
 import { SegmentedControl, Spinner, Toggle } from '@/components/ui/misc';
 import { ModalContent } from '@/components/ui/sheet';
 import { api } from '@/lib/api';
-import { type DisplayContext, listOf, nameOf, relativeTime, withNote } from '@/lib/display';
+import { type DisplayContext, listOf, nameOf, partLabel, relativeTime } from '@/lib/display';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
@@ -183,6 +183,45 @@ function AddPersonForm({
 
   const relationLabels = relative?.kind === 'parent' ? parentRelationLabel : childRelationLabel;
 
+  const familyField = (
+    <Field label={m.field_family_name()}>
+      {(id) => (
+        <>
+          <Input
+            id={id}
+            value={family}
+            onChange={(event) => setFamily(event.target.value)}
+            autoComplete="off"
+            aria-invalid={nameMissing}
+          />
+          {familyName && !family && (
+            <button
+              type="button"
+              onClick={() => setFamily(familyName)}
+              className="min-h-9 self-start rounded-full border border-line px-3 text-xs text-muted transition-colors hover:border-accent/50 hover:text-ink"
+            >
+              {m.add_same_family({ name: familyName })}
+            </button>
+          )}
+        </>
+      )}
+    </Field>
+  );
+  const givenField = (
+    <Field label={m.field_given_name()}>
+      {(id) => (
+        <Input
+          id={id}
+          value={given}
+          onChange={(event) => setGiven(event.target.value)}
+          autoComplete="off"
+          aria-invalid={nameMissing}
+          autoFocus
+        />
+      )}
+    </Field>
+  );
+
   return (
     <>
       <div className="flex items-start gap-3">
@@ -266,40 +305,9 @@ function AddPersonForm({
         >
           <p className="-mt-1 text-sm leading-relaxed text-muted">{m.add_name_only()}</p>
           <div className="grid grid-cols-2 gap-x-3 gap-y-4">
-            <Field label={m.field_family_name()}>
-              {(id) => (
-                <>
-                  <Input
-                    id={id}
-                    value={family}
-                    onChange={(event) => setFamily(event.target.value)}
-                    autoComplete="off"
-                    aria-invalid={nameMissing}
-                  />
-                  {familyName && !family && (
-                    <button
-                      type="button"
-                      onClick={() => setFamily(familyName)}
-                      className="min-h-9 self-start rounded-full border border-line px-3 text-xs text-muted transition-colors hover:border-accent/50 hover:text-ink"
-                    >
-                      {m.add_same_family({ name: familyName })}
-                    </button>
-                  )}
-                </>
-              )}
-            </Field>
-            <Field label={m.field_given_name()}>
-              {(id) => (
-                <Input
-                  id={id}
-                  value={given}
-                  onChange={(event) => setGiven(event.target.value)}
-                  autoComplete="off"
-                  aria-invalid={nameMissing}
-                  autoFocus
-                />
-              )}
-            </Field>
+            {/* 英語では、名を先に書く。 */}
+            {getLocale() === 'en' ? givenField : familyField}
+            {getLocale() === 'en' ? familyField : givenField}
           </div>
           {nameMissing && !family && !given && (
             <p role="alert" className="-mt-2 text-sm text-danger">
@@ -322,7 +330,7 @@ function AddPersonForm({
           {more && (
             <div className="flex animate-pop-in flex-col gap-4">
               <div className="grid grid-cols-2 gap-x-3">
-                <Field label={withNote(m.field_kana(), m.field_family_name(), getLocale())}>
+                <Field label={partLabel(m.field_kana(), m.field_family_name(), getLocale())}>
                   {(id) => (
                     <Input
                       id={id}
@@ -332,7 +340,7 @@ function AddPersonForm({
                     />
                   )}
                 </Field>
-                <Field label={withNote(m.field_kana(), m.field_given_name(), getLocale())}>
+                <Field label={partLabel(m.field_kana(), m.field_given_name(), getLocale())}>
                   {(id) => (
                     <Input
                       id={id}

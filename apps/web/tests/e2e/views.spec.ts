@@ -129,7 +129,7 @@ test.describe('年表', () => {
     await page.reload();
     await page.locator('[data-timeline="scroll"] article').first().waitFor();
     await expect(slider).toHaveAttribute('aria-valuenow', year!);
-    const names = await page.locator('[data-timeline="scroll"] h2').allInnerTexts();
+    const names = await page.locator('[data-timeline="scroll"] h2').allTextContents();
     expect(names.length).toBeGreaterThan(3);
     for (const name of names) expect(name).toMatch(/^\d{3}0s$/);
     // 目盛りの名前は、どの幅でも途中で切れない。
