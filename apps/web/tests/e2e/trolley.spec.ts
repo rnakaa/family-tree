@@ -113,7 +113,8 @@ test('みんなで正しい側へ寄れば10問進んでゴールし、振り返
     const mine = page.locator('[data-testid="prize"][data-self="true"]');
     await expect(mine.getByTestId('reward')).toBeVisible({ timeout: 15_000 });
     const chest = mine.getByTestId('reward-chest');
-    await expect(chest.or(mine.getByTestId('reward-capped'))).toBeVisible();
+    // 途中で上限に届いた日は、宝箱とお知らせの両方が出る。
+    await expect(chest.or(mine.getByTestId('reward-capped')).first()).toBeVisible();
     // 出た問題とうんちくを、全部ふり返れる。
     await expect(page.getByTestId('review-entry')).toHaveCount(ROUNDS);
 
