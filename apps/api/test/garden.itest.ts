@@ -1,12 +1,20 @@
 import { randomUUID } from 'node:crypto';
-import { type GardenBed, SLEEP_AFTER_DAYS } from '@family-tree/plaza';
+import { BOUQUETS_PER_DAY, type GardenBed, SLEEP_AFTER_DAYS, varietyOf } from '@family-tree/plaza';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { auth } from '../src/auth.js';
 import { closeDb, getDb, schema } from '../src/db/index.js';
 import { env } from '../src/env.js';
-import { gardenView, plantSeed, waterBed } from '../src/services/garden.js';
+import {
+  crossBeds,
+  cutBed,
+  gardenView,
+  giveBouquet,
+  meetVisitor,
+  plantSeed,
+  waterBed,
+} from '../src/services/garden.js';
 import { grantItem } from '../src/services/inventory.js';
 
 /** みんなの花壇（rnakaa/family-tree#45）を、本物の PostgreSQL で確かめる。 */
@@ -288,5 +296,232 @@ describe('みんなの花壇（#45）', () => {
     expect(refused.error.code).toBe('already_watered');
     expect(refused.error.message).toContain('今日はもう');
     expect((await call('/plaza/garden/not-a-person/water', { method: 'POST' })).status).toBe(422);
+  });
+});
+
+/** 種をまいて、野の花が咲くまで（3日）水をやる。random で色を決める。 */
+async function bloomWild(gardener: Account, bed: string, month: string, random: () => number) {
+  await plantSeed(getDb(), gardener.id, bed, 'wild', noon(`${month}-01`), 'ja');
+  await waterBed(getDb(), gardener, bed, noon(`${month}-01`), 'ja', random);
+  await waterBed(getDb(), gardener, bed, noon(`${month}-02`), 'ja', random);
+  return waterBed(getDb(), gardener, bed, noon(`${month}-03`), 'ja', random);
+}
+async function coinRows(userId: string): Promise<number> {
+  return getDb().$count(schema.plazaCoinLedger, eq(schema.plazaCoinLedger.userId, userId));
+}
+const FIRST_COMMON = () => 0.9;
+/** 1回目の数で「ふつう」になり、2回目の数で最初の色になる。 */
+const sequence = (...values: number[]) => {
+  let index = 0;
+  return () => values[index++ % values.length]!;
+};
+
+describe('花壇の色・花束・かけ合わせ（#45）', () => {
+  it('色は咲いてはじめてわかる。摘むとかごに入り、株は残って、また咲く', async () => {
+    const owner = await account('つみて');
+    const stranger = await account('よそのひと');
+    const bed = await person('つみて', { owner });
+    await plantSeed(getDb(), owner.id, bed, 'wild', noon('2144-04-01'), 'ja');
+    await waterBed(getDb(), owner, bed, noon('2144-04-01'), 'ja');
+    expect((await bedOf(owner.id, bed, noon('2144-04-01')))?.plant?.variety).toBeNull();
+    await expect(cutBed(getDb(), owner.id, bed, noon('2144-04-01'), 'ja')).rejects.toMatchObject({
+      code: 'not_blooming',
+    });
+    await waterBed(getDb(), owner, bed, noon('2144-04-02'), 'ja');
+    const bloomed = await waterBed(getDb(), owner, bed, noon('2144-04-03'), 'ja');
+    const color = bloomed.reveal?.variety;
+    expect(varietyOf('wild', color)).toBeDefined();
+    expect(bloomed.bed.plant).toMatchObject({ variety: color, canCut: true, helpers: 1 });
+
+    await expect(cutBed(getDb(), stranger.id, bed, noon('2144-04-03'), 'ja')).rejects.toMatchObject(
+      {
+        status: 403,
+      },
+    );
+    const cut = await cutBed(getDb(), owner.id, bed, noon('2144-04-03'), 'ja');
+    expect(cut).toMatchObject({ stem: { flower: 'wild', variety: color }, count: 3 });
+    expect(cut.bed.plant).toMatchObject({
+      variety: color,
+      canCut: false,
+      growth: { stage: 'bud', daysLeft: 1 },
+    });
+    // 同じ日に、もう一度は摘めない（増やす抜け道にならない）。
+    await expect(cutBed(getDb(), owner.id, bed, noon('2144-04-03'), 'ja')).rejects.toMatchObject({
+      code: 'not_blooming',
+    });
+    const view = await gardenView(getDb(), owner.id, noon('2144-04-03'), 'ja');
+    expect(view.basket).toEqual([{ flower: 'wild', variety: color, count: 3 }]);
+    expect(view.finds.some((find) => find.key === `wild:${color}`)).toBe(true);
+
+    // 次の日の水やりで、同じ色がまた咲く。実績の「咲かせた数」は増えない。
+    const again = await waterBed(getDb(), owner, bed, noon('2144-04-04'), 'ja');
+    expect(again).toMatchObject({ bloomed: true, reveal: null });
+    expect(again.bed.plant?.variety).toBe(color);
+    expect(await stat(owner.id, 'garden_blooms')).toBe(1);
+  });
+
+  it('同時に2回摘んでも、かごに入るのは1回ぶん', async () => {
+    const owner = await account('どうじ');
+    const bed = await person('どうじ', { owner });
+    await bloomWild(owner, bed, '2144-05', FIRST_COMMON);
+    const results = await Promise.allSettled([
+      cutBed(getDb(), owner.id, bed, noon('2144-05-03'), 'ja'),
+      cutBed(getDb(), owner.id, bed, noon('2144-05-03'), 'ja'),
+    ]);
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    const view = await gardenView(getDb(), owner.id, noon('2144-05-03'), 'ja');
+    expect(view.basket.reduce((sum, stem) => sum + stem.count, 0)).toBe(3);
+  });
+
+  it('花束は、かごの花で3〜7本。家族の花壇に7日飾られ、持ち主に知らせが届く', async () => {
+    const giver = await account('おくりて');
+    const receiver = await account('もらいて');
+    const mine = await person('おくりて', { owner: giver });
+    const theirs = await person('もらいて', { owner: receiver });
+    const day = noon('2144-06-03');
+    const { reveal } = await bloomWild(giver, mine, '2144-06', FIRST_COMMON);
+    const stem = { flower: 'wild' as const, variety: reveal!.variety };
+    const give = (to: string, count: number, at = day) =>
+      giveBouquet(
+        getDb(),
+        giver,
+        to,
+        { stems: Array.from({ length: count }, () => stem), message: ' ありがとう ' },
+        at,
+        'ja',
+      );
+    const coinsBefore = await coinRows(giver.id);
+    // かごに花がないうちは贈れない。
+    await expect(give(theirs, 3)).rejects.toMatchObject({ code: 'bouquet_stems' });
+    await cutBed(getDb(), giver.id, mine, day, 'ja');
+    await expect(give(theirs, 2)).rejects.toMatchObject({ code: 'bouquet_size' });
+    await expect(give(mine, 3)).rejects.toMatchObject({ code: 'bouquet_self' });
+    const bed = await give(theirs, 3);
+    expect(bed.bouquets).toMatchObject([
+      { from: { id: giver.id }, message: 'ありがとう', stems: [stem, stem, stem] },
+    ]);
+    expect((await gardenView(getDb(), giver.id, day, 'ja')).basket).toEqual([]);
+    // 失敗したときは、かごの花は減らない（4本目がないので、全部取り消す）。
+    await expect(give(theirs, 4)).rejects.toMatchObject({ code: 'bouquet_stems' });
+    const told = (await notices(receiver.id)).filter((entry) => entry.payload.event === 'bouquet');
+    expect(told).toHaveLength(1);
+    expect((await bedOf(giver.id, theirs, noon('2144-06-09')))?.bouquets).toHaveLength(1);
+    expect((await bedOf(giver.id, theirs, noon('2144-06-10')))?.bouquets).toHaveLength(0);
+    // 花束を摘んで贈っても、コインは増えない。
+    expect(await coinRows(giver.id)).toBe(coinsBefore);
+  });
+
+  it('花束を贈れるのは、1日に決まった数まで', async () => {
+    const giver = await account('たくさん');
+    const to = await person('たくさんもらう');
+    await getDb()
+      .insert(schema.plazaGardenStems)
+      .values({ userId: giver.id, flower: 'wild', variety: 'snow', count: 20 });
+    const stems = Array.from({ length: 3 }, () => ({ flower: 'wild' as const, variety: 'snow' }));
+    const give = () =>
+      giveBouquet(getDb(), giver, to, { stems, message: '' }, noon('2144-07-01'), 'ja');
+    const results = await Promise.allSettled(
+      Array.from({ length: BOUQUETS_PER_DAY + 2 }, () => give()),
+    );
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(
+      BOUQUETS_PER_DAY,
+    );
+    const view = await gardenView(getDb(), giver.id, noon('2144-07-01'), 'ja');
+    expect(view.bouquetsLeft).toBe(0);
+    expect(view.basket[0]?.count).toBe(20 - BOUQUETS_PER_DAY * 3);
+  });
+
+  it('色ちがいをかけ合わせると、種がもらえる（1日1回）。まくと、決まっていた色が咲く', async () => {
+    const gardener = await account('かけあわせ');
+    const [a, b, c] = [await person('かけA'), await person('かけB'), await person('かけC')];
+    // 雪しろ・はちみつ（ふつうの色）と、同じ雪しろ。
+    await bloomWild(gardener, a, '2144-08', sequence(0.9, 0));
+    await bloomWild(gardener, b, '2144-08', sequence(0.9, 0.99));
+    await bloomWild(gardener, c, '2144-08', sequence(0.9, 0));
+    const day = noon('2144-08-03');
+    await expect(crossBeds(getDb(), gardener.id, a, c, day, 'ja')).rejects.toMatchObject({
+      code: 'cross_mismatch',
+    });
+    // 0.1 < 25% なので「夢の色」。
+    const seed = await crossBeds(getDb(), gardener.id, a, b, day, 'ja', () => 0.1);
+    expect(seed).toEqual({ flower: 'wild' });
+    await expect(crossBeds(getDb(), gardener.id, a, b, day, 'ja')).rejects.toMatchObject({
+      code: 'crossed_today',
+    });
+    let view = await gardenView(getDb(), gardener.id, day, 'ja');
+    expect(view).toMatchObject({ hybrids: [{ flower: 'wild', count: 1 }], crossedToday: true });
+
+    const field = await person('かけD');
+    await plantSeed(getDb(), gardener.id, field, 'wild', day, 'ja', true);
+    await expect(
+      plantSeed(getDb(), gardener.id, field, 'wild', day, 'ja', true),
+    ).rejects.toMatchObject({ code: 'no_hybrid_seed' });
+    // 咲くまでは、色を知らせない。
+    expect((await bedOf(gardener.id, field, day))?.plant).toMatchObject({
+      hybrid: true,
+      variety: null,
+    });
+    for (const n of ['03', '04']) {
+      await waterBed(getDb(), gardener, field, noon(`2144-08-${n}`), 'ja');
+    }
+    const bloomed = await waterBed(getDb(), gardener, field, noon('2144-08-05'), 'ja');
+    expect(bloomed.reveal).toMatchObject({ flower: 'wild', variety: 'daybreak' });
+    view = await gardenView(getDb(), gardener.id, noon('2144-08-05'), 'ja');
+    expect(view.finds.some((find) => find.key === 'wild:daybreak')).toBe(true);
+    // 植えかえると、色はまたわからなくなる。
+    const replanted = await plantSeed(
+      getDb(),
+      gardener.id,
+      field,
+      'wild',
+      noon('2144-08-06'),
+      'ja',
+    );
+    expect(replanted.plant).toMatchObject({ variety: null, hybrid: false });
+  });
+
+  it('色の仕組みができる前に咲いた花にも、色が決まっていて、摘める', async () => {
+    const gardener = await account('むかしから');
+    const bed = await person('むかしから');
+    await bloomWild(gardener, bed, '2144-09', FIRST_COMMON);
+    // 前からあるデータ：色も、咲いた日もない。
+    await getDb()
+      .update(schema.plazaGardenBeds)
+      .set({ variety: null, bloomedAt: null })
+      .where(eq(schema.plazaGardenBeds.personId, bed));
+    const day = noon('2144-09-04');
+    const shown = (await bedOf(gardener.id, bed, day))?.plant?.variety;
+    expect(varietyOf('wild', shown)?.rarity).toBe('common');
+    const watered = await waterBed(getDb(), gardener, bed, day, 'ja');
+    expect(watered).toMatchObject({ bloomed: false, reveal: { variety: shown } });
+    const cut = await cutBed(getDb(), gardener.id, bed, day, 'ja');
+    expect(cut.stem.variety).toBe(shown);
+  });
+
+  it('いま来ている生き物に会うと、図鑑に残る。来ていない生き物には会えない', async () => {
+    const viewer = await account('むしずき');
+    const bed = await person('むしずき');
+    // 生き物が来る日を、日付から探す（天気と来る生き物は、日付だけで決まる）。
+    await bloomWild(viewer, bed, '2145-04', FIRST_COMMON);
+    let met = 0;
+    for (const n of ['03', '04', '05']) {
+      const now = noon(`2145-04-${n}`);
+      const view = await gardenView(getDb(), viewer.id, now, 'ja');
+      expect(view.visitors.length).toBeLessThanOrEqual(3);
+      for (const guest of view.visitors) {
+        await meetVisitor(getDb(), viewer.id, guest.id, now, 'ja');
+        expect((await meetVisitor(getDb(), viewer.id, guest.id, now, 'ja')).isNew).toBe(false);
+        const after = await gardenView(getDb(), viewer.id, now, 'ja');
+        expect(after.finds.some((find) => find.kind === 'visitor' && find.key === guest.id)).toBe(
+          true,
+        );
+        met++;
+      }
+      // フクロウは秋と冬の夜だけ。
+      await expect(meetVisitor(getDb(), viewer.id, 'owl', now, 'ja')).rejects.toMatchObject({
+        code: 'visitor_gone',
+      });
+    }
+    expect(met).toBeGreaterThan(0);
   });
 });
