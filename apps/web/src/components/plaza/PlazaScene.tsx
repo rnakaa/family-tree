@@ -11,16 +11,8 @@ import { LocalPlayer } from './controls/LocalPlayer';
 import { LabelProjector, type LabelRegistry } from './Labels';
 import { atmosphereOf } from './look/atmosphere';
 import { Light } from './look/Light';
-import {
-  nextPace,
-  type Pace,
-  PaceMeter,
-  type PaceState,
-  paces,
-  pixelRatio,
-  START,
-} from './look/pace';
-import { loadWorld, type WorldAssets } from './look/world';
+import { firstPace, nextPace, type Pace, PaceMeter, paces, pixelRatio, START } from './look/pace';
+import { loadWorld, sendLayers, type WorldAssets } from './look/world';
 import type { PlazaPalette } from './palette';
 import type { QualitySettings } from './quality';
 import { MAX_PUSHERS, windUniforms } from './wind';
@@ -156,19 +148,22 @@ function TargetMarker({ state }: { state: PlazaState }) {
 }
 
 /** この端末で決まった段（ひろばを出入りしても、覚えておく）。 */
-let settled: PaceState = { step: START, best: 0 };
+let settled = firstPace;
 
 /** こま送りを見て、描く重さを1段ずつ上げ下げする。 */
 function usePace(adaptive: boolean): {
   pace: Pace;
+  /** 始めの段より、細かくしているか。 */
+  raised: boolean;
   onVerdict: (verdict: 'slow' | 'smooth') => void;
 } {
   const [current, setCurrent] = useState(settled);
   return {
     pace: paces[adaptive ? current.step : START]!,
+    raised: adaptive && current.step < START,
     onVerdict: (verdict) => {
       if (!adaptive) return;
-      settled = nextPace(current, verdict);
+      settled = nextPace(current, verdict, performance.now() / 1000);
       setCurrent(settled);
     },
   };
@@ -184,13 +179,19 @@ function Sharpness({ pace, limit }: { pace: Pace; limit: [number, number] }) {
   return null;
 }
 
-function PaceKeeper({ onVerdict }: { onVerdict: (verdict: 'slow' | 'smooth') => void }) {
+function PaceKeeper({
+  raised,
+  onVerdict,
+}: {
+  raised: boolean;
+  onVerdict: (verdict: 'slow' | 'smooth') => void;
+}) {
   const meter = useMemo(() => new PaceMeter(), []);
   const born = useRef(0);
   useFrame((_, dt) => {
     // 幕が開いてすぐは、絵の用意で引っかかるので、待つ。
     born.current += Math.min(dt, 0.1);
-    const verdict = born.current > 0.6 ? meter.add(dt) : null;
+    const verdict = born.current > 0.6 ? meter.add(dt, raised) : null;
     if (verdict) onVerdict(verdict);
   });
   return null;
@@ -216,11 +217,17 @@ function Backstage({
   calls.current = { onBuilt, onSettled };
   const built = useRef(false);
   const seen = useRef({ frames: 0, time: 0, done: false });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 建物が届いたら、用意を始める
   useEffect(() => {
     let alive = true;
-    const ready = gl.compileAsync(scene, camera).catch(() => undefined);
-    void Promise.race([ready, pause(5000)]).then(() => {
+    const prepare = async () => {
+      if (world.normals) {
+        // 空の映りこみができてから組み立てる（あとから加わると、組み立て直しになる）。
+        while (alive && !scene.environment) await pause(16);
+        await sendLayers(gl, world, () => alive);
+      }
+      if (alive) await gl.compileAsync(scene, camera);
+    };
+    void Promise.race([prepare().catch(() => undefined), pause(5000)]).then(() => {
       if (!alive) return;
       built.current = true;
       gl.shadowMap.needsUpdate = true;
@@ -369,7 +376,7 @@ export function PlazaScene({
   const air = useMemo(() => atmosphereOf(palette), [palette]);
   const curtain = useCurtain(useWorld(light));
   const assets = curtain.staged;
-  const { pace, onVerdict } = usePace(!light);
+  const { pace, raised, onVerdict } = usePace(!light);
   return (
     <>
       <Canvas
@@ -388,7 +395,7 @@ export function PlazaScene({
       >
         <color attach="background" args={[air.horizon]} />
         <Sharpness pace={pace} limit={quality.dpr} />
-        {curtain.open && assets && <PaceKeeper onVerdict={onVerdict} />}
+        {curtain.open && assets && <PaceKeeper raised={raised} onVerdict={onVerdict} />}
         {assets && (
           <Backstage world={assets} onBuilt={curtain.onBuilt} onSettled={curtain.onSettled} />
         )}

@@ -163,6 +163,28 @@ async function readLayers(url: string): Promise<THREE.DataArrayTexture> {
   return texture;
 }
 
+/**
+ * 質感の絵を、描き始める前に1枚ずつ GPU へ送る（まとめて送ると、最初の1こまで画面が長く止まる）。
+ * 途中で texture の設定（generateMipmaps など）を変えると、three.js が入れ物を作り直し、送った絵が消える。
+ */
+export async function sendLayers(
+  gl: THREE.WebGLRenderer,
+  { colors, normals }: Pick<WorldAssets, 'colors' | 'normals'>,
+  alive: () => boolean,
+): Promise<void> {
+  for (const texture of [colors, normals]) {
+    if (!texture) continue;
+    const { depth } = texture.image;
+    for (let i = 0; i < depth; i++) {
+      if (!alive()) return;
+      texture.addLayerUpdate(i);
+      texture.needsUpdate = true;
+      gl.initTexture(texture);
+      await new Promise((done) => setTimeout(done));
+    }
+  }
+}
+
 function plane(data: Uint8Array, size: number): THREE.DataTexture {
   const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
   texture.minFilter = THREE.LinearFilter;
