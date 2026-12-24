@@ -1,4 +1,5 @@
-import { hash } from './lattice';
+import { BREATH, glowOf, riseAt, swayOf } from './breath';
+import { hash, markThin } from './lattice';
 
 /** 灯りの文字を描く下絵。粒の集まり方は時刻だけで決まるので、何度でも描き直せる。 */
 export interface LedPlan {
@@ -9,11 +10,14 @@ export interface LedPlan {
   left: number;
   top: number;
   cell: number;
-  /** 粒ひとつにつき、x・y（目）・濃さ。 */
+  /** 粒ひとつにつき、x・y（目）・濃さ・乱数3つ・細い線の点か（1か0）。 */
   dots: Float32Array;
   /** 文字のかたちそのもの（粒のあいだを満たす光）と、そのまわりのにじみ。 */
   fill: HTMLCanvasElement;
 }
+
+/** dots の、粒ひとつぶんの数。 */
+const DOT = 7;
 
 export const LED_GATHER = 1.15;
 
@@ -111,9 +115,14 @@ export function planLed(host: HTMLElement): LedPlan | null {
       for (let j = 0; j < cell; j++)
         for (let i = 0; i < cell; i++) sum += data[((y + j) * width + x + i) * 4 + 3]!;
       const v = sum / (255 * cell * cell);
-      if (v > 0.34) found.push(x / cell, y / cell, Math.min(1, 0.25 + v * 0.8));
+      if (v <= 0.34) continue;
+      const seed = (y / cell) * 977 + x / cell;
+      found.push(x / cell, y / cell, Math.min(1, 0.25 + v * 0.8));
+      found.push(hash(seed), hash(seed + 0.37), hash(seed + 0.71), 0);
     }
-  return { width, height, ratio, left, top: pad, cell, dots: new Float32Array(found), fill };
+  const dots = new Float32Array(found);
+  markThin(dots, DOT, 6);
+  return { width, height, ratio, left, top: pad, cell, dots, fill };
 }
 
 /** 集まりはじめてから t 秒の絵。LED_GATHER を過ぎると、そろって動かない。 */
@@ -128,10 +137,10 @@ export function drawLed(ctx: CanvasRenderingContext2D, plan: LedPlan, t: number)
   const core = Math.max(1, Math.round(cell * 0.66));
   const inset = (cell - core) / 2;
   const columns = width / cell;
-  for (let i = 0; i < dots.length; i += 3) {
+  for (let i = 0; i < dots.length; i += DOT) {
     const x = dots[i]!;
     const y = dots[i + 1]!;
-    const h = hash(y * 977 + x);
+    const h = dots[i + 3]!;
     const delay = (x / columns) * 0.28 + h * 0.12;
     const e = (1 - clamp01((t - delay) / (LED_GATHER - 0.4))) ** 2;
     if (e >= 1) continue;
@@ -140,6 +149,39 @@ export function drawLed(ctx: CanvasRenderingContext2D, plan: LedPlan, t: number)
     ctx.globalAlpha = Math.min(1, dots[i + 2]! * (1 - e) ** 1.3);
     ctx.fillStyle = e > 0.35 ? '#a88c84' : e > 0.02 ? '#fff0c8' : '#fff0bf';
     ctx.fillRect(moved * cell + inset, y * cell + inset, core, core);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/**
+ * そろって灯ってから since 秒の絵。粒は、点ごとにばらばらに明滅し、左右にわずかに漂う。
+ * 文字のかたちの光は動かさない（粒が暗くなっているときも、文字が読めるように）。
+ */
+export function drawLedBreath(
+  ctx: CanvasRenderingContext2D,
+  plan: LedPlan,
+  since: number,
+  /** 漂わせるか。動きを減らす設定では、明るさだけを変える。 */
+  drift: boolean,
+) {
+  const { cell, dots, width, height } = plan;
+  const full = riseAt(since);
+  const sway = drift ? BREATH.textSway * full : 0;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  ctx.globalAlpha = 1 - full * (1 - BREATH.textBase);
+  ctx.drawImage(plan.fill, 0, 0);
+  const core = Math.max(1, Math.round(cell * 0.66));
+  const inset = (cell - core) / 2;
+  ctx.fillStyle = '#fff0bf';
+  for (let i = 0; i < dots.length; i += DOT) {
+    const y = dots[i + 1]!;
+    const [a, b, c] = [dots[i + 3]!, dots[i + 4]!, dots[i + 5]!];
+    const thin = dots[i + 6] === 1;
+    const glow = glowOf(a, b, c, thin, since);
+    const x = dots[i]! + swayOf(a, b, c, thin, since) * sway;
+    ctx.globalAlpha = Math.min(1, dots[i + 2]! * (1 + full * (glow - 1)));
+    ctx.fillRect(x * cell + inset, y * cell + inset, core, core);
   }
   ctx.globalAlpha = 1;
 }

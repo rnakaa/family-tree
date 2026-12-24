@@ -123,6 +123,8 @@ function LightsShell({
   const stage = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
   const [open, setOpen] = useState(!intro);
+  /** 題名と見出しも、扉の絵と同じようにゆらぐ。描くのが追いつかない端末では、どちらも止める。 */
+  const [breathing, setBreathing] = useState(true);
   // 位置は動かさない（題字のあいだに押したボタンが、指の下からずれないように）。
   // 完全に透明にすると、ブラウザは中身を描かずに後回しにし、出す瞬間に画面が詰まる。
   // 見えないくらいの濃さで、始まりのうちに描かせておく。
@@ -141,12 +143,13 @@ function LightsShell({
           onReveal();
         }}
         onUnavailable={onUnavailable}
+        onStill={() => setBreathing(false)}
       />
 
       <section className="pointer-events-none relative flex flex-col px-5 pt-6 lg:justify-between lg:p-12">
         <p className={cn('flex items-center gap-2 lg:gap-3', veil)}>
           <BrandMark className="size-5 text-accent lg:size-7" />
-          <LedText className="text-lg lg:text-2xl" delay={open ? 0.2 : null}>
+          <LedText breathing={breathing} className="text-lg lg:text-2xl" delay={open ? 0.2 : null}>
             {m.app_name()}
           </LedText>
         </p>
@@ -157,7 +160,9 @@ function LightsShell({
         />
         <div className={cn('hidden max-w-xl lg:block', veil)}>
           <p className="text-[2.25rem] leading-snug">
-            <LedText delay={open ? 0.5 : null}>{m.auth_tagline()}</LedText>
+            <LedText breathing={breathing} delay={open ? 0.5 : null}>
+              {m.auth_tagline()}
+            </LedText>
           </p>
           <p className="mt-3 text-sm leading-relaxed text-muted">
             <LedText small delay={open ? 0.8 : null}>
@@ -171,7 +176,9 @@ function LightsShell({
         <div className={cn('w-full max-w-sm', veil)}>
           <div className="mb-5 lg:mb-8">
             <h1 className="text-[2rem] leading-snug text-ink lg:text-[2.5rem]">
-              <LedText delay={open ? 0.15 : null}>{title}</LedText>
+              <LedText breathing={breathing} delay={open ? 0.15 : null}>
+                {title}
+              </LedText>
             </h1>
             {lead && (
               <p className="mt-1.5 text-[0.95rem] leading-relaxed text-muted">
@@ -189,7 +196,7 @@ function LightsShell({
             <ThemeSwitch />
             {reduced && (
               <p className="text-center text-xs leading-relaxed text-muted">
-                {m.motion_off_note()}
+                {breathing ? m.motion_gentle_note() : m.motion_off_note()}
               </p>
             )}
             <Button size="sm" variant={reduced ? 'outline' : 'ghost'} onClick={onReplay}>

@@ -5,13 +5,14 @@
  * （同じ電球に重なるほど明るい）、次に格子を電球の並びとして画面に広げる。
  * 粒の動きは頂点シェーダーが時刻だけから計算するので、CPU の仕事はほとんどない。
  */
-import { drawnByCpu } from '@/lib/gpu';
+import { openWebgl2 } from '@/lib/gpu';
+import { BREATH_GLSL } from './breath';
 import { type Beats, GRAIN, type Shape } from './lattice';
 
 const GRAIN_VERTEX = `#version 300 es
 precision highp float;
 in vec4 grain;          // x, y（目）, 明るさ, 灯る順
-in vec3 h;              // 乱数3つ
+in vec4 h;              // 乱数3つと、細い線の点なら1
 uniform sampler2D globe;
 uniform vec2 grid;      // 格子の目の数
 uniform vec2 at;        // 絵の左上（目）
@@ -23,8 +24,10 @@ uniform vec2 drift;     // ほどけるときに、まとまって動く先（�
 uniform int sweep;      // 0 下へ、1 横へ、2 またたき
 uniform int round;      // 1 なら回る地球
 uniform float spin;
+uniform float breath;   // そろったあとのゆらぎ（明滅の強さ）。0 ならゆらがない
+uniform float sway;     // 漂う幅（目）
 out float v;
-
+${BREATH_GLSL}
 float rand(vec2 p) {
   p = fract(p * vec2(123.34, 345.45));
   p += dot(p, p + 34.345);
@@ -80,6 +83,14 @@ void main() {
   float y = grain.y;
   vec2 mid = box * 0.5;
   v = round == 1 ? world() : grain.z;
+  float held = t - beats.x;
+  // ゆらぎは、そろってから少しずつ満ち、ほどけはじめると、明るさから先に元へ戻る。
+  if (breath > 0.0 && held > 0.0) {
+    float full = riseAt(held);
+    float leaving = smoothstep(0.0, 0.35, (held - beats.y) / beats.z);
+    v *= mix(1.0, glowOf(h, t), breath * full * (1.0 - leaving));
+    x += swayOf(h, t) * sway * full;
+  }
 
   if (e > 0.0) {
     float s = (t - beats.x - beats.y) / beats.z;
@@ -104,10 +115,10 @@ void main() {
     x += drift.x * moved;
     y = floor(y + drift.y * moved + 0.5);
   } else {
-    float held = t - beats.x;
-    // 電球らしい、わずかな明滅と、ゆっくり渡っていく光。
-    v *= 0.9 + 0.08 * sin(t * (1.1 + h.x * 1.6) + h.y * 6.283);
-    if (round == 0) {
+    // ゆらがない出番（紋・題字）は、電球らしい、わずかな明滅。
+    if (breath == 0.0) v *= 0.9 + 0.08 * sin(t * (1.1 + h.x * 1.6) + h.y * 6.283);
+    // ゆっくり渡っていく光。ゆらぐ絵では、波に見えるので出さない。
+    if (round == 0 && breath == 0.0) {
       if (sweep == 2) {
         v *= 0.9 + 0.3 * pow(max(0.0, sin(t * (0.6 + h.y) + h.z * 40.0)), 6.0);
       } else {
@@ -276,6 +287,8 @@ export interface Scene {
     drift?: [number, number];
     lens?: [number, number, number];
     spin?: number;
+    /** そろったあとのゆらぎ：明滅の強さ（0〜1）、漂う幅（目）。 */
+    breath?: { glow: number; sway: number };
   }[];
   /** 1つにつき [x, y, 直径, 明るさ, ぼけ]。座標は画素。 */
   flies: Float32Array;
@@ -299,12 +312,9 @@ const NIGHT = [8 / 255, 6 / 255, 7 / 255] as const;
 /** WebGL2 が使えない端末では例外を投げる（呼ぶ側で、いままでの絵に戻す）。 */
 export function createLatticeRenderer(canvas: HTMLCanvasElement): LatticeRenderer {
   const options: WebGLContextAttributes = { alpha: false, antialias: false, depth: false };
-  const context =
-    canvas.getContext('webgl2', { ...options, failIfMajorPerformanceCaveat: true }) ??
-    canvas.getContext('webgl2', options);
-  if (!context) throw new Error('webgl2');
-  const gl = context;
-  const fast = !drawnByCpu(gl);
+  const opened = openWebgl2(canvas, options);
+  if (!opened) throw new Error('webgl2');
+  const { gl, slow } = opened;
 
   const grains = program(gl, GRAIN_VERTEX, GRAIN_FRAGMENT);
   const sheet = program(gl, PANEL_VERTEX, PANEL_FRAGMENT);
@@ -315,7 +325,7 @@ export function createLatticeRenderer(canvas: HTMLCanvasElement): LatticeRendere
       WebGLUniformLocation | null
     >;
   // biome-ignore format: 1行に並べたほうが読みやすい
-  const g = locate(grains, ['globe', 'grid', 'at', 'box', 't', 'beats', 'reach', 'drift', 'sweep', 'round', 'spin']);
+  const g = locate(grains, ['globe', 'grid', 'at', 'box', 't', 'beats', 'reach', 'drift', 'sweep', 'round', 'spin', 'breath', 'sway']);
   // biome-ignore format: 1行に並べたほうが読みやすい
   const p = locate(sheet, ['size', 'origin', 'grid', 'cell', 'lens', 'light', 'level', 'fade']);
   const flySize = gl.getUniformLocation(fly, 'size');
@@ -346,7 +356,7 @@ export function createLatticeRenderer(canvas: HTMLCanvasElement): LatticeRendere
   gl.clearColor(...NIGHT, 1);
 
   return {
-    slow: !fast,
+    slow,
     setGlobe(image) {
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, globe);
@@ -365,7 +375,7 @@ export function createLatticeRenderer(canvas: HTMLCanvasElement): LatticeRendere
       gl.vertexAttribPointer(grainAt, 4, gl.FLOAT, false, GRAIN * 4, 0);
       gl.vertexAttribDivisor(grainAt, 1);
       gl.enableVertexAttribArray(hashAt);
-      gl.vertexAttribPointer(hashAt, 3, gl.FLOAT, false, GRAIN * 4, 16);
+      gl.vertexAttribPointer(hashAt, 4, gl.FLOAT, false, GRAIN * 4, 16);
       gl.vertexAttribDivisor(hashAt, 1);
       const texture = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -411,7 +421,7 @@ export function createLatticeRenderer(canvas: HTMLCanvasElement): LatticeRendere
       if (panels.length > 0) gl.useProgram(grains);
       gl.uniform1i(g.globe, 1);
       gl.clearColor(0, 0, 0, 1);
-      for (const { panel, t, beats, reach, drift, spin } of panels) {
+      for (const { panel, t, beats, reach, drift, spin, breath } of panels) {
         const { shape } = panel;
         gl.bindFramebuffer(gl.FRAMEBUFFER, panel.frame);
         gl.viewport(0, 0, panel.cols, panel.rows);
@@ -426,6 +436,8 @@ export function createLatticeRenderer(canvas: HTMLCanvasElement): LatticeRendere
         gl.uniform1i(g.sweep, SWEEPS[shape.sweep]);
         gl.uniform1i(g.round, shape.kind === 'globe' ? 1 : 0);
         gl.uniform1f(g.spin, spin ?? 0);
+        gl.uniform1f(g.breath, breath?.glow ?? 0);
+        gl.uniform1f(g.sway, breath?.sway ?? 0);
         gl.bindVertexArray(panel.vertices);
         gl.drawArraysInstanced(gl.POINTS, 0, 2, shape.count);
         gl.bindTexture(gl.TEXTURE_2D, panel.texture);

@@ -1310,5 +1310,6 @@
   "motion_play": "Play the animation",
   "motion_replay": "Play again",
   "motion_off_note": "This device asks for reduced motion, so you are seeing a still picture.",
+  "motion_gentle_note": "This device asks for reduced motion, so the lights stay in place and only slowly change in brightness.",
   "map_replay": "Play from the start"
 }
