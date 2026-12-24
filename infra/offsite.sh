@@ -11,6 +11,8 @@ die() { echo "$*" >&2; exit 1; }
 UNIT="${OFFSITE_UNIT:-family-tree-offsite}"
 UNITS="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 STATE=backups/.offsite
+# 向こうの中のフォルダ。確認用に送るときだけ、OFFSITE_DIR=名前 で本番の写しと分ける。
+DIR="${OFFSITE_DIR:-.}"
 
 connect() {
   HOST=$(setting OFFSITE_HOST)
@@ -31,10 +33,10 @@ copy() {
   # 向こうにあるものは消さない（こちらでまちがえて消しても、mk2 には残る）。
   for part in photos db; do
     [ -d "backups/$part" ] || continue
-    rsync -rlt --chmod=D700,F600 --exclude='*.partial' --timeout=300 -e "$RSH" "backups/$part/" "$HOST:$part/"
+    rsync -rltR --chmod=D700,F600 --exclude='*.partial' --timeout=300 -e "$RSH" "backups/./$part/" "$HOST:$DIR/"
   done
   # 相手に届いたことを、名前を聞いて確かめる。
-  pull --list-only "$HOST:db/$newest" >/dev/null
+  pull --list-only "$HOST:$DIR/db/$newest" >/dev/null
   NEWEST=$newest
   # 毎日のバックアップが止まっていたら、古いものを写しただけなので、うまくいったことにしない。
   [ -n "$(find "backups/db/$newest" -mmin -1560)" ] || die "新しいバックアップが、26時間以上できていません（最後は $newest）。"
@@ -120,7 +122,7 @@ fetch)
   # 向こうにあって、こちらにないものを、backups/ に戻す（こちらのファイルは書きかえない）。
   connect
   mkdir -p backups/db backups/photos
-  for part in photos db; do pull -rlt --chmod=D700,F600 --ignore-existing "$HOST:$part/" "backups/$part/"; done
+  for part in photos db; do pull -rlt --chmod=D700,F600 --ignore-existing "$HOST:$DIR/$part/" "backups/$part/"; done
   echo "取り戻しました。いちばん新しいもの: $(find backups/db -name '*.sql.gz' -printf '%f\n' | sort | tail -1)"
   ;;
 check)
@@ -129,11 +131,11 @@ check)
   mkdir -p "$STATE"
   dir=$(mktemp -d "$STATE/check.XXXXXX")
   trap 'rm -rf "$dir"' EXIT
-  newest=$(pull --list-only "$HOST:db/" | awk '$NF ~ /\.sql\.gz$/ {print $NF}' | sort | tail -1)
+  newest=$(pull --list-only "$HOST:$DIR/db/" | awk '$NF ~ /\.sql\.gz$/ {print $NF}' | sort | tail -1)
   [ -n "$newest" ] || die "向こうに、バックアップがありません。"
   mkdir "$dir/db" "$dir/photos"
-  pull -t "$HOST:db/$newest" "$dir/db/"
-  pull -rlt "$HOST:photos/" "$dir/photos/" || die "写真を取り戻せません。"
+  pull -t "$HOST:$DIR/db/$newest" "$dir/db/"
+  pull -rlt "$HOST:$DIR/photos/" "$dir/photos/" || die "写真を取り戻せません。"
   BACKUPS=$dir ./infra/release.sh backup-check
   ;;
 status)
