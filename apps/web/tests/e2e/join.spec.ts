@@ -66,7 +66,7 @@ test('オーナーが設定で合言葉を決め、家族に送る文を受け�
   await expect(card.getByText('いまは受け付けていません')).toBeVisible();
 });
 
-test('ログイン画面から合言葉で登録し、行き先を選ぶ画面まで進む', async ({ page, browser }) => {
+test('ログイン画面から合言葉で登録し、家系図が開く', async ({ page, browser }) => {
   await setWords(page, words);
   const context = await visitor(browser);
   const guest = await context.newPage();
@@ -90,7 +90,9 @@ test('ログイン画面から合言葉で登録し、行き先を選ぶ画面�
   await guest.getByLabel('メールアドレス').fill(email);
   await guest.getByLabel('パスワード').fill(password);
   await guest.getByRole('button', { name: 'はじめる' }).click();
-  await guest.waitForURL('/start');
+  // 登録が済むと、そのまま家系図が開いて、はじめての案内が始まる。
+  await guest.waitForURL('/');
+  await expect(guest.locator('.react-flow__node').first()).toBeVisible({ timeout: 30_000 });
 
   const me = await (await guest.request.get('/api/v1/me')).json();
   expect(me).toMatchObject({ email, role: 'viewer', personId: null });

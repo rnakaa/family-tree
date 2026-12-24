@@ -42,7 +42,7 @@ function usePreloadedMap(ready: boolean) {
 /** ログイン後の画面すべてに共通する枠。移動の棒と、どこからでも開ける検索と、知らせ（#31）。 */
 export function AppShell({ me, children }: { me: SessionUser; children: ReactNode }) {
   const path = useRouterState({ select: (state) => state.location.pathname });
-  // 選ぶ画面では読まない（扉の動きを止めないように。ゲームへ行く人には要らない）。
+  // ゲームの側にいる人には要らないので、読まない。
   usePreloadedMap(sideOf(path) === 'family');
   // 次に開き直したときに直接入れるよう、いま使っている側を覚える。
   useEffect(() => {
@@ -53,7 +53,7 @@ export function AppShell({ me, children }: { me: SessionUser; children: ReactNod
     <CommandPaletteProvider me={me}>
       <TourProvider me={me}>
         <NoticeProvider>
-          {path !== '/start' && <NavBar />}
+          <NavBar />
           {children}
         </NoticeProvider>
       </TourProvider>

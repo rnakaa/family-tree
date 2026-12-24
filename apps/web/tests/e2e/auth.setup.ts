@@ -7,7 +7,7 @@ async function logIn(page: Page, email: string, password: string): Promise<boole
   await page.getByLabel('パスワード').fill(password);
   await page.getByRole('button', { name: 'ログイン' }).click();
   const outcome = await Promise.race([
-    page.waitForURL('/start').then(() => 'in' as const),
+    page.waitForURL('/').then(() => 'in' as const),
     page
       .getByRole('alert')
       .waitFor()
@@ -16,11 +16,9 @@ async function logIn(page: Page, email: string, password: string): Promise<boole
   return outcome === 'in';
 }
 
-/** ログインのあとの選ぶ画面で「家系図」を選ぶ（次からは、開くと家系図になる）。 */
-async function chooseFamily(page: Page): Promise<void> {
+/** 案内を見たことにしたあとの家系図を、出し直して待つ。 */
+async function showTree(page: Page): Promise<void> {
   await page.reload();
-  await page.locator('[data-tour="start-family"]').click();
-  await page.waitForURL('/');
   await page.locator('.react-flow__node').first().waitFor({ state: 'visible' });
 }
 
@@ -44,13 +42,13 @@ async function skipTours(page: Page): Promise<void> {
  * 試行回数の制限（要件 5章）を本物のまま残しておくため。
  */
 setup('ログインしてセッションを保存する', async ({ page, browser }) => {
-  // 2人ぶんのログインと、選ぶ画面・家系図の描画がある（GPU のない CI では、1画面に数秒かかる）。
+  // 2人ぶんのログインと、家系図の描画がある（GPU のない CI では、1画面に数秒かかる）。
   setup.setTimeout(150_000);
   if (!(await logIn(page, account.email, account.password))) {
     throw new Error(`${account.email} でログインできません`);
   }
   await skipTours(page);
-  await chooseFamily(page);
+  await showTree(page);
   await page.context().storageState({ path: stateFile });
 
   // 2人目（ひろば用）。まだいなければ、1人目が招待して作る。
@@ -70,7 +68,7 @@ setup('ログインしてセッションを保存する', async ({ page, browser
     }
   }
   await skipTours(second);
-  await chooseFamily(second);
+  await showTree(second);
   await context.storageState({ path: secondStateFile });
   await context.close();
 });

@@ -109,7 +109,7 @@ export function JoinPage() {
             await api.join({ passphrase: words, name, email, password });
             await signIn.email({ email, password, rememberMe: true });
             welcomeNewcomer();
-            await navigate({ to: '/start' });
+            await navigate({ to: '/', search: { person: undefined } });
           })
         }
       >
