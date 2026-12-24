@@ -1,14 +1,24 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { hash } from '../lights/lattice';
-import { type LedSprite, ledSprite } from '../lights/led-draw';
+import { LED_GATHER } from '../lights/led-draw';
 import { angularDistance, type LngLat } from './geo';
 import type { FamilyGeography } from './model';
+import {
+  drawName,
+  gatherAgain,
+  type NameState,
+  nameFont,
+  newName,
+  type PlaceNamePlan,
+  planName,
+  stepName,
+} from './place-name';
 
 /**
  * 地図の上に重ねる灯り。人のいる場所に灯りがともり、灯りから灯りへ光の線が伸びていく。
  *
  * 1. 小さな粒が集まって、いちばん人の多い場所の灯りになる。
- * 2. そこから線が伸び、届いた先で次の灯りがともって、地名が出る。近い場所から順に、全員がつながる。
+ * 2. そこから線が伸び、届いた先で次の灯りがともって、散らばった点が集まって地名になる。近い場所から順に、全員がつながる。
  * 3. そのあとも、ときどき光が線の上を渡っていく。場所を選ぶと、そこからつながる全員へ光が走る。
  *
  * 生まれた場所は琥珀色、眠る場所は月のような青白い灯り。両方ある場所は、琥珀色の灯りに青白い輪が付く。
@@ -30,10 +40,25 @@ interface Lamp {
   /** 最後に光が届いた時刻。 */
   flare: number;
   seed: number;
-  /** 灯りの粒で描いた地名。前もって作っておき、毎コマは貼るだけにする。 */
-  label?: LedSprite;
   /** 地名を出す側。一度決めたら、画面からはみ出すまで変えない。 */
   side?: number;
+}
+
+/** 画面に出ている（または、ほどけて消えていく）地名。灯りが先に消えても、ほどけきるまで残る。 */
+interface Label extends NameState {
+  at: LngLat;
+  text: string;
+  warm: boolean;
+  plan?: PlaceNamePlan;
+  /** 灯りから見た場所と、最後に描いたときの灯りの場所。 */
+  dx: number;
+  dy: number;
+  x: number;
+  y: number;
+  alpha: number;
+  shown: boolean;
+  /** この時刻までは、あとからともった灯りや地名に場所をゆずらない（集まりきる前にほどけないように）。 */
+  keep: number;
 }
 
 interface Link {
@@ -135,6 +160,12 @@ export class LightsOverlay {
   private size = { width: 1, height: 1 };
   private path = new Float32Array(0);
   private labels: { x: number; y: number; w: number }[] = [];
+  private names = new Map<string, Label>();
+  /** 地名が集まっている、またはほどけているあいだは、コマ数を落とさない。 */
+  private gathering = false;
+  /** 選んだばかりの場所。地名をいちばん先に置く。 */
+  private picked: string | undefined;
+  private pickedUntil = 0;
   private kinds = { birth: true, grave: true };
   /** このコマで描く灯りの、画面の上の場所と大きさ。 */
   private spots: {
@@ -160,6 +191,7 @@ export class LightsOverlay {
     [1, 'rgba(40,80,220,0)'],
   ]);
   private ratio: number;
+  private gone = false;
 
   constructor(
     private map: MapLibreMap,
@@ -193,6 +225,7 @@ export class LightsOverlay {
   }
 
   destroy() {
+    this.gone = true;
     cancelAnimationFrame(this.raf);
     this.map.off('render', this.onRender);
     this.canvas.remove();
@@ -234,13 +267,8 @@ export class LightsOverlay {
           lit: Number.POSITIVE_INFINITY,
           flare: Number.NEGATIVE_INFINITY,
           seed: this.lamps.size * 1.618,
-          label: ledSprite(
-            shortName(place.name),
-            this.options.light ? 17 : 19,
-            this.ratio,
-            births.length > 0,
-          ),
         });
+      if (!known) this.prepareName(place.id, place.name, [place.lng, place.lat], births.length > 0);
     }
     for (const id of this.lamps.keys()) if (!keep.has(id)) this.lamps.delete(id);
 
@@ -261,14 +289,53 @@ export class LightsOverlay {
     this.redraw();
   }
 
+  /** 地名の点の並びを、灯りがともる前に作っておく。書体があとから届いたら、作り直す。 */
+  private prepareName(id: string, name: string, at: LngLat, warm: boolean) {
+    const size = this.options.light ? 17 : 19;
+    const text = shortName(name);
+    // 年を戻してすぐ進めたときは、ほどけている途中の地名をそのまま引き継ぐ。
+    const old = this.names.get(id);
+    const same = old && old.text === text && old.warm === warm;
+    const label: Label = {
+      ...newName(),
+      at,
+      text,
+      warm,
+      plan: same ? old.plan : planName(text, size, this.ratio, warm),
+      dx: 0,
+      dy: 0,
+      x: 0,
+      y: 0,
+      alpha: 1,
+      shown: false,
+      keep: Number.NEGATIVE_INFINITY,
+    };
+    if (same) Object.assign(label, { p: old.p, dx: old.dx, dy: old.dy, x: old.x, y: old.y });
+    this.names.set(id, label);
+    const font = nameFont(size);
+    if (same || document.fonts.check(font, text)) return;
+    document.fonts.load(font, text).then(
+      () => {
+        if (this.gone) return;
+        label.plan = planName(text, size, this.ratio, warm);
+        this.redraw();
+      },
+      () => {},
+    );
+  }
+
   /** 選んだ場所から、つながっている場所へ光を走らせる。 */
   send(placeId: string) {
     if (this.options.still) return;
     const mine = this.pairs.filter(({ a, b }) => a === placeId || b === placeId);
     const lamp = this.lamps.get(placeId);
     if (lamp) lamp.flare = this.clock;
+    const name = this.names.get(placeId);
+    if (name) gatherAgain(name);
+    this.picked = placeId;
     for (const [index, pair] of mine.slice(0, this.options.light ? 10 : 20).entries())
       this.launch(pair, placeId, this.clock + 0.15 + index * 0.05, 7);
+    this.pickedUntil = this.clock + 5;
     this.nextVisit = this.clock + 6;
     this.calmAt = this.clock + 5;
   }
@@ -411,7 +478,7 @@ export class LightsOverlay {
     this.raf = requestAnimationFrame(this.tick);
     // 地図が動いているあいだは地図と同じコマで描き、止まっているときだけここで描く。
     // ひととおり済んで静かなあいだは、毎秒30コマに落とす。
-    const calm = this.options.light || this.clock > this.calmAt;
+    const calm = this.options.light || (this.clock > this.calmAt && !this.gathering);
     if (now - this.drawnAt >= (calm ? 31 : 15)) this.draw(now);
   };
 
@@ -460,23 +527,28 @@ export class LightsOverlay {
     if (this.showLinks) for (const link of this.links) this.drawLink(ctx, link, t);
 
     this.labels = [];
+    if (t > this.pickedUntil) this.picked = undefined;
     this.arrange(t, width, height);
     for (const lamp of this.lamps.values())
       if (lamp.lit > before && lamp.lit <= t) this.options.onLit(lamp.at);
     for (const spot of this.spots) this.drawLamp(ctx, spot, t);
-    // 地名は灯りをすべて描いてから、新しくともったもの・人の多いものの順に置く。
+    // 地名は灯りをすべて描いてから、いま集まっているもの・新しくともったもの・人の多いものの順に置く。
+    const kept = (lamp: Lamp) => Number((this.names.get(lamp.id)?.keep ?? 0) > t);
     const named = this.spots
       .filter(({ lamp, apart }) => t >= lamp.lit && (apart > 0.3 || t - lamp.flare < 3))
       .sort(
         (a, b) =>
+          Number(b.lamp.id === this.picked) - Number(a.lamp.id === this.picked) ||
+          kept(b.lamp) - kept(a.lamp) ||
           Math.max(0, 3 - (t - b.lamp.flare)) - Math.max(0, 3 - (t - a.lamp.flare)) ||
           this.count(b.lamp) - this.count(a.lamp),
       );
     const most = this.options.light ? 6 : 14;
     for (const spot of named) {
       if (this.labels.length >= most) break;
-      this.drawLabel(ctx, spot, t, width, height);
+      this.placeLabel(spot, t, width, height);
     }
+    this.drawLabels(ctx, this.options.still ? null : t - before);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   }
@@ -730,22 +802,16 @@ export class LightsOverlay {
     }
   }
 
-  /** 地名。灯り・ほかの地名・画面の端を避けて、右・左・上・下のうち空いている側に出す。 */
-  private drawLabel(
-    ctx: CanvasRenderingContext2D,
+  /** 地名。灯り・ほかの地名・画面の端を避けて、右・左・上・下のうち空いている側に置く。空きがなければ出さない。 */
+  private placeLabel(
     { lamp, x, y, size, apart }: LightsOverlay['spots'][number],
     t: number,
     width: number,
     height: number,
   ) {
-    const { label } = lamp;
-    if (!label) return;
-    // 灯った瞬間は明るく大きく出て、そのあとは少し落ち着いた明るさで残る。
-    const shown = t - lamp.lit;
-    const alpha = clamp01(shown / 0.25) * (0.92 + 0.08 * Math.exp(-Math.max(0, t - lamp.flare)));
-    if (alpha <= 0) return;
-    const zoom = 1 + 0.5 * (1 - clamp01(shown / 0.38)) ** 3;
-    const w = label.width;
+    const name = this.names.get(lamp.id);
+    if (!name?.plan) return;
+    const w = name.plan.width;
     const away = 6 + size * apart * 0.26;
     // x は左端、y は文字の中心。
     const sides = [
@@ -756,24 +822,28 @@ export class LightsOverlay {
     ];
     const inside = (box: { x: number; y: number }) =>
       box.x >= 8 && box.x + w <= width - 8 && box.y >= 14 && box.y <= height - 14;
-    const free = (box: { x: number; y: number }) =>
-      inside(box) &&
+    const clear = (box: { x: number; y: number }) =>
       !this.labels.some(
         (other) =>
           Math.abs(other.y - box.y) < 25 &&
           box.x < other.x + other.w + 6 &&
           other.x < box.x + w + 6,
-      ) &&
+      );
+    const free = (box: { x: number; y: number }) =>
+      inside(box) &&
+      clear(box) &&
       !this.spots.some(
         (spot) =>
           spot.lamp !== lamp &&
-          t >= spot.lamp.lit &&
+          // まもなくともる灯りも、先によけておく（ここに入るのは、1秒前から）。
           Math.abs(spot.y - box.y) < 9 + spot.size * spot.apart * 0.14 &&
           spot.x > box.x - 5 &&
           spot.x < box.x + w + 5,
       );
     const kept = lamp.side === undefined ? undefined : sides[lamp.side];
-    let box = kept && free(kept) ? kept : undefined;
+    // 集まっている途中は、近くに灯りがともっても動かさない。
+    const hold = name.p > 0 && name.keep > t;
+    let box = kept && (hold ? inside(kept) && clear(kept) : free(kept)) ? kept : undefined;
     if (!box) {
       const side = sides.findIndex(free);
       if (side < 0) return;
@@ -781,27 +851,47 @@ export class LightsOverlay {
       box = sides[side]!;
     }
     this.labels.push({ ...box, w });
+    // 出ている地名の側を変えるときは、飛ばさずに、いちどほどいてから新しい側に集める。
+    const moved = Math.hypot(box.x - x - name.dx, box.y - y - name.dy) > 12;
+    if (!this.options.still && name.p > 0 && moved) return;
+    if (name.p === 0 && !this.options.still) name.keep = t + LED_GATHER + 1.5;
+    name.shown = true;
+    name.dx = box.x - x;
+    name.dy = box.y - y;
+    // 灯った瞬間は明るく、そのあとは少し落ち着いた明るさで残る。
+    name.alpha = 0.92 + 0.08 * Math.exp(-Math.max(0, t - lamp.flare));
+  }
+
+  /** 地名を step 秒だけ進めて描く。null なら動かさず、そろった絵だけを出す。 */
+  private drawLabels(ctx: CanvasRenderingContext2D, step: number | null) {
+    this.gathering = false;
+    if (this.names.size === 0) return;
+    const { ratio } = this;
+    const spots = new Map(this.spots.map((spot) => [spot.lamp.id, spot]));
     ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = alpha;
-    const wide = label.image.width / label.ratio;
-    const tall = label.image.height / label.ratio;
-    // 粒がにじまないよう、画素の目に合わせて置く。
-    const snap = (value: number) => Math.round(value * this.ratio) / this.ratio;
-    if (zoom > 1.001)
-      ctx.drawImage(
-        label.image,
-        box.x + w / 2 - (wide * zoom) / 2,
-        box.y - (tall * zoom) / 2,
-        wide * zoom,
-        tall * zoom,
-      );
-    else
-      ctx.drawImage(
-        label.image,
-        snap(box.x + w / 2 - wide / 2),
-        snap(box.y - tall / 2),
-        wide,
-        tall,
-      );
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    for (const [id, name] of this.names) {
+      const { shown, plan } = name;
+      name.shown = false;
+      if (step === null) name.p = shown ? 1 : 0;
+      else stepName(name, shown, step);
+      if (name.p === 0 && !shown) {
+        if (!this.lamps.has(id)) this.names.delete(id);
+        continue;
+      }
+      if (name.p < 1) this.gathering = true;
+      if (!plan) continue;
+      // ほどけているあいだも、地図の動きについていく。地球の裏へ回ったら、最後の場所に残す。
+      const spot = spots.get(id) ?? (this.hidden(name.at) ? undefined : this.map.project(name.at));
+      if (spot) {
+        name.x = spot.x;
+        name.y = spot.y;
+      }
+      // 粒がにじまないよう、画素の目に合わせて置く。
+      const left = Math.round((name.x + name.dx + plan.width / 2) * ratio - plan.wide / 2);
+      const top = Math.round((name.y + name.dy) * ratio - plan.tall / 2);
+      drawName(ctx, plan, name.p, left, top, name.alpha);
+    }
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   }
 }
