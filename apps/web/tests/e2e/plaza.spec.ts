@@ -15,6 +15,24 @@ async function tagPosition(page: Page, name: string): Promise<{ x: number; y: nu
   return { x: box.x + box.width / 2, y: box.y + box.height };
 }
 
+/** 名前札が止まるまで待つ（歩き終わりと、入ったときに寄っていくカメラの動きが、落ち着くまで）。 */
+async function settledTag(page: Page, name: string): Promise<{ x: number; y: number }> {
+  let last = await tagPosition(page, name);
+  await expect
+    .poll(
+      async () => {
+        await page.waitForTimeout(400);
+        const now = await tagPosition(page, name);
+        const moved = Math.hypot(now.x - last.x, now.y - last.y);
+        last = now;
+        return moved;
+      },
+      { timeout: 15_000 },
+    )
+    .toBeLessThan(1);
+  return last;
+}
+
 test('ひろばに入ると、自分の名前札が出る', async ({ page }) => {
   await enter(page);
   await expect(page.getByTestId('plaza-count')).not.toHaveText('0人');
@@ -52,7 +70,7 @@ test('2人が同じひろばにいると互いが見え、歩くと相手の画�
       .toBeGreaterThan(8);
 
     // 相手がジャンプすると、こちらの画面でも名前札が一緒に跳ねる。
-    const standing = await tagPosition(page, 'ひろばの相手');
+    const standing = await settledTag(page, 'ひろばの相手');
     await other.keyboard.press('Space');
     await expect
       .poll(async () => standing.y - (await tagPosition(page, 'ひろばの相手')).y, {
@@ -199,7 +217,18 @@ test('お店の前でお店に入り、持っていない服を試して、花�
   await tulip.getByTestId('store-buy').click();
   await expect(tulip.getByTestId('store-buy')).toContainText('買いました');
   await expect(tulip).toContainText('持っています');
-  await expect(balance).toHaveAttribute('data-balance', String(before - 60));
+  // 初めての買い物では、実績のごほうびが少し遅れて入る。台帳で60コインの支払いを確かめ、
+  // 出ている数は、そのあとに入った分も足した数と比べる。
+  await expect(async () => {
+    const response = await page.request.get('/api/v1/plaza/wallet/history');
+    const { entries } = (await response.json()) as { entries: { reason: string; delta: number }[] };
+    const paid = entries.findIndex((entry) => entry.reason === 'purchase');
+    expect(entries[paid]?.delta).toBe(-60);
+    const rewards = entries.slice(0, paid);
+    expect(rewards.every((entry) => entry.reason === 'achievement')).toBe(true);
+    const later = rewards.reduce((sum, entry) => sum + entry.delta, 0);
+    expect(Number(await balance.getAttribute('data-balance'))).toBe(before - 60 + later);
+  }).toPass({ timeout: 10_000 });
 
   // 一度入ったら、上のボタンからも開ける。
   await page.getByTestId('store-close').click();
