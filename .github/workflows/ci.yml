@@ -148,7 +148,11 @@ jobs:
           ADMIN_EMAIL=e2e@example.com ADMIN_PASSWORD=familytree1 ADMIN_NAME=テスト \
             pnpm --filter @family-tree/api init-admin
       - name: スマホとPCの両方で画面を確認する
-        run: pnpm --filter @family-tree/web exec playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+        # 2人用の重いテストが1台に固まらないように、scripts/e2e-shard.mjs が配る。
+        working-directory: apps/web
+        run: |
+          specs=$(node scripts/e2e-shard.mjs ${{ matrix.shard }} ${{ strategy.job-total }})
+          pnpm exec playwright test $specs
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
