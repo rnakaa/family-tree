@@ -147,15 +147,19 @@ export function boardGameReward(
   return config.board[game][result];
 }
 
-/** トロッコ1回の報酬（上限で削る前）。全問正解で 5問×3 + 10 = 25。 */
+/** 報酬の正解1問ぶんは、5問の回を基準に決める（問題が増えても、1回の最大は変わらない）。 */
+const TROLLEY_BASE_ROUNDS = 5;
+
+/** トロッコ1回の報酬（上限で削る前）。何問の回でも、全問正解で 5×3 + 10 = 25。 */
 export function trolleyReward(
   correct: number,
   rounds: number,
   config: EconomyConfig = defaultEconomyConfig,
 ): number {
   const right = Math.max(0, Math.min(correct, rounds));
-  const base = right * config.trolley.perCorrect;
-  return rounds > 0 && right === rounds ? base + config.trolley.allCorrectBonus : base;
+  if (rounds <= 0) return 0;
+  const base = Math.floor((right * TROLLEY_BASE_ROUNDS * config.trolley.perCorrect) / rounds);
+  return right === rounds ? base + config.trolley.allCorrectBonus : base;
 }
 
 /** 毎日のスタンプの報酬。streak は、今日のぶんを含めた、続けて来た日数。 */

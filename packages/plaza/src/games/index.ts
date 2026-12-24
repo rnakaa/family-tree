@@ -47,7 +47,7 @@ export const gameTable = [
     portal: { x: 0, z: -27, size: 2.2 },
     name: 'game_trolley',
     lead: 'portal_lead_trolley',
-    players: { min: 2, max: 6 },
+    players: { min: 1, max: 6 },
     spectators: 0,
     stage: 'trolley',
   },

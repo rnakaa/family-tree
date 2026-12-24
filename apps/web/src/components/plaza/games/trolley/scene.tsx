@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Pose } from '@/lib/plaza/state';
 import { Avatar, type EmoteSignal } from '../../avatar/Avatar';
 import { toon } from '../../palette';
+import { textOf } from '../../ui/ItemIcon';
 import {
   BOULDER_AT,
   BOULDER_RADIUS,
@@ -48,6 +49,8 @@ export interface Motion {
   shake: number;
   /** 線路が途切れて、マグマへ落ちている（カメラが追う）。 */
   falling: boolean;
+  /** 全員が決めて加速している度合い（0〜1）。画角を広げ、火の粉を流す。 */
+  boost: number;
 }
 
 export function createMotion(): Motion {
@@ -68,6 +71,7 @@ export function createMotion(): Motion {
     chestOpen: 0,
     shake: 0,
     falling: false,
+    boost: 0,
   };
 }
 
@@ -92,6 +96,12 @@ export function MotionDriver({
 }) {
   const stateRef = useRef(state);
   stateRef.current = state;
+  /** 分かれ道の、いま見せている位置（加速が始まると、残りの道のりを一気につめる）。 */
+  const fork = useRef<{ z: number; round: number; launch: { z: number; left: number } | null }>({
+    z: 0,
+    round: -1,
+    launch: null,
+  });
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.1);
     const now = serverNow();
@@ -114,7 +124,25 @@ export function MotionDriver({
       (st.phase === 'over' && (st.result === 'magma' || st.result === 'crash'));
     if (st.phase === 'question') {
       const remaining = Math.max(0, st.phaseEndsAt - now) / 1000;
-      m.forkZ = -remaining * SPEED - 0.001;
+      const at = fork.current;
+      if (at.round !== st.round) {
+        at.round = st.round;
+        at.launch = null;
+        at.z = -remaining * SPEED;
+      }
+      const before = at.z;
+      if (st.launched) {
+        at.launch ??= { z: at.z, left: Math.max(0.05, remaining) };
+        const { z, left } = at.launch;
+        // 締め切りちょうどで足元に来て、いつもの速さにもどる。
+        const extra = z + SPEED * left;
+        at.z = -remaining * SPEED + extra * (remaining / left) ** 2;
+      } else {
+        at.z = -remaining * SPEED;
+      }
+      m.forkZ = Math.min(-0.001, at.z);
+      // 加速しているあいだは、坑道も同じだけ速く流す。
+      if (dt > 0) speed = Math.max(0, (at.z - before) / dt);
       m.crashAt = null;
       m.splashAt = null;
     } else if (resolving && st.outcome) {
@@ -153,6 +181,16 @@ export function MotionDriver({
           m.shake = Math.max(0, 0.6 - k) * 0.5;
         }
       }
+    } else if (st.phase === 'fact') {
+      // うんちくを読むあいだは、まっすぐの線路をゆっくり走る。通りすぎた分かれ道は、うしろへ流す。
+      m.crashAt = null;
+      m.splashAt = null;
+      speed = SPEED * 0.6;
+      const at = fork.current;
+      if (st.outcome === 'correct' && at.z < 30) {
+        at.z = Math.max(at.z, resolveDistance(trolley.RESOLVE_MS / 1000, 'correct')) + speed * dt;
+        m.forkZ = at.z;
+      }
     } else if (st.phase === 'goal') {
       // ゆっくり止まって、宝箱の前へ。
       const t = Math.max(0, (now - st.phaseEndsAt) / 1000);
@@ -167,7 +205,8 @@ export function MotionDriver({
     }
     m.s += speed * dt;
     m.roll = THREE.MathUtils.lerp(m.roll, resolving ? 0 : -tilt() * 0.14, 1 - Math.exp(-6 * dt));
-    m.shake = Math.max(0, m.shake - dt * 0.8);
+    m.shake = Math.max(st.launched ? 0.035 : 0, m.shake - dt * 0.8);
+    m.boost = THREE.MathUtils.lerp(m.boost, st.launched ? 1 : 0, 1 - Math.exp(-7 * dt));
   });
   return null;
 }
@@ -408,15 +447,255 @@ function MineArches({ motion, assets }: { motion: Motion; assets: TrackAssets })
       <instancedMesh ref={lamps} args={[undefined, assets.lamp, count]}>
         <sphereGeometry args={[0.28, 12, 10]} />
       </instancedMesh>
-      {/* 岩の壁 */}
-      {[-1, 1].map((side) => (
-        <mesh key={side} material={assets.rock} position={[side * 10.5, 1, -40]}>
-          <boxGeometry args={[3, 16, 140]} />
-        </mesh>
+    </group>
+  );
+}
+
+/* 岩肌・水晶・灯り --------------------------------------------------------- */
+
+/** 岩肌1枚の長さ（この長さで模様がくり返すので、継ぎ目なく流せる）。 */
+const ROCK_TILE = 48;
+
+/** でこぼこした岩の壁（u: 上下、v: 前後）。前後は ROCK_TILE でくり返す。 */
+function rockGeometry(seed: number): THREE.BufferGeometry {
+  const rows = 9;
+  const columns = 26;
+  const height = 15;
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const low = new THREE.Color('#a8431c');
+  const high = new THREE.Color('#33262c');
+  const color = new THREE.Color();
+  const bump = (row: number, column: number) => {
+    const angle = ((column % columns) / columns) * Math.PI * 2;
+    return (
+      Math.sin(angle * 3 + row * 1.7 + seed) * 0.7 +
+      Math.sin(angle * 5 - row * 2.3 + seed * 2) * 0.55 +
+      Math.sin(angle * 9 + row * 4.1 + seed * 3) * 0.35
+    );
+  };
+  const point = (row: number, column: number): [number, number, number] => {
+    const up = row / (rows - 1);
+    // 上へいくほど、天井のように内側へかぶさる。
+    const lean = up ** 3 * 7;
+    return [-lean + bump(row, column), MAGMA_Y - 0.5 + up * height, -(column / columns) * ROCK_TILE];
+  };
+  const push = (row: number, column: number) => {
+    const [x, y, z] = point(row, column);
+    positions.push(x, y, z);
+    // 下はマグマに照らされて赤く、上は暗い。
+    color.copy(low).lerp(high, Math.min(1, (row / (rows - 1)) * 1.7 + bump(row, column) * 0.08));
+    colors.push(color.r, color.g, color.b);
+  };
+  for (let row = 0; row < rows - 1; row++) {
+    for (let column = 0; column < columns; column++) {
+      push(row, column);
+      push(row + 1, column);
+      push(row, column + 1);
+      push(row + 1, column);
+      push(row + 1, column + 1);
+      push(row, column + 1);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/** 左右の岩肌と、ところどころで光る水晶。 */
+function RockWalls({ motion }: { motion: Motion }) {
+  const group = useRef<THREE.Group>(null);
+  const assets = useMemo(() => {
+    const crystal = new THREE.OctahedronGeometry(1, 0);
+    crystal.scale(0.32, 1, 0.32);
+    crystal.translate(0, 0.7, 0);
+    return {
+      left: rockGeometry(1.3),
+      right: rockGeometry(4.6),
+      rock: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
+      crystal,
+      crystalMaterial: new THREE.MeshLambertMaterial({
+        color: '#7fe3e6',
+        emissive: '#2a9fb0',
+        emissiveIntensity: 0.9,
+        flatShading: true,
+      }),
+    };
+  }, []);
+  useEffect(
+    () => () => {
+      for (const asset of Object.values(assets)) asset.dispose();
+    },
+    [assets],
+  );
+  useFrame(() => {
+    if (group.current) group.current.position.z = (motion.s % ROCK_TILE) + 14;
+  });
+  const clusters = useMemo(
+    () =>
+      [6, 17, 25, 38, 44].map((z, index) => ({
+        z: -z,
+        side: index % 2 === 0 ? -1 : 1,
+        y: [0.4, 2.6, -0.8, 1.4, 3.4][index]!,
+        size: [0.9, 0.7, 1.15, 0.8, 0.6][index]!,
+      })),
+    [],
+  );
+  return (
+    <group ref={group}>
+      {[0, 1, 2].map((tile) => (
+        <group key={tile} position={[0, 0, -tile * ROCK_TILE]}>
+          <mesh geometry={assets.right} material={assets.rock} position={[10.6, 0, 0]} />
+          <mesh
+            geometry={assets.left}
+            material={assets.rock}
+            position={[-10.6, 0, 0]}
+            scale={[-1, 1, 1]}
+          />
+          {clusters.map((cluster) => (
+            <group
+              key={cluster.z}
+              position={[cluster.side * 9.1, cluster.y, cluster.z]}
+              scale={cluster.size}
+            >
+              {[-0.55, 0.1, 0.7].map((tilt) => (
+                <mesh
+                  key={tilt}
+                  geometry={assets.crystal}
+                  material={assets.crystalMaterial}
+                  rotation={[tilt * 0.6, tilt, cluster.side * (0.7 + tilt * 0.4)]}
+                />
+              ))}
+            </group>
+          ))}
+        </group>
       ))}
-      <mesh material={assets.rock} position={[0, 8.5, -40]}>
-        <boxGeometry args={[24, 1, 140]} />
-      </mesh>
+    </group>
+  );
+}
+
+/** やわらかい光のにじみ（灯りの1つずつに重ねる）。 */
+function glowTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+  const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gradient.addColorStop(0, 'rgba(255,255,255,1)');
+  gradient.addColorStop(0.25, 'rgba(255,255,255,0.45)');
+  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(canvas);
+}
+
+/** マグマから舞い上がる火の粉。加速すると、うしろへ流れる。 */
+function Embers({ motion, count }: { motion: Motion; count: number }) {
+  const points = useRef<THREE.Points>(null);
+  const assets = useMemo(() => {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+    const seeds = Array.from({ length: count }, (_, index) => ({
+      x: (((index * 73) % 170) / 10 - 8.5) * 0.95,
+      z: -((index * 41) % 56),
+      phase: (index * 0.618) % 1,
+      speed: 0.09 + ((index * 17) % 10) / 90,
+    }));
+    const material = new THREE.PointsMaterial({
+      map: glowTexture(),
+      color: '#ffb257',
+      size: 0.2,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    return { geometry, seeds, material };
+  }, [count]);
+  useEffect(
+    () => () => {
+      assets.geometry.dispose();
+      assets.material.map?.dispose();
+      assets.material.dispose();
+    },
+    [assets],
+  );
+  useFrame(({ clock }) => {
+    const position = assets.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const time = clock.elapsedTime;
+    assets.seeds.forEach((seed, index) => {
+      const life = (time * seed.speed + seed.phase) % 1;
+      position.setXYZ(
+        index,
+        seed.x + Math.sin(time * 1.3 + index) * 0.4,
+        MAGMA_Y + life * 9,
+        ((seed.z + motion.s + 48) % 56) - 48,
+      );
+    });
+    position.needsUpdate = true;
+  });
+  return (
+    <points
+      ref={points}
+      geometry={assets.geometry}
+      material={assets.material}
+      frustumCulled={false}
+    />
+  );
+}
+
+/** トロッコのうしろに下がる、残りのランタン。間違えるたびに1つ消える。 */
+function CartLanterns({ lit, total }: { lit: number; total: number }) {
+  const swing = useRef<THREE.Group>(null);
+  const assets = useMemo(
+    () => ({
+      frame: toon('#5f4630'),
+      on: new THREE.MeshBasicMaterial({ color: '#ffd489' }),
+      off: toon('#33261f'),
+      halo: new THREE.SpriteMaterial({
+        map: glowTexture(),
+        color: '#ff9d3c',
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    }),
+    [],
+  );
+  useEffect(
+    () => () => {
+      assets.halo.map?.dispose();
+      for (const material of Object.values(assets)) material.dispose();
+    },
+    [assets],
+  );
+  useFrame(({ clock }) => {
+    if (!swing.current) return;
+    swing.current.children.forEach((lantern, index) => {
+      lantern.rotation.z = Math.sin(clock.elapsedTime * 3.1 + index * 1.3) * 0.12;
+    });
+  });
+  return (
+    <group ref={swing}>
+      {Array.from({ length: total }, (_, index) => {
+        const on = index < lit;
+        return (
+          // biome-ignore lint/suspicious/noArrayIndexKey: ランタンの並び
+          <group key={index} position={[(index - (total - 1) / 2) * 0.72, 0.74, 1.05]}>
+            <mesh material={assets.frame} position={[0, -0.1, 0]}>
+              <cylinderGeometry args={[0.05, 0.11, 0.07, 8]} />
+            </mesh>
+            <mesh material={on ? assets.on : assets.off} position={[0, -0.24, 0]}>
+              <cylinderGeometry args={[0.085, 0.1, 0.2, 8]} />
+            </mesh>
+            <mesh material={assets.frame} position={[0, -0.36, 0]}>
+              <cylinderGeometry args={[0.12, 0.12, 0.05, 8]} />
+            </mesh>
+            {on && <sprite material={assets.halo} position={[0, -0.24, 0.1]} scale={1.15} />}
+          </group>
+        );
+      })}
     </group>
   );
 }
@@ -505,7 +784,7 @@ function useSignTexture(text: string, arrow: 'left' | 'right'): THREE.CanvasText
     const ctx = canvas.getContext('2d')!;
     const draw = () => {
       ctx.clearRect(0, 0, 512, 256);
-      ctx.fillStyle = '#f4e4c1';
+      ctx.fillStyle = arrow === 'left' ? '#cfe6e2' : '#f6dcc0';
       ctx.beginPath();
       ctx.roundRect(8, 8, 496, 240, 28);
       ctx.fill();
@@ -517,12 +796,12 @@ function useSignTexture(text: string, arrow: 'left' | 'right'): THREE.CanvasText
       ctx.textBaseline = 'middle';
       let size = 76;
       ctx.font = `700 ${size}px "Noto Sans JP", sans-serif`;
-      while (ctx.measureText(text).width > 440 && size > 34) {
+      while (ctx.measureText(text).width > 440 && size > 26) {
         size -= 4;
         ctx.font = `700 ${size}px "Noto Sans JP", sans-serif`;
       }
       ctx.fillText(text, 256, 140, 460);
-      ctx.fillStyle = '#c0392b';
+      ctx.fillStyle = arrow === 'left' ? '#1c6570' : '#a04a20';
       ctx.font = '700 48px sans-serif';
       ctx.fillText(arrow === 'left' ? '◀' : '▶', arrow === 'left' ? 60 : 452, 54);
       texture.needsUpdate = true;
@@ -630,8 +909,8 @@ function Fork({
       </mesh>
       {question && (
         <>
-          <Sign text={question.left} side="left" assets={assets} />
-          <Sign text={question.right} side="right" assets={assets} />
+          <Sign text={textOf(question.left)} side="left" assets={assets} />
+          <Sign text={textOf(question.right)} side="right" assets={assets} />
         </>
       )}
     </group>
@@ -699,10 +978,14 @@ function Cart({
   motion,
   assets,
   riders,
+  lanterns,
+  maxLanterns,
 }: {
   motion: Motion;
   assets: TrackAssets;
   riders: RiderView[];
+  lanterns: number;
+  maxLanterns: number;
 }) {
   const cart = useRef<THREE.Group>(null);
   const left = useRef<THREE.Group>(null);
@@ -747,6 +1030,7 @@ function Cart({
       <group ref={right}>
         <CartHalf side={1} assets={assets} />
       </group>
+      <CartLanterns lit={lanterns} total={maxLanterns} />
       <group position={[0, CART_FLOOR, 0]} scale={0.82}>
         {riders.map((rider) => (
           <group
@@ -969,6 +1253,12 @@ function CameraRig({ motion }: { motion: Motion }) {
     camera.position.y += falling * 0.35;
     target.set(motion.cartX * 0.85, Math.max(MAGMA_Y, falling) + 0.5, falling < 0 ? -3 : -7);
     camera.lookAt(target);
+    const lens = camera as THREE.PerspectiveCamera;
+    const fov = 55 + motion.boost * 16;
+    if (Math.abs(lens.fov - fov) > 0.05) {
+      lens.fov = fov;
+      lens.updateProjectionMatrix();
+    }
   });
   return null;
 }
@@ -981,29 +1271,40 @@ export function TrolleyScene({
   motion,
   riders,
   tilt,
+  embers,
 }: {
   state: trolley.TrolleyState;
   serverNow: () => number;
   motion: Motion;
   riders: RiderView[];
   tilt: () => number;
+  /** 火の粉の数（重い端末では減らす）。 */
+  embers: number;
 }) {
   const assets = useTrackAssets();
   return (
     <>
       <MotionDriver state={state} serverNow={serverNow} motion={motion} tilt={tilt} />
       <color attach="background" args={['#1a0d0a']} />
-      <fog attach="fog" args={['#2a120b', 18, 70]} />
+      <fog attach="fog" args={['#2a120b', 18, 78]} />
       <hemisphereLight args={['#7a6a8a', '#ff6a2a', 0.9]} />
       <directionalLight position={[3, 8, 6]} intensity={0.7} color="#ffe2c4" />
       <pointLight position={[0, -1, -6]} color="#ff6a1f" intensity={30} distance={30} decay={1.4} />
       <CameraRig motion={motion} />
       <Magma motion={motion} />
+      <RockWalls motion={motion} />
+      <Embers motion={motion} count={embers} />
       <MineArches motion={motion} assets={assets} />
       <MainTrack motion={motion} assets={assets} />
       <Fork motion={motion} assets={assets} question={state.question} />
       <Chest motion={motion} assets={assets} />
-      <Cart motion={motion} assets={assets} riders={riders} />
+      <Cart
+        motion={motion}
+        assets={assets}
+        riders={riders}
+        lanterns={state.lanterns}
+        maxLanterns={state.maxLanterns}
+      />
       <Explosion motion={motion} assets={assets} />
       <Splash motion={motion} />
     </>

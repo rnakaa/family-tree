@@ -1,15 +1,25 @@
 import { trolley } from '@family-tree/plaza';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { ChevronLeft, ChevronRight, ChevronsUp, RotateCcw, Undo2 } from 'lucide-react';
+import {
+  ArrowRight,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsUp,
+  Flame,
+  RotateCcw,
+  Undo2,
+  X,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type { Pose } from '@/lib/plaza/state';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
-import { getLocale } from '@/paraglide/runtime.js';
 import type { EmoteSignal } from '../../avatar/Avatar';
 import { DustProvider } from '../../avatar/Dust';
 import { detectQuality } from '../../quality';
+import { textOf } from '../../ui/ItemIcon';
 import { RewardLine } from '../Reward';
 import type { GameViewProps } from '../registry';
 import { createMotion, type RiderView, TrolleyScene } from './scene';
@@ -17,11 +27,20 @@ import { createMotion, type RiderView, TrolleyScene } from './scene';
 type State = trolley.TrolleyState;
 
 const categoryLabel: Record<trolley.Category, () => string> = {
+  living: m.trolley_category_living,
+  space: m.trolley_category_space,
+  earth: m.trolley_category_earth,
+  body: m.trolley_category_body,
+  food: m.trolley_category_food,
+  science: m.trolley_category_science,
+  culture: m.trolley_category_culture,
   words: m.trolley_category_words,
-  kanji: m.trolley_category_kanji,
-  english: m.trolley_category_english,
-  trivia: m.trolley_category_trivia,
+  art: m.trolley_category_art,
+  numbers: m.trolley_category_numbers,
 };
+
+/** 見て答える問題の画像（名前からは答えが分からない）。 */
+const imageUrl = (name: string) => `/quiz/${name}.webp`;
 
 /** 人ごとの前後の立ち位置（トロッコの中、-0.55〜0.55）。 */
 const LANES = [0.26, -0.26, 0.02, 0.5, -0.5, 0.14];
@@ -105,7 +124,7 @@ function RiderDriver({
 }
 
 /**
- * トロッコ（rnakaa/family-tree#9）。みんなで1台に乗り、左右に寄って2択に答える。
+ * トロッコ（rnakaa/family-tree#9）。1人でも、みんなでも1台に乗り、左右に寄って2択に答える。
  */
 export function TrolleyGame({ room, state: raw, selfId, send }: GameViewProps) {
   const state = isState(raw) ? raw : null;
@@ -198,10 +217,41 @@ export function TrolleyGame({ room, state: raw, selfId, send }: GameViewProps) {
   }, []);
 
   const phase = state?.phase;
-  const canMove = useCallback(
-    () => stateRef.current?.phase === 'intro' || stateRef.current?.phase === 'question',
-    [],
+  const canMove = useCallback(() => {
+    const st = stateRef.current;
+    return st?.phase === 'intro' || (st?.phase === 'question' && !st.launched);
+  }, []);
+  // 次の問題の画像は、出る前に読みこんでおく。
+  const nextImage = state?.nextImage;
+  useEffect(() => {
+    if (nextImage) new Image().src = imageUrl(nextImage);
+  }, [nextImage]);
+
+  /** 答えの側へ歩いていく。同じ側を選んだ人どうしが重ならないよう、少しずつ離れて立つ。 */
+  const choose = useCallback(
+    (side: trolley.Side) => {
+      if (!canMove()) return;
+      const index = Math.max(
+        0,
+        (stateRef.current?.riders ?? []).findIndex((rider) => rider.id === selfId),
+      );
+      const spread = 0.5 + (index % 3) * 0.2;
+      controls.target = side === 'left' ? -spread : spread;
+      force((value) => value + 1);
+    },
+    [canMove, controls, selfId],
   );
+  /** いま選んでいる側（歩いている途中なら、向かっている側）。 */
+  const picked = trolley.sideOf(controls.target ?? controls.x);
+  const confirm = useCallback(() => {
+    const st = stateRef.current;
+    if (st?.phase === 'fact') send({ type: 'ready' });
+    else if (st?.phase === 'question') {
+      const side = trolley.sideOf(controls.target ?? controls.x);
+      if (side) send({ type: 'ready', side });
+    }
+  }, [controls, send]);
+
   const facing = useCallback(() => {
     const st = stateRef.current;
     // 正解やゴールのときは、こちらを向いて喜ぶ。
@@ -272,7 +322,7 @@ export function TrolleyGame({ room, state: raw, selfId, send }: GameViewProps) {
     }
   }, [phase, outcome, round]);
 
-  // キー操作：← → で左右、↑ ↓ で前後、スペースでジャンプ。
+  // キー操作：← → で左右、↑ ↓ で前後、スペースでジャンプ、Enter で「決めた」「次へ」。
   useEffect(() => {
     const set = (event: KeyboardEvent, down: boolean) => {
       const target = event.target as HTMLElement | null;
@@ -297,6 +347,10 @@ export function TrolleyGame({ room, state: raw, selfId, send }: GameViewProps) {
         case 'Space':
           if (down && !event.repeat) hop();
           break;
+        case 'Enter':
+          if (target?.closest('button, a')) return;
+          if (down && !event.repeat) confirm();
+          break;
         default:
           return;
       }
@@ -310,7 +364,7 @@ export function TrolleyGame({ room, state: raw, selfId, send }: GameViewProps) {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
     };
-  }, [controls, hop]);
+  }, [controls, hop, confirm]);
 
   const memberName = useMemo(
     () => new Map(room.members.map((member) => [member.id, member.name])),
@@ -328,10 +382,20 @@ export function TrolleyGame({ room, state: raw, selfId, send }: GameViewProps) {
   const votes = state.phase === 'question' ? liveVotes : (state.votes ?? liveVotes);
   const sinceResolve = state.phase === 'resolve' ? trolley.RESOLVE_MS - remaining : 0;
   const isHost = room.host === selfId;
-  const mine = state.riders.some((rider) => rider.id === selfId);
+  const self = state.riders.find((rider) => rider.id === selfId);
+  const readyCount = state.riders.filter((rider) => rider.ready).length;
+  const question = state.question;
+  const answering = state.phase === 'question';
+  const asking = question && (answering || state.phase === 'resolve');
+  // 落ちた・ぶつかったあとは、いったん暗くして、線路の上へ戻る。
+  const curtain =
+    state.phase === 'resolve' &&
+    state.outcome !== 'correct' &&
+    state.lanterns > 0 &&
+    remaining < 500;
 
   const banner =
-    state.phase === 'resolve' && sinceResolve > 700
+    state.phase === 'resolve' && sinceResolve > 700 && !curtain
       ? state.outcome === 'correct'
         ? m.trolley_correct()
         : state.outcome === 'wrong'
@@ -342,49 +406,52 @@ export function TrolleyGame({ room, state: raw, selfId, send }: GameViewProps) {
       : null;
 
   const answerButton = (side: trolley.Side) => {
-    const text = side === 'left' ? state.question?.left : state.question?.right;
     const count = side === 'left' ? votes.left : votes.right;
-    const chosen = state.phase !== 'question' && state.decision === side;
-    const correct = state.phase !== 'question' && state.answer === side && state.phase !== 'intro';
+    const settled = !answering;
+    const chosen = settled ? state.decision === side : picked === side;
+    const right = settled && state.answer === side;
     return (
       <button
         type="button"
         data-testid={`side-${side}`}
-        disabled={!mine || state.phase !== 'question'}
-        onClick={() => {
-          // 同じ側を選んだ人どうしが重ならないよう、少しずつ離れて立つ。
-          const index = Math.max(
-            0,
-            state.riders.findIndex((rider) => rider.id === selfId),
-          );
-          const spread = 0.5 + (index % 3) * 0.2;
-          controls.target = side === 'left' ? -spread : spread;
-        }}
+        data-chosen={chosen}
+        aria-pressed={chosen}
+        disabled={!self || !answering || state.launched}
+        onClick={() => choose(side)}
         className={cn(
-          'glass pointer-events-auto flex max-w-[42vw] flex-col gap-1 rounded-[20px] px-4 py-3 text-ink shadow-panel transition-transform active:scale-95 md:max-w-xs',
-          side === 'left' ? 'items-start text-left' : 'items-end text-right',
-          chosen && 'ring-2 ring-accent',
-          correct && 'bg-emerald-100/90 dark:bg-emerald-900/60',
+          'trolley-plate pointer-events-auto',
+          side === 'left' ? 'trolley-plate--left' : 'trolley-plate--right',
+          chosen && 'trolley-plate--chosen',
+          right && 'trolley-plate--right-answer',
+          settled && !right && 'trolley-plate--faded',
         )}
       >
-        <span className="flex items-center gap-1 text-xs text-muted">
-          {side === 'left' && <ChevronLeft className="size-4" aria-hidden />}
-          {m.trolley_votes({ count })}
-          {side === 'right' && <ChevronRight className="size-4" aria-hidden />}
+        <span className="flex items-center justify-between gap-2 text-xs font-semibold opacity-80">
+          {side === 'left' && <ChevronLeft className="size-4 shrink-0" aria-hidden />}
+          <span>{m.trolley_votes({ count })}</span>
+          {right ? (
+            <Check className="size-4 shrink-0" aria-hidden />
+          ) : (
+            side === 'right' && <ChevronRight className="size-4 shrink-0" aria-hidden />
+          )}
         </span>
-        <span className="text-lg font-semibold leading-snug md:text-xl">{text}</span>
+        <span className="trolley-plate__text">
+          {question ? textOf(side === 'left' ? question.left : question.right) : ''}
+        </span>
       </button>
     );
   };
 
   return (
     <div
-      className="absolute inset-0 overflow-hidden bg-[#1a0d0a]"
+      className="trolley absolute inset-0 overflow-hidden bg-[#1a0d0a]"
       data-testid="trolley"
       data-phase={state.phase}
       data-round={state.round}
       data-outcome={state.outcome ?? ''}
       data-result={state.result ?? ''}
+      data-lanterns={state.lanterns}
+      data-launched={state.launched}
     >
       <Canvas
         flat
@@ -400,6 +467,7 @@ export function TrolleyGame({ room, state: raw, selfId, send }: GameViewProps) {
             motion={motion}
             riders={riders}
             tilt={tilt}
+            embers={quality.quality === 'low' ? 40 : 140}
           />
           <RiderDriver
             riders={riders}
@@ -412,129 +480,181 @@ export function TrolleyGame({ room, state: raw, selfId, send }: GameViewProps) {
         </DustProvider>
       </Canvas>
 
-      {/* 上：何問目か・問題 */}
+      {/* 上：道のり・ランタン・問題 */}
       <div className="pointer-events-none absolute inset-x-0 top-[calc(max(0.75rem,env(safe-area-inset-top))+3.25rem)] z-10 flex flex-col items-center gap-2 px-3 md:top-[5.25rem]">
-        <div
-          className="flex gap-1.5"
-          role="img"
-          aria-label={m.trolley_round({
-            round: Math.min(state.round + 1, state.rounds),
-            total: state.rounds,
-          })}
-        >
-          {Array.from({ length: state.rounds }, (_, index) => (
-            <span
-              // biome-ignore lint/suspicious/noArrayIndexKey: 何問目かの印
-              key={index}
-              className={cn(
-                'h-2 w-6 rounded-full',
-                index < state.round
-                  ? 'bg-amber-300'
-                  : index === state.round
-                    ? 'bg-white'
-                    : 'bg-white/30',
-              )}
-            />
-          ))}
+        <div className="trolley-hud">
+          <Journey state={state} />
+          <Lanterns state={state} />
+          {state.streak >= 2 && (
+            <span key={state.streak} className="trolley-streak" data-testid="streak">
+              <Flame className="size-3.5" aria-hidden />
+              {m.trolley_streak({ count: state.streak })}
+            </span>
+          )}
         </div>
         {state.phase === 'intro' ? (
-          <div className="glass animate-rise-in rounded-[22px] px-5 py-3 text-center text-ink">
-            <p className="serif text-xl">{m.trolley_intro_title()}</p>
-            <p className="mt-1 text-sm text-muted">{m.trolley_intro()}</p>
-            <LanguageNotice language={state.language} />
+          <div className="trolley-card animate-rise-in px-6 py-4 text-center">
+            <p className="serif text-2xl">{m.trolley_intro_title()}</p>
+            <p className="mt-1.5 text-sm">{m.trolley_intro()}</p>
+            <p className="mt-1 text-xs opacity-70">{m.trolley_intro_lanterns()}</p>
           </div>
-        ) : state.question && state.phase !== 'goal' && state.result !== 'left' ? (
+        ) : asking ? (
           <div
-            className="glass w-full max-w-xl animate-rise-in rounded-[22px] px-5 py-3 text-center text-ink"
+            key={state.round}
+            className={cn(
+              'trolley-card trolley-question w-full max-w-xl animate-rise-in',
+              question.image && 'trolley-question--picture',
+            )}
             data-testid="question"
           >
-            <p className="text-xs text-muted">
-              {m.trolley_round({ round: state.round + 1, total: state.rounds })} ·{' '}
-              {categoryLabel[state.question.category]()}
-            </p>
-            <p
-              className="mt-1 text-lg font-semibold leading-snug md:text-2xl"
-              data-testid="question-text"
-            >
-              {state.question.text}
-            </p>
-            <LanguageNotice language={state.language} />
+            {question.image && (
+              <img
+                src={imageUrl(question.image)}
+                alt={m.trolley_image_alt()}
+                className="trolley-picture"
+                data-testid="question-image"
+                draggable={false}
+              />
+            )}
+            <div className="min-w-0 px-4 py-2.5 text-center md:px-5 md:py-3">
+              <p className="flex items-center justify-center gap-2 text-xs opacity-70">
+                <span>
+                  {state.round + 1 === state.rounds
+                    ? m.trolley_final()
+                    : m.trolley_round({ round: state.round + 1, total: state.rounds })}
+                </span>
+                <span aria-hidden>·</span>
+                <span>{categoryLabel[question.category]()}</span>
+                <span
+                  className="flex gap-0.5"
+                  role="img"
+                  aria-label={m.trolley_level({ level: question.level })}
+                >
+                  {[1, 2, 3].map((step) => (
+                    <span
+                      key={step}
+                      className={cn(
+                        'size-1.5 rounded-full bg-current',
+                        step > question.level && 'opacity-25',
+                      )}
+                    />
+                  ))}
+                </span>
+              </p>
+              <p
+                className="mt-1 text-balance text-lg font-semibold leading-snug md:text-2xl"
+                data-testid="question-text"
+              >
+                {textOf(question.text)}
+              </p>
+            </div>
+            <span
+              className="trolley-fuse"
+              style={{
+                transform: `scaleX(${answering ? remaining / trolley.ANSWER_MS : 0})`,
+              }}
+              aria-hidden
+            />
           </div>
         ) : null}
       </div>
 
-      {/* 左右の答え */}
-      {state.question && (state.phase === 'question' || state.phase === 'resolve') && (
-        <div className="pointer-events-none absolute inset-x-0 top-1/2 z-10 flex -translate-y-1/2 items-center justify-between px-3">
+      {/* 左右の答えと「決めた」 */}
+      {asking && (
+        <div className="trolley-answers">
           {answerButton('left')}
           {answerButton('right')}
         </div>
       )}
 
       {/* 残り5秒からの大きな数字 */}
-      {state.phase === 'question' && seconds <= trolley.COUNTDOWN_FROM && seconds > 0 && (
-        <div
-          className="pointer-events-none absolute inset-0 z-20 grid place-items-center"
-          aria-live="assertive"
-        >
-          <span
-            key={seconds}
-            data-testid="countdown"
-            className="trolley-count select-none text-[9rem] font-black leading-none text-white md:text-[12rem]"
+      {answering &&
+        !state.launched &&
+        seconds <= trolley.COUNTDOWN_FROM &&
+        seconds > 0 && (
+          <div
+            className="pointer-events-none absolute inset-x-0 bottom-[34%] z-20 grid place-items-center md:bottom-[26%]"
+            aria-live="assertive"
           >
-            {seconds}
-          </span>
-        </div>
+            <span
+              key={seconds}
+              data-testid="countdown"
+              className="trolley-count select-none text-[7rem] font-black leading-none text-white md:text-[10rem]"
+            >
+              {seconds}
+            </span>
+          </div>
+        )}
+      {state.launched && (
+        <p className="trolley-launch" data-testid="launch">
+          {m.trolley_launch()}
+        </p>
       )}
+      <div className="trolley-speedlines" data-on={state.launched} aria-hidden />
 
       {banner && (
-        <div className="pointer-events-none absolute inset-x-0 top-[38%] z-20 flex justify-center px-4">
+        <div className="pointer-events-none absolute inset-x-0 bottom-[30%] z-20 flex justify-center px-4">
           <p
             data-testid="banner"
-            className={cn(
-              'trolley-banner rounded-[26px] px-7 py-3 text-center text-3xl font-black md:text-5xl',
-              state.outcome === 'correct'
-                ? 'bg-emerald-400/90 text-white'
-                : 'bg-rose-500/90 text-white',
-            )}
+            data-good={state.outcome === 'correct'}
+            className="trolley-banner text-center text-3xl font-black md:text-5xl"
           >
             {banner}
           </p>
         </div>
       )}
+      <div className="trolley-curtain" data-on={curtain} aria-hidden />
+
+      {state.phase === 'fact' && question && state.fact && (
+        <FactCard state={state}>
+          {self && (
+            <Button
+              variant="primary"
+              block
+              disabled={self.ready}
+              onClick={confirm}
+              data-testid="fact-next"
+            >
+              {state.riders.length > 1
+                ? m.trolley_next_wait({ ready: readyCount, total: state.riders.length })
+                : m.trolley_next()}
+              <ArrowRight className="size-4" aria-hidden />
+            </Button>
+          )}
+        </FactCard>
+      )}
 
       {/* 下：操作 */}
-      {mine && (state.phase === 'intro' || state.phase === 'question') && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-10 flex items-end justify-between gap-3 px-4 md:bottom-6">
-          <HoldButton
-            label={m.trolley_move_left()}
-            onChange={(down) => {
-              controls.left = down;
-            }}
-          >
-            <ChevronLeft className="size-8" aria-hidden />
-          </HoldButton>
-          <div className="flex flex-col items-center gap-2">
-            <p className="hidden rounded-full bg-black/40 px-3 py-1 text-xs text-white/85 md:block">
-              {m.trolley_keys()}
-            </p>
+      {self && (state.phase === 'intro' || (answering && !state.launched)) && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-20 flex flex-col items-center gap-2 px-4 md:bottom-6">
+          <p className="hidden rounded-full bg-black/45 px-3 py-1 text-xs text-white/85 md:block">
+            {m.trolley_keys()}
+          </p>
+          <div className="flex items-center gap-3">
+            {answering && (
+              <button
+                type="button"
+                onClick={confirm}
+                disabled={!picked || self.ready}
+                data-testid="lock-in"
+                className="trolley-lock pointer-events-auto"
+              >
+                {self.ready
+                  ? m.trolley_lock_wait({ ready: readyCount, total: state.riders.length })
+                  : picked
+                    ? m.trolley_lock()
+                    : m.trolley_pick_first()}
+              </button>
+            )}
             <button
               type="button"
               onClick={hop}
-              className="glass pointer-events-auto grid size-14 place-items-center rounded-full text-ink active:scale-95"
+              className="glass pointer-events-auto grid size-12 place-items-center rounded-full text-ink active:scale-95"
               aria-label={m.trolley_hop()}
             >
-              <ChevronsUp className="size-6" aria-hidden />
+              <ChevronsUp className="size-5" aria-hidden />
             </button>
           </div>
-          <HoldButton
-            label={m.trolley_move_right()}
-            onChange={(down) => {
-              controls.right = down;
-            }}
-          >
-            <ChevronRight className="size-8" aria-hidden />
-          </HoldButton>
         </div>
       )}
 
@@ -553,31 +673,103 @@ export function TrolleyGame({ room, state: raw, selfId, send }: GameViewProps) {
   );
 }
 
-/** 押しているあいだ動くボタン（スマホ）。 */
-function HoldButton({
-  label,
-  onChange,
-  children,
-}: {
-  label: string;
-  onChange: (down: boolean) => void;
-  children: React.ReactNode;
-}) {
+/** 道のり：駅が10こ並び、トロッコの灯りが進んでいく。 */
+function Journey({ state }: { state: State }) {
+  const done = state.phase === 'fact' || state.phase === 'goal' ? state.round + 1 : state.round;
   return (
-    <button
-      type="button"
-      aria-label={label}
-      onPointerDown={(event) => {
-        event.currentTarget.setPointerCapture(event.pointerId);
-        onChange(true);
-      }}
-      onPointerUp={() => onChange(false)}
-      onPointerCancel={() => onChange(false)}
-      onContextMenu={(event) => event.preventDefault()}
-      className="glass pointer-events-auto grid size-20 touch-none select-none place-items-center rounded-full text-ink active:scale-95 md:size-16"
+    <span
+      className="trolley-journey"
+      role="img"
+      aria-label={m.trolley_round({
+        round: Math.min(state.round + 1, state.rounds),
+        total: state.rounds,
+      })}
     >
-      {children}
-    </button>
+      {Array.from({ length: state.rounds }, (_, index) => (
+        <span
+          // biome-ignore lint/suspicious/noArrayIndexKey: 何問目かの印
+          key={index}
+          data-state={index < done ? 'done' : index === state.round ? 'now' : 'ahead'}
+        />
+      ))}
+    </span>
+  );
+}
+
+/** 残っているランタン。 */
+function Lanterns({ state }: { state: State }) {
+  return (
+    <span
+      className="trolley-lanterns"
+      role="img"
+      aria-label={m.trolley_lanterns({ count: state.lanterns, total: state.maxLanterns })}
+      data-testid="lanterns"
+    >
+      {Array.from({ length: state.maxLanterns }, (_, index) => (
+        <svg
+          // biome-ignore lint/suspicious/noArrayIndexKey: ランタンの並び
+          key={index}
+          viewBox="0 0 20 26"
+          data-lit={index < state.lanterns}
+          aria-hidden="true"
+        >
+          <path d="M6 6a4 4 0 0 1 8 0" className="frame" />
+          <rect x="4" y="6" width="12" height="3" rx="1" className="cap" />
+          <path d="M5 9h10l1.5 11h-13z" className="glass-pane" />
+          <path d="M10 11c2.4 2.6 2.6 4.2 2.6 5.2a2.6 2.6 0 0 1-5.2 0c0-1 .2-2.6 2.6-5.2z" className="flame" />
+          <rect x="3" y="20" width="14" height="3.5" rx="1.2" className="cap" />
+        </svg>
+      ))}
+    </span>
+  );
+}
+
+/** 答えとうんちく。みんなが読み終えたら、すぐ次へ進める。 */
+function FactCard({ state, children }: { state: State; children: React.ReactNode }) {
+  const question = state.question!;
+  const answer = state.answer === 'left' ? question.left : question.right;
+  const good = state.outcome === 'correct';
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] top-[calc(max(0.75rem,env(safe-area-inset-top))+6rem)] z-20 flex items-end justify-center px-3 md:bottom-8 md:top-[8.5rem] md:items-center">
+      <div
+        className="trolley-card trolley-fact pointer-events-auto max-h-full w-full max-w-lg animate-rise-in overflow-y-auto"
+        data-testid="fact"
+        role="status"
+      >
+        {question.image && (
+          <img
+            src={imageUrl(question.image)}
+            alt={m.trolley_image_alt()}
+            className="trolley-picture trolley-picture--fact"
+            draggable={false}
+          />
+        )}
+        <div className="p-5">
+          <p className="flex items-center gap-2 text-sm">
+            <span className={cn('trolley-seal', good ? 'trolley-seal--good' : 'trolley-seal--bad')}>
+              {good ? (
+                <Check className="size-4" aria-hidden />
+              ) : (
+                <X className="size-4" aria-hidden />
+              )}
+            </span>
+            <span className="text-pretty opacity-75">{textOf(question.text)}</span>
+          </p>
+          <p className="serif mt-2 text-2xl leading-tight md:text-3xl" data-testid="fact-answer">
+            {textOf(answer)}
+          </p>
+          <p className="mt-2.5 text-pretty text-[0.95rem] leading-relaxed" data-testid="fact-text">
+            {textOf(state.fact!)}
+          </p>
+          {(state.relit || !good) && (
+            <p className={cn('mt-2.5 text-sm font-semibold', state.relit ? 'text-amber-700' : 'text-rose-700')}>
+              {state.relit ? m.trolley_relit() : m.trolley_lantern_lost()}
+            </p>
+          )}
+          <div className="mt-4">{children}</div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -611,16 +803,21 @@ function TrolleyResult({
   }, [delay]);
   if (!shown || !state.result) return null;
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-4 md:bottom-8">
+    <div className="pointer-events-none absolute inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] top-[calc(max(0.75rem,env(safe-area-inset-top))+3.25rem)] z-30 flex items-end justify-center px-3 md:bottom-8 md:top-[5.25rem] md:items-center">
       <div
         role="status"
         data-testid="game-result"
-        className="glass pointer-events-auto w-full max-w-md animate-rise-in rounded-[26px] p-5 text-center"
+        className="glass pointer-events-auto flex max-h-full w-full max-w-lg animate-rise-in flex-col rounded-[26px] p-5 text-center"
       >
-        <p className="serif text-2xl text-ink">{resultTitle[state.result]()}</p>
-        {state.result !== 'goal' && state.result !== 'left' && (
+        <p className="serif text-2xl text-ink">
+          {state.result === 'goal' && state.correct === state.rounds
+            ? m.trolley_result_perfect()
+            : resultTitle[state.result]()}
+        </p>
+        {state.result !== 'left' && (
           <p className="mt-1 text-sm text-muted">
-            {m.trolley_reached({ count: state.round, total: state.rounds })}
+            {m.trolley_reached({ count: state.correct, total: state.rounds })}
+            {state.bestStreak >= 2 && <> · {m.trolley_best_streak({ count: state.bestStreak })}</>}
           </p>
         )}
         {state.result !== 'left' && (
@@ -639,6 +836,11 @@ function TrolleyResult({
                       <span className="ml-1 text-xs text-subtle">{m.plaza_you()}</span>
                     )}
                   </span>
+                  {state.riders.length > 1 && (
+                    <span className="block text-xs text-muted">
+                      {m.trolley_rider_score({ count: rider.right })}
+                    </span>
+                  )}
                   <RewardLine
                     reward={state.rewards[rider.id]}
                     showChest={state.result === 'goal'}
@@ -651,8 +853,9 @@ function TrolleyResult({
         {state.result === 'goal' && (
           <p className="mt-2 text-xs text-subtle">{m.trolley_prize_note()}</p>
         )}
+        {state.review && state.review.length > 0 && <Review entries={state.review} />}
         {isHost ? (
-          <div className="mt-4 flex justify-center gap-2">
+          <div className="mt-4 flex shrink-0 justify-center gap-2">
             <Button variant="quiet" onClick={() => send({ type: 'lobby' })}>
               <Undo2 className="size-4" aria-hidden />
               {m.game_to_lobby()}
@@ -674,17 +877,46 @@ function TrolleyResult({
   );
 }
 
-/**
- * 問題は部屋を作った人の言語で出る。自分の画面の言語と違うときだけ、そのことを小さく知らせる。
- */
-function LanguageNotice({ language }: { language: string | null | undefined }) {
-  const mine = getLocale();
-  if (!language || language === mine) return null;
-  let name = language;
-  try {
-    name = new Intl.DisplayNames([mine], { type: 'language' }).of(language) ?? language;
-  } catch {
-    // 言語の名前が引けない環境では、言語の記号のまま出す。
-  }
-  return <p className="mt-1 text-xs text-muted">{m.trolley_language_notice({ language: name })}</p>;
+/** 振り返り：出た問題と、答えと、うんちく。 */
+function Review({ entries }: { entries: trolley.ReviewEntry[] }) {
+  return (
+    <section className="mt-4 flex min-h-0 flex-1 flex-col text-left" data-testid="review">
+      <h3 className="mb-1.5 text-xs font-medium text-muted">{m.trolley_review()}</h3>
+      <ol className="scroll-quiet flex min-h-28 flex-col gap-2 overflow-y-auto pr-1">
+        {entries.map((entry, index) => {
+          const good = entry.outcome === 'correct';
+          return (
+            <li
+              // biome-ignore lint/suspicious/noArrayIndexKey: 出た順のまま変わらない
+              key={index}
+              data-testid="review-entry"
+              data-outcome={entry.outcome}
+              className="flex gap-3 rounded-[14px] bg-surface/70 p-3"
+            >
+              {entry.image && (
+                <img
+                  src={imageUrl(entry.image)}
+                  alt={m.trolley_image_alt()}
+                  loading="lazy"
+                  className="size-16 shrink-0 rounded-[10px] object-cover"
+                />
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="flex items-start gap-1.5 text-xs text-muted">
+                  {good ? (
+                    <Check className="mt-px size-3.5 shrink-0 text-emerald-600" aria-hidden />
+                  ) : (
+                    <X className="mt-px size-3.5 shrink-0 text-rose-600" aria-hidden />
+                  )}
+                  <span>{textOf(entry.text)}</span>
+                </p>
+                <p className="mt-0.5 font-semibold text-ink">{textOf(entry.correct)}</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-muted">{textOf(entry.fact)}</p>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
 }

@@ -1,14 +1,12 @@
-import { trolley } from '@family-tree/plaza';
+import type { trolley } from '@family-tree/plaza';
 
 /**
  * トロッコの線路の形と、場面ごとの動き（画面だけで計算する）。
  * トロッコはいつも z=0 の近くにいて、坑道の方が後ろ（+z）へ流れていく。前は -z。
  */
 
-/** 分かれ道が、問題が出たときにどれだけ先にあるか。締め切りでちょうど足元に来る。 */
-export const FORK_AHEAD = 40;
-/** 走る速さ（m/秒）。 */
-export const SPEED = FORK_AHEAD / (trolley.ANSWER_MS / 1000);
+/** 走る速さ（m/秒）。分かれ道は、締め切りでちょうど足元に来る。 */
+export const SPEED = 5.7;
 /** 分かれた線路が、いちばん離れるときの横の幅。 */
 export const BRANCH_WIDTH = 4;
 /** 分かれてから、また1本に戻るまでの長さ。 */
