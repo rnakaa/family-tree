@@ -504,7 +504,7 @@ function Hero({
 
   return (
     <div className="relative">
-      <div className="relative h-56 w-full overflow-hidden md:h-60">
+      <div className="relative h-56 w-full overflow-hidden md:h-60" data-person-hero>
         {photo ? (
           <>
             <img

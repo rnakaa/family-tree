@@ -88,6 +88,10 @@ test.describe('見た目', () => {
     await page.locator('[role="dialog"] button[data-group="people"]').first().click();
     await page.getByRole('tab', { name: '基本' }).waitFor();
     await expect(page.getByRole('heading', { name: '山田 清' })).toBeVisible();
+    // 続柄は、ログインしている人が家系図のだれかで変わるので、比べない。
+    await page.getByText(/^あなたから見て/).evaluateAll((badges) => {
+      for (const badge of badges) badge.remove();
+    });
     // スマホの下から出るシートは動きながら出てくるので、パネルそのものを比べる。
     // 画面全体で比べると、止まる位置のわずかな差で落ちてしまう。
     await expect(page.getByRole('dialog')).toHaveScreenshot('person-panel.png');
