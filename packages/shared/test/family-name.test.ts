@@ -5,7 +5,7 @@ describe('一族の名前（まだ決めていなければ、その言語の既�
   it('既定のままなら、言語ごとの名前にする', () => {
     expect(familyNameFor(DEFAULT_FAMILY_NAME, 'ja')).toBe('わたしたちの家系図');
     expect(familyNameFor(DEFAULT_FAMILY_NAME, 'en')).toBe('Our Family Tree');
-    expect(familyNameFor(null, 'ru')).toBe('Наше семейное древо');
+    expect(familyNameFor(null, 'ru')).toBe('Наши корни');
     expect(familyNameFor('  ', 'en')).toBe('Our Family Tree');
   });
 

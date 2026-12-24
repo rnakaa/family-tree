@@ -15,28 +15,7 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Sans+JP:wght@400;500;700&family=Shippori+Mincho:wght@400;500;600&family=Noto+Serif+JP:wght@400;500;600&family=Noto+Serif:wght@400;500;600&display=swap"
     />
     <title>家系図</title>
-    <script>
-      // 画面が出る前にテーマと文字サイズを当てて、白い点滅を防ぐ。
-      try {
-        const saved = JSON.parse(localStorage.getItem('family-tree.display') || '{}');
-        // ログイン前の扉と、初めての案内のあいだは、灯りの夜で見せる（lib/display-settings.ts の holdNight）。
-        const night =
-          localStorage.getItem('family-tree.first-night') === '1' ||
-          /^\/(login|invite|reset-password)/.test(location.pathname);
-        if (night) document.documentElement.setAttribute('data-first-night', '');
-        const dark =
-          saved.theme === 'dark' ||
-          (saved.theme !== 'light' &&
-            (night || matchMedia('(prefers-color-scheme: dark)').matches));
-        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-        document.documentElement.dataset.motion =
-          saved.motion === 'reduce' ||
-          (saved.motion !== 'full' && matchMedia('(prefers-reduced-motion: reduce)').matches)
-            ? 'reduce'
-            : 'full';
-        if (saved.textSize === 'large') document.documentElement.dataset.textSize = 'large';
-      } catch {}
-    </script>
+    <script src="/boot.js"></script>
   </head>
   <body>
     <div id="root"></div>

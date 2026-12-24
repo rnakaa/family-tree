@@ -1,0 +1,29 @@
+// 画面が出る前にテーマ・文字サイズ・タブの名前を当てて、白い点滅を防ぐ。
+// 本番の CSP（script-src 'self'）では、HTML に直接書いたスクリプトは動かないので、別のファイルにしてある。
+try {
+  const saved = JSON.parse(localStorage.getItem('family-tree.display') || '{}');
+  // ログイン前の扉と、初めての案内のあいだは、灯りの夜で見せる（lib/display-settings.ts の holdNight）。
+  const night =
+    localStorage.getItem('family-tree.first-night') === '1' ||
+    /^\/(login|invite|reset-password)/.test(location.pathname);
+  if (night) document.documentElement.setAttribute('data-first-night', '');
+  const dark =
+    saved.theme === 'dark' ||
+    (saved.theme !== 'light' && (night || matchMedia('(prefers-color-scheme: dark)').matches));
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.documentElement.dataset.motion =
+    saved.motion === 'reduce' ||
+    (saved.motion !== 'full' && matchMedia('(prefers-reduced-motion: reduce)').matches)
+      ? 'reduce'
+      : 'full';
+  // タブの名前も、画面が出る前から、選んだ言語（なければブラウザの言語）にする。
+  const names = { ja: '家系図', en: 'Family Tree', ru: 'Корни' };
+  const locale = [localStorage.getItem('PARAGLIDE_LOCALE'), ...navigator.languages]
+    .map((tag) => (tag || '').slice(0, 2).toLowerCase())
+    .find((tag) => tag in names);
+  if (locale) {
+    document.title = names[locale];
+    document.documentElement.lang = locale;
+  }
+  if (saved.textSize === 'large') document.documentElement.dataset.textSize = 'large';
+} catch {}
