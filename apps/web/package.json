@@ -44,9 +44,7 @@
     "react-dom": "^19.0.0",
     "tailwind-merge": "^3.0.1",
     "three": "^0.186.1",
-    "topojson-client": "^3.1.0",
     "vaul": "^1.1.2",
-    "world-atlas": "^2.0.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -72,10 +70,12 @@
     "sharp": "^0.35.6",
     "tailwindcss": "^4.0.0",
     "three-mesh-bvh": "0.8.3",
+    "topojson-client": "^3.1.0",
     "tsx": "^4.20.0",
     "typescript": "^5.9.2",
     "vite": "^6.4.6",
     "vite-plugin-pwa": "^0.21.1",
-    "vitest": "^3.2.4"
+    "vitest": "^3.2.4",
+    "world-atlas": "^2.0.2"
   }
 }

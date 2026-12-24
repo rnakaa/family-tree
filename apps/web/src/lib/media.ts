@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 /** 画面の幅などに合わせて描き分ける。サーバーでは描かないので初期値はその場で測る。 */
 export function useMediaQuery(query: string): boolean {
@@ -20,20 +20,20 @@ export function useCompact(): boolean {
   return useMediaQuery('(max-width: 767px)');
 }
 
-/** <html> に付けた印（テーマ・動き）についていく。 */
+/** <html> に付けた印（テーマ・動き）についていく。色と同じコマで描き直すので、ちぐはぐな瞬間がない。 */
 function useRootFlag(name: 'theme' | 'motion', value: string): boolean {
-  const [on, setOn] = useState(() => document.documentElement.dataset[name] === value);
-  useEffect(() => {
-    const read = () => setOn(document.documentElement.dataset[name] === value);
-    read();
-    const observer = new MutationObserver(read);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: [`data-${name}`],
-    });
-    return () => observer.disconnect();
-  }, [name, value]);
-  return on;
+  const subscribe = useCallback(
+    (changed: () => void) => {
+      const observer = new MutationObserver(changed);
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: [`data-${name}`],
+      });
+      return () => observer.disconnect();
+    },
+    [name],
+  );
+  return useSyncExternalStore(subscribe, () => document.documentElement.dataset[name] === value);
 }
 
 /** 動きを減らすか（端末の設定と、このアプリの「動きの演出」の設定から決まる）。 */

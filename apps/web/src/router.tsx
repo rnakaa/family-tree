@@ -7,12 +7,12 @@ import {
   Outlet,
   redirect,
 } from '@tanstack/react-router';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useLayoutEffect } from 'react';
 import { AppShell } from '@/components/shell/AppShell';
 import { PageFallback } from '@/components/shell/PageShell';
 import { HintProvider } from '@/components/ui/misc';
 import { api } from '@/lib/api';
-import { applyAccentColor } from '@/lib/display-settings';
+import { applyAccentColor, mapNight } from '@/lib/display-settings';
 import { syncLocale } from '@/lib/locale-sync';
 import { rememberSide, resumeAt, returnTarget } from '@/lib/side';
 import { InvitePage } from '@/routes/InvitePage';
@@ -173,6 +173,11 @@ const mapRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/map',
   component: function MapView() {
+    // 画面が入れ替わるのと同じ瞬間に明暗も替えるので、白や黒がちらつかない。
+    useLayoutEffect(() => {
+      mapNight(true);
+      return () => mapNight(false);
+    }, []);
     return (
       <Suspense fallback={<PageFallback />}>
         <MapPage />
@@ -375,8 +380,10 @@ export function buildRouter(queryClient: QueryClient) {
     // ページを移るとき、中身だけがふわっと入れ替わる（対応ブラウザだけ）。
     defaultViewTransition: true,
   });
-  router.subscribe('onResolved', () => {
+  router.subscribe('onResolved', ({ toLocation }) => {
     cold = false;
+    // 地図を直接開いて、ログイン画面などへ移されたときは、地図の夜を解く。
+    if (toLocation.pathname.replace(/\/$/, '') !== '/map') mapNight(false);
   });
   return router;
 }

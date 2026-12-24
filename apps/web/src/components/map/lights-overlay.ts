@@ -104,6 +104,9 @@ function glowSprite(stops: [number, string][]): HTMLCanvasElement {
   return sprite;
 }
 
+/** 陽の向き。地球の中心から右上へ、半径の何倍か。ふちの光も、こちらの側が明るい。 */
+const SUN = { right: 0.75, up: 0.6 };
+
 /** 地球の後ろの夜空。まばらな星と、右上の縁からもれる陽の光。大きさが変わったときだけ描く。 */
 function paintSpace(canvas: HTMLCanvasElement, width: number, height: number, ratio: number) {
   canvas.width = Math.round(width * ratio);
@@ -112,8 +115,8 @@ function paintSpace(canvas: HTMLCanvasElement, width: number, height: number, ra
   if (!ctx) return;
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   const r = Math.min(width * 0.94, height * 0.76) / 2;
-  const x = width / 2 + r * 0.75;
-  const y = height / 2 - r * 0.6;
+  const x = width / 2 + r * SUN.right;
+  const y = height / 2 - r * SUN.up;
   const sun = ctx.createRadialGradient(x, y, 0, x, y, r * 1.15);
   sun.addColorStop(0, 'rgba(255,120,40,0.42)');
   sun.addColorStop(0.18, 'rgba(210,70,20,0.24)');
@@ -562,18 +565,46 @@ export class LightsOverlay {
     return (d * r) / Math.sqrt((r + d) ** 2 - r ** 2);
   }
 
-  /** 地球のふちの青い光（大気）。左は少し紫、右は青。 */
+  /**
+   * 地球のふちの、暗めの金色の細い光。右上の陽（paintSpace）に近いところがいちばん明るく、
+   * 反対側へ向かって静かに消える。細い線に、だんだん広く薄い線を重ねて、にじみにする。
+   */
   private drawRim(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
-    if (r > 2200) return;
-    const ring = ctx.createRadialGradient(x, y, r * 0.8, x, y, r * 1.09);
-    ring.addColorStop(0, 'rgba(20,50,140,0)');
-    ring.addColorStop(0.5, 'rgba(28,72,190,0.16)');
-    ring.addColorStop(0.68, 'rgba(70,130,255,0.5)');
-    ring.addColorStop(0.72, 'rgba(60,110,240,0.24)');
-    ring.addColorStop(1, 'rgba(20,50,160,0)');
-    ctx.globalAlpha = 0.8;
-    ctx.fillStyle = ring;
-    ctx.fillRect(x - r * 1.1, y - r * 1.1, r * 2.2, r * 2.2);
+    const near = clamp01((2200 - r) / 700);
+    if (near === 0) return;
+    // 円をぐるりと回る濃淡。使えない古いブラウザでは、全体を同じ控えめな明るさにする。
+    const around = (color: string) => {
+      if (typeof ctx.createConicGradient !== 'function') return `rgba(${color},0.4)`;
+      const turn = ctx.createConicGradient(Math.atan2(-SUN.up, SUN.right), x, y);
+      for (const [at, alpha] of [
+        [0, 1],
+        [0.14, 0.66],
+        [0.32, 0.26],
+        [0.5, 0.14],
+        [0.68, 0.26],
+        [0.86, 0.66],
+        [1, 1],
+      ] as const)
+        turn.addColorStop(at, `rgba(${color},${alpha})`);
+      return turn;
+    };
+    const inner = around('255,190,104');
+    const outer = around('255,122,36');
+    for (const [wide, alpha] of [
+      [1.4, 0.5],
+      [4, 0.17],
+      [9, 0.085],
+      [18, 0.05],
+      [34, 0.03],
+      [60, 0.018],
+    ] as const) {
+      ctx.globalAlpha = alpha * near;
+      ctx.lineWidth = wide;
+      ctx.strokeStyle = wide < 6 ? inner : outer;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
 
   /** 地図の中心からカメラまでの距離（画素）。 */

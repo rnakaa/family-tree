@@ -17,7 +17,7 @@ import { PersonAvatar } from '@/components/PersonAvatar';
 import { Kbd, Spinner } from '@/components/ui/misc';
 import { api } from '@/lib/api';
 import { lifeSpan, nameOf } from '@/lib/display';
-import { useDisplaySettings } from '@/lib/display-settings';
+import { getDisplaySettings, prefersNight, useDisplaySettings } from '@/lib/display-settings';
 import { recentPeople } from '@/lib/recent';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
@@ -200,7 +200,8 @@ function CommandPalette({
         run: () => void navigate({ to: '/settings' }),
       },
     ];
-    const dark = document.documentElement.dataset.theme === 'dark';
+    // 地図はいつも夜なので、画面の色ではなく設定のほうを見る。
+    const dark = prefersNight(getDisplaySettings());
     const actions: Item[] = [
       ...(me.personId
         ? [

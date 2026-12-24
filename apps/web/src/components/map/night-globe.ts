@@ -7,7 +7,7 @@ import type { LngLat } from './geo';
 import worldUrl from './night-world.webp?url';
 
 /**
- * 灯りの地球。陸を埋める点・海岸と国境の点の列・にじみ・球の縁の青を、GPU が画素ごとに計算する。
+ * 灯りの地球。陸を埋める点・海岸と国境の点の列・にじみを、GPU が画素ごとに計算する。
  *
  * もとにするのは、前もって焼いておいた世界の絵1枚（scripts/bake-night-map.ts）。点をひとつずつ
  * 地図の部品に渡さないので、いくら細かく並べても、開くときの下ごしらえも毎コマの手間も増えない。
@@ -77,7 +77,6 @@ uniform sampler2D world;    // 国の番号・海岸までの距離・国境ま�
 uniform sampler2D glows;    // 国ごとの明るさ
 uniform vec3 eye;           // カメラの場所（地球の半径を1とする）
 uniform vec3 home;          // 家族のいちばん多い土地の向き
-uniform vec2 screen;
 uniform float globe;        // 1 = 球、0 = 平面
 uniform float front;        // 灯りが広がった先頭（home からの角度、度）
 uniform float level;        // 点の間隔（度）
@@ -185,12 +184,13 @@ void main() {
   // 陸の下地。赤茶の光が、むらになって満ちている。
   float land = id > 0 ? 1.0 : 0.0;
   vec3 ground = vec3(0.150, 0.036, 0.014) * (0.16 + 1.35 * cloud * cloud) + vec3(0.40, 0.15, 0.025) * glow;
-  vec3 sum = vec3(0.010, 0.010, 0.016);
+  vec3 sum = vec3(0.010, 0.008, 0.008);
   sum += ground * land * lit.x * (1.0 + 0.8 * lit.y);
-  // 海岸線のにじみ。海へも少しもれる。
+  // 海岸線のにじみ。海へも少しもれる。距離は REACH 度で頭打ちなので、沖では手前で消して海を黒く保つ。
+  float off = 1.0 - smoothstep(0.6, 1.9, d.x);
   float reach = 9.0 / spread;
-  sum += vec3(0.62, 0.20, 0.035) * lit.x * (exp(-d.x / reach * 1.6) * 0.42 + exp(-d.y / reach * 2.2) * 0.16 * land);
-  sum += vec3(0.42, 0.12, 0.02) * lit.x * exp(-d.x / reach * 0.5) * (1.0 - smoothstep(0.6, 1.9, d.x)) * 0.15;
+  sum += vec3(0.62, 0.20, 0.035) * lit.x * (exp(-d.x / reach * 1.6) * 0.42 * max(land, off) + exp(-d.y / reach * 2.2) * 0.16 * land);
+  sum += vec3(0.42, 0.12, 0.02) * lit.x * exp(-d.x / reach * 0.5) * off * 0.15;
 
   vec3 lamps = dots(lng, lat, level, texel);
   if (finer > 0.0) lamps = mix(lamps, dots(lng, lat, level * 0.5, texel), finer);
@@ -202,16 +202,10 @@ void main() {
                     0.45 * (1.0 - smoothstep(stroke * 0.5, stroke * 1.5, d.y)));
   lamps = max(lamps, vec3(1.0, 0.60, 0.24) * shore * thin * lit.x * (1.0 + 0.6 * lit.y));
 
-  // 球の縁へ向かって、大気の青が満ちる。左下は明け方の薄紫。
+  // 球の縁へ向かって、同じ橙のまま、静かに暗くなる。縁の金色の光は lights-overlay.ts が描く。
   vec3 view = normalize(eye - p);
   float facing = clamp(dot(p, view), 0.0, 1.0);
-  float rim = globe * pow(1.0 - facing, 2.1);
-  vec2 q = gl_FragCoord.xy / screen;
-  float dawn = smoothstep(0.62, 0.05, q.x) * smoothstep(0.95, 0.15, q.y);
-  vec3 air = mix(vec3(0.030, 0.150, 0.600), vec3(0.50, 0.42, 0.72), dawn * 0.72);
-  sum = mix(sum, sum * 0.45 + air * 0.92, clamp(rim * 1.25, 0.0, 1.0));
-  lamps = mix(lamps, dot(lamps, vec3(0.5)) * vec3(0.92, 0.66, 0.78), clamp(rim * 1.5, 0.0, 0.85));
-  sum += lamps;
+  sum = (sum + lamps) * (1.0 - 0.58 * globe * pow(1.0 - facing, 2.1));
 
   float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
   color = vec4(min(sum + grain / 255.0, 1.0), 1.0) * fade;
@@ -443,7 +437,6 @@ void main() { merc = at; gl_Position = projectTile(at); }`,
     gl.uniform1f(where('globe'), globe);
     gl.uniform3f(where('eye'), ...this.eye);
     gl.uniform3f(where('home'), ...this.origin);
-    gl.uniform2f(where('screen'), gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.uniform1i(where('world'), 0);
     gl.uniform1i(where('glows'), 1);
     gl.activeTexture(gl.TEXTURE1);

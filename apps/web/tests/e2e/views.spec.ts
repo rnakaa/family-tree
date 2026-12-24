@@ -221,6 +221,34 @@ test.describe('地図', () => {
     if (await expand.isVisible()) await expand.click();
   });
 
+  // 端末は明るい設定。どの設定でも地図は暗く、ほかの画面と保存した設定は変わらない。
+  for (const choice of ['light', 'system', 'dark'] as const) {
+    test(`地図はいつも暗く、ほかの画面へ移ると元に戻る（設定は ${choice}）`, async ({ page }) => {
+      const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
+      const saved = () => page.evaluate(() => localStorage.getItem('family-tree.display'));
+      await page.emulateMedia({ colorScheme: 'light' });
+      await page.evaluate(
+        (value) => localStorage.setItem('family-tree.display', JSON.stringify({ theme: value })),
+        choice,
+      );
+      const before = await saved();
+      const usual = choice === 'dark' ? 'dark' : 'light';
+      // 直接開いたときは、画面が出る前から暗い。
+      await page.goto('/map', { waitUntil: 'commit' });
+      await page.waitForFunction(() => document.documentElement.dataset.theme);
+      expect(await theme()).toBe('dark');
+      await expect(page.getByRole('heading', { name: '一族の地図' })).toBeVisible();
+      expect(await theme()).toBe('dark');
+      await page.locator('nav a[href="/timeline"]:visible').first().click();
+      await expect(page.getByRole('heading', { name: '一族の年表' })).toBeVisible();
+      expect(await theme()).toBe(usual);
+      await page.locator('nav a[href="/map"]:visible').first().click();
+      await expect(page.getByRole('heading', { name: '一族の地図' })).toBeVisible();
+      expect(await theme()).toBe('dark');
+      expect(await saved()).toBe(before);
+    });
+  }
+
   test('場所のピンが出る', async ({ page }) => {
     await page.locator('.maplibregl-marker:visible').first().waitFor({ timeout: 25_000 });
     expect(await page.locator('.maplibregl-marker:visible').count()).toBeGreaterThan(0);
@@ -237,10 +265,13 @@ test.describe('地図', () => {
       .click();
     await expect(page.getByRole('heading', { name: /法泉寺/ })).toBeVisible();
     await expect(page.getByRole('heading', { name: /^墓地/ })).toBeVisible();
-    // 寄っていくと細かい地図に切り替わり、出典（OpenStreetMapの条件）が出る。
-    await expect(page.locator('.maplibregl-ctrl-attrib')).toContainText('OpenStreetMap', {
-      timeout: 15_000,
-    });
+    // さらに寄っていくと細かい地図に切り替わり、出典（OpenStreetMapの条件）が出る。
+    await expect(async () => {
+      await page.locator('.maplibregl-canvas').press('+');
+      await expect(page.locator('.maplibregl-ctrl-attrib')).toContainText('OpenStreetMap', {
+        timeout: 3_000,
+      });
+    }).toPass({ timeout: 20_000 });
   });
 
   test('種類で絞り込める', async ({ page }) => {
