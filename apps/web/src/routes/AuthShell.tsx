@@ -123,7 +123,7 @@ function LightsShell({
   const stage = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
   const [open, setOpen] = useState(!intro);
-  /** 題名と見出しも、扉の絵と同じようにゆらぐ。描くのが追いつかない端末では、どちらも止める。 */
+  /** 扉の絵がゆらいでいるか。描くのが追いつかない端末では、動かない1枚になる。 */
   const [breathing, setBreathing] = useState(true);
   // 位置は動かさない（題字のあいだに押したボタンが、指の下からずれないように）。
   // 完全に透明にすると、ブラウザは中身を描かずに後回しにし、出す瞬間に画面が詰まる。
@@ -143,13 +143,13 @@ function LightsShell({
           onReveal();
         }}
         onUnavailable={onUnavailable}
-        onStill={() => setBreathing(false)}
+        onStill={(still) => setBreathing(!still)}
       />
 
       <section className="pointer-events-none relative flex flex-col px-5 pt-6 lg:justify-between lg:p-12">
         <p className={cn('flex items-center gap-2 lg:gap-3', veil)}>
           <BrandMark className="size-5 text-accent lg:size-7" />
-          <LedText breathing={breathing} className="text-lg lg:text-2xl" delay={open ? 0.2 : null}>
+          <LedText className="text-xl lg:text-[1.75rem]" delay={open ? 0.2 : null}>
             {m.app_name()}
           </LedText>
         </p>
@@ -160,9 +160,7 @@ function LightsShell({
         />
         <div className={cn('hidden max-w-xl lg:block', veil)}>
           <p className="text-[2.25rem] leading-snug">
-            <LedText breathing={breathing} delay={open ? 0.5 : null}>
-              {m.auth_tagline()}
-            </LedText>
+            <LedText delay={open ? 0.5 : null}>{m.auth_tagline()}</LedText>
           </p>
           <p className="mt-3 text-sm leading-relaxed text-muted">
             <LedText small delay={open ? 0.8 : null}>
@@ -176,9 +174,7 @@ function LightsShell({
         <div className={cn('w-full max-w-sm', veil)}>
           <div className="mb-5 lg:mb-8">
             <h1 className="text-[2rem] leading-snug text-ink lg:text-[2.5rem]">
-              <LedText breathing={breathing} delay={open ? 0.15 : null}>
-                {title}
-              </LedText>
+              <LedText delay={open ? 0.15 : null}>{title}</LedText>
             </h1>
             {lead && (
               <p className="mt-1.5 text-[0.95rem] leading-relaxed text-muted">

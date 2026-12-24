@@ -624,6 +624,8 @@
   color: transparent;
 }
 .led-text canvas {
+  /* 画面の倍率が半端なときも、粒がにじんで、となりとつながらないように。 */
+  image-rendering: pixelated;
   position: absolute;
   max-width: none;
   pointer-events: none;
