@@ -15,8 +15,6 @@ import { useDisplaySettings } from '@/lib/display-settings';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 
-const ERA_FONT = `https://fonts.googleapis.com/css2?family=Yuji+Syuku&display=swap&text=${encodeURIComponent('江戸明治大正昭和平成令')}`;
-
 /**
  * 一族の年表（要件 6章「年表表示」）。章（日本語は元号、ほかは西暦の10年）に分けた、横に長い巻物で読む。
  */
@@ -91,8 +89,6 @@ export function TimelinePage({ me }: { me: SessionUser }) {
   // 巻物が画面の高さいっぱいに広がるので、このページは縦には流れない。
   return (
     <main className="flex h-dvh min-h-[34rem] flex-col gap-3 bg-paper px-3 pb-[calc(6.25rem+env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] sm:px-5 md:gap-4 md:px-8 md:pb-5 md:pt-[5.75rem]">
-      {/* 元号の筆文字（使う漢字だけを取り寄せる）。 */}
-      {context.locale === 'ja' && <link rel="stylesheet" href={ERA_FONT} />}
       {header}
       {timeline.isError ? (
         <EmptyState

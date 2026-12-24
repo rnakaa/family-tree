@@ -7,6 +7,7 @@ import { applyDisplaySettings, getDisplaySettings } from '@/lib/display-settings
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 import { buildRouter } from '@/router';
+import './fonts.css';
 import './styles.css';
 
 const queryClient = new QueryClient({
