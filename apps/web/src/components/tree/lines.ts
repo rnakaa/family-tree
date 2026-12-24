@@ -1,6 +1,6 @@
-import type { FamilyEdge, MarriageEdge } from '@family-tree/tree-layout';
+import type { ChildLink, FamilyEdge, MarriageEdge } from '@family-tree/tree-layout';
 
-const CORNER = 7;
+const CORNER = 10;
 
 export interface FamilyPaths {
   /** 幹と、きょうだいの横線。 */
@@ -11,7 +11,7 @@ export interface FamilyPaths {
 
 /**
  * 婚姻線の中間から子へ下ろす線を組み立てる（要件 8章「線の形」）。
- * 曲がり角は半径7pxの角丸、交差箇所は小さな半円でまたぐ。
+ * 曲がり角は半径10pxの角丸、交差箇所は小さな半円でまたぐ。
  */
 export function familyPaths(edge: FamilyEdge): FamilyPaths {
   const { originX, originY, stemY, childTopY, left, right, links, hops } = edge;
@@ -65,6 +65,22 @@ export function familyPaths(edge: FamilyEdge): FamilyPaths {
   });
 
   return { spine: parts.join(' '), branches };
+}
+
+/** 親の線の真ん中から、子1人までの道。 */
+export function childPath(edge: FamilyEdge, link: ChildLink): string {
+  const { originX, originY, stemY, childTopY } = edge;
+  const dx = link.x - originX;
+  if (Math.abs(dx) < 1) return `M ${originX} ${originY} L ${originX} ${childTopY}`;
+  const side = Math.sign(dx);
+  const isEnd = round(link.x) === round(edge.left) || round(link.x) === round(edge.right);
+  const radius = isEnd ? Math.min(CORNER, (edge.right - edge.left) / 2, Math.abs(dx)) : 0;
+  return [
+    `M ${originX} ${originY} L ${originX} ${stemY}`,
+    `L ${link.x - side * radius} ${stemY}`,
+    `Q ${link.x} ${stemY} ${link.x} ${stemY + radius}`,
+    `L ${link.x} ${childTopY}`,
+  ].join(' ');
 }
 
 /** 婚姻線。隣り合わない相手は下にずらして、間のアイコンを避ける。 */

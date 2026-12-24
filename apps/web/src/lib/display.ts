@@ -188,8 +188,8 @@ export function initialOf(names: Partial<PersonNames>, locale: Locale): string {
   return first.toUpperCase();
 }
 
-// 生成りの紙になじむ、彩度の低い土の色だけを使う。
-const avatarHues = [18, 48, 82, 145, 185, 225, 268, 328];
+// 生成りの紙になじむ、彩度の低い草木染めの色だけを使う（茜・柿・黄土・若草・松・浅葱・藍・藤）。
+const avatarHues = [28, 55, 85, 122, 160, 205, 255, 320];
 
 /**
  * 写真がない人のアイコンの色。
@@ -200,16 +200,18 @@ const avatarHues = [18, 48, 82, 145, 185, 225, 268, 328];
 export function avatarTone(
   id: string,
   size: 'icon' | 'panel' = 'icon',
-): { background: string; color: string } {
+): { background: string; color: string; dot: string } {
   let hash = 0;
   for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
   const hue = avatarHues[hash % avatarHues.length]!;
   return {
     background:
       size === 'panel'
-        ? `light-dark(oklch(0.955 0.02 ${hue}), oklch(0.26 0.03 ${hue}))`
-        : `light-dark(oklch(0.915 0.04 ${hue}), oklch(0.34 0.045 ${hue}))`,
-    color: `light-dark(oklch(0.43 0.09 ${hue}), oklch(0.86 0.06 ${hue}))`,
+        ? `light-dark(oklch(0.955 0.016 ${hue}), oklch(0.25 0.022 ${hue}))`
+        : `light-dark(oklch(0.905 0.032 ${hue}), oklch(0.33 0.036 ${hue}))`,
+    color: `light-dark(oklch(0.4 0.062 ${hue}), oklch(0.88 0.05 ${hue}))`,
+    // 家系図を遠くから見たときの点。明るい画面は染めの色、暗い画面は窓の灯りの色。
+    dot: `light-dark(oklch(0.6 0.075 ${hue}), oklch(0.84 0.11 ${58 + (hash % 5) * 8}))`,
   };
 }
 

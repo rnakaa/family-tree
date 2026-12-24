@@ -1,36 +1,56 @@
 import type { LayoutResult } from '@family-tree/tree-layout';
-import { useStore, ViewportPortal } from '@xyflow/react';
+import { type ReactFlowState, useStore, ViewportPortal } from '@xyflow/react';
 import { memo, useMemo } from 'react';
-import { divorceMarks, familyPaths, marriagePath } from './lines';
+import { childPath, divorceMarks, familyPaths, marriagePath } from './lines';
 
 // 婚姻線はアイコンの白い縁の下にもぐらせる（線はアイコンの下に敷いている）。
-const ICON_RADIUS = 30;
+const ICON_RADIUS = 34;
 const MARGIN = 600;
+/** 見えている範囲は、この刻み（画面の px）で見る。少し動いただけでは、線を選び直さない。 */
+const STEP = 300;
+
+/** 見えている範囲（図の座標）を文字にしたもの。同じ文字のあいだは描き直さない。 */
+function viewKey({ transform: [x, y, zoom], width, height }: ReactFlowState): string {
+  // 拡大率は 2 の何乗かで刻む（1/4 乗ごと）。
+  const level = 2 ** (Math.floor(Math.log2(zoom) * 4) / 4);
+  const snap = (value: number) => Math.floor(value / STEP) * STEP;
+  return [
+    (snap(-x) - MARGIN) / level,
+    (snap(-x + width) + STEP + MARGIN) / level,
+    (snap(-y) - MARGIN) / level,
+    (snap(-y + height) + STEP + MARGIN) / level,
+    level,
+  ].join(' ');
+}
 
 export interface TreeLinesProps {
   layout: LayoutResult;
   /** 強調表示（選んだ人の祖先と子孫）。空なら全部くっきり。 */
   highlighted: Set<string> | null;
+  /** 自分と祖先。ここへつながる線は、いつも少し濃くする。 */
+  ownNodeIds: Set<string> | null;
 }
 
 /**
  * 線は自分で描く（要件 3章・8章）。React Flow のビューポートの中に
  * SVGを1枚だけ置き、画面に入っている線だけを描く。
  */
-export const TreeLines = memo(function TreeLines({ layout, highlighted }: TreeLinesProps) {
-  const [x, y, zoom] = useStore((state) => state.transform);
-  const width = useStore((state) => state.width);
-  const height = useStore((state) => state.height);
-
-  const view = useMemo(
-    () => ({
-      left: (-x - MARGIN) / zoom,
-      right: (-x + width + MARGIN) / zoom,
-      top: (-y - MARGIN) / zoom,
-      bottom: (-y + height + MARGIN) / zoom,
-    }),
-    [x, y, zoom, width, height],
-  );
+export const TreeLines = memo(function TreeLines({
+  layout,
+  highlighted,
+  ownNodeIds,
+}: TreeLinesProps) {
+  const key = useStore(viewKey);
+  const view = useMemo(() => {
+    const [left, right, top, bottom, level] = key.split(' ').map(Number) as [
+      number,
+      number,
+      number,
+      number,
+      number,
+    ];
+    return { left, right, top, bottom, level, far: level < 0.2 };
+  }, [key]);
 
   const nodeById = useMemo(() => new Map(layout.nodes.map((node) => [node.id, node])), [layout]);
 
@@ -62,7 +82,7 @@ export const TreeLines = memo(function TreeLines({ layout, highlighted }: TreeLi
     highlighted ? (ids.some((id) => id && highlighted.has(id)) ? 1 : 0.16) : 1;
   // 強調しているときは、つながっている線だけをアクセント色にする。
   const tint = (opacity: number) =>
-    highlighted && opacity === 1 ? { stroke: 'var(--color-accent)', strokeWidth: 2 } : {};
+    highlighted && opacity === 1 ? { stroke: 'var(--color-accent)', strokeWidth: 2.25 } : {};
 
   return (
     <ViewportPortal>
@@ -74,8 +94,9 @@ export const TreeLines = memo(function TreeLines({ layout, highlighted }: TreeLi
       >
         <g
           fill="none"
-          stroke="var(--color-branch)"
-          strokeWidth={1.5}
+          stroke="var(--tree-line)"
+          // 縮めても線が消えないよう、画面での太さを保つ（図の中で、そのぶん太く描く）。
+          strokeWidth={Math.max(1.75, 1.1 / view.level)}
           strokeLinecap="round"
           strokeLinejoin="round"
         >
@@ -89,7 +110,7 @@ export const TreeLines = memo(function TreeLines({ layout, highlighted }: TreeLi
                   <path
                     key={branch.key}
                     d={branch.d}
-                    strokeDasharray={branch.dashed ? '5 4' : undefined}
+                    strokeDasharray={branch.dashed && !view.far ? '5 4' : undefined}
                   />
                 ))}
               </g>
@@ -113,6 +134,36 @@ export const TreeLines = memo(function TreeLines({ layout, highlighted }: TreeLi
               </g>
             );
           })}
+
+          {/* 自分へつながる道。強調しているあいだは、そちらを優先する。 */}
+          {!highlighted &&
+            ownNodeIds &&
+            families.flatMap((edge) =>
+              edge.links
+                .filter((link) => ownNodeIds.has(link.childNodeId))
+                .map((link) => (
+                  <path
+                    key={`own-${edge.id}-${link.childNodeId}`}
+                    d={childPath(edge, link)}
+                    className="tree-line--own"
+                    strokeWidth={Math.max(2.5, 1.9 / view.level)}
+                    strokeDasharray={link.relation === 'biological' ? undefined : '5 4'}
+                  />
+                )),
+            )}
+
+          {/* 夫婦の線から子へ分かれるところの、小さな結び目。 */}
+          {!view.far &&
+            families.map((edge) => (
+              <circle
+                key={`knot-${edge.id}`}
+                cx={edge.originX}
+                cy={edge.originY}
+                r={3.25}
+                className="tree-knot"
+                opacity={dim(edge.links.map((link) => link.childNodeId))}
+              />
+            ))}
 
           {layout.extraParentLinks.map((link) => (
             <path

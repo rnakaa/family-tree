@@ -21,7 +21,6 @@ import type { DisplayContext } from '@/lib/display';
 import { useDisplaySettings } from '@/lib/display-settings';
 import { useCompact } from '@/lib/media';
 import { rememberPerson } from '@/lib/recent';
-import { prefersReducedMotion } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 
@@ -108,11 +107,7 @@ export function TreePage({
 
   const openPerson = useCallback((personId: string) => {
     rememberPerson(personId);
-    // 対応しているブラウザではアイコンが拡大しながらパネルになる。
-    const start = (document as Document & { startViewTransition?: (cb: () => void) => void })
-      .startViewTransition;
-    if (start && !prefersReducedMotion()) start.call(document, () => setSelected(personId));
-    else setSelected(personId);
+    setSelected(personId);
   }, []);
 
   const selectAndFocus = useCallback(
@@ -121,6 +116,15 @@ export function TreePage({
       canvas.current?.focusPerson(personId);
     },
     [openPerson],
+  );
+
+  // 図の中で押した人は、詳細パネルに隠れるときだけ寄せる。
+  const selectAndReveal = useCallback(
+    (personId: string) => {
+      openPerson(personId);
+      if (!compact) canvas.current?.revealPerson(personId);
+    },
+    [openPerson, compact],
   );
 
   // 検索（⌘K）で選んだ人へは、ページを移らずにその場で寄る。
@@ -206,7 +210,7 @@ export function TreePage({
             highlightedPersonIds={highlighted}
             showMinimap={minimap}
             initialFocusPersonId={focusPersonId ?? me.personId ?? tree.data.rootPersonId ?? null}
-            onSelect={openPerson}
+            onSelect={selectAndReveal}
             onPaneClick={() => {
               setSelected(null);
               setHighlight(false);

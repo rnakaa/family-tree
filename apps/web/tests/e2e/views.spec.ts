@@ -43,7 +43,13 @@ test.describe('年表', () => {
     test.skip((await mine.count()) === 0, 'このアカウントは家系図の人物につながっていない');
 
     const number = async (text: Promise<string>) => Number((await text).match(/\d+/)?.[0]);
-    const shown = () => number(page.locator('header').getByText(/^\d+件の出来事$/).innerText());
+    const shown = () =>
+      number(
+        page
+          .locator('header')
+          .getByText(/^\d+件の出来事$/)
+          .innerText(),
+      );
     const total = await shown();
     const mineCount = await number(mine.innerText());
     const othersCount = await number(others.innerText());

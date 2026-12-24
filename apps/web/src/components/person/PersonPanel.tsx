@@ -382,10 +382,7 @@ function Hero({
 
   return (
     <div className="relative">
-      <div
-        className="relative h-56 w-full overflow-hidden md:h-60"
-        style={{ viewTransitionName: `person-photo-${person.id}` }}
-      >
+      <div className="relative h-56 w-full overflow-hidden md:h-60">
         {photo ? (
           <>
             <img

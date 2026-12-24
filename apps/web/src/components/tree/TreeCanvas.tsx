@@ -15,7 +15,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DisplayContext } from '@/lib/display';
 import { prefersReducedMotion } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
+import { closeFamily, frameFamily, type Pane, reveal } from './framing';
+import { bloodline } from './kin';
 import { PersonNode, type PersonNodeData } from './PersonNode';
+import './tree.css';
 import { TreeLines } from './TreeLines';
 
 const nodeTypes = { person: PersonNode };
@@ -23,6 +26,15 @@ const nodeTypes = { person: PersonNode };
 // ここがずれると、アイコンだけが線からずれて見える。
 const NODE_WIDTH = defaultLayoutOptions.nodeWidth;
 const ICON = defaultLayoutOptions.iconDiameter;
+/** 横に広い家系図でも、「全体」で端まで入るところまで縮められる。 */
+const MIN_ZOOM = 0.015;
+/** スマホの「全体」は、ここまでしか縮めない。 */
+const SMALLEST_USEFUL = 0.05;
+/** PCの詳細パネルの幅（右の余白を含む）。 */
+const PANEL = 480;
+
+const easeInOut = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
 
 export interface TreeCanvasProps {
   payload: TreePayload;
@@ -43,8 +55,10 @@ export interface TreeCanvasProps {
 }
 
 export interface TreeCanvasApi {
-  /** 一度引いてから寄る、落ち着いた移動（要件 8章）。 */
-  focusPerson: (personId: string) => void;
+  /** 弧を描くように、いったん引いてから寄る（要件 8章）。 */
+  focusPerson: (personId: string, withPanel?: boolean) => void;
+  /** 詳細パネルに隠れるときだけ、見えるところまで寄せる。 */
+  revealPerson: (personId: string) => void;
   fit: () => void;
   zoomBy: (factor: number) => void;
   resetZoom: () => void;
@@ -80,6 +94,13 @@ export function TreeCanvas({
     return ids;
   }, [highlightedPersonIds, layout]);
 
+  // 自分へつながる道（自分と、親・祖父母…）。線を少し濃くして、どこから来たかが目で追えるようにする。
+  const ownNodeIds = useMemo(() => {
+    if (!selfPersonId) return null;
+    const line = bloodline(payload, selfPersonId, 'ancestors');
+    return new Set(layout.nodes.filter((node) => line.has(node.personId)).map((node) => node.id));
+  }, [payload, layout, selfPersonId]);
+
   const nodes = useMemo<Node<PersonNodeData>[]>(() => {
     return layout.nodes.flatMap((node) => {
       const person = personById.get(node.personId);
@@ -114,32 +135,76 @@ export function TreeCanvas({
     onExpandParents,
   ]);
 
+  /** ナビと詳細パネルに隠れない範囲。 */
+  const paneOf = useCallback((withPanel: boolean): Pane => {
+    const { innerWidth: width, innerHeight: height } = window;
+    if (width < 768) return { left: 8, top: 76, right: width - 8, bottom: height - 112 };
+    return { left: 24, top: 92, right: width - (withPanel ? PANEL : 92), bottom: height - 28 };
+  }, []);
+
   const focusPerson = useCallback(
-    (personId: string) => {
-      const nodeId = layout.primaryNodeByPerson[personId];
-      const node = layout.nodes.find((candidate) => candidate.id === nodeId);
+    (personId: string, withPanel = true) => {
+      const node = layout.nodes.find((item) => item.id === layout.primaryNodeByPerson[personId]);
       if (!node) return;
-      if (prefersReducedMotion()) {
-        flow.setCenter(node.x, node.y, { zoom: 1, duration: 0 });
-        return;
-      }
-      // いったん引いて全体の位置関係を見せてから、目的の人に寄る。
-      const current = flow.getZoom();
-      flow.zoomTo(Math.max(0.28, current * 0.55), { duration: 240 });
-      window.setTimeout(() => flow.setCenter(node.x, node.y, { zoom: 1, duration: 560 }), 260);
+      const pane = paneOf(withPanel);
+      const zoom = Math.min(1.15, Math.max(1, flow.getZoom()));
+      const now = flow.getViewport();
+      const to = {
+        x: (pane.left + pane.right) / 2 - node.x * zoom,
+        y: pane.top + (pane.bottom - pane.top) * 0.46 - node.y * zoom,
+        zoom,
+      };
+      // 遠い人ほど、少し長くかける。間を引いて見せるのは、d3 の補間に任せる。
+      const far = Math.hypot(to.x - now.x, to.y - now.y) / Math.max(window.innerWidth, 1);
+      const duration = prefersReducedMotion() ? 0 : Math.min(1400, 480 + far * 260);
+      void flow.setViewport(to, { duration, ease: easeInOut });
     },
-    [flow, layout],
+    [flow, layout, paneOf],
   );
 
   const api = useMemo<TreeCanvasApi>(
     () => ({
       focusPerson,
-      fit: () => flow.fitView({ duration: prefersReducedMotion() ? 0 : 420, padding: 0.18 }),
+      revealPerson: (personId) => {
+        const node = layout.nodes.find((item) => item.id === layout.primaryNodeByPerson[personId]);
+        const to = node && reveal(flow.getViewport(), node, paneOf(true));
+        if (to)
+          void flow.setViewport(to, { duration: prefersReducedMotion() ? 0 : 420, ease: easeOut });
+      },
+      fit: () => {
+        const pane = paneOf(false);
+        // スマホで横に長い家系図を全部入れると点も見えないので、自分のまわりを広く見せるところで止める。
+        const room = (pane.right - pane.left) / layout.bounds.width;
+        if (room < SMALLEST_USEFUL && window.innerWidth < 768) {
+          const me = layout.nodes.find(
+            (item) => selfPersonId && item.id === layout.primaryNodeByPerson[selfPersonId],
+          );
+          const { minX, maxX, minY, maxY } = layout.bounds;
+          void flow.setCenter(me?.x ?? (minX + maxX) / 2, (minY + maxY) / 2, {
+            zoom: SMALLEST_USEFUL,
+            duration: prefersReducedMotion() ? 0 : 700,
+            ease: easeInOut,
+          });
+          return;
+        }
+        void flow.fitView({
+          duration: prefersReducedMotion() ? 0 : 700,
+          ease: easeInOut,
+          minZoom: MIN_ZOOM,
+          maxZoom: 1.1,
+          padding: {
+            left: `${pane.left}px`,
+            top: `${pane.top}px`,
+            right: `${window.innerWidth - pane.right}px`,
+            bottom: `${window.innerHeight - pane.bottom}px`,
+          },
+        });
+      },
       zoomBy: (factor: number) =>
-        flow.zoomTo(Math.min(4, Math.max(0.05, flow.getZoom() * factor)), { duration: 180 }),
+        flow.zoomTo(Math.min(4, Math.max(MIN_ZOOM, flow.getZoom() * factor)), { duration: 220 }),
       resetZoom: () => flow.zoomTo(1, { duration: prefersReducedMotion() ? 0 : 240 }),
     }),
-    [flow, focusPerson],
+    [flow, focusPerson, layout, paneOf, selfPersonId],
   );
 
   useEffect(() => {
@@ -151,13 +216,15 @@ export function TreeCanvas({
     if (!instance) return;
     if (fittedFor.current !== null) return;
     fittedFor.current = 'done';
-    const nodeId = initialFocusPersonId
-      ? layout.primaryNodeByPerson[initialFocusPersonId]
-      : undefined;
-    const node = nodeId ? layout.nodes.find((candidate) => candidate.id === nodeId) : undefined;
-    if (node) instance.setCenter(node.x, node.y, { zoom: 0.9, duration: 0 });
-    else instance.fitView({ padding: 0.18, duration: 0 });
-  }, [instance, layout, initialFocusPersonId]);
+    const pane = paneOf(false);
+    const view =
+      initialFocusPersonId &&
+      frameFamily(layout, initialFocusPersonId, closeFamily(payload, initialFocusPersonId), pane, {
+        min: window.innerWidth < 768 ? 0.6 : 0.74,
+      });
+    if (view) void instance.setViewport(view);
+    else void instance.fitView({ padding: 0.18, duration: 0, minZoom: MIN_ZOOM });
+  }, [instance, layout, payload, initialFocusPersonId, paneOf]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -186,7 +253,7 @@ export function TreeCanvas({
       }}
       onPaneClick={onPaneClick}
       onlyRenderVisibleElements
-      minZoom={0.05}
+      minZoom={MIN_ZOOM}
       maxZoom={4}
       zoomOnDoubleClick
       panOnScroll
@@ -196,16 +263,11 @@ export function TreeCanvas({
       nodesConnectable={false}
       elementsSelectable
       proOptions={{ hideAttribution: true }}
-      className="bg-paper"
+      className="tree-canvas"
       aria-label={m.nav_tree()}
     >
-      <Background
-        variant={BackgroundVariant.Dots}
-        gap={26}
-        size={1.3}
-        color="color-mix(in oklab, var(--color-ink) 16%, transparent)"
-      />
-      <TreeLines layout={layout} highlighted={highlightedNodeIds} />
+      <Background variant={BackgroundVariant.Dots} gap={28} size={1.2} color="var(--tree-dot)" />
+      <TreeLines layout={layout} highlighted={highlightedNodeIds} ownNodeIds={ownNodeIds} />
       {showMinimap && (
         <MiniMap
           pannable
