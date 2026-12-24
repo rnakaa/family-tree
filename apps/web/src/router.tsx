@@ -18,6 +18,7 @@ import { rememberSide, resumeAt, returnTarget } from '@/lib/side';
 import { InvitePage } from '@/routes/InvitePage';
 import { JoinPage } from '@/routes/JoinPage';
 import { LoginPage } from '@/routes/LoginPage';
+import { NotFoundPage } from '@/routes/NotFoundPage';
 import { ResetPasswordPage } from '@/routes/ResetPasswordPage';
 import { TreePage } from '@/routes/TreePage';
 
@@ -369,6 +370,7 @@ export function buildRouter(queryClient: QueryClient) {
     routeTree,
     context: { queryClient },
     defaultPreload: 'intent',
+    defaultNotFoundComponent: NotFoundPage,
     defaultPendingMs: 200,
     // ページを移るとき、中身だけがふわっと入れ替わる（対応ブラウザだけ）。
     defaultViewTransition: true,
