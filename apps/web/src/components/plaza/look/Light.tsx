@@ -40,11 +40,14 @@ export function Light({
   air,
   quality,
   assets,
+  shown,
   shadowEvery,
 }: {
   air: Atmosphere;
   quality: Quality;
   assets: WorldAssets | null;
+  /** 建物と草木が、画面に出ているか。 */
+  shown: boolean;
   /** 影を何こまに1回描くか。 */
   shadowEvery: number;
 }) {
@@ -60,8 +63,10 @@ export function Light({
     };
   }, [scene, environment, air]);
 
-  // useMemo：最初の1こまから、正しい光で描く。
+  // useMemo：最初の1こまから、正しい光で描く。色の調子は、描き方の組み立てにも要るので、描く前に決めておく。
   useMemo(() => {
+    gl.toneMapping = THREE.NeutralToneMapping;
+    gl.toneMappingExposure = air.exposure;
     look.uSunDirection.value.copy(air.sunDirection);
     look.uHaze.value.set(air.haze);
     look.uHazeSun.value.set(air.haze).lerp(new THREE.Color(air.halo), 0.7);
@@ -77,7 +82,7 @@ export function Light({
     look.uLightTint.value.set(air.lightTint);
     look.uGrade.value.set(air.saturation, air.contrast);
     look.uNoise.value = noiseTexture();
-  }, [air, quality]);
+  }, [gl, air, quality]);
   useMemo(() => {
     if (!assets) return;
     look.uLightMap.value = assets.light;
@@ -114,7 +119,7 @@ export function Light({
           }, wait),
         );
     return () => timers.forEach(clearTimeout);
-  }, [gl, live, air, assets]);
+  }, [gl, live, air, assets, shown]);
 
   const frame = useRef(0);
   useFrame((_, dt) => {

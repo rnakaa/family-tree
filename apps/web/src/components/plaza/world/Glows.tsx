@@ -38,6 +38,8 @@ export function Glows({ assets, strength }: { assets: WorldAssets; strength: num
             ? 0.82 + 0.18 * sin(uTime * 7.3 + position.x) * sin(uTime * 13.1)
             : 0.97 + 0.03 * sin(uTime * 2.1 + position.x * 3.0);
           vColor = mix(vec3(1.0, 0.66, 0.3), vec3(1.0, 0.36, 0.1), aGlow.y) * beat * min(1.0, 0.45 + aGlow.x * 0.4);
+          // カメラのすぐ前の灯りは、透ける街灯といっしょに消す。
+          vColor *= smoothstep(2.6, 4.4, length(mv.xyz));
           gl_Position = projectionMatrix * mv;
           float reach = 1.35 + 0.75 * aGlow.x;
           gl_PointSize = min(420.0, reach * projectionMatrix[1][1] * uHeight / -mv.z);

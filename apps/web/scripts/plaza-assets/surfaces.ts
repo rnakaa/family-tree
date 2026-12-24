@@ -129,7 +129,7 @@ const color = await strip(built.map((part) => part.color))
   .webp({ quality: 72, effort: 6 })
   .toBuffer();
 const normal = await strip(built.map((part) => part.surface))
-  .webp({ quality: 78, effort: 6, smartSubsample: true })
+  .webp({ quality: 62, effort: 6, smartSubsample: true })
   .toBuffer();
 await writeFile(`${out}surfaces-color.webp`, color);
 await writeFile(`${out}surfaces-normal.webp`, normal);

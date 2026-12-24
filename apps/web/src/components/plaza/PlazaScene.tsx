@@ -1,6 +1,6 @@
 import type { BuildingId, PlazaDecor, PortalId, SeatRef, WeatherVariant } from '@family-tree/plaza';
-import { Canvas, useFrame } from '@react-three/fiber';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
 import type { PlazaConnection } from '@/lib/plaza/connection';
 import type { PlazaState } from '@/lib/plaza/state';
@@ -11,7 +11,15 @@ import { LocalPlayer } from './controls/LocalPlayer';
 import { LabelProjector, type LabelRegistry } from './Labels';
 import { atmosphereOf } from './look/atmosphere';
 import { Light } from './look/Light';
-import { type Pace, PaceMeter, paces } from './look/pace';
+import {
+  nextPace,
+  type Pace,
+  PaceMeter,
+  type PaceState,
+  paces,
+  pixelRatio,
+  START,
+} from './look/pace';
 import { frameloopOf, Rest } from './look/Rest';
 import { loadWorld, type WorldAssets } from './look/world';
 import type { PlazaPalette } from './palette';
@@ -148,34 +156,135 @@ function TargetMarker({ state }: { state: PlazaState }) {
   );
 }
 
-/** この端末で決まった軽さ（ひろばを出入りしても、覚えておく）。 */
-let settled = 0;
+/** この端末で決まった段（ひろばを出入りしても、覚えておく）。 */
+let settled: PaceState = { step: START, best: 0 };
 
-/** こま送りが遅い端末では、描く重さを1段ずつ下げる。 */
-function usePace(adaptive: boolean): { pace: Pace; onSlow: () => void } {
-  const [step, setStep] = useState(settled);
+/** こま送りを見て、描く重さを1段ずつ上げ下げする。 */
+function usePace(adaptive: boolean): {
+  pace: Pace;
+  onVerdict: (verdict: 'slow' | 'smooth') => void;
+} {
+  const [current, setCurrent] = useState(settled);
   return {
-    pace: paces[adaptive ? step : 0]!,
-    onSlow: () => {
+    pace: paces[adaptive ? current.step : START]!,
+    onVerdict: (verdict) => {
       if (!adaptive) return;
-      settled = Math.min(paces.length - 1, step + 1);
-      setStep(settled);
+      settled = nextPace(current, verdict);
+      setCurrent(settled);
     },
   };
 }
 
-function PaceKeeper({ onSlow }: { onSlow: () => void }) {
+/** 画面の大きさと段から、描く細かさを決める。 */
+function Sharpness({ pace, limit }: { pace: Pace; limit: [number, number] }) {
+  const setDpr = useThree((state) => state.setDpr);
+  const { width, height } = useThree((state) => state.size);
+  const native = THREE.MathUtils.clamp(window.devicePixelRatio, ...limit);
+  const ratio = pixelRatio(pace, width, height, native);
+  useLayoutEffect(() => setDpr(ratio), [setDpr, ratio]);
+  return null;
+}
+
+function PaceKeeper({ onVerdict }: { onVerdict: (verdict: 'slow' | 'smooth') => void }) {
   const meter = useMemo(() => new PaceMeter(), []);
   const born = useRef(0);
   useFrame((_, dt) => {
-    // 入ってすぐは、絵の用意で引っかかるので、待つ。
+    // 幕が開いてすぐは、絵の用意で引っかかるので、待つ。
     born.current += Math.min(dt, 0.1);
-    if (born.current > 3 && meter.add(dt)) onSlow();
+    const verdict = born.current > 0.6 ? meter.add(dt) : null;
+    if (verdict) onVerdict(verdict);
   });
   return null;
 }
 
-/** 建物の形と質感を読む。届くまでは null（空と地面と、みんなの姿は、先に出る）。 */
+const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+/**
+ * 建物と草木を、隠したまま用意する（描き方の組み立ては、画面を止めずに進む）。
+ * できたら onBuilt、何こまか描いて落ち着いたら onSettled。
+ */
+function Backstage({
+  world,
+  onBuilt,
+  onSettled,
+}: {
+  world: WorldAssets;
+  onBuilt: () => void;
+  onSettled: () => void;
+}) {
+  const { gl, scene, camera } = useThree();
+  const calls = useRef({ onBuilt, onSettled });
+  calls.current = { onBuilt, onSettled };
+  const built = useRef(false);
+  const seen = useRef({ frames: 0, time: 0, done: false });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 建物が届いたら、用意を始める
+  useEffect(() => {
+    let alive = true;
+    const ready = gl.compileAsync(scene, camera).catch(() => undefined);
+    void Promise.race([ready, pause(5000)]).then(() => {
+      if (!alive) return;
+      built.current = true;
+      gl.shadowMap.needsUpdate = true;
+      calls.current.onBuilt();
+    });
+    return () => {
+      alive = false;
+    };
+  }, [gl, scene, camera, world]);
+  useFrame((_, dt) => {
+    const now = seen.current;
+    if (!built.current || now.done) return;
+    now.frames++;
+    now.time += dt;
+    // 初めの1こまは、絵を GPU へ送るので長い。そのあとの、ふつうの速さのこまを待つ。
+    if ((now.frames > 4 && dt < 0.08) || (now.frames > 3 && now.time > 1.5)) {
+      now.done = true;
+      calls.current.onSettled();
+    }
+  });
+  return null;
+}
+
+/** 素材が届かないとき（電波が弱いなど）に、幕を上げて、地面とみんなの姿だけを先に見せるまでの長さ。 */
+const PATIENCE = 9000;
+
+/** 幕の上げ下げ。遅れて届いたときは、一度そっと幕を下ろし、出そろえてから上げる。 */
+function useCurtain(assets: WorldAssets | null) {
+  const [open, setOpen] = useState(false);
+  const [staged, setStaged] = useState<WorldAssets | null>(null);
+  const [built, setBuilt] = useState(false);
+  const late = useRef(false);
+  useEffect(() => {
+    if (assets) return;
+    const timer = setTimeout(() => {
+      late.current = true;
+      setOpen(true);
+    }, PATIENCE);
+    return () => clearTimeout(timer);
+  }, [assets]);
+  useEffect(() => {
+    if (!assets) return;
+    if (!late.current) {
+      setStaged(assets);
+      return;
+    }
+    setOpen(false);
+    const timer = setTimeout(() => setStaged(assets), 400);
+    return () => clearTimeout(timer);
+  }, [assets]);
+  /** 描き始めてよいか。用意ができるまでは描かず、描き方の組み立てを、まとめて一度に済ませる。 */
+  const running = built || (open && !staged);
+  return {
+    open,
+    staged,
+    built,
+    running,
+    onBuilt: () => setBuilt(true),
+    onSettled: () => setOpen(true),
+  };
+}
+
+/** 建物の形と質感を読む。届くまでは null。 */
 function useWorld(light: boolean): WorldAssets | null {
   const [assets, setAssets] = useState<WorldAssets | null>(null);
   useEffect(() => {
@@ -259,70 +368,90 @@ export function PlazaScene({
 }) {
   const light = quality.quality === 'low';
   const air = useMemo(() => atmosphereOf(palette), [palette]);
-  const assets = useWorld(light);
-  const { pace, onSlow } = usePace(!light);
-  const dpr = useMemo<[number, number]>(
-    () => [Math.min(quality.dpr[0], pace.dpr), Math.min(quality.dpr[1], pace.dpr)],
-    [quality.dpr, pace.dpr],
-  );
+  const curtain = useCurtain(useWorld(light));
+  const assets = curtain.staged;
+  const { pace, onVerdict } = usePace(!light);
   return (
-    <Canvas
-      flat
-      shadows="percentage"
-      dpr={dpr}
-      frameloop={frameloopOf(quality)}
-      gl={{ antialias: !light, powerPreference: 'high-performance' }}
-      camera={{ fov: 45, near: 0.1, far: 700, position: [0, 30, 40] }}
-      className="plaza-canvas"
-    >
-      <color attach="background" args={[air.horizon]} />
-      <Rest quality={quality} />
-      {assets && <PaceKeeper onSlow={onSlow} />}
-      <Light air={air} quality={quality.quality} assets={assets} shadowEvery={pace.shadowEvery} />
-      <SkyDome air={air} />
-      <Ground air={air} assets={assets} />
-      {assets && (
-        <>
-          <Structures assets={assets} state={state} beam={air.mood === 'day' ? 0 : air.lamp} />
-          <Signs assets={assets} lit={Math.min(1, air.lamp)} />
-          <Portals assets={assets} state={state} />
-          <BoardPapers papers={boardPapers} />
-          <Grass air={air} assets={assets} count={quality.grass} share={pace.grass} />
-          <Meadow air={air} colors={palette.flowers} count={quality.flowers} light={light} />
-          <Trees air={air} quality={quality.quality} />
-          <Glows assets={assets} strength={air.lamp} />
-          <Water air={air} drops={light ? 60 : 220} />
-        </>
-      )}
-      <BenchTaps onBench={onBench} />
-      <Butterflies count={air.snow > 0.3 ? 0 : quality.butterflies} />
-      {decor && (
-        <SeasonalDecor
-          decor={decor}
-          night={decor.evening || palette.night}
-          lowQuality={light}
-          birthdayBanner={banners.birthday}
-          newYearBanner={banners.newYear}
+    <>
+      <Canvas
+        flat
+        shadows="percentage"
+        dpr={1}
+        // 軽い画質では、組み立てに時間がかかるので、幕の下でも歩けるように、始めから動かす
+        // （1枚ごとに休みを入れるのは Rest）。
+        frameloop={light || curtain.running ? frameloopOf(quality) : 'never'}
+        gl={{ antialias: !light, powerPreference: 'high-performance' }}
+        camera={{ fov: 45, near: 0.1, far: 700, position: [0, 30, 40] }}
+        className="plaza-canvas"
+      >
+        <Rest quality={quality} />
+        <color attach="background" args={[air.horizon]} />
+        <Sharpness pace={pace} limit={quality.dpr} />
+        {curtain.open && assets && <PaceKeeper onVerdict={onVerdict} />}
+        {assets && (
+          <Backstage world={assets} onBuilt={curtain.onBuilt} onSettled={curtain.onSettled} />
+        )}
+        <Light
+          air={air}
+          quality={quality.quality}
+          assets={assets}
+          shown={curtain.built}
+          shadowEvery={pace.shadowEvery}
         />
-      )}
-      {weather && <WeatherLayer variant={weather} scale={light ? 0.4 : 1} />}
-      {fireworks && <Fireworks {...fireworks} quality={quality.quality} night={palette.night} />}
-      {onNearPortal && <PortalWatcher state={state} onNear={onNearPortal} />}
-      {onNearBuilding && <BuildingWatcher state={state} onNear={onNearBuilding} />}
-      {onNearSeat && <SeatWatcher state={state} onNear={onNearSeat} />}
-      {onNearFountain && <FountainWatcher state={state} onNear={onNearFountain} />}
-      {onNearPet && <PetWatcher state={state} onNear={onNearPet} />}
-      <CoinToss state={state} tossedAt={coinTossAt} />
-      <TargetMarker state={state} />
-      <GiftBoxes state={state} />
-      <DustProvider>
-        <Interpolator state={state} />
-        <LocalPlayer state={state} connection={connection} view={view} />
-        <Players state={state} crowned={crowned} onPlayer={onPlayer} onPet={onPet} />
-      </DustProvider>
-      <CameraRig state={state} view={view} onTap={onTap} />
-      <LabelProjector state={state} registry={labels} />
-      <WindDriver state={state} />
-    </Canvas>
+        <SkyDome air={air} />
+        <Ground air={air} assets={assets} />
+        {assets && (
+          <group visible={curtain.built}>
+            <Structures assets={assets} state={state} beam={air.mood === 'day' ? 0 : air.lamp} />
+            <Signs assets={assets} lit={Math.min(1, air.lamp)} />
+            <Portals assets={assets} state={state} />
+            <BoardPapers papers={boardPapers} />
+            <Grass air={air} assets={assets} count={quality.grass} share={pace.grass} />
+            <Meadow air={air} colors={palette.flowers} count={quality.flowers} light={light} />
+            <Trees air={air} quality={quality.quality} />
+            <Glows assets={assets} strength={air.lamp} />
+            <Water air={air} drops={light ? 60 : 220} />
+          </group>
+        )}
+        <BenchTaps onBench={onBench} />
+        <Butterflies count={air.snow > 0.3 ? 0 : quality.butterflies} />
+        {decor && (
+          <SeasonalDecor
+            decor={decor}
+            night={decor.evening || palette.night}
+            lowQuality={light}
+            birthdayBanner={banners.birthday}
+            newYearBanner={banners.newYear}
+          />
+        )}
+        {weather && <WeatherLayer variant={weather} scale={light ? 0.4 : 1} />}
+        {fireworks && <Fireworks {...fireworks} quality={quality.quality} night={palette.night} />}
+        {onNearPortal && <PortalWatcher state={state} onNear={onNearPortal} />}
+        {onNearBuilding && <BuildingWatcher state={state} onNear={onNearBuilding} />}
+        {onNearSeat && <SeatWatcher state={state} onNear={onNearSeat} />}
+        {onNearFountain && <FountainWatcher state={state} onNear={onNearFountain} />}
+        {onNearPet && <PetWatcher state={state} onNear={onNearPet} />}
+        <CoinToss state={state} tossedAt={coinTossAt} />
+        <TargetMarker state={state} />
+        <GiftBoxes state={state} />
+        <DustProvider>
+          <Interpolator state={state} />
+          <LocalPlayer state={state} connection={connection} view={view} />
+          <Players state={state} crowned={crowned} onPlayer={onPlayer} onPet={onPet} />
+        </DustProvider>
+        <CameraRig state={state} view={view} onTap={onTap} waiting={!curtain.open} />
+        <LabelProjector state={state} registry={labels} />
+        <WindDriver state={state} />
+      </Canvas>
+      {/* 出そろうまでの幕：これから見える空の色。押す・歩くは、幕の下でもできる。 */}
+      <div
+        className="plaza-veil"
+        data-open={curtain.open}
+        aria-hidden
+        style={{
+          background: `linear-gradient(${air.zenith}, ${air.middle} 45%, ${air.horizon} 82%, ${air.halo})`,
+        }}
+      />
+    </>
   );
 }

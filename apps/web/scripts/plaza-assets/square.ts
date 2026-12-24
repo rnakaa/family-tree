@@ -529,8 +529,11 @@ export function placeSquare(kit: Kit, count: (name: string) => void): void {
   for (const spec of benches)
     kit.group({ at: [spec.x, 0, spec.z], rot: [0, spec.rotation + Math.PI, 0] }, () => bench(kit));
   count('benches');
-  lamps.forEach((spec, index) => {
-    kit.group({ at: [spec.x, 0, spec.z], rot: [0, index * 0.7, 0] }, () => lamp(kit));
+  // 街灯は別の部品：カメラのすぐ前に来たときだけ、透かして描く。
+  kit.part('lamps', {}, () => {
+    lamps.forEach((spec, index) => {
+      kit.group({ at: [spec.x, 0, spec.z], rot: [0, index * 0.7, 0] }, () => lamp(kit));
+    });
   });
   count('lamps');
   trunks(kit);

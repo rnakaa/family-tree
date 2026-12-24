@@ -1081,6 +1081,23 @@
   -webkit-tap-highlight-color: transparent;
   outline: none;
 }
+/* 建物と草木が出そろうまで、ひろばを隠す幕。名札も、幕が開いてから出す。 */
+.plaza-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease-in;
+}
+.plaza-veil[data-open="true"] {
+  opacity: 0;
+  transition: opacity 0.9s ease-out;
+}
+.plaza-labels {
+  transition: opacity 0.5s 0.3s;
+}
+.plaza-veil[data-open="false"] ~ .plaza-labels {
+  opacity: 0;
+}
 /* 頭の上の名前札。 */
 .plaza-tag {
   padding: 0.2rem 0.6rem 0.22rem;
