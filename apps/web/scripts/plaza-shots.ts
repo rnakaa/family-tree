@@ -38,6 +38,7 @@ const views: Record<string, View> = {
   trolley: { at: [0.6, -20], yaw: 0.05, pitch: 0.2, distance: 8 },
   garden: { at: [-20.8, 4.8], yaw: 1.8, pitch: 0.2, distance: 8 },
   east: { at: [19.6, 8.6], yaw: -1.95, pitch: 0.2, distance: 10 },
+  lighthouse: { at: [13, 4], yaw: -1.2, pitch: 0.34, distance: 16 },
   store: { at: [7.6, -17], yaw: -0.42, pitch: 0.18, distance: 7 },
   board: { at: [-5.6, 3.2], yaw: 2.0, pitch: 0.2, distance: 5.5 },
   meadow: { at: [20, 24], yaw: 2.4, pitch: 0.2, distance: 9 },
@@ -66,7 +67,7 @@ const plan: [string, string[]][] = [
   ['summer-evening', ['wide', 'walk', 'east', 'sky']],
   ['autumn-noon', ['wide', 'meadow']],
   ['winter-noon', ['wide', 'checkers']],
-  ['summer-night', ['wide', 'walk', 'trolley', 'checkers', 'sky']],
+  ['summer-night', ['wide', 'lighthouse', 'walk', 'east', 'trolley', 'checkers', 'sky']],
   ['winter-night', ['wide', 'store']],
 ];
 
@@ -293,7 +294,12 @@ async function run(
   });
   // 建物の形が届いて、画面に組み上がるまで待つ（作り直す前の画面には無い）。
   for (let i = 0; i < 40 && !worldLoaded; i++) await page.waitForTimeout(250);
-  await page.waitForTimeout(2500);
+  // 幕が開くまで待つ（作り直す前の画面には、幕が無い）。
+  await page
+    .locator('.plaza-veil[data-open="true"]')
+    .waitFor({ state: 'attached', timeout: 12_000 })
+    .catch(() => undefined);
+  await page.waitForTimeout(1500);
   if (quality !== 'high') {
     // 影を1度だけ描く段階では、組み上がってから少し描かせておく。
     await page.evaluate(() => {

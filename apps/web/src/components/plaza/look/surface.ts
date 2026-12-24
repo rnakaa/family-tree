@@ -112,7 +112,11 @@ vec3 bumpNormal(vec3 n, vec2 tilt, vec2 at, vec3 eye) {
 `;
 
 /** 建物と小物の材質。1つの材質で、木・石・漆喰・金属・布・岩を描き分ける。 */
-export function worldMaterial(assets: WorldAssets): THREE.Material {
+export function worldMaterial(
+  assets: WorldAssets,
+  /** カメラのすぐ前に来たら、細かな網目で透かす（街灯）。 */
+  { clearing = false }: { clearing?: boolean } = {},
+): THREE.Material {
   const light = !assets.normals;
   const material = light
     ? new THREE.MeshLambertMaterial()
@@ -149,6 +153,13 @@ varying vec4 vTint;
 varying vec4 vSurface;
 ${light ? '' : bumpGlsl}`,
       color: `
+  ${
+    clearing
+      ? `vec3 gap = cameraPosition - vWorld;
+  float clear = smoothstep(2.6, 4.4, length(vec3(gap.x, max(0.0, cameraPosition.y - 3.6), gap.z)));
+  if (clear < 1.0 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) >= clear) discard;`
+      : ''
+  }
   float layer = floor(vSurface.x * 255.0 + 0.5);
   vec3 texel = texture(uColors, vec3(vAt, layer)).rgb;
   texel *= texel * 4.0;
@@ -169,7 +180,7 @@ ${light ? '' : bumpGlsl}`,
   totalEmissiveRadiance += vTint.rgb * vTint.rgb * mix(texel, vec3(1.0), 0.5) * glow * glow * uWindow * 2.4;`,
       occlusion: 'vTint.a',
     });
-  material.customProgramCacheKey = () => `plaza-world-${light}`;
+  material.customProgramCacheKey = () => `plaza-world-${light}-${clearing}`;
   return material;
 }
 

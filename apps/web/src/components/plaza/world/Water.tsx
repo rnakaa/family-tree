@@ -75,7 +75,8 @@ function waterMaterial(
       float net(vec2 p) {
         float a = texture2D(uNoise, p * 0.23 + vec2(uTime * 0.017, uTime * 0.011)).r;
         float b = texture2D(uNoise, p * 0.23 + vec2(-uTime * 0.013, uTime * 0.016) + 0.37).r;
-        return pow(1.0 - abs(a - b) * 5.0, 6.0) * step(abs(a - b), 0.2);
+        // 負の数のべき乗は、GPU によっては「数でない値」になり、黒い点になる。
+        return pow(max(0.0, 1.0 - abs(a - b) * 5.0), 6.0);
       }
       void main() {
         float r = length(vLocal) / ${options.radius.toFixed(2)};
@@ -84,7 +85,7 @@ function waterMaterial(
         vec2 slope = vec2(wave(vLocal + vec2(e, 0.0)) - h, wave(vLocal + vec2(0.0, e)) - h) / e;
         vec3 normal = normalize(vec3(-slope.x * 0.34, 1.0, slope.y * 0.34));
         vec3 eye = normalize(cameraPosition - vWorld);
-        float facing = max(dot(normal, eye), 0.0);
+        float facing = clamp(dot(normal, eye), 0.0, 1.0);
         float fresnel = 0.03 + 0.97 * pow(1.0 - facing, 5.0);
         vec3 back = reflect(-eye, normal);
         back.y = abs(back.y);

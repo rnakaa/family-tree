@@ -298,16 +298,18 @@ function encode(name: string, mesh: Mesh) {
   const color = new Uint8Array(count * 4);
   const surface = new Uint8Array(count * 4);
   const byte = (value: number) => Math.round(Math.max(0, Math.min(1, value)) * 255);
+  /** 目に見えない細かさを捨てて、よく縮むようにする。 */
+  const coarsely = (value: number, step: number) => Math.round(value / step) * step;
   for (let i = 0; i < count; i++) {
     for (let k = 0; k < 3; k++) {
       position[i * 4 + k] = Math.round((mesh.position[i * 3 + k]! / extent) * 32767);
-      normal[i * 4 + k] = Math.round(mesh.normal[i * 3 + k]! * 127);
+      normal[i * 4 + k] = coarsely(mesh.normal[i * 3 + k]! * 124, 4);
       color[i * 4 + k] = byte(Math.sqrt(mesh.color[i * 3 + k]!));
     }
     normal[i * 4 + 3] = sky[i]! * 127;
-    uv[i * 2] = Math.round(Math.max(-15.9, Math.min(15.9, mesh.uv[i * 2]!)) * 2048);
-    uv[i * 2 + 1] = Math.round(Math.max(-15.9, Math.min(15.9, mesh.uv[i * 2 + 1]!)) * 2048);
-    color[i * 4 + 3] = byte(ao[i]!);
+    uv[i * 2] = coarsely(Math.max(-15.9, Math.min(15.9, mesh.uv[i * 2]!)) * 2048, 8);
+    uv[i * 2 + 1] = coarsely(Math.max(-15.9, Math.min(15.9, mesh.uv[i * 2 + 1]!)) * 2048, 8);
+    color[i * 4 + 3] = Math.min(255, coarsely(byte(ao[i]!), 8));
     surface[i * 4] = mesh.surface[i * 4]!;
     for (let k = 1; k < 4; k++) surface[i * 4 + k] = byte(mesh.surface[i * 4 + k]!);
   }

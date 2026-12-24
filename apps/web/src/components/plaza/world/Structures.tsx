@@ -111,14 +111,18 @@ function Flag({ part }: { part: WorldPart }) {
   );
 }
 
-/** 灯台の光。暗くなると、ゆっくり回る。 */
+const BEAM_LENGTH = 26;
+
+/**
+ * 灯台の光。暗くなると、ゆっくり回る。
+ * 筒の形にすると、見る角度によって面のふちが帯に見えるので、いつもカメラを向く1枚の細長い板に、
+ * まん中ほど明るく、ふちと先へ向けて消える光を描く。
+ */
 function Beam({ strength }: { strength: number }) {
   const spec = portals.find((portal) => portal.id === 'deep-line');
   const group = useRef<THREE.Group>(null);
   const assets = useMemo(() => {
-    const geometry = new THREE.CylinderGeometry(2.6, 0.16, 30, 20, 1, true)
-      .translate(0, 15, 0)
-      .rotateX(Math.PI / 2);
+    const geometry = new THREE.PlaneGeometry(2, 1, 1, 12).translate(0, 0.5, 0);
     const material = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -126,26 +130,32 @@ function Beam({ strength }: { strength: number }) {
       blending: THREE.AdditiveBlending,
       uniforms: { uStrength: { value: strength } },
       vertexShader: /* glsl */ `
-        varying float vAlong;
-        varying vec3 vNormalView;
-        varying vec3 vEye;
+        varying vec2 vAt;
+        varying float vSeen;
         void main() {
-          vAlong = position.z / 30.0;
-          vNormalView = normalize(normalMatrix * normal);
-          vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          vEye = normalize(-mv.xyz);
-          gl_Position = projectionMatrix * mv;
+          vAt = position.xy;
+          vec4 root = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+          vec3 axis = normalize((modelViewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
+          vec3 at = root.xyz + axis * position.y * ${BEAM_LENGTH.toFixed(1)};
+          vec3 across = cross(axis, normalize(-at));
+          float open = length(across);
+          // 光の向きにまっすぐ見ると板がつぶれるので、その手前で消す。カメラのすぐ前も。
+          vSeen = smoothstep(0.12, 0.5, open) * smoothstep(2.0, 7.0, length(at));
+          at += across / max(open, 0.001) * position.x * mix(0.22, 2.1, position.y);
+          gl_Position = projectionMatrix * vec4(at, 1.0);
         }
       `,
       fragmentShader: /* glsl */ `
         uniform float uStrength;
-        varying float vAlong;
-        varying vec3 vNormalView;
-        varying vec3 vEye;
+        varying vec2 vAt;
+        varying float vSeen;
         void main() {
-          float soft = pow(abs(dot(normalize(vNormalView), normalize(vEye))), 2.2);
-          float fade = pow(1.0 - vAlong, 1.7);
-          gl_FragColor = vec4(vec3(1.0, 0.82, 0.52) * soft * fade * 0.42 * uStrength, 1.0);
+          float rim = 1.0 - vAt.x * vAt.x;
+          float soft = rim * rim * exp(-3.2 * vAt.x * vAt.x);
+          float fade = pow(max(0.0, 1.0 - vAt.y), 2.2) * smoothstep(0.0, 0.03, vAt.y);
+          float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+          vec3 light = vec3(1.0, 0.82, 0.52) * soft * fade * vSeen * 0.34 * uStrength;
+          gl_FragColor = vec4(max(vec3(0.0), light + grain / 255.0 * step(0.001, light.r)), 1.0);
         }
       `,
     });
@@ -163,6 +173,8 @@ function Beam({ strength }: { strength: number }) {
   });
   if (!spec) return null;
   const back = 0.3;
+  // 遠くの丘に当たって切れないように、少し上へ向ける。
+  const tilt = -0.09;
   return (
     <group
       ref={group}
@@ -172,8 +184,16 @@ function Beam({ strength }: { strength: number }) {
         spec.body.z - Math.cos(spec.rotation) * back,
       ]}
     >
-      <mesh geometry={assets.geometry} material={assets.material} />
-      <mesh geometry={assets.geometry} material={assets.material} rotation={[0, Math.PI, 0]} />
+      {[0, Math.PI].map((turn) => (
+        <group key={turn} rotation={[0, turn, 0]}>
+          <mesh
+            geometry={assets.geometry}
+            material={assets.material}
+            rotation={[tilt, 0, 0]}
+            frustumCulled={false}
+          />
+        </group>
+      ))}
     </group>
   );
 }
@@ -190,13 +210,16 @@ export function Structures({
   beam: number;
 }) {
   const material = useMemo(() => worldMaterial(assets), [assets]);
+  const clearing = useMemo(() => worldMaterial(assets, { clearing: true }), [assets]);
   useEffect(() => () => material.dispose(), [material]);
+  useEffect(() => () => clearing.dispose(), [clearing]);
   const part = (name: string) => assets.parts.get(name);
   const flag = part('flag-chess');
   const sub = part('sub');
   return (
     <group>
       <Part part={part('world')!} material={material} />
+      <Part part={part('lamps')!} material={clearing} />
       {(Object.keys(doors) as PortalId[]).map((id) => {
         const door = part(`door-${id}`);
         return door && <Door key={id} id={id} part={door} material={material} state={state} />;

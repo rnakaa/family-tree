@@ -19,6 +19,10 @@ test('ひろばに入ると、自分の名前札が出る', async ({ page }) => 
   await enter(page);
   await expect(page.getByTestId('plaza-count')).not.toHaveText('0人');
   await expect(page.locator('.plaza-tag--self')).toBeVisible();
+  // 建物と草木が出そろうと、幕が開く。
+  await expect(page.locator('.plaza-veil')).toHaveAttribute('data-open', 'true', {
+    timeout: 20_000,
+  });
 });
 
 test('2人が同じひろばにいると互いが見え、歩くと相手の画面でも動く', async ({ page, browser }) => {

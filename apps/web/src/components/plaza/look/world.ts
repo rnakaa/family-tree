@@ -76,7 +76,8 @@ function unpack<T extends Numbers>(
     const base = offset + c * width * count;
     for (let i = 0; i < count; i++) {
       let packed = source[base + i]!;
-      for (let b = 1; b < width; b++) packed += source[base + b * count + i]! * 256 ** b;
+      for (let b = 1, unit = 256; b < width; b++, unit *= 256)
+        packed += source[base + b * count + i]! * unit;
       last += packed & 1 ? -(packed + 1) / 2 : packed / 2;
       // 型の幅からあふれた分は、書くときに落ちる。
       out[i * parts + c] = last;

@@ -106,10 +106,13 @@ export function CameraRig({
   state,
   view,
   onTap,
+  waiting = false,
 }: {
   state: PlazaState;
   view: CameraView;
   onTap?: () => void;
+  /** 幕が開くまでは、寄っていく演出を始めない。 */
+  waiting?: boolean;
 }) {
   const { camera, gl, raycaster } = useThree();
   const focus = useRef(new THREE.Vector3(0, 1, 6));
@@ -238,8 +241,10 @@ export function CameraRig({
       focus.current.y = damp(focus.current.y, self.y + 1.0, 8, dt);
       focus.current.z = damp(focus.current.z, self.z, 8, dt);
     }
-    view.distance = damp(view.distance, view.wantedDistance, 2.4, dt);
-    view.pitch = damp(view.pitch, view.wantedPitch, 3, dt);
+    if (!waiting) {
+      view.distance = damp(view.distance, view.wantedDistance, 2.4, dt);
+      view.pitch = damp(view.pitch, view.wantedPitch, 3, dt);
+    }
     smoothedYaw.current = dampAngle(smoothedYaw.current, view.yaw, 12, dt);
     const horizontal = Math.cos(view.pitch) * view.distance;
     camera.position.set(
