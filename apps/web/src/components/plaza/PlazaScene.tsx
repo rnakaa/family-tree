@@ -11,7 +11,7 @@ import { LocalPlayer } from './controls/LocalPlayer';
 import { LabelProjector, type LabelRegistry } from './Labels';
 import { atmosphereOf } from './look/atmosphere';
 import { Light } from './look/Light';
-import { PaceMeter, type Pace, paces } from './look/pace';
+import { type Pace, PaceMeter, paces } from './look/pace';
 import { loadWorld, type WorldAssets } from './look/world';
 import type { PlazaPalette } from './palette';
 import type { QualitySettings } from './quality';
@@ -267,6 +267,7 @@ export function PlazaScene({
   return (
     <Canvas
       flat
+      shadows="percentage"
       dpr={dpr}
       gl={{ antialias: !light, powerPreference: 'high-performance' }}
       camera={{ fov: 45, near: 0.1, far: 700, position: [0, 30, 40] }}
@@ -274,12 +275,7 @@ export function PlazaScene({
     >
       <color attach="background" args={[air.horizon]} />
       {assets && <PaceKeeper onSlow={onSlow} />}
-      <Light
-        air={air}
-        quality={quality.quality}
-        assets={assets}
-        shadowEvery={pace.shadowEvery}
-      />
+      <Light air={air} quality={quality.quality} assets={assets} shadowEvery={pace.shadowEvery} />
       <SkyDome air={air} />
       <Ground air={air} assets={assets} />
       {assets && (

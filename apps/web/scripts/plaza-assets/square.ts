@@ -384,13 +384,21 @@ export function paving(kit: Kit): void {
 
 /** 角のまるい、平たい敷石。 */
 function flagstone(kit: Kit, at: Vec, size: number): void {
-  const corners = 6 + Math.floor(kit.random() * 2);
-  const top: number[][] = [];
-  for (let i = 0; i < corners; i++) {
-    const angle = ((i + kit.spread(0.22)) / corners) * Math.PI * 2;
-    const r = size * (0.95 + kit.spread(0.14));
-    top.push([Math.cos(angle) * r * 1.12, Math.sin(angle) * r]);
+  const sides = 5 + Math.floor(kit.random() * 2);
+  const sharp: number[][] = [];
+  for (let i = 0; i < sides; i++) {
+    const angle = ((i + kit.spread(0.22)) / sides) * Math.PI * 2;
+    const r = size * (1 + kit.spread(0.14));
+    sharp.push([Math.cos(angle) * r * 1.12, Math.sin(angle) * r]);
   }
+  // 角を落として、すり減った石の丸みにする。
+  const top = sharp.flatMap(([x, z], i) =>
+    [sharp.at(i - 1)!, sharp[(i + 1) % sides]!].map(([nx, nz]) => [
+      x! + (nx! - x!) * 0.24,
+      z! + (nz! - z!) * 0.24,
+    ]),
+  );
+  const corners = top.length;
   const position: number[] = [0, 0.045, 0];
   const normal: number[] = [0, 1, 0];
   const uv: number[] = [0, 0];
@@ -406,7 +414,9 @@ function flagstone(kit: Kit, at: Vec, size: number): void {
       const l = Math.hypot(x!, z!);
       const n = new THREE.Vector3((x! / l) * out, up, (z! / l) * out).normalize();
       normal.push(n.x, n.y, n.z);
-      uv.push(x! * scale, z! * scale);
+      // 横の面は、下へ行くほど外へ広げて貼る（まっすぐ貼ると、模様が縦に伸びる）。
+      const reach = scale + (0.045 - y) / l;
+      uv.push(x! * reach, z! * reach);
     }
   for (let i = 0; i < corners; i++) {
     const j = (i + 1) % corners;

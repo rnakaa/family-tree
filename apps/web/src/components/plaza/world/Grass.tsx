@@ -1,3 +1,4 @@
+import { seededRandom } from '@family-tree/plaza';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
@@ -69,12 +70,20 @@ export function Grass({
     instanced.setAttribute('normal', base.attributes.normal!);
     instanced.setIndex(base.index);
     const seeds = new Float32Array(count * 4);
+    // 縦横のますに1本ずつ、位置をずらして置く（かたよらず、列にも見えない）。
+    const random = seededRandom(91);
+    const side = Math.ceil(Math.sqrt(count));
+    const order = Array.from({ length: side * side }, (_, i) => i);
+    for (let i = order.length - 1; i > 0; i--) {
+      const k = Math.floor(random() * (i + 1));
+      [order[i], order[k]] = [order[k]!, order[i]!];
+    }
     for (let i = 0; i < count; i++) {
-      // かたよりの少ない散らし方（黄金比の並び）。
-      seeds[i * 4] = (i * 0.7548776662) % 1;
-      seeds[i * 4 + 1] = (i * 0.5698402909) % 1;
-      seeds[i * 4 + 2] = (i * 0.3819660112) % 1;
-      seeds[i * 4 + 3] = (i * 0.2360679774 + 0.37) % 1;
+      const cell = order[i]!;
+      seeds[i * 4] = ((cell % side) + random()) / side;
+      seeds[i * 4 + 1] = (Math.floor(cell / side) + random()) / side;
+      seeds[i * 4 + 2] = random();
+      seeds[i * 4 + 3] = random();
     }
     instanced.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 4));
     instanced.instanceCount = count;

@@ -212,7 +212,7 @@ export function Avatar({
       // 肌は、影の境目に赤みがにじむ。
       skin: soft(skin, { roughness: 0.62, bleed: 0.75 }),
       pants: legs,
-      hair: soft(hairColor, { side: THREE.DoubleSide, roughness: 0.48, bleed: 0.5 }),
+      hair: soft(hairColor, { side: THREE.DoubleSide, roughness: 0.6, bleed: 0.5 }),
       shadow: new THREE.MeshBasicMaterial({
         map: blobShadowTexture(),
         transparent: true,

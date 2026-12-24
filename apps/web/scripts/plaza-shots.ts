@@ -60,7 +60,7 @@ const plan: [string, string[]][] = [
   ['spring-noon', ['wide', 'walk', 'close', 'garden', 'store']],
   [
     'summer-noon',
-    ['wide', 'close', 'checkers', 'chess', 'trolley', 'east', 'board', 'meadow', 'bench'],
+    ['wide', 'walk', 'close', 'checkers', 'chess', 'trolley', 'east', 'board', 'meadow', 'bench'],
   ],
   ['summer-morning', ['wide', 'walk']],
   ['summer-evening', ['wide', 'walk', 'east', 'sky']],
@@ -231,11 +231,7 @@ const browser = await chromium.launch({
   // --software：GPU を使わない（既定は、この PC の GPU で描く。無ければソフトウェア描画になる）。
   args: software
     ? ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--use-gl=angle']
-    : [
-        '--use-angle=gl-egl',
-        '--use-gl=angle',
-        '--ignore-gpu-blocklist',
-      ],
+    : ['--use-angle=gl-egl', '--use-gl=angle', '--ignore-gpu-blocklist'],
 });
 mkdirSync(out, { recursive: true });
 const report: Record<string, unknown> = {};
@@ -263,7 +259,7 @@ async function run(
   await context.addInitScript(instrument, { quality, dark, software, sync: measure });
   await signIn(context, account);
   const page = await context.newPage();
-  
+
   const told = new Set<string>();
   page.on('pageerror', (error) => {
     if (!told.has(error.message)) console.log('  !!', error.message);
@@ -345,6 +341,10 @@ async function run(
       calls: last.calls,
       triangles: Math.round(last.triangles),
       ...(measure ? { ms: Math.round(ms[Math.floor(ms.length / 2)]!) } : {}),
+      /** 描いた絵の横幅（遅い端末では、自動で細かさを下げる）。 */
+      width: await page.evaluate(
+        () => document.querySelector<HTMLCanvasElement>('.plaza-page canvas')?.width,
+      ),
       openedMs: opened,
       staticKB: Math.round(bytes / 1024),
     };

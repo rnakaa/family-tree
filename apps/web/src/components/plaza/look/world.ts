@@ -42,6 +42,8 @@ export interface WorldPart {
   pivot: THREE.Matrix4;
   /** 形は -1〜1 に縮めてあるので、描くときにこの倍率をかける。 */
   extent: number;
+  /** 細かい部品を除いた、添え字の数（影は、これだけで描く）。 */
+  coarse: number;
 }
 
 export interface WorldAssets {
@@ -127,6 +129,7 @@ function readPart(body: Uint8Array, part: PartHeader, fine: boolean): WorldPart 
     geometry,
     pivot: new THREE.Matrix4().fromArray(part.pivot),
     extent: part.extent,
+    coarse: part.coarse,
   };
 }
 

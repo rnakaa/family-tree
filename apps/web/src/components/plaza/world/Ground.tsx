@@ -63,9 +63,8 @@ export function Ground({ air, assets }: { air: Atmosphere; assets: WorldAssets |
   useEffect(() => () => geometry.dispose(), [geometry]);
   const material = useMemo(() => {
     if (!assets) return new THREE.MeshLambertMaterial({ color: air.grass[0] });
-    const ground = light
-      ? new THREE.MeshLambertMaterial()
-      : new THREE.MeshStandardMaterial({ roughness: 1 });
+    // 画面のいちばん広い所を占めるので、空の映りこみは計算しない。石のつやは、下で日の光だけを足す。
+    const ground = new THREE.MeshLambertMaterial();
     ground.onBeforeCompile = (shader) =>
       patch(shader, {
         uniforms: {
@@ -168,7 +167,6 @@ vec3 cobble(vec2 p, out vec2 tilt) {
   rough = mix(rough, 0.72, snow);
   lean *= 1.0 - snow * 0.7;
   diffuseColor.rgb = color;`,
-        roughness: 'roughnessFactor = rough;',
         normal: `
 ${
   light
@@ -181,6 +179,12 @@ ${
   normal = normalize((viewMatrix * vec4(up, 0.0)).xyz);`,
         occlusion: 'shadeMap',
         finish: `
+#if NUM_DIR_LIGHTS > 0
+  // 石畳のつや
+  vec3 halfway = normalize(directionalLights[0].direction + normalize(vViewPosition));
+  float gloss = pow(max(dot(normal, halfway), 0.0), 26.0) * (1.0 - rough) * 1.6;
+  outgoingLight += gloss * reflectedLight.directDiffuse;
+#endif
   // 雪のきらめき
   if (uSnow > 0.0) {
     float grain = hash2(floor(at * 34.0));

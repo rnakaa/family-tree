@@ -37,7 +37,7 @@ function leafTexture(kind: Leaf): THREE.CanvasTexture {
     const grow = (x: number, y: number, angle: number, length: number, width: number) => {
       const [nx, ny] = [x + Math.cos(angle) * length, y + Math.sin(angle) * length];
       ctx.strokeStyle = tone(0.55, 0.85);
-      ctx.lineWidth = width;
+      ctx.lineWidth = Math.max(2.6, width);
       ctx.beginPath();
       ctx.moveTo(x, y);
       ctx.lineTo(nx, ny);
@@ -52,7 +52,7 @@ function leafTexture(kind: Leaf): THREE.CanvasTexture {
           width * 0.68,
         );
     };
-    for (let i = 0; i < 5; i++) grow(size / 2, size / 2, (i / 5) * Math.PI * 2 + random(), 34, 5.5);
+    for (let i = 0; i < 3; i++) grow(size / 2, size / 2, (i / 3) * Math.PI * 2 + random(), 34, 6);
   } else if (kind === 'needle') {
     for (let i = 0; i < 9; i++) {
       const x = 18 + i * 27;
@@ -134,6 +134,7 @@ function leafTexture(kind: Leaf): THREE.CanvasTexture {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
+  texture.name = kind;
   return texture;
 }
 
@@ -318,6 +319,8 @@ export function Trees({ air, quality }: { air: Atmosphere; quality: Quality }) {
     );
     const broad: Spot[] = [];
     const pointed: Spot[] = [];
+    // 丘の上の林と低い茂みは、葉の数を減らした形で描く。
+    const small: Spot[] = [];
     const vary = (color: THREE.Color) =>
       color.offsetHSL((random() - 0.5) * 0.025, 0, (random() - 0.5) * 0.06);
     for (const tree of trees) {
@@ -345,11 +348,11 @@ export function Trees({ air, quality }: { air: Atmosphere; quality: Quality }) {
         scale: [size, size * (0.9 + random() * 0.4)] as [number, number],
       };
       if (random() < 0.45) pointed.push({ ...spot, color: vary(new THREE.Color(look.conifer)) });
-      else broad.push({ ...spot, color: vary(random() < 0.4 ? pick() : green.clone()) });
+      else small.push({ ...spot, color: vary(random() < 0.4 ? pick() : green.clone()) });
     }
     // 低い茂み：歩ける所の外のふちと、建物のうしろ
     const bush = (x: number, z: number, size: number) =>
-      broad.push({
+      small.push({
         x,
         y: groundHeight(x, z) - 1.72 * size,
         z,
@@ -384,7 +387,7 @@ export function Trees({ air, quality }: { air: Atmosphere; quality: Quality }) {
         );
       }
     }
-    return { broad, pointed, leaf: look.leaf };
+    return { broad, pointed, small, leaf: look.leaf };
   }, [season, quality]);
 
   const assets = useMemo(() => {
@@ -392,7 +395,7 @@ export function Trees({ air, quality }: { air: Atmosphere; quality: Quality }) {
     const material = (texture: THREE.Texture) => {
       const leaves = new THREE.MeshLambertMaterial({
         map: texture,
-        alphaTest: 0.42,
+        alphaTest: texture.name === 'twig' ? 0.26 : 0.42,
         side: THREE.DoubleSide,
       });
       leaves.onBeforeCompile = (shader) => {
@@ -434,6 +437,7 @@ uniform float uTime;`,
     const textures = [leafTexture(plan.leaf), leafTexture('needle')];
     return {
       broad: broadCrown(plan.leaf === 'twig' ? Math.round(dense * 0.62) : dense),
+      small: broadCrown(quality === 'high' ? 130 : 70),
       pointed: conifer(quality === 'low' ? 50 : 96),
       textures,
       broadMaterial: material(textures[0]!),
@@ -445,6 +449,7 @@ uniform float uTime;`,
       for (const item of [
         assets.broad,
         assets.pointed,
+        assets.small,
         ...assets.textures,
         assets.broadMaterial,
         assets.pointedMaterial,
@@ -456,6 +461,7 @@ uniform float uTime;`,
 
   const broad = useRef<THREE.InstancedMesh>(null);
   const pointed = useRef<THREE.InstancedMesh>(null);
+  const small = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
     const matrix = new THREE.Matrix4();
     const turn = new THREE.Quaternion();
@@ -463,6 +469,7 @@ uniform float uTime;`,
     for (const [mesh, spots] of [
       [broad.current, plan.broad],
       [pointed.current, plan.pointed],
+      [small.current, plan.small],
     ] as const) {
       if (!mesh) continue;
       spots.forEach((spot, i) => {
@@ -496,6 +503,14 @@ uniform float uTime;`,
         args={[undefined, undefined, plan.pointed.length]}
         geometry={assets.pointed}
         material={assets.pointedMaterial}
+        castShadow
+      />
+      <instancedMesh
+        key={`s${plan.small.length}`}
+        ref={small}
+        args={[undefined, undefined, plan.small.length]}
+        geometry={assets.small}
+        material={assets.broadMaterial}
         castShadow
       />
     </group>

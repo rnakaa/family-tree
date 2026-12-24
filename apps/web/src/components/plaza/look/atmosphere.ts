@@ -164,8 +164,8 @@ const moods: Record<Mood, Light> = {
 };
 
 const grasses: Record<Season, { grass: [string, string, string]; tip: string }> = {
-  spring: { grass: ['#93ae50', '#aabf60', '#799a46'], tip: '#d2df8a' },
-  summer: { grass: ['#84a03f', '#9fb350', '#6b8c39'], tip: '#c6d774' },
+  spring: { grass: ['#8fa654', '#a6b866', '#76934a'], tip: '#ccd68e' },
+  summer: { grass: ['#809845', '#9aab57', '#69853f'], tip: '#bfcd78' },
   autumn: { grass: ['#a08e44', '#b99c4c', '#7f8343'], tip: '#e2c574' },
   winter: { grass: ['#8d9468', '#a09f74', '#767f5c'], tip: '#c9c59a' },
 };

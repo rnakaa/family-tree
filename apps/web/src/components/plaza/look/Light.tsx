@@ -66,6 +66,10 @@ export function Light({
     look.uHaze.value.set(air.haze);
     look.uHazeSun.value.set(air.haze).lerp(new THREE.Color(air.halo), 0.7);
     look.uHazeDensity.value = air.hazeDensity;
+    // 軽い画質では、半球の光（下の hemisphereLight）が、同じ役目をする。
+    const ambient = quality === 'low' ? 0 : air.ambient;
+    look.uAmbientSky.value.set(air.middle).multiplyScalar(ambient * 1.75);
+    look.uAmbientGround.value.set(air.bounce).multiplyScalar(ambient * 1.2);
     look.uLamp.value = air.lamp;
     look.uWindow.value = air.window;
     look.uSnow.value = air.snow;
@@ -73,7 +77,7 @@ export function Light({
     look.uLightTint.value.set(air.lightTint);
     look.uGrade.value.set(air.saturation, air.contrast);
     look.uNoise.value = noiseTexture();
-  }, [air]);
+  }, [air, quality]);
   useMemo(() => {
     if (!assets) return;
     look.uLightMap.value = assets.light;
@@ -83,6 +87,8 @@ export function Light({
     () => () => {
       // ひろばの外（花壇・ゲームの部屋・アバター作り）では、ふつうの材質に戻す。
       look.uHazeDensity.value = 0;
+      look.uAmbientSky.value.set(0);
+      look.uAmbientGround.value.set(0);
       look.uLamp.value = 0;
       look.uSnow.value = 0;
       look.uLightMap.value = noLight;
@@ -96,8 +102,6 @@ export function Light({
   const live = quality === 'high';
   // biome-ignore lint/correctness/useExhaustiveDependencies: 光か建物が変わったら、影を描き直す
   useEffect(() => {
-    gl.shadowMap.enabled = true;
-    gl.shadowMap.type = THREE.PCFShadowMap;
     // 毎こまは描かない（人の影の動きは、数こまに1回でも、なめらかに見える）。
     gl.shadowMap.autoUpdate = false;
     gl.shadowMap.needsUpdate = true;
@@ -120,7 +124,7 @@ export function Light({
     gl.toneMappingExposure = air.exposure;
   });
 
-  const size = quality === 'high' ? 3072 : quality === 'medium' ? 2048 : 1024;
+  const size = quality === 'low' ? 1024 : 2048;
   const position = useMemo(() => air.sunDirection.clone().multiplyScalar(70), [air]);
   return (
     <>

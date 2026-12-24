@@ -20,6 +20,9 @@ export const look = {
   uHazeDensity: { value: 0 },
   uLightMap: { value: noLight as THREE.Texture },
   uSpan: { value: 42 },
+  /** 反射のいらない材質（草・葉・地面）に当てる、空からの光と、地面の照り返し。 */
+  uAmbientSky: { value: new THREE.Color(0) },
+  uAmbientGround: { value: new THREE.Color(0) },
   uLamp: { value: 0 },
   uWindow: { value: 0 },
   uSnow: { value: 0 },
@@ -38,6 +41,8 @@ uniform vec3 uHazeSun;
 uniform float uHazeDensity;
 uniform sampler2D uLightMap;
 uniform float uSpan;
+uniform vec3 uAmbientSky;
+uniform vec3 uAmbientGround;
 uniform float uLamp;
 uniform float uWindow;
 uniform float uSnow;

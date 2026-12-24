@@ -10,19 +10,18 @@ import type { WorldAssets, WorldPart } from '../look/world';
 /** 扉のある入口と、開いたときの角度。 */
 const doors: Partial<Record<PortalId, number>> = { checkers: 1.75, chess: 1.8, 'deep-line': 1.7 };
 
-function Part({
-  part,
-  material,
-  children,
-}: {
-  part: WorldPart;
-  material: THREE.Material;
-  children?: never;
-}) {
+function Part({ part, material }: { part: WorldPart; material: THREE.Material }) {
   return (
-    <mesh geometry={part.geometry} material={material} scale={part.extent} castShadow receiveShadow>
-      {children}
-    </mesh>
+    <mesh
+      geometry={part.geometry}
+      material={material}
+      scale={part.extent}
+      castShadow
+      receiveShadow
+      // 影には、ねじや鎖のような細かい部品は要らない。
+      onBeforeShadow={() => part.geometry.setDrawRange(0, part.coarse)}
+      onAfterShadow={() => part.geometry.setDrawRange(0, Number.POSITIVE_INFINITY)}
+    />
   );
 }
 

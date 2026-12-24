@@ -204,7 +204,7 @@ function sunflowerHead(): THREE.BufferGeometry {
       position.setXYZ(k, position.getX(k), side, lift);
     }
     blade.computeVertexNormals();
-    parts.push([blade.rotateZ((i / 26) * Math.PI * 2), '#e8960f', '#ffd23a']);
+    parts.push([blade.rotateZ((i / 26) * Math.PI * 2), '#c88200', '#e8bc0a']);
   }
   const heart = new THREE.SphereGeometry(0.15, 16, 5, 0, Math.PI * 2, 0, Math.PI / 2)
     .rotateX(Math.PI / 2)

@@ -344,7 +344,10 @@ const header = {
   glows: kit.lights
     // 水の底の灯りは、水面が光るので、にじみは描かない。
     .filter((source) => source.y > 0.4)
-    .map(({ x, y, z, power, ember }) => [...[x, y, z, power].map((v) => Math.round(v * 100) / 100), ember ? 1 : 0]),
+    .map(({ x, y, z, power, ember }) => [
+      ...[x, y, z, power].map((v) => Math.round(v * 100) / 100),
+      ember ? 1 : 0,
+    ]),
 };
 const json = Buffer.from(JSON.stringify(header));
 const length = Buffer.alloc(4);
