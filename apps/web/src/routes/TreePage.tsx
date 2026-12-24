@@ -76,10 +76,14 @@ export function TreePage({
   // PCで詳細パネルが開いている間は、右上と右下の操作をパネルの左へ寄せる。
   useEffect(() => {
     const root = document.documentElement;
-    if (selected && !compact) root.style.setProperty('--panel-offset', PANEL_OFFSET);
+    const open = !!selected && !compact;
+    if (open) root.style.setProperty('--panel-offset', PANEL_OFFSET);
     else root.style.removeProperty('--panel-offset');
+    // 上の棒も、残った幅に収まる形にたたむ（NavBar の beside）。
+    root.toggleAttribute('data-beside', open);
     return () => {
       root.style.removeProperty('--panel-offset');
+      root.removeAttribute('data-beside');
     };
   }, [selected, compact]);
 

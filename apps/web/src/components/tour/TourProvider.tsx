@@ -119,7 +119,7 @@ export function TourProvider({ me, children }: { me: SessionUser; children: Reac
   const askTheme = question === 'theme' && !chosen;
   const onMap = arrived(path, '/map');
   useEffect(() => {
-    if (askTheme && onMap) void navigate({ to: '/' });
+    if (askTheme && onMap) void navigate({ to: '/', search: { person: undefined } });
   }, [askTheme, onMap, navigate]);
 
   // この人に見せる手順だけ（役割や、家系図につながっているかで変わる）。

@@ -74,7 +74,7 @@ export function NavBar() {
               className="flex min-h-10 items-center gap-2 rounded-[12px] px-2.5 text-ink transition-colors hover:bg-sunken/70"
             >
               <BrandMark className="size-5 text-accent" />
-              <span className="serif hidden max-w-[12rem] truncate text-[0.95rem] xl:inline">
+              <span className="serif hidden max-w-[12rem] truncate text-[0.95rem] xl:inline beside:hidden">
                 {familyName}
               </span>
             </Link>
@@ -105,7 +105,7 @@ export function NavBar() {
                 <span className="relative hidden lg:inline" aria-hidden>
                   {tab.icon}
                 </span>
-                <span className="relative font-medium">{tab.label()}</span>
+                <span className="beside-narrow:sr-only relative font-medium">{tab.label()}</span>
               </Link>
             );
           })}
@@ -121,13 +121,13 @@ export function NavBar() {
           >
             <span aria-hidden>{sideIcon[other]}</span>
             {cross.name()}
-            <ArrowLeftRight className="hidden opacity-60 xl:block" aria-hidden />
+            <ArrowLeftRight className="hidden opacity-60 xl:block beside:hidden" aria-hidden />
             {dotOnSwitch && <UnreadDot className="right-1 top-1" />}
           </Link>
         </nav>
 
         <div
-          className="glass pointer-events-auto flex items-center gap-1 rounded-[18px] p-1.5 transition-[margin] duration-300 ease-[var(--ease-out-expo)]"
+          className="glass pointer-events-auto flex shrink-0 items-center gap-1 rounded-[18px] p-1.5 transition-[margin] duration-300 ease-[var(--ease-out-expo)]"
           style={{ marginRight: 'var(--panel-offset, 0px)' }}
         >
           <button
@@ -135,11 +135,11 @@ export function NavBar() {
             onClick={palette.open}
             aria-label={m.search()}
             data-tour="search"
-            className="flex min-h-10 items-center gap-2.5 rounded-[12px] px-3 text-sm text-muted transition-colors hover:bg-sunken/70 hover:text-ink xl:pr-2"
+            className="flex min-h-10 items-center gap-2.5 rounded-[12px] px-3 text-sm text-muted transition-colors hover:bg-sunken/70 hover:text-ink xl:pr-2 beside:pr-3"
           >
             <Search className="size-4" aria-hidden />
-            <span className="hidden xl:inline">{m.search()}</span>
-            <span className="hidden items-center gap-0.5 xl:flex" aria-hidden>
+            <span className="hidden whitespace-nowrap xl:inline beside:hidden">{m.search()}</span>
+            <span className="hidden items-center gap-0.5 xl:flex beside:hidden" aria-hidden>
               <Kbd>{isMac ? '⌘' : 'Ctrl'}</Kbd>
               <Kbd>K</Kbd>
             </span>

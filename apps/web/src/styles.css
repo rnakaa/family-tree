@@ -18,6 +18,25 @@
 }
 
 /*
+ * 家系図の横に人物の欄が開いているあいだ、残った幅に収まるよう、上の棒の文字をたたむ（NavBar）。
+ * 画面が十分に広ければたたまない。beside-narrow は、ページの名前もアイコンだけにする幅。
+ */
+@custom-variant beside {
+  @media (max-width: 99.99rem) {
+    [data-beside] & {
+      @slot;
+    }
+  }
+}
+@custom-variant beside-narrow {
+  @media (min-width: 64rem) and (max-width: 79.99rem) {
+    [data-beside] & {
+      @slot;
+    }
+  }
+}
+
+/*
  * デザイントークン（要件 9章）。方向性は「静かな紙とインク」。
  * 主役は家族の写真で、UIはその背景に徹する。
  * 白を基調に、面の重なり（紙が何枚か重なっている感じ）だけで奥行きを出す。
