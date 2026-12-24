@@ -14,7 +14,10 @@ async function enterPlaza(page: Page): Promise<void> {
 }
 
 // 2026-12-24 オーナーの指定で、このテストは流さない（潜水艇のゲームそのものは残す）。
-test.skip('2人で潜水艇に乗り、キーで潜り、網を投げると、2人の画面に届く', async ({ page, browser }) => {
+test.skip('2人で潜水艇に乗り、キーで潜り、網を投げると、2人の画面に届く', async ({
+  page,
+  browser,
+}) => {
   test.setTimeout(180_000);
   const exported = await page.request.get('/games/deep-line/index.html');
   test.skip(!exported.ok(), 'ディープラインの Web 書き出しがない（games/deep-line/export-web.sh）');
