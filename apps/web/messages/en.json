@@ -268,7 +268,6 @@
   "event_certification": "qualified",
   "event_other": "event",
   "map_title": "Family map",
-  "map_lead": "Pin colours show the share of hometowns and graves. Lines join every living family member to every other, by hometown.",
   "map_empty": "No places yet. Search for a hometown (and a grave for those who have passed) in the profile editor and they will appear here.",
   "map_kind_birth": "Hometown",
   "map_kind_grave": "Grave",

@@ -29,7 +29,6 @@ import { FilterChip, Hint, SegmentedControl, Spinner } from '@/components/ui/mis
 import { api } from '@/lib/api';
 import { type DisplayContext, lifeSpan, nameOf } from '@/lib/display';
 import { useDisplaySettings } from '@/lib/display-settings';
-import { useLook } from '@/lib/look';
 import { useCompact, useReducedMotion } from '@/lib/media';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
@@ -60,7 +59,6 @@ export function MapPage() {
   };
   const compact = useCompact();
   const reduced = useReducedMotion();
-  const look = useLook();
   const mapApi = useRef<FamilyMapApi>(null);
   const [mode, setModeState] = useState<MapMode>(savedMode);
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
@@ -146,15 +144,7 @@ export function MapPage() {
   ];
 
   return (
-    <div
-      className="relative h-dvh w-full overflow-hidden"
-      style={{
-        background:
-          look === 'lights'
-            ? '#030304'
-            : 'radial-gradient(ellipse at 50% 45%, color-mix(in oklab, var(--color-surface) 70%, var(--color-sunken)), var(--color-sunken) 70%)',
-      }}
-    >
+    <div className="relative h-dvh w-full overflow-hidden" style={{ background: '#030304' }}>
       <FamilyMap
         ref={mapApi}
         mode={mode}
@@ -164,7 +154,6 @@ export function MapPage() {
         onSelect={select}
         onStatus={setStatus}
         spin={!selectedId && !playing}
-        look={look}
       />
 
       {(loading || status === 'loading') && (
@@ -201,7 +190,7 @@ export function MapPage() {
           </div>
 
           {/* スマホで操作をたたんでいるあいだも、2色の灯りの意味がわかるようにする。 */}
-          {!panelOpen && look === 'lights' && (
+          {!panelOpen && (
             <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
               {[
                 { tone: 'var(--color-kind-birth)', label: m.map_kind_birth() },
@@ -285,21 +274,17 @@ export function MapPage() {
                   ? m.map_lead_globe()
                   : mode === 'relief'
                     ? m.map_lead_relief()
-                    : look === 'lights'
-                      ? m.map_lead_lights()
-                      : m.map_lead()}
+                    : m.map_lead_lights()}
               </p>
-              {look === 'lights' && (
-                <ReplayButton
-                  reduced={reduced}
-                  onPlay={() => {
-                    setDisplay({ motion: reduced ? 'full' : settings.motion });
-                    setSelectedId(null);
-                    setMode('globe');
-                    mapApi.current?.replay();
-                  }}
-                />
-              )}
+              <ReplayButton
+                reduced={reduced}
+                onPlay={() => {
+                  setDisplay({ motion: reduced ? 'full' : settings.motion });
+                  setSelectedId(null);
+                  setMode('globe');
+                  mapApi.current?.replay();
+                }}
+              />
               {layers.living && year < now && (
                 <p className="text-xs leading-relaxed text-muted">{m.map_living_now_only()}</p>
               )}

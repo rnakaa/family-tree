@@ -1,4 +1,3 @@
-import type { FeatureCollection } from 'geojson';
 import {
   type GeoJSONSource,
   LngLatBounds,
@@ -11,17 +10,13 @@ import {
 import 'maplibre-gl/dist/maplibre-gl.css';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { feature, mesh } from 'topojson-client';
-import type { GeometryCollection, Topology } from 'topojson-specification';
-import worldUrl from 'world-atlas/countries-50m.json?url';
-import type { Look } from '@/lib/look';
 import { useReducedMotion } from '@/lib/media';
 import { prefersReducedMotion } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import type { LngLat } from './geo';
 import { LightsOverlay } from './lights-overlay';
 import { type FamilyGeography, homeRegion, type VisiblePlace } from './model';
-import { NIGHT, paintNight, showMesh } from './night';
+import { paintNight, showMesh, tilesFromAfar } from './night';
 import {
   countryAt,
   loadNightWorld,
@@ -29,7 +24,7 @@ import {
   type NightWorld,
   startingRatio,
 } from './night-globe';
-import { buildStyle, type MapPalette, readPalette, withAlpha } from './style';
+import { buildStyle } from './style';
 
 export type MapMode = 'globe' | 'flat' | 'relief';
 
@@ -50,107 +45,6 @@ export interface FamilyMapApi {
 // MapLibre は描画の下ごしらえを Web Worker で行う。worker の場所を実行時に探す作りなので、
 // Vite にまとめてもらった worker を明示的に渡す（渡さないと開発でも本番でも見つからない）。
 setWorkerUrl(maplibreWorkerUrl);
-
-interface World {
-  land: FeatureCollection;
-  borders: FeatureCollection;
-  coast: FeatureCollection;
-}
-
-let worldCache: Promise<World> | null = null;
-
-type Ring = number[][];
-
-/**
- * 日付変更線をまたぐ輪（ロシアの東端・フィジーなど）は、経度が +180 と −180 を行き来する。
- * そのまま渡すと地図の端から端へ線が引かれてしまうので、東側へつなげて連続させる。
- */
-function unwrapRing(ring: Ring): Ring {
-  const crosses = ring.some(
-    (point, index) => index > 0 && Math.abs(point[0]! - ring[index - 1]![0]!) > 180,
-  );
-  return crosses ? ring.map(([lng, lat]) => [lng! < 0 ? lng! + 360 : lng!, lat!]) : ring;
-}
-
-function unwrapFeatures(collection: FeatureCollection): FeatureCollection {
-  return {
-    type: 'FeatureCollection',
-    features: collection.features
-      // 南極は家族の地図には要らず、極まで伸びる輪が平面の地図を崩すので外す。
-      .filter((item) => (item.properties as { name?: string } | null)?.name !== 'Antarctica')
-      .map((item) => {
-        const geometry = item.geometry;
-        if (geometry.type === 'Polygon')
-          return {
-            ...item,
-            geometry: { ...geometry, coordinates: geometry.coordinates.map(unwrapRing) },
-          };
-        if (geometry.type === 'MultiPolygon')
-          return {
-            ...item,
-            geometry: {
-              ...geometry,
-              coordinates: geometry.coordinates.map((polygon) => polygon.map(unwrapRing)),
-            },
-          };
-        return item;
-      }),
-  };
-}
-
-/** 同梱の国境データ（Natural Earth 1:50m）を読む。1回だけ取りに行く。 */
-function loadWorld() {
-  worldCache ??= fetch(worldUrl)
-    .then((response) => response.json() as Promise<Topology>)
-    .then((topology) => {
-      const countries = topology.objects.countries as GeometryCollection;
-      const lines = (keep: (a: unknown, b: unknown) => boolean): FeatureCollection => ({
-        type: 'FeatureCollection',
-        features: [
-          {
-            type: 'Feature',
-            properties: {},
-            geometry: {
-              type: 'MultiLineString',
-              coordinates: (mesh(topology, countries, keep).coordinates as Ring[]).map(unwrapRing),
-            },
-          },
-        ],
-      });
-      return {
-        land: unwrapFeatures(feature(topology, countries) as unknown as FeatureCollection),
-        borders: lines((a, b) => a !== b),
-        coast: lines((a, b) => a === b),
-      };
-    });
-  return worldCache;
-}
-
-function applyPalette(map: MapLibreMap, palette: MapPalette) {
-  map.setPaintProperty('ocean', 'background-color', palette.ocean);
-  map.setPaintProperty('grid', 'line-color', palette.grid);
-  map.setPaintProperty('land', 'fill-color', palette.land);
-  map.setPaintProperty('land', 'fill-outline-color', palette.coast);
-  map.setPaintProperty('borders', 'line-color', palette.border);
-  map.setPaintProperty('columns', 'fill-extrusion-color', [
-    'match',
-    ['get', 'kind'],
-    'birth',
-    palette.accent,
-    palette.grave,
-  ]);
-  map.setPaintProperty('life', 'line-gradient', [
-    'interpolate',
-    ['linear'],
-    ['line-progress'],
-    0,
-    withAlpha(palette.accent, 0.15),
-    1,
-    palette.grave,
-  ]);
-  map.setPaintProperty('living', 'line-color', palette.accent);
-  map.setSky(palette.sky);
-}
 
 function centerOf(places: VisiblePlace[]): LngLat {
   if (places.length === 0) return [137.5, 36.5];
@@ -213,10 +107,8 @@ export const FamilyMap = forwardRef<
     onStatus: (status: 'loading' | 'ready' | 'failed') => void;
     /** 地球儀をゆっくり回す（操作すると止まる）。 */
     spin: boolean;
-    /** 見た目。lights は夜の地球に灯りがともる演出、classic はいままでの地図。 */
-    look: Look;
   }
->(function FamilyMap({ mode, geography, layers, selectedId, onSelect, onStatus, spin, look }, ref) {
+>(function FamilyMap({ mode, geography, layers, selectedId, onSelect, onStatus, spin }, ref) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibreMap | null>(null);
   const markers = useRef(
@@ -235,11 +127,11 @@ export const FamilyMap = forwardRef<
   const [ready, setReady] = useState(false);
   const reduced = useReducedMotion();
   const interacting = useRef(0);
-  const latest = useRef({ geography, mode, onSelect, look, layers });
-  latest.current = { geography, mode, onSelect, look, layers };
+  const latest = useRef({ geography, mode, onSelect, layers });
+  latest.current = { geography, mode, onSelect, layers };
   const overlay = useRef<LightsOverlay | null>(null);
   const nightGlobe = useRef<NightGlobe | null>(null);
-  /** 灯りの地球のもとになる絵。読めなかったときは、灯りだけを紙の地図の上に出す。 */
+  /** 灯りの地球のもとになる絵。読めなかったときは、細かい地図を遠くからも出し、その上に灯りを重ねる。 */
   const [night, setNight] = useState<NightWorld | 'failed' | null>(null);
   /** 演出をはじめから見せる回数。0 なら、初めての端末でだけ長く見せる。 */
   const [run, setRun] = useState(0);
@@ -250,7 +142,7 @@ export const FamilyMap = forwardRef<
     const places = latest.current.geography.places;
     const duration = animate && !prefersReducedMotion() ? 1400 : 0;
     if (target === 'globe') {
-      const zoom = latest.current.look === 'lights' ? wholeGlobeZoom(instance) : 1.7;
+      const zoom = wholeGlobeZoom(instance);
       instance.easeTo({ center: centerOf(places), zoom, pitch: 0, bearing: 0, duration });
       return;
     }
@@ -294,7 +186,7 @@ export const FamilyMap = forwardRef<
     try {
       const instance = new MapLibre({
         container: container.current,
-        style: buildStyle(look === 'lights' ? NIGHT : readPalette(), mode === 'globe'),
+        style: buildStyle(mode === 'globe'),
         center: [137.5, 36.5],
         zoom: 1.6,
         attributionControl: { compact: true },
@@ -356,41 +248,8 @@ export const FamilyMap = forwardRef<
     };
   }, []);
 
-  // テーマ（明るい・暗い）が変わったら、色を塗り直す。
-  useEffect(() => {
-    if (!ready) return;
-    const observer = new MutationObserver(() => {
-      if (map.current)
-        applyPalette(map.current, latest.current.look === 'lights' ? NIGHT : readPalette());
-    });
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['data-theme', 'style'],
-    });
-    return () => observer.disconnect();
-  }, [ready]);
-
-  // 紙の地図の陸と国境は、その見た目のときだけ読む（灯りの地球では使わない）。
-  const paper = look !== 'lights' || night === 'failed';
-  useEffect(() => {
-    const instance = map.current;
-    if (!instance || !ready || !paper) return;
-    let gone = false;
-    void loadWorld()
-      .then((world) => {
-        if (gone) return;
-        (instance.getSource('land') as GeoJSONSource | undefined)?.setData(world.land);
-        (instance.getSource('borders') as GeoJSONSource | undefined)?.setData(world.borders);
-      })
-      .catch(() => undefined);
-    return () => {
-      gone = true;
-    };
-  }, [ready, paper]);
-
   // 灯りの地球の絵は、地図の準備を待たずに読みはじめる。
   useEffect(() => {
-    if (look !== 'lights') return;
     let gone = false;
     loadNightWorld().then(
       (loaded) => !gone && setNight(loaded),
@@ -399,20 +258,13 @@ export const FamilyMap = forwardRef<
     return () => {
       gone = true;
     };
-  }, [look]);
+  }, []);
 
-  // 灯りの見た目。地球に灯りを広げ、家族のいる場所をつないでいく。
+  // 地球に灯りを広げ、家族のいる場所をつないでいく。
   // biome-ignore lint/correctness/useExhaustiveDependencies: frame は最新の場所を参照するだけ
   useEffect(() => {
     const instance = map.current;
-    if (!instance || !ready) return;
-    const lights = look === 'lights';
-    applyPalette(instance, lights ? NIGHT : readPalette());
-    container.current?.classList.toggle('map-lights', lights);
-    if (!lights || !night) {
-      paintNight(instance, null);
-      return;
-    }
+    if (!instance || !ready || !night) return;
 
     const still = reduced;
     const light = window.matchMedia('(max-width: 767px), (pointer: coarse)').matches;
@@ -421,6 +273,7 @@ export const FamilyMap = forwardRef<
     const brief = run === 0 && seenLights();
     const globe = night === 'failed' ? null : new NightGlobe(night);
     paintNight(instance, globe);
+    if (!globe) tilesFromAfar(instance);
     if (globe) instance.setPixelRatio(startingRatio());
     nightGlobe.current = globe;
     globe?.setHome(centerOf(places));
@@ -501,19 +354,19 @@ export const FamilyMap = forwardRef<
         instance.setPixelRatio(window.devicePixelRatio || 1);
       }
     };
-  }, [look, ready, night, reduced, run]);
+  }, [ready, night, reduced, run]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: 灯りを作り直したときにも渡す
   useEffect(() => {
     // 場所の読み込みが終わる前に始めると、灯る順番が決まらない。
     if (geography.places.length > 0) overlay.current?.setGeography(geography);
-  }, [geography, look, ready, night, reduced, run]);
+  }, [geography, ready, night, reduced, run]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: 灯りを作り直したときにも渡す
   useEffect(() => {
     overlay.current?.setShowLinks(layers.living);
     overlay.current?.setKinds(layers);
-  }, [layers, look, ready, night, reduced, run]);
+  }, [layers, ready, night, reduced, run]);
 
   useEffect(() => {
     if (selectedId) overlay.current?.send(selectedId);
@@ -631,19 +484,15 @@ export const FamilyMap = forwardRef<
       const total = births + graves;
       const element = document.createElement('button');
       element.type = 'button';
-      element.className = 'family-marker family-marker--cluster';
+      element.className = 'family-marker';
       element.style.setProperty(
         '--size',
         `${Math.min(56, 30 + Math.round(Math.log2(total + 1) * 5))}px`,
       );
-      element.style.setProperty('--share', `${Math.round((births / Math.max(1, total)) * 100)}%`);
       const dot = document.createElement('span');
       dot.className = 'family-marker__dot';
       dot.textContent = String(total);
-      const badge = document.createElement('span');
-      badge.className = 'family-marker__badge';
-      badge.textContent = String(group.members.length);
-      element.replaceChildren(dot, badge);
+      element.replaceChildren(dot);
       element.setAttribute(
         'aria-label',
         m.map_cluster({ places: group.members.length, count: total }),
@@ -708,9 +557,7 @@ export const FamilyMap = forwardRef<
       entry.births = birthCount;
       entry.graves = graveCount;
       const size = Math.min(46, 24 + Math.round(Math.log2(total + 1) * 5));
-      const share = Math.round((birthCount / total) * 100);
       entry.element.style.setProperty('--size', `${size}px`);
-      entry.element.style.setProperty('--share', `${share}%`);
       // 位置は地図が transform で動かすので、見た目は内側の丸に持たせる。
       const dot = document.createElement('span');
       dot.className = 'family-marker__dot';
@@ -740,7 +587,7 @@ export const FamilyMap = forwardRef<
 
   // MapLibre は入れ物に position: relative を付けるので、外側の枠で画面いっぱいに広げる。
   return (
-    <div className="absolute inset-0">
+    <div className="map-lights absolute inset-0">
       <div
         ref={container}
         className="size-full [&_.maplibregl-canvas]:outline-none"

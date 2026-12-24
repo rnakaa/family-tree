@@ -4,7 +4,6 @@ import { useRouterState } from '@tanstack/react-router';
 import { type ReactNode, useEffect } from 'react';
 import { NoticeProvider } from '@/components/notices/NoticeProvider';
 import { TourProvider } from '@/components/tour/TourProvider';
-import { useLook } from '@/lib/look';
 import { rememberSide, sideOf } from '@/lib/side';
 import { CommandPaletteProvider } from './CommandPalette';
 import { NavBar } from './NavBar';
@@ -14,12 +13,11 @@ function savesData(): boolean {
   return !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
 }
 
-/** 灯りの見た目では、地球儀に要るものを、画面が落ち着いてから先に読んでおく。 */
+/** 地球儀に要るものを、画面が落ち着いてから先に読んでおく。 */
 function usePreloadedMap(ready: boolean) {
   const queryClient = useQueryClient();
-  const lights = useLook() === 'lights';
   useEffect(() => {
-    if (!ready || !lights || savesData()) return;
+    if (!ready || savesData()) return;
     const load = () =>
       void import('@/components/map/preload').then(
         ({ preloadMap }) => preloadMap(queryClient),
@@ -36,7 +34,7 @@ function usePreloadedMap(ready: boolean) {
       window.clearTimeout(timer);
       if (idle) window.cancelIdleCallback(idle);
     };
-  }, [ready, lights, queryClient]);
+  }, [ready, queryClient]);
 }
 
 /** ログイン後の画面すべてに共通する枠。移動の棒と、どこからでも開ける検索と、知らせ（#31）。 */

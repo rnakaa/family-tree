@@ -1,4 +1,4 @@
-import type { Feature, FeatureCollection, LineString, Polygon } from 'geojson';
+import type { FeatureCollection, Polygon } from 'geojson';
 
 export type LngLat = [number, number];
 
@@ -84,30 +84,6 @@ export function circlePolygon(center: LngLat, radiusKm: number, sides = 28): Pol
     ring.push([lng + lngRadius * Math.cos(angle), lat + latRadius * Math.sin(angle)]);
   }
   return { type: 'Polygon', coordinates: [ring] };
-}
-
-/** 経線と緯線（地球儀らしさを出す、ごく薄い格子）。 */
-export function graticule(step = 20): FeatureCollection<LineString> {
-  const features: Feature<LineString>[] = [];
-  for (let lng = -180; lng < 180; lng += step) {
-    const coordinates: LngLat[] = [];
-    for (let lat = -80; lat <= 80; lat += 2) coordinates.push([lng, lat]);
-    features.push({
-      type: 'Feature',
-      properties: {},
-      geometry: { type: 'LineString', coordinates },
-    });
-  }
-  for (let lat = -60; lat <= 60; lat += step) {
-    const coordinates: LngLat[] = [];
-    for (let lng = -180; lng <= 180; lng += 2) coordinates.push([lng, lat]);
-    features.push({
-      type: 'Feature',
-      properties: {},
-      geometry: { type: 'LineString', coordinates },
-    });
-  }
-  return { type: 'FeatureCollection', features };
 }
 
 export const emptyCollection: FeatureCollection = { type: 'FeatureCollection', features: [] };

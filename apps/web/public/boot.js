@@ -7,7 +7,11 @@ try {
     localStorage.getItem('family-tree.first-night') === '1' ||
     /^\/(login|invite|join|reset-password)/.test(location.pathname);
   if (night) document.documentElement.setAttribute('data-first-night', '');
+  // 地図は、いつも夜で見せる（同じファイルの mapNight）。
+  const map = /^\/map\/?$/.test(location.pathname);
+  if (map) document.documentElement.setAttribute('data-map-night', '');
   const dark =
+    map ||
     saved.theme === 'dark' ||
     (saved.theme !== 'light' && (night || matchMedia('(prefers-color-scheme: dark)').matches));
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
