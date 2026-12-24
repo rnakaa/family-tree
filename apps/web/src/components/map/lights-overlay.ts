@@ -1,5 +1,6 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { hash } from '../lights/lattice';
+import { LED_GATHER } from '../lights/led-draw';
 import { angularDistance, type LngLat } from './geo';
 import type { FamilyGeography } from './model';
 import {
@@ -56,6 +57,8 @@ interface Label extends NameState {
   y: number;
   alpha: number;
   shown: boolean;
+  /** この時刻までは、あとからともった灯りや地名に場所をゆずらない（集まりきる前にほどけないように）。 */
+  keep: number;
 }
 
 interface Link {
@@ -160,6 +163,9 @@ export class LightsOverlay {
   private names = new Map<string, Label>();
   /** 地名が集まっている、またはほどけているあいだは、コマ数を落とさない。 */
   private gathering = false;
+  /** 選んだばかりの場所。地名をいちばん先に置く。 */
+  private picked: string | undefined;
+  private pickedUntil = 0;
   private kinds = { birth: true, grave: true };
   /** このコマで描く灯りの、画面の上の場所と大きさ。 */
   private spots: {
@@ -302,6 +308,7 @@ export class LightsOverlay {
       y: 0,
       alpha: 1,
       shown: false,
+      keep: Number.NEGATIVE_INFINITY,
     };
     if (same) Object.assign(label, { p: old.p, dx: old.dx, dy: old.dy, x: old.x, y: old.y });
     this.names.set(id, label);
@@ -325,8 +332,10 @@ export class LightsOverlay {
     if (lamp) lamp.flare = this.clock;
     const name = this.names.get(placeId);
     if (name) gatherAgain(name);
+    this.picked = placeId;
     for (const [index, pair] of mine.slice(0, this.options.light ? 10 : 20).entries())
       this.launch(pair, placeId, this.clock + 0.15 + index * 0.05, 7);
+    this.pickedUntil = this.clock + 5;
     this.nextVisit = this.clock + 6;
     this.calmAt = this.clock + 5;
   }
@@ -518,15 +527,19 @@ export class LightsOverlay {
     if (this.showLinks) for (const link of this.links) this.drawLink(ctx, link, t);
 
     this.labels = [];
+    if (t > this.pickedUntil) this.picked = undefined;
     this.arrange(t, width, height);
     for (const lamp of this.lamps.values())
       if (lamp.lit > before && lamp.lit <= t) this.options.onLit(lamp.at);
     for (const spot of this.spots) this.drawLamp(ctx, spot, t);
-    // 地名は灯りをすべて描いてから、新しくともったもの・人の多いものの順に置く。
+    // 地名は灯りをすべて描いてから、いま集まっているもの・新しくともったもの・人の多いものの順に置く。
+    const kept = (lamp: Lamp) => Number((this.names.get(lamp.id)?.keep ?? 0) > t);
     const named = this.spots
       .filter(({ lamp, apart }) => t >= lamp.lit && (apart > 0.3 || t - lamp.flare < 3))
       .sort(
         (a, b) =>
+          Number(b.lamp.id === this.picked) - Number(a.lamp.id === this.picked) ||
+          kept(b.lamp) - kept(a.lamp) ||
           Math.max(0, 3 - (t - b.lamp.flare)) - Math.max(0, 3 - (t - a.lamp.flare)) ||
           this.count(b.lamp) - this.count(a.lamp),
       );
@@ -809,24 +822,28 @@ export class LightsOverlay {
     ];
     const inside = (box: { x: number; y: number }) =>
       box.x >= 8 && box.x + w <= width - 8 && box.y >= 14 && box.y <= height - 14;
-    const free = (box: { x: number; y: number }) =>
-      inside(box) &&
+    const clear = (box: { x: number; y: number }) =>
       !this.labels.some(
         (other) =>
           Math.abs(other.y - box.y) < 25 &&
           box.x < other.x + other.w + 6 &&
           other.x < box.x + w + 6,
-      ) &&
+      );
+    const free = (box: { x: number; y: number }) =>
+      inside(box) &&
+      clear(box) &&
       !this.spots.some(
         (spot) =>
           spot.lamp !== lamp &&
-          t >= spot.lamp.lit &&
+          // まもなくともる灯りも、先によけておく（ここに入るのは、1秒前から）。
           Math.abs(spot.y - box.y) < 9 + spot.size * spot.apart * 0.14 &&
           spot.x > box.x - 5 &&
           spot.x < box.x + w + 5,
       );
     const kept = lamp.side === undefined ? undefined : sides[lamp.side];
-    let box = kept && free(kept) ? kept : undefined;
+    // 集まっている途中は、近くに灯りがともっても動かさない。
+    const hold = name.p > 0 && name.keep > t;
+    let box = kept && (hold ? inside(kept) && clear(kept) : free(kept)) ? kept : undefined;
     if (!box) {
       const side = sides.findIndex(free);
       if (side < 0) return;
@@ -834,6 +851,10 @@ export class LightsOverlay {
       box = sides[side]!;
     }
     this.labels.push({ ...box, w });
+    // 出ている地名の側を変えるときは、飛ばさずに、いちどほどいてから新しい側に集める。
+    const moved = Math.hypot(box.x - x - name.dx, box.y - y - name.dy) > 12;
+    if (!this.options.still && name.p > 0 && moved) return;
+    if (name.p === 0 && !this.options.still) name.keep = t + LED_GATHER + 1.5;
     name.shown = true;
     name.dx = box.x - x;
     name.dy = box.y - y;

@@ -14,7 +14,7 @@ export interface PlaceNamePlan {
   /** 絵の大きさ（キャンバスの画素）。 */
   wide: number;
   tall: number;
-  /** 点の間隔と、点の大きさ（キャンバスの画素）。点のほうが小さいので、必ずすき間が空く。 */
+  /** 点の間隔と、点の大きさ（キャンバスの画素）。すき間からは、字のかたちの光が見える。 */
   cell: number;
   core: number;
   warm: boolean;
@@ -45,8 +45,8 @@ export function toneColor([r, g, b]: readonly number[], tone: number): string {
 }
 
 const palette = (base: readonly number[]) => NAME_TONES.map((tone) => toneColor(base, tone));
-const WARM = { far: '#a88c84', near: '#fff0c8', tones: palette([255, 232, 178]) };
-const MOON = { far: '#848fa8', near: '#e4ecff', tones: palette([214, 227, 255]) };
+const WARM = { far: '#a88c84', near: '#fff0c8', tones: palette([255, 240, 191]) };
+const MOON = { far: '#848fa8', near: '#e4ecff', tones: palette([222, 233, 255]) };
 
 export const nameFont = (size: number) =>
   `700 ${size}px "Noto Sans JP", "Noto Sans CJK JP", "Inter", system-ui, sans-serif`;
@@ -94,10 +94,11 @@ export function planName(
   paint.lineWidth = 5;
   paint.strokeStyle = 'rgba(8,4,2,0.72)';
   paint.strokeText(text, pad, middle);
-  // 点が細かくて見分けにくい大きさでは、かたちの光を明るくして、読みやすさを守る。
+  // 題字（LedText）と同じ、濃い橙に満ちた字に、クリーム色の粒を並べる。
+  // 点が細かい大きさでは粒の占める広さが減るので、そのぶん、かたちの光を明るくしてそろえる。
   const cell = Math.max(2, Math.round((size * ratio) / 13));
-  if (cell >= 3) paint.fillStyle = warm ? '#d08a3e' : '#7690d0';
-  else paint.fillStyle = warm ? '#e9ab64' : '#a0b6f0';
+  if (cell >= 3) paint.fillStyle = warm ? '#cc7020' : '#5c80d4';
+  else paint.fillStyle = warm ? '#dd984e' : '#829fe2';
   paint.shadowColor = warm ? 'rgba(255,120,24,0.95)' : 'rgba(80,130,255,0.95)';
   paint.shadowBlur = size * 0.45 * ratio;
   paint.fillText(text, pad, middle);
