@@ -130,6 +130,12 @@ export default defineConfig({
             handler: 'CacheFirst',
             options: { cacheName: 'atlas', expiration: { maxEntries: 4 } },
           },
+          {
+            // ひろばの建物の形と質感。名前に中身のしるしが付くので、一度読めば読み直さない。
+            urlPattern: /\/assets\/(world-[\w-]+\.bin|surfaces-(color|normal)-[\w-]+\.webp)$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'plaza', expiration: { maxEntries: 6 } },
+          },
         ],
       },
     }),

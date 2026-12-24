@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { drawFacePart, FaceCanvas, type FacePart, faceLayout } from '../avatar/face';
 import { hairAsset } from '../avatar/hair';
 import { headGeometry, headScale } from '../avatar/head';
-import { toon } from '../palette';
+import { soft } from '../look/surface';
 
 /** 見本で見せる範囲（顔の座標で、真ん中と一辺の長さ）。 */
 function region(part: FacePart, config: AvatarConfig): { cx: number; cy: number; span: number } {
@@ -82,18 +82,14 @@ export function renderHeadThumbnails(
   camera.position.set(0, 0.22, 2.45);
   camera.lookAt(0, -0.04, 0);
 
-  const skin = toon(skinColors[config.parts.skin] ?? skinColors[0]);
-  const hairMaterial = toon(hairColors[config.parts.hairColor] ?? hairColors[0], {
+  const skin = soft(skinColors[config.parts.skin] ?? skinColors[0]);
+  const hairMaterial = soft(hairColors[config.parts.hairColor] ?? hairColors[0], {
     side: THREE.DoubleSide,
   });
   const face = new FaceCanvas(config, 256);
-  const faceMaterial = new THREE.MeshBasicMaterial({
-    map: face.texture,
-    transparent: true,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-  });
+  const faceMaterial = soft('#ffffff', { map: face.texture, transparent: true, depthWrite: false });
+  faceMaterial.polygonOffset = true;
+  faceMaterial.polygonOffsetFactor = -2;
 
   const head = new THREE.Mesh(undefined, skin);
   const facePatch = new THREE.Mesh(undefined, faceMaterial);

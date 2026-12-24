@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { PlazaState } from '@/lib/plaza/state';
-import { toon } from '../palette';
+import { soft } from '../look/surface';
 
 /** 噴水のふちから、これだけの近さなら「コインを投げる」を出す（#43）。 */
 const FOUNTAIN_NEAR = 2.2;
@@ -79,7 +79,7 @@ export function CoinToss({ state, tossedAt }: { state: PlazaState; tossedAt: num
     () => ({
       // 光を受けない明るい金色（遠くからでも、飛んでいくのが見えるように）。
       coin: new THREE.MeshBasicMaterial({ color: '#ffd23f' }),
-      rim: toon('#e0a800'),
+      rim: soft('#e0a800'),
       ring: new THREE.MeshBasicMaterial({ color: '#fff6c8', transparent: true, depthWrite: false }),
       sparkle: new THREE.PointsMaterial({
         color: '#fff2a8',
@@ -114,7 +114,7 @@ export function CoinToss({ state, tossedAt }: { state: PlazaState; tossedAt: num
     const radius = 1.4 + Math.random() * 1.1;
     flight.current = {
       from: new THREE.Vector3(self.x, 1.1, self.z),
-      to: new THREE.Vector3(Math.cos(angle) * radius, 0.35, Math.sin(angle) * radius),
+      to: new THREE.Vector3(Math.cos(angle) * radius, 0.43, Math.sin(angle) * radius),
       start: -1,
     };
   }, [tossedAt, state]);
@@ -142,7 +142,7 @@ export function CoinToss({ state, tossedAt }: { state: PlazaState; tossedAt: num
     sparkles.current.visible = glowing;
     if (glowing) {
       const t = after / GLOW;
-      ring.current.position.set(current.to.x, 0.36, current.to.z);
+      ring.current.position.set(current.to.x, 0.465, current.to.z);
       ring.current.scale.setScalar(0.2 + t * 1.3);
       materials.ring.opacity = 0.8 * (1 - t);
       const positions = sparkleGeometry.getAttribute('position') as THREE.BufferAttribute;
@@ -152,7 +152,7 @@ export function CoinToss({ state, tossedAt }: { state: PlazaState; tossedAt: num
         positions.setXYZ(
           index,
           current.to.x + Math.cos(around) * (0.15 + t * 0.5),
-          0.4 + lift,
+          0.48 + lift,
           current.to.z + Math.sin(around) * (0.15 + t * 0.5),
         );
       }

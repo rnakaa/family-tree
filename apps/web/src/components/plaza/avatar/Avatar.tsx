@@ -14,7 +14,8 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { Pose } from '@/lib/plaza/state';
-import { toon } from '../palette';
+import { soft } from '../look/surface';
+import { detectQuality } from '../quality';
 import { type Tappable, tappables } from '../world/tappables';
 import { useDust } from './Dust';
 import { blobShadowTexture, type Expression, FaceCanvas } from './face';
@@ -25,7 +26,7 @@ import { clothMaterial, disposeCloth } from './wear/materials';
 import { AccessoryModel, HatModel, SkirtModel } from './wear/Wear';
 
 const PANTS = '#4d5673';
-/** ベンチの座面の高さ（PlazaSquare の Bench と合わせる、#39）。 */
+/** ベンチの座面の高さ（建物と一緒に描くベンチと合わせる、#39）。 */
 const SEAT_HEIGHT = 0.46;
 /** 誕生日の人は、この日だけ金のかんむりをかぶる（rnakaa/family-tree#10）。 */
 const BIRTHDAY_HAT = 'crown-gold';
@@ -204,13 +205,14 @@ export function Avatar({
     const bottom = wearItem(bottomId);
     const legs =
       bottom?.style === 'skirt' || bottom?.style === 'tutu'
-        ? toon(bottom.accent ?? PANTS)
+        ? soft(bottom.accent ?? PANTS, { weave: true })
         : clothMaterial(bottom, PANTS);
     return {
       body: clothMaterial(wearItem(topId), clothes),
-      skin: toon(skin),
+      // 肌は、影の境目に赤みがにじむ。
+      skin: soft(skin, { roughness: 0.62, bleed: 0.75 }),
       pants: legs,
-      hair: toon(hairColor, { side: THREE.DoubleSide }),
+      hair: soft(hairColor, { side: THREE.DoubleSide, roughness: 0.6, bleed: 0.5 }),
       shadow: new THREE.MeshBasicMaterial({
         map: blobShadowTexture(),
         transparent: true,
@@ -244,17 +246,19 @@ export function Avatar({
     faceCanvas.setConfig(config);
   }, [faceCanvas, key]);
   useEffect(() => () => faceCanvas.dispose(), [faceCanvas]);
-  const faceMaterial = useMemo(
-    () =>
-      new THREE.MeshBasicMaterial({
-        map: faceCanvas.texture,
-        transparent: true,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-      }),
-    [faceCanvas],
-  );
+  const faceMaterial = useMemo(() => {
+    // 顔も、頭と同じ光で照らす（夜に、目だけが光って見えないように）。
+    const material = soft('#ffffff', {
+      map: faceCanvas.texture,
+      transparent: true,
+      depthWrite: false,
+      roughness: 0.62,
+      bleed: 0.75,
+    });
+    material.polygonOffset = true;
+    material.polygonOffsetFactor = -2;
+    return material;
+  }, [faceCanvas]);
   useEffect(() => () => faceMaterial.dispose(), [faceMaterial]);
 
   const headParts = headGeometry(parts.face);
@@ -551,6 +555,17 @@ export function Avatar({
     if (ring.current) {
       (ring.current.material as THREE.MeshBasicMaterial).opacity = 0.5 + Math.sin(t * 3) * 0.2;
     }
+  });
+
+  // 影を落とす・受ける。服や帽子を着替えると中身が変わるので、描き直すたびに付ける。
+  // 毎こま影を描かない画質では、落とさない（止まった影が、地面に残ってしまうため）。
+  useEffect(() => {
+    const live = detectQuality().quality === 'high';
+    yawGroup.current?.traverse((item) => {
+      if (!(item instanceof THREE.Mesh) || (item.material as THREE.Material).transparent) return;
+      item.castShadow = live;
+      item.receiveShadow = true;
+    });
   });
 
   const neckY = 0.8 * scale.height;

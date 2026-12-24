@@ -27,17 +27,25 @@ function rendererName(): string {
   }
 }
 
+let detected: QualitySettings | null = null;
+
+/** この端末の段階。何度聞いても同じ答えになるように、一度だけ調べる。 */
 export function detectQuality(): QualitySettings {
+  detected ??= detect();
+  return detected;
+}
+
+function detect(): QualitySettings {
   const software = /swiftshader|llvmpipe|software|basic render/i.test(rendererName());
   const coarse = matchMedia('(pointer: coarse)').matches;
   const cores = navigator.hardwareConcurrency ?? 4;
   const quality: Quality = software ? 'low' : coarse || cores < 4 ? 'medium' : 'high';
   switch (quality) {
     case 'high':
-      return { quality, flowers: 11000, grass: 9000, butterflies: 12, dpr: [1, 1.75] };
+      return { quality, flowers: 6000, grass: 9000, butterflies: 12, dpr: [1, 1.75] };
     case 'medium':
-      return { quality, flowers: 6500, grass: 4500, butterflies: 8, dpr: [1, 1.5] };
+      return { quality, flowers: 3400, grass: 4500, butterflies: 8, dpr: [1, 1.5] };
     case 'low':
-      return { quality, flowers: 1600, grass: 900, butterflies: 0, dpr: [1, 1] };
+      return { quality, flowers: 1100, grass: 900, butterflies: 0, dpr: [1, 1] };
   }
 }
