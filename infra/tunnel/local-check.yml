@@ -1,0 +1,6 @@
+# 公開せずに、このPCのブラウザで確かめるときだけ重ねる（make check-open / make check-close）。
+# このPCの中（127.0.0.1）からしか開けない。
+services:
+  caddy:
+    ports:
+      - '127.0.0.1:${CHECK_PORT:-8088}:8080'

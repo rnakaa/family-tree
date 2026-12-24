@@ -1,0 +1,26 @@
+# Cloudflare Tunnel（cloudflared）の後ろで動く Caddy。docs/DEPLOY_MK1.md
+# HTTPS は Cloudflare が受けるので、ここでは証明書を取らず、Docker の中だけで HTTP を待つ。
+{
+	admin off
+	auto_https off
+	servers {
+		# ここに来られるのは cloudflared だけ（ポートを外に出していない）。
+		# 本当の接続元は、Cloudflare が入れる CF-Connecting-IP から取る（利用者は書き換えられない）。
+		trusted_proxies static private_ranges
+		client_ip_headers Cf-Connecting-Ip
+	}
+}
+
+import /etc/caddy/site.caddy
+
+http://{$SITE_ADDRESS}:8080 {
+	# http:// で開いた人は https:// へ。
+	@plain header X-Forwarded-Proto http
+	redir @plain https://{host}{uri} 308
+	import site
+}
+
+# ほかの名前で来たものには何も返さない。
+:8080 {
+	respond 404
+}
