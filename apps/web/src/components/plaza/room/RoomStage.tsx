@@ -74,7 +74,10 @@ function Floor({ game }: { game: GameId }) {
         ? [floorboards(), '#8a5a35']
         : game === 'chess'
           ? [parquet('#e6c791', '#94592f'), '#5b301a']
-          : [parquet('#ecd9b0', '#6f8a5e'), '#7c4a2a'];
+          : [parquet('#ecd9b0', '#5d7050'), '#7c4a2a'];
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = THREE.RepeatWrapping;
+    map.repeat.setScalar(1.75);
     return {
       top: soft('#ffffff', { map, roughness: 0.4, bleed: 0 }),
       rim: soft('#ffffff', { map: rail(frame), roughness: 0.45, bleed: 0 }),

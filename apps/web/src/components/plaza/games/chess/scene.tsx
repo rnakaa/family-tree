@@ -253,7 +253,7 @@ export function useChessAssets(): ChessAssets {
         q: pieceGeometry('q'),
         k: pieceGeometry('k'),
       },
-      white: soft('#efd9ae', { roughness: 0.32, bleed: 0.1, grain: true }),
+      white: soft('#dfc08a', { roughness: 0.32, bleed: 0.1, grain: true }),
       black: soft('#4a2a20', { roughness: 0.28, bleed: 0.1, grain: true }),
       eyeDark: new THREE.MeshBasicMaterial({ color: '#2a2230' }),
       eyeLight: new THREE.MeshBasicMaterial({ color: '#fff8ee' }),

@@ -58,7 +58,7 @@ export function useAssets(): SceneAssets {
     () => ({
       piece: pieceGeometry(),
       black: soft('#5a2a1c', { roughness: 0.3, bleed: 0.1, grain: true }),
-      white: soft('#f0dcb4', { roughness: 0.34, bleed: 0.1, grain: true }),
+      white: soft('#e2c795', { roughness: 0.34, bleed: 0.1, grain: true }),
       gold: soft('#f0bd55', { roughness: 0.24, metalness: 0.9, bleed: 0 }),
     }),
     [],
@@ -76,7 +76,7 @@ export function useAssets(): SceneAssets {
 }
 
 export function Board() {
-  return <BoardBase pale="#ecd9b0" deep="#6f8a5e" frame="#7c4a2a" />;
+  return <BoardBase pale="#ecd9b0" deep="#5d7050" frame="#7c4a2a" />;
 }
 
 /** 王の冠。なったときは上からふってきて、はずむ。 */

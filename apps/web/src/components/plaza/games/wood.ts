@@ -109,11 +109,18 @@ export function floorboards(): THREE.CanvasTexture {
   const random = randomizer(4242);
   const wide = 64;
   for (let row = 0; row < 16; row++) {
-    for (let x = -random() * 380; x < 1024; ) {
-      const length = 300 + random() * 260;
-      plank(ctx, [x, row * wide, length, wide], '#c99b6b', random);
-      ctx.fillStyle = 'rgba(45, 20, 6, 0.5)';
-      ctx.fillRect(x, row * wide, 2, wide);
+    const start = random() * 380;
+    for (let x = start; x < start + 1024; ) {
+      const rest = start + 1024 - x;
+      const length = rest < 620 ? rest : 300 + random() * 260;
+      const seed = 1 + Math.floor(random() * 1e6);
+      // 右端をまたぐ板は、左端にも同じ板を描く（並べたとき、継ぎ目が見えないように）。
+      for (const at of [x, x - 1024]) {
+        if (at + length <= 0 || at >= 1024) continue;
+        plank(ctx, [at, row * wide, length, wide], '#b0845a', randomizer(seed));
+        ctx.fillStyle = 'rgba(45, 20, 6, 0.5)';
+        ctx.fillRect(at, row * wide, 2, wide);
+      }
       x += length;
     }
     ctx.fillStyle = 'rgba(45, 20, 6, 0.5)';
@@ -135,12 +142,12 @@ export function rug(): THREE.CanvasTexture {
     ctx.fill();
   };
   for (const [r, color] of [
-    [1, '#e9dcc2'],
-    [0.965, '#a8493a'],
-    [0.93, '#e9dcc2'],
-    [0.915, '#40605a'],
-    [0.8, '#e9dcc2'],
-    [0.785, '#4c7068'],
+    [1, '#d8c9aa'],
+    [0.965, '#8f4a3c'],
+    [0.93, '#d8c9aa'],
+    [0.915, '#3d5650'],
+    [0.8, '#d8c9aa'],
+    [0.785, '#465f58'],
   ] as const)
     ring(r, color);
   // 帯の中の、小さなひし形。
@@ -150,14 +157,14 @@ export function rug(): THREE.CanvasTexture {
     ctx.rotate((i / 44) * Math.PI * 2);
     ctx.translate(439, 0);
     ctx.rotate(Math.PI / 4);
-    ctx.fillStyle = i % 2 ? '#d9a44e' : '#e9dcc2';
+    ctx.fillStyle = i % 2 ? '#b98d4c' : '#cfc0a2';
     ctx.fillRect(-9, -9, 18, 18);
     ctx.restore();
   }
   // 織りの目：円に沿った、細い筋。
   const random = randomizer(99);
   for (let r = 4; r < 512; r += 3) {
-    ctx.strokeStyle = random() < 0.5 ? 'rgba(20, 20, 20, 0.12)' : 'rgba(255, 250, 235, 0.09)';
+    ctx.strokeStyle = random() < 0.5 ? 'rgba(20, 20, 20, 0.07)' : 'rgba(255, 250, 235, 0.05)';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.arc(512, 512, r, 0, Math.PI * 2);

@@ -54,13 +54,13 @@ export function RoomLight({
   }, [rich, quality]);
   return (
     <>
-      <hemisphereLight args={['#fff4e4', '#a98a68', rich ? 0.75 : 1.7]} />
+      <hemisphereLight args={['#fff4e4', '#a98a68', rich ? 0.5 : 1.45]} />
       <directionalLight
         ref={sun}
         castShadow={rich}
         color="#ffe3bd"
         position={from}
-        intensity={rich ? 2.5 : 2.1}
+        intensity={rich ? 2.15 : 1.8}
       />
     </>
   );
