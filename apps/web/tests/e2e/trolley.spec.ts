@@ -149,8 +149,11 @@ test('間違えても半々に分かれてもランタンが消え、3つとも�
       await expect(view.getByTestId('side-right')).toContainText('1人');
     }
     await Promise.all([lockIn(page, other(first)), lockIn(guest, other(first))]);
-    await expect(trolley).toHaveAttribute('data-outcome', 'wrong', { timeout: 12_000 });
-    await expect(page.getByTestId('banner')).toContainText('マグマ');
+    // 看板は数秒で消えるので、結果と同時に待つ。
+    await Promise.all([
+      expect(trolley).toHaveAttribute('data-outcome', 'wrong', { timeout: 12_000 }),
+      expect(page.getByTestId('banner')).toContainText('マグマ', { timeout: 12_000 }),
+    ]);
     await expect(trolley).toHaveAttribute('data-lanterns', '2');
     // 正しい答えが、うんちくのカードに出る。
     await expect(page.getByTestId('fact-answer')).not.toBeEmpty({ timeout: 15_000 });
@@ -159,8 +162,11 @@ test('間違えても半々に分かれてもランタンが消え、3つとも�
     // こんどは左右に分かれる。
     const second = await correctSide(page, 1);
     await Promise.all([lockIn(page, second), lockIn(guest, other(second))]);
-    await expect(trolley).toHaveAttribute('data-outcome', 'tie', { timeout: 12_000 });
-    await expect(page.getByTestId('banner')).toContainText('まっぷたつ');
+    // 看板は数秒で消えるので、結果と同時に待つ。
+    await Promise.all([
+      expect(trolley).toHaveAttribute('data-outcome', 'tie', { timeout: 12_000 }),
+      expect(page.getByTestId('banner')).toContainText('まっぷたつ', { timeout: 12_000 }),
+    ]);
     await expect(trolley).toHaveAttribute('data-lanterns', '1');
     await nextQuestion(page, guest);
 
