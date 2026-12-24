@@ -147,7 +147,11 @@ test('まだ何も植わっていないときは、水やりではなく、種�
     const garden = (await response.json()) as { beds: { plant: unknown }[] };
     await route.fulfill({
       response,
-      json: { ...garden, beds: garden.beds.map((bed) => ({ ...bed, plant: null })) },
+      // 空いている花壇には、だれでも種をまける（サーバーの決まりと同じにそろえる）。
+      json: {
+        ...garden,
+        beds: garden.beds.map((bed) => ({ ...bed, plant: null, canPlant: true })),
+      },
     });
   });
   await openGarden(page, '2190-04-10');
