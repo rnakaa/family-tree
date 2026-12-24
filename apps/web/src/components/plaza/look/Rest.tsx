@@ -1,5 +1,5 @@
 import { useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { QualitySettings } from '../quality';
 
 /** 1こまを描いたあとに休む時間（ミリ秒）。軽く描けたら休まない。重いほど、描いたのと同じだけ休む。 */
@@ -18,8 +18,14 @@ export function frameloopOf({ quality }: QualitySettings): 'always' | 'demand' {
  */
 export function Rest({ quality }: { quality: QualitySettings }) {
   const invalidate = useThree((three) => three.invalidate);
+  const gl = useThree((three) => three.gl);
   const low = frameloopOf(quality) === 'demand';
   const waiting = useRef<{ frame: number; timer: number }>({ frame: 0, timer: 0 });
+
+  useLayoutEffect(() => {
+    // シェーダーの誤りを調べるたびに、描画の列が空くまで画面全体が待つ。調べるのは、開発のときだけにする。
+    gl.debug.checkShaderErrors = import.meta.env.DEV;
+  }, [gl]);
 
   useEffect(() => {
     if (!low) return;
