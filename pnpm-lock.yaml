@@ -233,8 +233,8 @@ importers:
         specifier: ^26.0.0
         version: 26.1.0
       sharp:
-        specifier: ^0.34.5
-        version: 0.34.5
+        specifier: ^0.35.6
+        version: 0.35.6(@types/node@22.20.4)
       tailwindcss:
         specifier: ^4.0.0
         version: 4.3.3

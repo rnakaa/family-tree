@@ -50,6 +50,7 @@ const restricted: Record<string, Role> = {
   'POST /api/v1/audit/:id/revert': 'editor',
   'POST /api/v1/import/gedcom': 'admin',
   'POST /api/v1/persons': 'editor',
+  'GET /api/v1/persons/deleted': 'editor',
   'DELETE /api/v1/persons/:id': 'editor',
   'POST /api/v1/persons/:id/restore': 'editor',
   'POST /api/v1/persons/:id/relations': 'editor',

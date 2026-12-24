@@ -3,7 +3,7 @@ import { roleAtLeast, type TreePerson } from '@family-tree/shared/pure';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { Network, Search } from 'lucide-react';
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { AddPersonDialog, type AddPersonTarget } from '@/components/AddPersonDialog';
 import { PersonAvatar } from '@/components/PersonAvatar';
 import { PersonPanel } from '@/components/person/PersonPanel';
@@ -40,6 +40,10 @@ export function PeoplePage({ me }: { me: SessionUser }) {
   const [filter, setFilter] = useState<Filter>('all');
   const [selected, setSelected] = useState<string | null>(null);
   const [addTarget, setAddTarget] = useState<AddPersonTarget | null>(null);
+  /** いま足した家族。もとの人を開いたまま、家族タブで印を付ける。 */
+  const [justAdded, setJustAdded] = useState<string | null>(null);
+  /** 書きかけがあれば、ほかの人へ移ってよいかをたずねる（PersonPanel が差し替える）。 */
+  const leaveGuard = useRef<() => Promise<boolean>>(async () => true);
   const tree = useQuery({ queryKey: ['tree'], queryFn: api.tree, staleTime: 60_000 });
   const context = useMemo<DisplayContext>(
     () => ({ locale, calendar: settings.calendar }),
@@ -47,10 +51,14 @@ export function PeoplePage({ me }: { me: SessionUser }) {
   );
   const words = useDeferredValue(query).trim().toLowerCase();
 
-  const open = useCallback((personId: string) => {
-    rememberPerson(personId);
-    setSelected(personId);
-  }, []);
+  const open = useCallback(
+    async (personId: string) => {
+      if (personId !== selected && !(await leaveGuard.current())) return;
+      rememberPerson(personId);
+      setSelected(personId);
+    },
+    [selected],
+  );
   // 検索（⌘K）で選んだ人も、この画面のまま開く。
   useEffect(() => {
     palette.setPersonHandler(open);
@@ -173,10 +181,18 @@ export function PeoplePage({ me }: { me: SessionUser }) {
           onAddRelative={(personId, kind) =>
             setAddTarget({ kind, personId, personName: current?.name ?? '' })
           }
+          justAddedId={justAdded}
+          leaveGuard={leaveGuard}
           onDeleted={() => setSelected(null)}
         />
       )}
-      <AddPersonDialog target={addTarget} onClose={() => setAddTarget(null)} onCreated={open} />
+      <AddPersonDialog
+        target={addTarget}
+        onClose={() => setAddTarget(null)}
+        payload={tree.data}
+        context={context}
+        onCreated={setJustAdded}
+      />
     </PageShell>
   );
 }
