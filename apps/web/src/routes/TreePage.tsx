@@ -10,6 +10,7 @@ import { PersonPanel } from '@/components/person/PersonPanel';
 import { QuestionCard } from '@/components/QuestionCard';
 import { BrandMark } from '@/components/shell/BrandMark';
 import { useCommandPalette } from '@/components/shell/CommandPalette';
+import { useTour } from '@/components/tour/TourProvider';
 import { bloodline } from '@/components/tree/kin';
 import { TreeCanvas, type TreeCanvasApi } from '@/components/tree/TreeCanvas';
 import { TreeControls } from '@/components/tree/TreeControls';
@@ -45,9 +46,15 @@ export function TreePage({
   const [minimap, setMinimap] = useState(false);
   const [addTarget, setAddTarget] = useState<AddPersonTarget | null>(null);
   const compact = useCompact();
+  const tour = useTour();
   const [staleNotice, setStaleNotice] = useState(false);
   const [removed, setRemoved] = useState<{ id: string; name: string } | null>(null);
   const canvas = useRef<TreeCanvasApi | null>(null);
+  /** 人物の編集に書きかけがあれば、移ってよいかをたずねる（PersonPanel が差し替える）。 */
+  const leaveGuard = useRef<() => Promise<boolean>>(async () => true);
+  /** 足したばかりの人。家系図を描き直してから寄るために覚えておく。 */
+  const [justAdded, setJustAdded] = useState<{ id: string; open: boolean } | null>(null);
+  const [restoreFailed, setRestoreFailed] = useState(false);
 
   const [expandedParents, setExpandedParents] = useState<string[]>(() => {
     try {
@@ -105,27 +112,55 @@ export function TreePage({
     });
   }, []);
 
-  const openPerson = useCallback((personId: string) => {
-    rememberPerson(personId);
-    setSelected(personId);
-  }, []);
+  const openPerson = useCallback(
+    async (personId: string) => {
+      if (personId !== selected && !(await leaveGuard.current())) return false;
+      rememberPerson(personId);
+      setSelected(personId);
+      return true;
+    },
+    [selected],
+  );
 
   const selectAndFocus = useCallback(
-    (personId: string) => {
-      openPerson(personId);
-      canvas.current?.focusPerson(personId);
+    async (personId: string) => {
+      if (await openPerson(personId)) canvas.current?.focusPerson(personId);
     },
     [openPerson],
   );
 
   // 図の中で押した人は、詳細パネルに隠れるときだけ寄せる。
   const selectAndReveal = useCallback(
-    (personId: string) => {
-      openPerson(personId);
-      if (!compact) canvas.current?.revealPerson(personId);
+    async (personId: string) => {
+      if ((await openPerson(personId)) && !compact) canvas.current?.revealPerson(personId);
     },
     [openPerson, compact],
   );
+
+  // 足した人は、家系図の並びを計算し直すまで場所が決まらない。決まってから見せる。
+  useEffect(() => {
+    if (!justAdded || !layout?.primaryNodeByPerson[justAdded.id]) return;
+    const { id, open } = justAdded;
+    const frame = window.requestAnimationFrame(() => {
+      if (open) canvas.current?.focusPerson(id);
+      else canvas.current?.revealPerson(id);
+    });
+    const timer = window.setTimeout(() => setJustAdded(null), 6000);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [justAdded, layout]);
+
+  const onCreated = useCallback((personId: string, target: AddPersonTarget) => {
+    // 家族を続けて足せるように、もとの人を開いたままにする。
+    const open = target.kind === 'standalone';
+    if (open) {
+      rememberPerson(personId);
+      setSelected(personId);
+    }
+    setJustAdded({ id: personId, open });
+  }, []);
 
   // 検索（⌘K）で選んだ人へは、ページを移らずにその場で寄る。
   useEffect(() => {
@@ -189,8 +224,10 @@ export function TreePage({
           )}
           <AddPersonDialog
             target={addTarget}
+            payload={tree.data}
+            context={context}
             onClose={() => setAddTarget(null)}
-            onCreated={(id) => setSelected(id)}
+            onCreated={onCreated}
           />
         </div>
       </div>
@@ -211,7 +248,8 @@ export function TreePage({
             showMinimap={minimap}
             initialFocusPersonId={focusPersonId ?? me.personId ?? tree.data.rootPersonId ?? null}
             onSelect={selectAndReveal}
-            onPaneClick={() => {
+            onPaneClick={async () => {
+              if (!(await leaveGuard.current())) return;
               setSelected(null);
               setHighlight(false);
             }}
@@ -239,7 +277,10 @@ export function TreePage({
       </ReactFlowProvider>
 
       <div className="pointer-events-none absolute left-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 md:top-[5.25rem]">
-        <QuestionCard onOpenPerson={selectAndFocus} initiallyCollapsed={compact} />
+        <QuestionCard
+          onOpenPerson={selectAndFocus}
+          busy={!!selected || !!addTarget || tour.active}
+        />
       </div>
 
       <AnimatePresence>
@@ -273,17 +314,29 @@ export function TreePage({
             role="status"
             className="glass pointer-events-auto absolute bottom-[calc(6rem+env(safe-area-inset-bottom))] left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-full py-1.5 pl-4 pr-1.5 text-sm md:bottom-6"
           >
-            <span className="text-ink">{m.person_deleted({ name: removed.name })}</span>
+            <span className="text-ink">
+              {restoreFailed ? m.error_generic() : m.person_deleted({ name: removed.name })}
+            </span>
             <Button
               size="xs"
               variant="outline"
               className="rounded-full"
               onClick={async () => {
                 const target = removed;
+                try {
+                  await api.restorePerson(target.id);
+                } catch {
+                  setRestoreFailed(true);
+                  return;
+                }
                 setRemoved(null);
-                await api.restorePerson(target.id);
-                await queryClient.invalidateQueries({ queryKey: ['tree'] });
-                selectAndFocus(target.id);
+                await Promise.all(
+                  ['tree', 'person', 'timeline', 'place-map', 'deleted-persons'].map((key) =>
+                    queryClient.invalidateQueries({ queryKey: [key] }),
+                  ),
+                );
+                setSelected(target.id);
+                setJustAdded({ id: target.id, open: true });
               }}
             >
               <Undo2 className="size-3" aria-hidden />
@@ -308,7 +361,10 @@ export function TreePage({
         onAddRelative={(personId, kind) =>
           setAddTarget({ kind, personId, personName: selectedName })
         }
+        justAddedId={justAdded?.id}
+        leaveGuard={leaveGuard}
         onDeleted={(id, name) => {
+          setRestoreFailed(false);
           setRemoved({ id, name });
           window.setTimeout(
             () => setRemoved((current) => (current?.id === id ? null : current)),
@@ -320,7 +376,9 @@ export function TreePage({
       <AddPersonDialog
         target={addTarget}
         onClose={() => setAddTarget(null)}
-        onCreated={selectAndFocus}
+        payload={tree.data}
+        context={context}
+        onCreated={onCreated}
       />
     </div>
   );

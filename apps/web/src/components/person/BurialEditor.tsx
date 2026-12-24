@@ -6,6 +6,8 @@ import { Spinner } from '@/components/ui/misc';
 import { api, type PersonDetail } from '@/lib/api';
 import * as m from '@/paraglide/messages.js';
 import { type PlaceOption, PlacePicker } from './PlacePicker';
+import { SaveError } from './save-error';
+import { useUnsaved } from './unsaved';
 
 /**
  * 墓所（要件 7章「墓の場所（寺社名・区画番号・地図・行き方）」）。
@@ -24,6 +26,10 @@ export function BurialEditor({ data, personId }: { data: PersonDetail; personId:
   );
   const [saved, setSaved] = useState(false);
 
+  const values = JSON.stringify([templeName.trim(), section.trim(), directions.trim(), place?.id]);
+  const [kept, setKept] = useState(values);
+  useUnsaved('burial', values !== kept);
+
   const save = useMutation({
     mutationFn: () =>
       api.saveBurial(personId, {
@@ -34,6 +40,7 @@ export function BurialEditor({ data, personId }: { data: PersonDetail; personId:
       }),
     onSuccess: async () => {
       setSaved(true);
+      setKept(values);
       window.setTimeout(() => setSaved(false), 2000);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['person', personId] }),
@@ -86,9 +93,14 @@ export function BurialEditor({ data, personId }: { data: PersonDetail; personId:
         )}
       </Field>
 
+      <SaveError cause={save.error} />
       <div className="flex items-center justify-end gap-3">
-        {saved && <span className="text-xs text-muted">{m.edit_saved_quietly()}</span>}
-        <Button type="submit" variant="outline" size="sm" disabled={save.isPending}>
+        {saved && (
+          <span role="status" className="text-sm text-accent-strong dark:text-accent">
+            {m.edit_saved_quietly()}
+          </span>
+        )}
+        <Button type="submit" variant="outline" disabled={save.isPending}>
           {save.isPending ? <Spinner className="size-4" /> : m.save()}
         </Button>
       </div>

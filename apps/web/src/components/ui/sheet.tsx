@@ -16,6 +16,8 @@ export interface SheetProps {
    * ふさがないときは暗くせず、うしろを押しても閉じない（案内のカードを押すときなど）。
    */
   modal?: boolean;
+  /** false のあいだは、下へ引いても、うしろを押しても閉じない（書きかけがあるとき）。 */
+  dismissible?: boolean;
 }
 
 export function Sheet({
@@ -26,6 +28,7 @@ export function Sheet({
   compact,
   className,
   modal = true,
+  dismissible = true,
 }: SheetProps) {
   if (compact) {
     return (
@@ -34,12 +37,14 @@ export function Sheet({
         onOpenChange={onOpenChange}
         shouldScaleBackground={false}
         modal={modal}
+        dismissible={dismissible}
       >
         <Drawer.Portal>
           <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[1px]" />
+          {/* overflow-hidden だと、欄へ飛ぶときに中身ごとずれて、上の目次が隠れてしまう。 */}
           <Drawer.Content
             className={cn(
-              'fixed inset-x-0 bottom-0 z-50 flex max-h-[94dvh] flex-col overflow-hidden rounded-t-sheet bg-surface shadow-panel outline-none',
+              'fixed inset-x-0 bottom-0 z-50 flex max-h-[94dvh] flex-col overflow-clip rounded-t-sheet bg-surface shadow-panel outline-none',
               className,
             )}
           >
