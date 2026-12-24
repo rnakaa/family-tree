@@ -33,11 +33,12 @@ export interface NoticePayloads {
     winner: { id: string; name: string } | null;
   };
   /**
-   * みんなの花壇（#45）：自分の花壇に水をもらった（watered）・花が咲いた（bloomed。持ち主と植えた人へ）。
+   * みんなの花壇（#45）：自分の花壇に水をもらった（watered）・花が咲いた（bloomed。持ち主と植えた人へ）・
+   * 花束が届いた（bouquet。花束の最初の花が flower）。
    * by は水をやった人、person は花壇の人（家系図の人）。own は、受け取る人の花壇か。
    */
   garden: {
-    event: 'watered' | 'bloomed';
+    event: 'watered' | 'bloomed' | 'bouquet';
     by: { id: string; name: string };
     person: { id: string; name: string };
     flower: FlowerId;

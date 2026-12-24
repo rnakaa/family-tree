@@ -28,7 +28,7 @@ export interface SessionContext {
   roomId: string;
   game: GameId;
   players: { id: string; name: string }[];
-  /** 部屋を作った人（ホスト）の言語。クイズはこの言語で出す。 */
+  /** 部屋を作った人（ホスト）の言語。 */
   locale?: string;
   /** いまのホスト（出ていくと、ほかの人に代わる）。 */
   host?: () => string;

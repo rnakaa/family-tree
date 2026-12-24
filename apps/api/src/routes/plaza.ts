@@ -1,4 +1,11 @@
-import { loadoutSlots, parseDecorDate, wearItem } from '@family-tree/plaza';
+import {
+  BOUQUET_MAX,
+  BOUQUET_MESSAGE_MAX,
+  flowerIds,
+  loadoutSlots,
+  parseDecorDate,
+  wearItem,
+} from '@family-tree/plaza';
 import {
   avatarInputSchema,
   giftBuySchema,
@@ -32,7 +39,15 @@ import { plazaDecor } from '../services/decor.js';
 import { deepLineSettings } from '../services/deep-line.js';
 import { economyConfig } from '../services/economy-config.js';
 import { applySpecial, cancelEffect, upcomingEffects } from '../services/effects.js';
-import { gardenView, plantSeed, waterBed } from '../services/garden.js';
+import {
+  crossBeds,
+  cutBed,
+  gardenView,
+  giveBouquet,
+  meetVisitor,
+  plantSeed,
+  waterBed,
+} from '../services/garden.js';
 import { inventory, loadout, ownedItems, setLoadout } from '../services/inventory.js';
 import { versusRecord } from '../services/matches.js';
 import { listNotices, markGiftNoticeRead, markRead, notify } from '../services/notices.js';
@@ -661,7 +676,11 @@ plazaRoutes.post('/plaza/garden/:personId/water', async (c) => {
   );
 });
 
-const plantInput = z.object({ flower: z.string().min(1).max(32) });
+const plantInput = z.object({
+  flower: z.string().min(1).max(32),
+  /** 自分がかけ合わせた種をまく。 */
+  hybrid: z.boolean().optional(),
+});
 
 doc({
   method: 'post',
@@ -674,7 +693,87 @@ doc({
 plazaRoutes.post('/plaza/garden/:personId/plant', async (c) => {
   const user = currentUser(c);
   const { personId } = parseParams(c, bedParams);
-  const { flower } = await parseBody(c, plantInput);
-  const bed = await plantSeed(getDb(), user.id, personId, flower, dailyNow(c), c.get('locale'));
+  const { flower, hybrid } = await parseBody(c, plantInput);
+  const bed = await plantSeed(
+    getDb(),
+    user.id,
+    personId,
+    flower,
+    dailyNow(c),
+    c.get('locale'),
+    hybrid,
+  );
   return c.json({ bed });
+});
+
+doc({
+  method: 'post',
+  path: '/api/v1/plaza/garden/{personId}/cut',
+  summary: '咲いている花を摘んで、かごに入れる（持ち主と植えた人だけ。株は残り、また咲く、#45）',
+  tags: ['plaza'],
+});
+plazaRoutes.post('/plaza/garden/:personId/cut', async (c) => {
+  const user = currentUser(c);
+  const { personId } = parseParams(c, bedParams);
+  return c.json(await cutBed(getDb(), user.id, personId, dailyNow(c), c.get('locale')));
+});
+
+const crossInput = z.object({ with: uuidSchema });
+
+doc({
+  method: 'post',
+  path: '/api/v1/plaza/garden/{personId}/cross',
+  summary: '咲いている、同じ花の色ちがいをかけ合わせて、種を1つもらう（1人1日1回、#45）',
+  tags: ['plaza'],
+  body: crossInput,
+});
+plazaRoutes.post('/plaza/garden/:personId/cross', async (c) => {
+  const user = currentUser(c);
+  const { personId } = parseParams(c, bedParams);
+  const input = await parseBody(c, crossInput);
+  return c.json(
+    await crossBeds(getDb(), user.id, personId, input.with, dailyNow(c), c.get('locale')),
+  );
+});
+
+const bouquetInput = z.object({
+  stems: z
+    .array(z.object({ flower: z.enum(flowerIds), variety: z.string().min(1).max(32) }))
+    .max(BOUQUET_MAX),
+  message: z.string().trim().max(BOUQUET_MESSAGE_MAX).default(''),
+});
+
+doc({
+  method: 'post',
+  path: '/api/v1/plaza/garden/{personId}/bouquet',
+  summary: 'かごの花で花束をつくり、その人の花壇に飾る（3〜7本、1人1日3つまで。7日飾られる、#45）',
+  tags: ['plaza'],
+  body: bouquetInput,
+});
+plazaRoutes.post('/plaza/garden/:personId/bouquet', async (c) => {
+  const user = currentUser(c);
+  const { personId } = parseParams(c, bedParams);
+  const input = await parseBody(c, bouquetInput);
+  const name = user.name?.trim() || user.email.split('@')[0] || '?';
+  const bed = await giveBouquet(
+    getDb(),
+    { id: user.id, name },
+    personId,
+    input,
+    dailyNow(c),
+    c.get('locale'),
+  );
+  return c.json({ bed });
+});
+
+doc({
+  method: 'post',
+  path: '/api/v1/plaza/garden/visitors/{id}',
+  summary: 'いま庭に来ている生き物に会ったことを、家族の花図鑑に書く（#45）',
+  tags: ['plaza'],
+});
+plazaRoutes.post('/plaza/garden/visitors/:id', async (c) => {
+  const user = currentUser(c);
+  const { id } = parseParams(c, z.object({ id: z.string().min(1).max(32) }));
+  return c.json(await meetVisitor(getDb(), user.id, id, dailyNow(c), c.get('locale')));
 });

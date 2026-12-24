@@ -295,6 +295,56 @@ export const errorText = {
     en: 'Something is already growing here. Only the bed’s owner or the person who planted it can replant.',
     ru: 'Здесь уже что-то растёт. Пересадить может только хозяин клумбы или тот, кто сажал.',
   },
+  notBlooming: {
+    ja: 'いま咲いている花だけ摘めます',
+    en: 'You can only cut flowers that are in bloom.',
+    ru: 'Срезать можно только распустившиеся цветы.',
+  },
+  cutNotAllowed: {
+    ja: '花を摘めるのは、花壇の持ち主と植えた人だけです',
+    en: 'Only the bed’s owner or the person who planted it can cut the flowers.',
+    ru: 'Срезать цветы может только хозяин клумбы или тот, кто сажал.',
+  },
+  crossMismatch: {
+    ja: 'かけ合わせられるのは、いま咲いている、同じ花の色ちがいどうしです',
+    en: 'You can only cross two blooming beds of the same flower in different colours.',
+    ru: 'Скрестить можно только две цветущие клумбы с одним цветком разных окрасок.',
+  },
+  crossedToday: {
+    ja: 'かけ合わせは1日1回です。また明日どうぞ',
+    en: 'You can cross flowers once a day. Come back tomorrow.',
+    ru: 'Скрещивать цветы можно раз в день. Приходите завтра.',
+  },
+  noHybridSeed: {
+    ja: 'その花の、かけ合わせた種は持っていません',
+    en: 'You don’t have a crossed seed of that flower.',
+    ru: 'У вас нет гибридного семени этого цветка.',
+  },
+  bouquetSize: {
+    ja: '花束は、3本から7本でつくれます',
+    en: 'A bouquet needs 3 to 7 flowers.',
+    ru: 'В букете должно быть от 3 до 7 цветов.',
+  },
+  bouquetStems: {
+    ja: 'かごに、その花が足りません',
+    en: 'You don’t have enough of those flowers in your basket.',
+    ru: 'В корзине не хватает этих цветов.',
+  },
+  bouquetSelf: {
+    ja: '花束は、ほかの家族の花壇に贈れます',
+    en: 'Bouquets are for other family members’ beds.',
+    ru: 'Букет можно подарить только кому-то из родных.',
+  },
+  bouquetLimit: {
+    ja: '花束を贈れるのは1日3つまでです。また明日どうぞ',
+    en: 'You can give 3 bouquets a day. Come back tomorrow.',
+    ru: 'В день можно подарить 3 букета. Приходите завтра.',
+  },
+  visitorGone: {
+    ja: 'もう、どこかへ行ってしまいました',
+    en: 'It has already gone somewhere else.',
+    ru: 'Гость уже куда-то исчез.',
+  },
   unknownFlower: {
     ja: 'その種はありません',
     en: 'There is no such seed.',

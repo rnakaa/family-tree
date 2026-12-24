@@ -3,6 +3,7 @@ import type {
   AchievementTier,
   AvatarConfig,
   EconomyConfig,
+  FlowerId,
   FortuneResult,
   GardenBed,
   GardenView,
@@ -12,6 +13,7 @@ import type {
   Notice,
   PlazaDecor,
   Season,
+  Stem,
   TournamentInput,
   TournamentView,
   VersusRecord,
@@ -110,6 +112,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 const json = (value: unknown) => JSON.stringify(value);
+
+/** 花壇（#45）の道。date は開発用（その日の庭を見る）。 */
+const gardenPath = (path: string, date?: string) =>
+  `/plaza/garden/${path}${date ? `?date=${encodeURIComponent(date)}` : ''}`;
 
 export interface PersonDetail {
   person: Record<string, unknown> & {
@@ -678,16 +684,38 @@ export const api = {
     request<GardenView>(date ? `/plaza/garden?date=${encodeURIComponent(date)}` : '/plaza/garden'),
   /** 花壇に水をやる（1つの花壇に1日1回、#45）。 */
   waterBed: (personId: string, date?: string) =>
-    request<{ bed: GardenBed; bloomed: boolean; woke: boolean }>(
-      `/plaza/garden/${personId}/water${date ? `?date=${encodeURIComponent(date)}` : ''}`,
-      { method: 'POST' },
-    ),
-  /** 花壇に種をまく（植えかえも、#45）。 */
-  plantSeed: (personId: string, flower: string, date?: string) =>
-    request<{ bed: GardenBed }>(
-      `/plaza/garden/${personId}/plant${date ? `?date=${encodeURIComponent(date)}` : ''}`,
-      { method: 'POST', body: json({ flower }) },
-    ),
+    request<{
+      bed: GardenBed;
+      bloomed: boolean;
+      woke: boolean;
+      reveal: { flower: FlowerId; variety: string; isNew: boolean } | null;
+    }>(gardenPath(`${personId}/water`, date), { method: 'POST' }),
+  /** 花壇に種をまく（植えかえも、#45）。hybrid なら、自分がかけ合わせた種。 */
+  plantSeed: (personId: string, flower: string, hybrid: boolean, date?: string) =>
+    request<{ bed: GardenBed }>(gardenPath(`${personId}/plant`, date), {
+      method: 'POST',
+      body: json({ flower, hybrid }),
+    }),
+  /** 咲いている花を摘んで、かごに入れる（#45）。 */
+  cutBed: (personId: string, date?: string) =>
+    request<{ bed: GardenBed; stem: Stem; count: number }>(gardenPath(`${personId}/cut`, date), {
+      method: 'POST',
+    }),
+  /** 咲いている2つの花壇をかけ合わせて、種をもらう（#45）。 */
+  crossBeds: (personId: string, withId: string, date?: string) =>
+    request<{ flower: FlowerId }>(gardenPath(`${personId}/cross`, date), {
+      method: 'POST',
+      body: json({ with: withId }),
+    }),
+  /** 花束をつくって、その人の花壇に飾る（#45）。 */
+  giveBouquet: (personId: string, input: { stems: Stem[]; message: string }, date?: string) =>
+    request<{ bed: GardenBed }>(gardenPath(`${personId}/bouquet`, date), {
+      method: 'POST',
+      body: json(input),
+    }),
+  /** いま庭に来ている生き物に会う（#45）。 */
+  meetVisitor: (id: string, date?: string) =>
+    request<{ isNew: boolean }>(gardenPath(`visitors/${id}`, date), { method: 'POST' }),
   /** ディープライン（#61）の自分の設定（道具を全部持つか。デモ用）。 */
   deepLine: () => request<{ fullGear: boolean }>('/plaza/deep-line'),
   /** 今日のおみくじ（まだなら null）と、1回の値段（#43）。 */
