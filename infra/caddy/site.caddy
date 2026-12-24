@@ -17,13 +17,12 @@
 		-Via
 		-X-Powered-By
 	}
-	# connect-src の fonts.*：文字の形（Google Fonts）を、Service Worker が取りに行く分。
 	# blob:：3Dの部品の画像を、ブラウザの中で受け渡す分。
 	# 先頭の > は、API が付けてきた同じ名前のものを、最後にこの値へ置きかえる印（二重に付けない）。
 	@app not path /games/*
 	header @app {
 		>X-Frame-Options "DENY"
-		>Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: {$MAP_TILE_ORIGIN:https://tile.openstreetmap.org}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; script-src 'self'; worker-src 'self' blob:; connect-src 'self' blob: data: https://fonts.googleapis.com https://fonts.gstatic.com {$MAP_TILE_ORIGIN:https://tile.openstreetmap.org}; frame-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+		>Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: {$MAP_TILE_ORIGIN:https://tile.openstreetmap.org}; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; worker-src 'self' blob:; connect-src 'self' blob: data: {$MAP_TILE_ORIGIN:https://tile.openstreetmap.org}; frame-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
 	}
 	# ディープライン（Godot の書き出し）は、アプリの中の枠（iframe）で開く。書き出しの中の短いスクリプト（eval も使う）と
 	# WebAssembly が要るので、この下だけ許す。外とは通信させない。
