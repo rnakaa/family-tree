@@ -3,7 +3,8 @@
 
 # ディープライン（釣りゲーム、Godot）を Web に書き出す。書き出したものは git に入れていないので、ここで作る。
 # 元のファイルはすべてリポジトリにあり、要るのは Godot 本体と書き出しの型だけ（どちらも公式の配布物。中身を照合する）。
-FROM debian:trixie-slim AS deep-line
+# 書き出した中身はどのCPUでも同じなので、いつもビルドする側のCPUで動かす。
+FROM --platform=$BUILDPLATFORM debian:trixie-slim AS deep-line
 ARG GODOT_VERSION=4.7.2
 ARG GODOT_SHA256=cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4
 ARG GODOT_TEMPLATES_SHA256=f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011

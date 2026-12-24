@@ -41,7 +41,7 @@ test('オーナーが設定で合言葉を決め、家族に送る文を受け�
   await page.request.delete('/api/v1/admin/join-passphrase');
   await page.goto('/settings');
   const card = page.getByTestId('join-passphrase');
-  await expect(card.getByText('いまは受け付けていません')).toBeVisible();
+  await expect(card.getByText('いまは受け付けていません')).toBeVisible({ timeout: 30_000 });
 
   const save = card.getByRole('button', { name: 'この合言葉にする' });
   await card.getByLabel('合言葉', { exact: true }).fill('さくら');
@@ -57,8 +57,9 @@ test('オーナーが設定で合言葉を決め、家族に送る文を受け�
   await expect(card.getByText(/\/join/)).toBeVisible();
 
   // 開き直すと、合言葉はもうどこにも出ない。
+  // （設定の画面は、GPU のない端末では、読み込んでから中身が出るまで数秒かかる）
   await page.reload();
-  await expect(card.getByText('受け付けています')).toBeVisible();
+  await expect(card.getByText('受け付けています')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(example)).toHaveCount(0);
 
   await card.getByRole('button', { name: '受け付けを止める' }).click();
