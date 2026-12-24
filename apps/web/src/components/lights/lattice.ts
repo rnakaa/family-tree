@@ -6,8 +6,8 @@
  * ここでは、絵を格子の目に写し取ることと、いつ集まって、いつほどけるかだけを決める。
  */
 
-/** 粒ひとつにつき、x・y（目）・明るさ・灯る順・乱数3つを並べた数。 */
-export const GRAIN = 7;
+/** 粒ひとつにつき、x・y（目）・明るさ・灯る順・乱数3つ・細い線の点か（1か0）を並べた数。 */
+export const GRAIN = 8;
 
 export interface Shape {
   /** still は決まった粒の並び、globe は回る地球（粒は円の中の全部の目）。 */
@@ -48,11 +48,11 @@ export const OPENING = {
   reveal: 9.9,
 } as const satisfies Record<string, Cue | number>;
 
-/** 扉で、かわるがわる灯る形の時間。 */
+/** 扉で、かわるがわる灯る形の時間。ゆらぎ（breath.ts）が見えるだけ、長くとどめる。 */
 export const LOOP = {
   globe: { gather: 1.9, hold: 9, scatter: 1.6 },
-  tree: { gather: 1.8, hold: 5, scatter: 1.6 },
-  town: { gather: 1.8, hold: 4.5, scatter: 1.6 },
+  tree: { gather: 1.8, hold: 14, scatter: 1.6 },
+  town: { gather: 1.8, hold: 8, scatter: 1.6 },
 } as const satisfies Record<string, Beats>;
 
 /** 次の形が、前の形の終わりより、これだけ早く集まりはじめる（秒）。 */
@@ -136,7 +136,23 @@ function sample(
 
 function pushGrain(grains: number[], x: number, y: number, v: number, order: number) {
   const seed = y * 512 + x;
-  grains.push(x, y, v, clamp01(order), hash(seed), hash(seed + 0.37), hash(seed + 0.71));
+  grains.push(x, y, v, clamp01(order), hash(seed), hash(seed + 0.37), hash(seed + 0.71), 0);
+}
+
+/**
+ * 細い線（左右か上下の、どちらのとなりにも点がない所）の点に、印を付ける。
+ * list は、点ひとつにつき stride 個の数で、はじめの2つが x・y（整数の目）。印は mark 番目に書く。
+ */
+export function markThin(list: Float32Array, stride: number, mark: number): void {
+  const key = (x: number, y: number) => y * 8192 + x;
+  const lit = new Set<number>();
+  for (let i = 0; i < list.length; i += stride) lit.add(key(list[i]!, list[i + 1]!));
+  for (let i = 0; i < list.length; i += stride) {
+    const [x, y] = [list[i]!, list[i + 1]!];
+    const alone = (dx: number, dy: number) =>
+      !lit.has(key(x - dx, y - dy)) && !lit.has(key(x + dx, y + dy));
+    list[i + mark] = alone(1, 0) || alone(0, 1) ? 1 : 0;
+  }
 }
 
 function shapeOf(
@@ -147,6 +163,7 @@ function shapeOf(
   height: number,
 ): Shape {
   const data = new Float32Array(grains);
+  if (kind === 'still') markThin(data, GRAIN, 7);
   return { kind, grains: data, count: data.length / GRAIN, sweep, width, height };
 }
 

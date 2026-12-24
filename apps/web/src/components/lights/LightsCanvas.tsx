@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useRef } from 'react';
 import { useReducedMotion } from '@/lib/media';
+import { BREATH } from './breath';
 import globeUrl from './globe.png';
 import {
   type Beats,
@@ -45,6 +46,7 @@ export function LightsCanvas({
   intro,
   onReveal,
   onUnavailable,
+  onStill,
 }: {
   stage: RefObject<HTMLElement | null>;
   word: string;
@@ -52,11 +54,15 @@ export function LightsCanvas({
   /** 演出が終わった（ここで入力欄などを出す）。 */
   onReveal: () => void;
   onUnavailable: () => void;
+  /** 動かさない1枚にした（描くのが追いつかない端末）。まわりの文字のゆらぎも止める。 */
+  onStill?: () => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const reduced = useReducedMotion();
   const unavailable = useRef(onUnavailable);
   unavailable.current = onUnavailable;
+  const stop = useRef(onStill);
+  stop.current = onStill;
   const reveal = useRef(onReveal);
   reveal.current = onReveal;
   // 最初の演出は、この扉を開いたときの1回だけ。
@@ -67,11 +73,14 @@ export function LightsCanvas({
     const frameElement = stage.current;
     if (!canvas || !frameElement) return;
     let renderer: LatticeRenderer;
-    /** 動かさず、そろって灯った1枚だけを出す（動きを減らす設定・描くのが追いつかない端末）。 */
-    let frozen = reduced;
+    /** 動かさず、そろって灯った1枚だけを出す（描くのが追いつかない端末）。 */
+    let frozen = false;
+    /** 位置は動かさず、家系図の明るさだけを、ゆっくり変える（動きを減らす設定）。 */
+    const gentle = reduced;
     try {
       renderer = createLatticeRenderer(canvas);
-      frozen ||= renderer.slow;
+      frozen = renderer.slow;
+      if (renderer.slow) stop.current?.();
     } catch {
       unavailable.current();
       return;
@@ -108,7 +117,7 @@ export function LightsCanvas({
 
     /** 最初の演出が残っているあいだの、時計の針。 */
     let clock = 0;
-    let loopFrom = opening.current && !frozen ? OPENING.finale : 0;
+    let loopFrom = opening.current && !frozen && !gentle ? OPENING.finale : 0;
     /** 飛ばされた時刻。演出を手早く消す。 */
     let skippedAt: number | null = null;
 
@@ -159,7 +168,7 @@ export function LightsCanvas({
 
     /** 真ん中で灯る、紋・題字・作者の名前。題字は書体が届いてから作り直す。 */
     const layoutActs = () => {
-      if (!opening.current || frozen) return;
+      if (!opening.current || frozen || gentle) return;
       for (const act of Object.values(acts)) drop(act?.panel);
       const width = canvas.width;
       const height = window.innerHeight * ratio;
@@ -241,6 +250,16 @@ export function LightsCanvas({
       }
     };
 
+    /** 動きを減らす設定の絵。家系図のまま、ほどけず、漂わず、明るさだけがゆらぐ。 */
+    const paintGentle = (now: number) => {
+      const panel = turns.find((turn) => turn.beats === LOOP.tree)?.panel;
+      if (!panel) return;
+      const beats = { ...LOOP.tree, hold: 1e6 };
+      const t = beats.gather + now;
+      const breath = { glow: 1, sway: 0 };
+      renderer.draw({ panels: [{ panel, t, beats, level, reach: 0, breath }], flies: still });
+    };
+
     const paint = (now: number) => {
       const panels: Scene['panels'] = [];
       const gone = skippedAt === null ? 1 : 1 - clamp01((now - skippedAt) / 0.28);
@@ -266,6 +285,7 @@ export function LightsCanvas({
         turns.map((turn) => turn.beats),
       )) {
         const { panel, beats } = turns[index]!;
+        const round = panel.shape.kind === 'globe';
         panels.push({
           panel,
           t,
@@ -274,6 +294,7 @@ export function LightsCanvas({
           reach: Math.min(70, panel.cols * 0.4),
           // 日本とロシアのあたりから、西へゆっくり回る。
           spin: 2.05 - t * 0.09,
+          breath: { glow: round ? BREATH.globe : 1, sway: round ? 0 : BREATH.sway },
         });
       }
       // 最初の演出のあいだは、余計な光を出さない。
@@ -297,7 +318,7 @@ export function LightsCanvas({
      * 演出は、コマがなめらかに出はじめてから始める（長くても0.9秒まで待つ）。
      * 読み込みで詰まっているあいだに、見せ場が過ぎてしまわないように。
      */
-    let waiting = opening.current && !frozen;
+    let waiting = opening.current && !frozen && !gentle;
     let steady = 0;
     const mounted = performance.now();
     const tick = (now: number) => {
@@ -317,6 +338,7 @@ export function LightsCanvas({
       if (late > 12) {
         cancelAnimationFrame(raf);
         frozen = true;
+        stop.current?.();
         finish();
         paintStill();
         return;
@@ -333,7 +355,8 @@ export function LightsCanvas({
       // しばらく開いたままなら、コマ数を半分にして電池と熱を抑える。
       if (clock > 60) interval = 1000 / 30;
       level += ((calm ? 0.5 : 1) - level) * Math.min(1, step * 3);
-      paint(clock);
+      if (gentle) paintGentle(clock);
+      else paint(clock);
       if (opening.current && clock >= OPENING.reveal) finish();
     };
     /** 演出を終えて、扉の中身を出す。 */
@@ -346,7 +369,7 @@ export function LightsCanvas({
       }
       reveal.current();
     };
-    if (opening.current && frozen) finish();
+    if (opening.current && (frozen || gentle)) finish();
     // 「演出をもう一度見る」を押したクリックそのものでは、飛ばさない。
     const skip = (event: MouseEvent) => event.timeStamp > mounted && finish();
     const skipKey = (event: KeyboardEvent) => {
