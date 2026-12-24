@@ -7,7 +7,6 @@ import { expect, type Page, test } from '@playwright/test';
  */
 
 const pages = [
-  '/start',
   '/',
   '/timeline',
   '/map',

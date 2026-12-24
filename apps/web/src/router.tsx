@@ -14,11 +14,10 @@ import { HintProvider } from '@/components/ui/misc';
 import { api } from '@/lib/api';
 import { applyAccentColor } from '@/lib/display-settings';
 import { syncLocale } from '@/lib/locale-sync';
-import { resumeAt, returnTarget, undecided } from '@/lib/side';
+import { rememberSide, resumeAt, returnTarget } from '@/lib/side';
 import { InvitePage } from '@/routes/InvitePage';
 import { LoginPage } from '@/routes/LoginPage';
 import { ResetPasswordPage } from '@/routes/ResetPasswordPage';
-import { StartPage } from '@/routes/StartPage';
 import { TreePage } from '@/routes/TreePage';
 
 // 設定画面は最初の表示には要らないので、開いたときに読み込む。
@@ -110,13 +109,14 @@ const appRoute = createRoute({
 /** アプリを開いてから、まだどの画面も出していないか。 */
 let cold = true;
 
-/** ログインしたあとに、家系図とゲームのどちらへ行くかを選ぶ画面。 */
+/** 前にあった「選ぶ画面」。古いリンクから来た人は、家系図へ移す。 */
 const startRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/start',
-  component: function Start() {
-    const { me } = startRoute.useRouteContext();
-    return <StartPage me={me} />;
+  beforeLoad: ({ cause }) => {
+    // 前にゲームの側にいても、ここからは家系図を開く。
+    if (cause !== 'preload') rememberSide('family');
+    throw redirect({ to: '/', search: { person: undefined }, replace: true });
   },
 });
 
@@ -128,9 +128,8 @@ const treeRoute = createRoute({
     person: typeof search.person === 'string' ? search.person : undefined,
   }),
   // アプリを開き直したときは、前に使っていた側へ直接入る。中での移動や、人物へのリンクはそのまま。
-  // ログインや登録のあと、まだどちらも選んでいなければ、選ぶ画面へ。
   beforeLoad: ({ search, cause }) => {
-    if (cause === 'preload' || search.person || (!cold && !undecided())) return;
+    if (cause === 'preload' || search.person || !cold) return;
     const to = resumeAt();
     if (to) throw redirect({ to, replace: true });
   },

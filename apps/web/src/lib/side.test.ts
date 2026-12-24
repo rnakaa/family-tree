@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { askSide, rememberSide, resumeAt, returnTarget, sideOf } from './side';
+import {
+  gamesFound,
+  rememberSide,
+  resumeAt,
+  returnTarget,
+  sideOf,
+  usedBefore,
+  welcomeNewcomer,
+} from './side';
 
 describe('2つの側', () => {
   beforeEach(() => {
@@ -19,16 +27,22 @@ describe('2つの側', () => {
     for (const path of ['/settings', '/start', '/plazas']) expect(sideOf(path)).toBeNull();
   });
 
-  it('初めてと、ログインのあとは選ぶ画面、開き直したときは前の側へ', () => {
-    expect(resumeAt()).toBe('/start');
+  it('初めては家系図、開き直したときは前の側へ', () => {
+    expect(usedBefore()).toBe(false);
+    expect(resumeAt()).toBeNull();
     rememberSide('games');
     expect(resumeAt()).toBe('/plaza');
     rememberSide('family');
     expect(resumeAt()).toBeNull();
-    askSide();
-    expect(resumeAt()).toBe('/start');
-    rememberSide('family');
+    expect(usedBefore()).toBe(true);
+  });
+
+  it('新しく登録した人は、前の人がゲームの側にいた端末でも、家系図から始まる', () => {
+    rememberSide('games');
+    expect(gamesFound()).toBe(true);
+    welcomeNewcomer();
     expect(resumeAt()).toBeNull();
+    expect(gamesFound()).toBe(false);
   });
 
   it('ログインのあとは、開こうとしていた画面へ戻す。よそのサイトへは飛ばさない', () => {

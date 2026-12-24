@@ -74,7 +74,7 @@ export function InvitePage() {
             await api.acceptInvitation({ token, email, password, name });
             await signIn.email({ email, password, rememberMe: true });
             welcomeNewcomer();
-            await navigate({ to: '/start' });
+            await navigate({ to: '/', search: { person: undefined } });
           } catch (cause) {
             setError(cause instanceof Error ? cause.message : m.error_generic());
           } finally {

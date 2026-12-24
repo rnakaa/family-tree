@@ -8,7 +8,7 @@ import { Spinner } from '@/components/ui/misc';
 import { api } from '@/lib/api';
 import { signIn } from '@/lib/auth-client';
 import { useDraft } from '@/lib/drafts';
-import { askSide, usedBefore } from '@/lib/side';
+import { rememberSide, usedBefore } from '@/lib/side';
 import * as m from '@/paraglide/messages.js';
 import { AuthShell } from './AuthShell';
 
@@ -48,12 +48,11 @@ export function LoginPage() {
     await queryClient
       .fetchQuery({ queryKey: ['onboarding'], queryFn: api.onboarding, staleTime: 0 })
       .catch(() => undefined);
-    // メールの案内などから来た人は開こうとしていた画面へ、ほかの人は、どちらへ行くかを選ぶ画面へ。
+    // メールの案内などから来た人は開こうとしていた画面へ、ほかの人は家系図へ。
+    // 前にこの端末でゲームの側を使っていても、ログインのあとは家系図から始める。
+    rememberSide('family');
     if (to) router.history.push(to);
-    else {
-      askSide();
-      await navigate({ to: '/start' });
-    }
+    else await navigate({ to: '/', search: { person: undefined } });
   }
 
   return (

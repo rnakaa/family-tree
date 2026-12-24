@@ -33,7 +33,7 @@ export interface Destination {
   tour: string;
 }
 
-/** 2つの側の、それぞれの画面。先頭が、その側の入口。ナビ・選ぶ画面・検索が、同じ表を使う。 */
+/** 2つの側の、それぞれの画面。先頭が、その側の入口。ナビと検索が、同じ表を使う。 */
 export const destinations: Record<Side, readonly [Destination, ...Destination[]]> = {
   family: [
     { to: '/', label: m.nav_tree, short: m.nav_tree_short, icon: <Network />, tour: 'nav-tree' },

@@ -8,7 +8,7 @@ import { NoticeBell } from '@/components/notices/NoticeBell';
 import { useNotices } from '@/components/notices/NoticeProvider';
 import { Hint, Kbd } from '@/components/ui/misc';
 import { api } from '@/lib/api';
-import { lastSide, type Side, sideOf } from '@/lib/side';
+import { gamesFound, lastSide, type Side, sideOf } from '@/lib/side';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
@@ -51,6 +51,8 @@ export function NavBar() {
   const cross = crossing[other];
   // 知らせのほとんどは、ゲームの側で起きたこと。家系図の側では、移るボタンに印を付ける。
   const dotOnSwitch = other === 'games' && unread > 0;
+  // ゲームへの入口はこのボタンだけなので、まだ開いたことのない人には、そっと光らせて気づいてもらう。
+  const inviting = other === 'games' && !gamesFound();
 
   return (
     <>
@@ -66,7 +68,8 @@ export function NavBar() {
         >
           <Hint label={m.nav_home()} side="bottom">
             <Link
-              to="/start"
+              to="/"
+              search={{ person: undefined }}
               aria-label={m.nav_home()}
               className="flex min-h-10 items-center gap-2 rounded-[12px] px-2.5 text-ink transition-colors hover:bg-sunken/70"
             >
@@ -113,10 +116,12 @@ export function NavBar() {
             aria-label={cross.label()}
             title={cross.label()}
             data-tour="nav-switch"
-            className="relative flex min-h-10 items-center gap-2 whitespace-nowrap rounded-[12px] bg-accent-soft px-3 text-sm font-medium text-accent transition-[background-color,transform] duration-200 hover:bg-[color-mix(in_oklab,var(--color-accent)_18%,transparent)] active:scale-[0.97] [&_svg]:size-4"
+            data-inviting={inviting || undefined}
+            className="nav-switch relative flex min-h-10 items-center gap-2 whitespace-nowrap rounded-[12px] bg-accent-soft px-3 text-sm font-medium text-accent transition-[background-color,transform] duration-200 hover:bg-[color-mix(in_oklab,var(--color-accent)_18%,transparent)] active:scale-[0.97] [&_svg]:size-4"
           >
-            <ArrowLeftRight aria-hidden />
+            <span aria-hidden>{sideIcon[other]}</span>
             {cross.name()}
+            <ArrowLeftRight className="hidden opacity-60 xl:block" aria-hidden />
             {dotOnSwitch && <UnreadDot className="right-1 top-1" />}
           </Link>
         </nav>
@@ -205,7 +210,8 @@ export function NavBar() {
           search={{}}
           aria-label={cross.label()}
           data-tour="nav-switch"
-          className="relative order-4 flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-[16px] bg-accent-soft py-1.5 text-[min(0.6875rem,2.9vw)] text-accent active:scale-[0.96] [&_svg]:size-5"
+          data-inviting={inviting || undefined}
+          className="nav-switch relative order-4 flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-[16px] bg-accent-soft py-1.5 text-[min(0.6875rem,2.9vw)] text-accent active:scale-[0.96] [&_svg]:size-5"
         >
           <span className="relative" aria-hidden>
             {sideIcon[other]}

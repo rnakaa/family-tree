@@ -20,7 +20,7 @@ export type Advance = 'next' | 'click' | 'route';
 export interface TourStep {
   id: string;
   /** この画面で見せる。違う画面にいれば、先にそこへ移る。 */
-  path?: '/start' | '/' | '/timeline' | '/map' | '/plaza' | '/settings';
+  path?: '/' | '/timeline' | '/map' | '/plaza' | '/settings';
   /** 指す場所（CSS セレクター）。なければ画面の真ん中に出す。 */
   target?: (context: TourContext) => string | null;
   title: () => string;
@@ -44,7 +44,7 @@ export interface Tour {
   /** ひとりでに始める画面（なければ、どの画面でも）。 */
   startsOn?: (path: string) => boolean;
   /** 設定から「もう一度見る」を押したときに移る画面。 */
-  home?: '/start' | '/plaza';
+  home?: '/' | '/plaza';
   /**
    * 始めてよいか（画面がそろい、ほかの案内カードが出ていないか）。
    * だめなら、少し待ってからもう一度たずねる。
@@ -61,7 +61,7 @@ const nav = (name: string) => () => `[data-tour="nav-${name}"]`;
 
 /**
  * 初めてログインした人への案内（rnakaa/family-tree#18）。
- * 「ここへ行きましょう」「次はここを押しましょう」と、2つの扉 → 家系図 → 人物 → 年表 → 地図 → ゲームへの移り方 → 設定の順にめぐる。
+ * 「ここへ行きましょう」「次はここを押しましょう」と、家系図 → 人物 → 年表 → 地図 → ゲームへの移り方 → 設定の順にめぐる。
  */
 export const welcomeTour: Tour = {
   id: 'welcome',
@@ -69,23 +69,14 @@ export const welcomeTour: Tour = {
   version: 2,
   // ゲームの部屋やアバター作りの最中には始めない（遊んでいるところから引き離さない）。
   startsOn: (path) => !/^\/plaza\/.+/.test(path),
-  home: '/start',
+  home: '/',
   steps: [
     {
       id: 'welcome',
-      path: '/start',
+      path: '/',
       title: m.tour_welcome_title,
       body: () => m.tour_welcome_body(),
       advance: 'next',
-    },
-    {
-      id: 'doors',
-      path: '/start',
-      target: () => '[data-tour="start-family"]',
-      title: m.tour_doors_title,
-      body: () => m.tour_doors_body(),
-      advance: 'route',
-      to: '/',
     },
     {
       id: 'me',
