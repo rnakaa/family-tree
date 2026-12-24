@@ -44,6 +44,28 @@ test.describe('家系図', () => {
   });
 });
 
+test('人を選んでも、見えていない人まで描き直さない', async ({ page }) => {
+  await openTree(page);
+  // 全員を一度に描くと、人数の多い家系図では画面が固まる。
+  await page.evaluate(() => {
+    const canvas = document.querySelector('.react-flow__nodes')!;
+    const most = { value: 0 };
+    Object.assign(window, { mostNodes: most });
+    new MutationObserver(() => {
+      most.value = Math.max(most.value, canvas.childElementCount);
+    }).observe(canvas, { childList: true });
+  });
+  await page.locator('.react-flow__node').first().click();
+  await page.getByRole('tab', { name: '家族' }).click();
+  await page.getByRole('tabpanel', { name: '家族' }).getByRole('button').first().click();
+  await expect(page.getByRole('tab', { name: '基本' })).toHaveAttribute('data-state', 'active');
+  await page.waitForTimeout(1500);
+  const most = await page.evaluate(
+    () => (window as unknown as { mostNodes: { value: number } }).mostNodes.value,
+  );
+  expect(most).toBeLessThan(100);
+});
+
 test.describe('見た目', () => {
   test.beforeEach(async ({ page }) => {
     await openTree(page);

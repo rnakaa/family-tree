@@ -578,7 +578,7 @@ function Hero({
                   {stat.icon}
                   {stat.label}
                 </span>
-                <span className="mt-0.5 block truncate text-[0.8125rem] font-medium text-ink">
+                <span className="mt-0.5 line-clamp-2 text-[0.8125rem] font-medium leading-snug text-ink [word-break:auto-phrase]">
                   {stat.value}
                 </span>
               </>

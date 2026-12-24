@@ -25,6 +25,7 @@ const nodeTypes = { person: PersonNode };
 // ノードの箱の大きさは配置計算と必ず同じ値を使う。
 // ここがずれると、アイコンだけが線からずれて見える。
 const NODE_WIDTH = defaultLayoutOptions.nodeWidth;
+const NODE_HEIGHT = defaultLayoutOptions.nodeHeight;
 const ICON = defaultLayoutOptions.iconDiameter;
 /** 横に広い家系図でも、「全体」で端まで入るところまで縮められる。 */
 const MIN_ZOOM = 0.015;
@@ -110,6 +111,10 @@ export function TreeCanvas({
           id: node.id,
           type: 'person' as const,
           position: { x: node.x - NODE_WIDTH / 2, y: node.y - ICON / 2 },
+          // 大きさを先に伝える。伝えないと React Flow は、内容が変わるたびに
+          // 大きさを測ろうとして全員を描き直し、人数が多いと画面が固まる。
+          measured: { width: NODE_WIDTH, height: NODE_HEIGHT },
+          handles: [],
           draggable: false,
           selectable: true,
           data: {
