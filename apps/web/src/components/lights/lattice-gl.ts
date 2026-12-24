@@ -5,6 +5,7 @@
  * （同じ電球に重なるほど明るい）、次に格子を電球の並びとして画面に広げる。
  * 粒の動きは頂点シェーダーが時刻だけから計算するので、CPU の仕事はほとんどない。
  */
+import { drawnByCpu } from '@/lib/gpu';
 import { type Beats, GRAIN, type Shape } from './lattice';
 
 const GRAIN_VERTEX = `#version 300 es
@@ -300,14 +301,6 @@ const SWEEPS = { down: 0, across: 1, twinkle: 2 } as const;
 
 /** 夜の地の色。ページの地（styles.css の --color-paper）と同じにして、境目を見せない。 */
 const NIGHT = [8 / 255, 6 / 255, 7 / 255] as const;
-
-/** GPU の代わりに、計算だけで描いているか。ブラウザが教えてくれないこともあるので、名前でも見分ける。 */
-function drawnByCpu(gl: WebGL2RenderingContext): boolean {
-  if (!gl.getContextAttributes()?.failIfMajorPerformanceCaveat) return true;
-  const info = gl.getExtension('WEBGL_debug_renderer_info');
-  const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
-  return /swiftshader|llvmpipe|software|basic render/i.test(name);
-}
 
 /** WebGL2 が使えない端末では例外を投げる（呼ぶ側で、いままでの絵に戻す）。 */
 export function createLatticeRenderer(

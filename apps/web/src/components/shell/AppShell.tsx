@@ -4,6 +4,7 @@ import { useRouterState } from '@tanstack/react-router';
 import { type ReactNode, useEffect } from 'react';
 import { NoticeProvider } from '@/components/notices/NoticeProvider';
 import { TourProvider } from '@/components/tour/TourProvider';
+import { hasGpu } from '@/lib/gpu';
 import { useLook } from '@/lib/look';
 import { rememberSide, sideOf } from '@/lib/side';
 import { CommandPaletteProvider } from './CommandPalette';
@@ -15,12 +16,13 @@ function savesData(): boolean {
 }
 
 /** 灯りの見た目では、地球儀に要るものを、画面が落ち着いてから先に読んでおく。 */
-function usePreloadedMap() {
+function usePreloadedMap(ready: boolean) {
   const queryClient = useQueryClient();
   const lights = useLook() === 'lights';
   useEffect(() => {
-    if (!lights || savesData()) return;
+    if (!ready || !lights || savesData()) return;
     const load = () =>
+      hasGpu() &&
       void import('@/components/map/preload').then(
         ({ preloadMap }) => preloadMap(queryClient),
         () => undefined,
@@ -36,13 +38,14 @@ function usePreloadedMap() {
       window.clearTimeout(timer);
       if (idle) window.cancelIdleCallback(idle);
     };
-  }, [lights, queryClient]);
+  }, [ready, lights, queryClient]);
 }
 
 /** ログイン後の画面すべてに共通する枠。移動の棒と、どこからでも開ける検索と、知らせ（#31）。 */
 export function AppShell({ me, children }: { me: SessionUser; children: ReactNode }) {
-  usePreloadedMap();
   const path = useRouterState({ select: (state) => state.location.pathname });
+  // 選ぶ画面では読まない（扉の動きを止めないように。ゲームへ行く人には要らない）。
+  usePreloadedMap(sideOf(path) === 'family');
   // 次に開き直したときに直接入れるよう、いま使っている側を覚える。
   useEffect(() => {
     const side = sideOf(path);

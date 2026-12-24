@@ -10,10 +10,12 @@ import { BrandMark } from '@/components/shell/BrandMark';
 import { destinations } from '@/components/shell/destinations';
 import { GameLights } from '@/components/start/GameLights';
 import { KinArt } from '@/components/start/KinArt';
+import { inFirstNight } from '@/components/tour/first-night';
 import { api } from '@/lib/api';
 import { signOut } from '@/lib/auth-client';
 import { nameOf } from '@/lib/display';
 import { useDisplaySettings } from '@/lib/display-settings';
+import { hasGpu } from '@/lib/gpu';
 import { rememberSide, type Side } from '@/lib/side';
 import { cn, prefersReducedMotion } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
@@ -42,12 +44,21 @@ export function StartPage({ me }: { me: SessionUser }) {
     staleTime: 15 * 60_000,
     retry: false,
   });
+  // 登録したばかりの人には「ようこそ」。どちらか分かるまでは、挨拶を出さない（途中で変えない）。
+  const onboarding = useQuery({
+    queryKey: ['onboarding'],
+    queryFn: api.onboarding,
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  });
+  const newcomer = !!onboarding.data && inFirstNight(onboarding.data.tours);
   useEffect(() => {
     // 扉が開ききったときに、すぐ中が見えるように、ひろばの画面を先に読んでおく。
     const load = window.setTimeout(() => {
+      if (!hasGpu()) return;
       void import('@/routes/PlazaLayout').catch(() => undefined);
       void import('@/routes/PlazaPage').catch(() => undefined);
-    }, 1500);
+    }, 2500);
     return () => {
       window.clearTimeout(load);
       window.clearTimeout(timer.current);
@@ -59,6 +70,13 @@ export function StartPage({ me }: { me: SessionUser }) {
   const name = self ? nameOf(self, { locale, calendar: display.calendar }, true) : '';
   const birthdays = decor.data?.decor?.birthdays.map((person) => person.name) ?? [];
   const familyName = settings.data ? familyNameFor(settings.data.familyName, locale) : m.app_name();
+  const greeting = newcomer
+    ? name
+      ? m.start_greeting_new({ name })
+      : m.start_greeting_new_plain()
+    : name
+      ? m.start_greeting({ name })
+      : m.start_greeting_plain();
   const center = self?.id ?? tree.data?.rootPersonId ?? people[0]?.id;
 
   const choose = (side: Side, event: MouseEvent) => {
@@ -95,7 +113,7 @@ export function StartPage({ me }: { me: SessionUser }) {
         </p>
         <div className="mt-3 animate-rise-in md:mt-5 md:flex md:items-end md:justify-between md:gap-8">
           <h1 className="serif text-[1.625rem] leading-tight text-ink md:text-[2.5rem]">
-            <LedText>{name ? m.start_greeting({ name }) : m.start_greeting_plain()}</LedText>
+            {onboarding.isPending || tree.isPending ? '\u00a0' : <LedText>{greeting}</LedText>}
           </h1>
           <p className="mt-1 text-[0.95rem] text-muted md:mb-1.5 md:text-base">
             {m.start_question()}

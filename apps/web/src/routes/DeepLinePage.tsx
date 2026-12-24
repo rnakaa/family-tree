@@ -2,7 +2,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { ArrowLeft } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { usePlaza } from '@/components/plaza/PlazaProvider';
-import { useDeepLineSrc } from '@/lib/deep-line';
+import { useDeepLineReady, useDeepLineSrc } from '@/lib/deep-line';
 import * as m from '@/paraglide/messages.js';
 
 /**
@@ -16,6 +16,7 @@ export function DeepLinePage() {
   const frame = useRef<HTMLIFrameElement>(null);
   const [loaded, setLoaded] = useState(false);
   const src = useDeepLineSrc();
+  const missing = useDeepLineReady() === false;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: 開いたときに一度だけ
   useEffect(() => {
@@ -30,7 +31,12 @@ export function DeepLinePage() {
 
   return (
     <div className="fixed inset-0 bg-[#060a1c]" data-testid="deep-line-page">
-      {src && (
+      {missing && (
+        <p className="absolute inset-0 grid place-items-center px-8 text-center leading-relaxed text-white/80">
+          {m.deep_line_missing()}
+        </p>
+      )}
+      {src && !missing && (
         <iframe
           ref={frame}
           title={m.game_deep_line()}
@@ -45,7 +51,7 @@ export function DeepLinePage() {
           allow="autoplay; gamepad; fullscreen"
         />
       )}
-      {!loaded && (
+      {!loaded && !missing && (
         <p className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-white/70">
           {m.subdive_loading()}
         </p>

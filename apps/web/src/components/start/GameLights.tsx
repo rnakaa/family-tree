@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { type Beats, GRAIN, gameShapes, onStage, type Shape } from '@/components/lights/lattice';
+import { type Beats, GRAIN, gameShape, onStage } from '@/components/lights/lattice';
 import {
   createLatticeRenderer,
   type LatticeRenderer,
   type Panel,
 } from '@/components/lights/lattice-gl';
+import { hasGpu } from '@/lib/gpu';
 import { useReducedMotion } from '@/lib/media';
 
 /** 遊び場の夜空の色。カードの地（--games-night）と同じにする。 */
@@ -35,7 +36,14 @@ const PLACE = 'absolute left-1/2 top-0 h-full w-full -translate-x-1/2 md:w-[62vw
 
 /** 選ぶ画面の「ゲーム」の絵。描くのが追いつかない端末では、動かない1枚にする。 */
 export function GameLights({ lively }: { lively: boolean }) {
-  const [still, setStill] = useState(false);
+  const [still, setStill] = useState(() => !hasGpu());
+  // 扉が出てくる動きが済んでから、描く用意をする（用意のあいだ、画面が少し止まるため）。
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setReady(true), 800);
+    return () => window.clearTimeout(timer);
+  }, []);
+  if (!ready) return null;
   return still ? <StillLights /> : <LivingLights lively={lively} onSlow={() => setStill(true)} />;
 }
 
@@ -51,7 +59,7 @@ function StillLights() {
       canvas.width = width;
       canvas.height = height;
       if (size < 8) return;
-      const { grains, count, width: cols } = gameShapes(size).cup;
+      const { grains, count, width: cols } = gameShape('cup', size);
       const left = Math.round(middle - (cols * cell) / 2);
       ctx.fillStyle = 'rgb(255 202 92)';
       for (let i = 0; i < count * GRAIN; i += GRAIN) {
@@ -94,32 +102,44 @@ function LivingLights({ lively, onSlow }: { lively: boolean; onSlow: () => void 
       slow.current();
       return;
     }
-    let panels: Panel[] = [];
+    let panels: (Panel | undefined)[] = [];
+    let place: ReturnType<typeof frame> | null = null;
     const none = new Float32Array(0);
-    const layout = () => {
-      const { width, height, cell, size, middle, top } = frame(canvas);
-      if (size < 8) return;
-      canvas.width = width;
-      canvas.height = height;
-      for (const panel of panels) renderer.drop(panel);
-      const shapes = gameShapes(size);
-      panels = ORDER.map((name) => {
-        const shape: Shape = shapes[name];
-        const left = Math.round(middle - (shape.width * cell) / 2);
-        return renderer.panel({
-          shape,
-          cell,
-          left,
-          top,
-          margin: {
-            left: Math.ceil(left / cell),
-            right: Math.ceil((width - left) / cell - shape.width),
-            top: 16,
-            bottom: 24,
-          },
-          fade: 10,
-        });
+    /** 絵は、出番が近づいてから1枚ずつ作る（まとめて作ると、画面が止まる）。 */
+    const panelOf = (index: number): Panel | undefined => {
+      if (!place || place.size < 8 || panels[index]) return panels[index];
+      const { width, cell, size, middle, top } = place;
+      const shape = gameShape(ORDER[index]!, size);
+      const left = Math.round(middle - (shape.width * cell) / 2);
+      panels[index] = renderer.panel({
+        shape,
+        cell,
+        left,
+        top,
+        margin: {
+          left: Math.ceil(left / cell),
+          right: Math.ceil((width - left) / cell - shape.width),
+          top: 16,
+          bottom: 24,
+        },
+        fade: 10,
       });
+      return panels[index];
+    };
+    const clear = () => {
+      for (const panel of panels) if (panel) renderer.drop(panel);
+      panels = [];
+    };
+    const layout = () => {
+      // 扉が開くあいだ、絵が引き伸ばされないように、測った高さで止めておく。
+      canvas.style.height = '';
+      const next = frame(canvas);
+      canvas.style.height = `${canvas.clientHeight}px`;
+      if (place && place.width === next.width && place.height === next.height) return;
+      place = next;
+      canvas.width = next.width;
+      canvas.height = next.height;
+      clear();
     };
     let level = 0.85;
     const paint = (t: number) =>
@@ -128,7 +148,8 @@ function LivingLights({ lively, onSlow }: { lively: boolean; onSlow: () => void 
           t,
           ORDER.map(() => BEATS),
         ).flatMap(({ index, t: at }) => {
-          const panel = panels[index];
+          const panel = panelOf(index);
+          if (at > BEATS.gather + 1) panelOf((index + 1) % ORDER.length);
           return panel
             ? [{ panel, t: at, beats: BEATS, level, reach: 46, tint: TINTS[ORDER[index]!] }]
             : [];
@@ -155,15 +176,20 @@ function LivingLights({ lively, onSlow }: { lively: boolean; onSlow: () => void 
     const still = () => paint(BEATS.gather + BEATS.hold * 0.9);
     if (reduced) still();
     else raf = requestAnimationFrame(tick);
+    let settling = 0;
     const observer = new ResizeObserver(() => {
-      layout();
-      if (reduced) still();
+      window.clearTimeout(settling);
+      settling = window.setTimeout(() => {
+        layout();
+        if (reduced) still();
+      }, 700);
     });
-    observer.observe(canvas);
+    if (canvas.parentElement) observer.observe(canvas.parentElement);
     return () => {
+      window.clearTimeout(settling);
       cancelAnimationFrame(raf);
       observer.disconnect();
-      for (const panel of panels) renderer.drop(panel);
+      clear();
     };
   }, [reduced]);
 

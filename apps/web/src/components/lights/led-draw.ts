@@ -84,16 +84,22 @@ export function planLed(host: HTMLElement): LedPlan | null {
   for (const glyph of glyphs) ctx.fillText(glyph.text, glyph.x, glyph.y);
   // にじみを2回、その上に濃いだいだい色のかたちを置く。
   // 粒が細かくて見分けにくい大きさでは、かたちの光を明るくして読みやすさを守る。
-  paint.fillStyle = cell >= 3 ? '#c66a18' : '#dd8426';
+  // にじみは重いので、1文字ずつではなく、書き終えた文字の並びをまとめて1回でぼかす
+  // （元の絵は画面の外に置き、ずらした影だけを写す）。
+  paint.save();
+  paint.setTransform(1, 0, 0, 1, 0, 0);
+  paint.shadowOffsetX = width * 2;
   for (const [blur, color] of [
-    [size * 0.5, 'rgba(255,96,10,0.5)'],
+    [size * 0.5, 'rgba(255,96,10,0.62)'],
     [size * 0.12, 'rgba(255,110,20,0.55)'],
-    [0, 'transparent'],
   ] as const) {
     paint.shadowBlur = blur * ratio;
     paint.shadowColor = color;
-    for (const glyph of glyphs) paint.fillText(glyph.text, glyph.x, glyph.y);
+    paint.drawImage(mask, -width * 2, 0);
   }
+  paint.restore();
+  paint.fillStyle = cell >= 3 ? '#c66a18' : '#dd8426';
+  for (const glyph of glyphs) paint.fillText(glyph.text, glyph.x, glyph.y);
 
   settle(paint);
   const { data } = ctx.getImageData(0, 0, width, height);
