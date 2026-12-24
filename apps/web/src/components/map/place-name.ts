@@ -97,7 +97,7 @@ export function planName(
   // 題字（LedText）と同じ、濃い橙に満ちた字に、クリーム色の粒を並べる。
   // 点が細かい大きさでは粒の占める広さが減るので、そのぶん、かたちの光を明るくしてそろえる。
   const cell = Math.max(2, Math.round((size * ratio) / 13));
-  if (cell >= 3) paint.fillStyle = warm ? '#cc7020' : '#5c80d4';
+  if (cell >= 3) paint.fillStyle = warm ? '#cb7020' : '#5c80d4';
   else paint.fillStyle = warm ? '#dd984e' : '#829fe2';
   paint.shadowColor = warm ? 'rgba(255,120,24,0.95)' : 'rgba(80,130,255,0.95)';
   paint.shadowBlur = size * 0.45 * ratio;
@@ -158,7 +158,9 @@ function drawGather(
     ctx.globalAlpha = alpha * settled * settled;
     ctx.drawImage(fill, left, top);
   }
-  const inset = (cell - core) / 2;
+  // 半画素ずらすと、芯だけがクリーム色で、まわりは橙と溶け合った、柔らかい粒になる。
+  // 芯が1画素のときは、ずらすと芯が消えるので、そのまま置く（そのぶん、後ろの光を淡くしてある）。
+  const inset = core > 1 ? (cell - core) / 2 : 0;
   const columns = wide / cell;
   let color = '';
   for (let i = 0; i < dots.length; i += DOT) {
@@ -175,12 +177,7 @@ function drawGather(
       ctx.fillStyle = next;
     }
     ctx.globalAlpha = alpha * (1 - e) ** 1.3;
-    ctx.fillRect(
-      left + moved * cell + Math.floor(inset),
-      top + y * cell + Math.floor(inset),
-      core,
-      core,
-    );
+    ctx.fillRect(left + moved * cell + inset, top + y * cell + inset, core, core);
   }
 }
 
