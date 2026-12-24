@@ -561,7 +561,7 @@ export function TrolleyGame({ room, state: raw, selfId, send }: GameViewProps) {
 
       {/* 左右の答えと「決めた」 */}
       {asking && (
-        <div className="trolley-answers">
+        <div className={cn('trolley-answers', question?.image && 'trolley-answers--picture')}>
           {answerButton('left')}
           {answerButton('right')}
         </div>

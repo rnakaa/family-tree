@@ -818,6 +818,13 @@
     bottom: 38%;
     padding: 0 1.25rem;
   }
+  /* 画像の問題では、答えの札を少し下げ、画像の高さを合わせて、問題文にかぶらないようにする。 */
+  .trolley-answers--picture {
+    bottom: 30%;
+  }
+  .trolley-question--picture .trolley-picture {
+    height: clamp(6.5rem, 70dvh - 19.5rem, 19rem);
+  }
 }
 .trolley-plate {
   display: flex;
