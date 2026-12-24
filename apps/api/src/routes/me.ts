@@ -10,6 +10,7 @@ import { parseBody, parseParams } from '../http.js';
 import type { AppVariables } from '../middleware/context.js';
 import { currentUser } from '../middleware/context.js';
 import { doc } from '../openapi.js';
+import { clientIp, limitByIp } from '../services/rate-limit.js';
 
 export const meRoutes = new Hono<{ Variables: AppVariables }>();
 
@@ -93,8 +94,9 @@ doc({
   body: codeSchema,
 });
 meRoutes.post('/auth-help/redeem-code', async (c) => {
+  await limitByIp(c, 'redeem-code', 10, 300);
   const { email, code } = await parseBody(c, codeSchema);
-  const token = await redeemResetCode(email, code);
+  const token = await redeemResetCode(email, code, clientIp(c.req.raw.headers) ?? undefined);
   // 当たっていてもいなくても、応答の形は変えない。
   return c.json(token ? { ok: true, token } : { ok: false });
 });
@@ -110,6 +112,7 @@ doc({
   body: passwordCheckSchema,
 });
 meRoutes.post('/auth-help/password-check', async (c) => {
+  await limitByIp(c, 'password-check', 30);
   const { password } = await parseBody(c, passwordCheckSchema);
   // k-匿名性：先頭5文字だけを送り、パスワード本体は外に出さない。
   const sha1 = createHash('sha1').update(password).digest('hex').toUpperCase();
@@ -139,6 +142,7 @@ doc({
   body: z.object({ email: z.email() }),
 });
 meRoutes.post('/auth-help/login-delay', async (c) => {
+  await limitByIp(c, 'login-delay', 60);
   const { email } = await parseBody(c, z.object({ email: z.email() }));
   const { loginDelaySeconds } = await import('../auth.js');
   return c.json({ waitSeconds: await loginDelaySeconds(email) });

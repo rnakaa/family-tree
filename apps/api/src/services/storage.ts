@@ -6,13 +6,17 @@ import { signMediaParams } from './local-media.js';
 
 let client: S3Client | null = null;
 
-function s3(): S3Client {
+/** S3 の窓口。写真の処理とバックアップも、これを使う。 */
+export function s3(): S3Client {
   if (client) return client;
   const config = env();
   client = new S3Client({
     endpoint: config.S3_ENDPOINT,
     region: config.S3_REGION,
     forcePathStyle: config.S3_FORCE_PATH_STYLE,
+    // 既定のままだと、署名付きURLに「空の中身」のチェックサムが入り、写真を送れない。
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    responseChecksumValidation: 'WHEN_REQUIRED',
     credentials: {
       accessKeyId: config.S3_ACCESS_KEY_ID,
       secretAccessKey: config.S3_SECRET_ACCESS_KEY,

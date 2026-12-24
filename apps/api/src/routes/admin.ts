@@ -5,13 +5,13 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { createResetLink } from '../auth.js';
 import { getDb, schema } from '../db/index.js';
-import { badRequest, notFound } from '../errors.js';
+import { badRequest, forbidden, notFound } from '../errors.js';
 import { parseBody, parseParams, parseQuery } from '../http.js';
 import { errorText } from '../i18n/errors.js';
 import type { AppVariables } from '../middleware/context.js';
 import { currentUser, requireRole } from '../middleware/context.js';
 import { doc } from '../openapi.js';
-import { listAudit, recordAudit } from '../services/audit.js';
+import { listAudit, recordAudit, redactAudit } from '../services/audit.js';
 import { adjustCoins } from '../services/coins.js';
 import {
   economyConfig,
@@ -24,6 +24,13 @@ import { enqueue } from '../services/queue.js';
 import { refundGiftsTo } from '../services/wardrobe.js';
 
 export const adminRoutes = new Hono<{ Variables: AppVariables }>();
+
+/** オーナーのアカウントに触れるのはオーナーだけ（管理者が再設定リンクで乗っ取れないように）。 */
+function assertMayManage(actor: { role: string }, target: { role: string }): void {
+  if (target.role === 'owner' && actor.role !== 'owner') {
+    throw forbidden(errorText.ownerProtected);
+  }
+}
 
 doc({
   method: 'get',
@@ -113,6 +120,14 @@ adminRoutes.patch('/admin/users/:id', requireRole('admin'), async (c) => {
   if (id === actor.id && input.role && input.role !== actor.role) {
     throw badRequest(errorText.ownRole);
   }
+  if (id === actor.id && input.disabled) throw badRequest(errorText.ownRole);
+  const [target] = await getDb()
+    .select({ role: schema.user.role })
+    .from(schema.user)
+    .where(eq(schema.user.id, id))
+    .limit(1);
+  if (!target) throw notFound();
+  assertMayManage(actor, target);
   const patch: Record<string, unknown> = {};
   if (input.role) patch.role = input.role;
   if (input.personId !== undefined) patch.personId = input.personId;
@@ -149,6 +164,7 @@ adminRoutes.post('/admin/users/:id/reset-link', requireRole('admin'), async (c) 
   const { id } = parseParams(c, z.object({ id: z.string().min(1) }));
   const [target] = await getDb().select().from(schema.user).where(eq(schema.user.id, id)).limit(1);
   if (!target) throw notFound();
+  assertMayManage(actor, target);
   const url = await createResetLink(target.email);
   if (!url) throw badRequest(errorText.resetLinkFailed);
   await recordAudit(getDb(), actor, {
@@ -259,7 +275,7 @@ doc({
 });
 adminRoutes.get('/audit', requireRole('editor'), async (c) => {
   const query = parseQuery(c, auditQuery);
-  return c.json(await listAudit(getDb(), query));
+  return c.json(redactAudit(await listAudit(getDb(), query), currentUser(c)));
 });
 
 doc({

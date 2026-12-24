@@ -28,6 +28,8 @@ import type { AchievementSink } from './tracker.js';
 
 /** 接続が生きているかを確かめる間隔。スマホの回線が黙って切れたときに気づくため。 */
 const HEARTBEAT_MS = 25_000;
+/** ログインがまだ有効かを確かめ直す間隔（ログアウト・利用停止・期限切れのあと、つないだままにしない）。 */
+const RECHECK_MS = 60_000;
 /** 1通の上限。位置や吹き出しには十分で、大きなものは送れない。 */
 const MAX_PAYLOAD = 4 * 1024;
 
@@ -66,6 +68,16 @@ export async function authenticate(request: IncomingMessage): Promise<PlazaUser 
   ]);
   const locale = typeof raw.locale === 'string' ? raw.locale : undefined;
   return { id: session.user.id, name, avatar, locale, ...profile, pet };
+}
+
+/** つないだあとで、まだログインしているか。DB に聞けないときは、切らずに次を待つ。 */
+async function stillSignedIn(headers: Headers): Promise<boolean> {
+  try {
+    const session = await auth.api.getSession({ headers });
+    return !!session?.user && !(session.user as Record<string, unknown>).disabledAt;
+  } catch {
+    return true;
+  }
 }
 
 /** ひろばの細かい出来事で増える、実績の数える物（#29）。10秒ごとに、まとめて書く。 */
@@ -129,10 +141,12 @@ export function attachRealtime(
   server: Server,
   hub = createHub(),
   events: typeof subscribe | null = subscribe,
+  recheckMs = RECHECK_MS,
 ): RealtimeHandle {
   statBuffer.start();
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD });
   const alive = new WeakMap<WebSocket, boolean>();
+  const signedInAs = new WeakMap<WebSocket, Headers>();
 
   server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     const path = new URL(request.url ?? '/', 'http://localhost').pathname;
@@ -157,6 +171,7 @@ export function attachRealtime(
         if (socket.destroyed) return;
         wss.handleUpgrade(request, socket, head, (ws) => {
           alive.set(ws, true);
+          signedInAs.set(ws, headersOf(request));
           const peer = {
             send: (data: string) => {
               if (ws.readyState === WebSocket.OPEN) ws.send(data);
@@ -196,10 +211,22 @@ export function attachRealtime(
   }, HEARTBEAT_MS);
   heartbeat.unref();
 
+  const recheck = setInterval(() => {
+    for (const ws of wss.clients) {
+      const headers = signedInAs.get(ws);
+      if (!headers) continue;
+      void stillSignedIn(headers).then((ok) => {
+        if (!ok) ws.close(1008, 'signed out');
+      });
+    }
+  }, recheckMs);
+  recheck.unref();
+
   return {
     hub,
     close: async () => {
       clearInterval(heartbeat);
+      clearInterval(recheck);
       const stop = await listening;
       await stop?.().catch(() => undefined);
       hub.close();

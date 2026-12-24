@@ -14,6 +14,7 @@ import type { AppVariables } from '../middleware/context.js';
 import { currentUser, requireRole } from '../middleware/context.js';
 import { doc } from '../openapi.js';
 import { recordAudit } from '../services/audit.js';
+import { cleanPhoto } from '../services/clean-photo.js';
 import { publishChange } from '../services/events.js';
 import { putLocalObject, renderLocalImage, verifyMediaSignature } from '../services/local-media.js';
 import { enqueue } from '../services/queue.js';
@@ -88,6 +89,11 @@ photoRoutes.post('/photos/:id/complete', requireRole('viewer'), async (c) => {
     .where(and(eq(schema.photos.id, id), isNull(schema.photos.deletedAt)))
     .limit(1);
   if (!photo) throw notFound(errorText.photoNotFound);
+  // 閲覧者は、自分が上げた写真を、自分のページにだけ載せられる（要件 5章）。
+  if (user.role === 'viewer') {
+    if (photo.uploadedByUserId !== user.id) throw forbidden();
+    if (input.personId && input.personId !== user.personId) throw forbidden();
+  }
 
   await db
     .update(schema.photos)
@@ -132,6 +138,7 @@ photoRoutes.put('/photos/:id/raw', requireRole('viewer'), async (c) => {
   const db = getDb();
   const [photo] = await db.select().from(schema.photos).where(eq(schema.photos.id, id)).limit(1);
   if (!photo) throw notFound(errorText.photoSlotNotFound);
+  if (photo.uploadedByUserId !== currentUser(c).id) throw forbidden();
 
   const body = Buffer.from(await c.req.arrayBuffer());
   if (body.byteLength === 0) throw badRequest(errorText.imageEmpty);
@@ -139,11 +146,7 @@ photoRoutes.put('/photos/:id/raw', requireRole('viewer'), async (c) => {
 
   // 位置情報（EXIF）はここで落とす。ワーカーを待たずに済むので、
   // 手元では「上げた瞬間から安全」になる（要件 5章）。
-  const cleaned = await sharp(body)
-    .rotate()
-    .withMetadata({ exif: {} })
-    .toBuffer({ resolveWithObject: true })
-    .catch(() => null);
+  const cleaned = await cleanPhoto(body).catch(() => null);
   if (!cleaned) throw badRequest(errorText.imageUnreadable);
 
   const small = await sharp(cleaned.data)

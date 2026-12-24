@@ -55,6 +55,21 @@ export const errorText = {
     en: 'Only an owner can make someone else an owner.',
     ru: 'Назначать владельцев может только владелец.',
   },
+  ownerProtected: {
+    ja: 'オーナーのアカウントを変えられるのはオーナーだけです',
+    en: "Only an owner can change an owner's account.",
+    ru: 'Изменять учётную запись владельца может только владелец.',
+  },
+  tooManyTries: {
+    ja: '続けて何度も試したため、しばらく待ってからお試しください',
+    en: 'Too many tries. Please wait a while and try again.',
+    ru: 'Слишком много попыток. Подождите немного и попробуйте снова.',
+  },
+  inviteEmailTaken: {
+    ja: 'このメールアドレスは、もう登録されています。ログインしてください',
+    en: 'This email address is already registered. Please sign in.',
+    ru: 'Этот адрес уже зарегистрирован. Войдите в систему.',
+  },
   ownRole: {
     ja: '自分の権限は変えられません',
     en: "You can't change your own role.",

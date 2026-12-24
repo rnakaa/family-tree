@@ -6,7 +6,7 @@ import { env } from './env.js';
 import { errorText } from './i18n/errors.js';
 import { type AppVariables, requireAuth, withSession } from './middleware/context.js';
 import { errorHandler, errorLocale, requestLogger } from './middleware/error.js';
-import { buildOpenApiDocument } from './openapi.js';
+import { buildOpenApiDocument, renderApiIndex } from './openapi.js';
 import { adminRoutes } from './routes/admin.js';
 import { answerRoutes } from './routes/answers.js';
 import { eventRoutes } from './routes/events.js';
@@ -35,6 +35,11 @@ export function createApp() {
   // 本番は Caddy が同一オリジンで配信するので CORS は開発時だけ効く。
   app.use('/api/*', cors({ origin: env().APP_URL, credentials: true }));
   app.use('/api/*', withSession);
+  // 家族の記録が、途中のサーバー（CDNなど）やブラウザに残らないようにする。
+  app.use('/api/*', async (c, next) => {
+    await next();
+    if (!c.res.headers.has('Cache-Control')) c.header('Cache-Control', 'private, no-store');
+  });
 
   app.route('/', healthRoutes);
 
@@ -48,23 +53,6 @@ export function createApp() {
   // Better Auth（ログイン・ログアウト・パスワード再設定）。
   app.on(['GET', 'POST'], '/api/auth/*', (c) => auth.handler(c.req.raw));
 
-  // 仕様書はコードから生成する（要件 3章）。認証ガードより前に置く。
-  app.get('/api/v1/openapi.json', (c) => c.json(buildOpenApiDocument(`${env().APP_URL}/api/v1`)));
-  app.get('/api/v1/docs', (c) =>
-    c.html(`<!doctype html>
-<html lang="ja">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>家系図API</title>
-  </head>
-  <body>
-    <script id="api-reference" data-url="/api/v1/openapi.json"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script>
-  </body>
-</html>`),
-  );
-
   // ログイン前でも通れるのは、招待の確認とパスワード再設定の補助だけ。
   const open = new Hono<{ Variables: AppVariables }>();
   open.route('/', invitationRoutes);
@@ -74,6 +62,9 @@ export function createApp() {
   // ここから先はすべてログインが必要（要件 1章）。
   const guarded = new Hono<{ Variables: AppVariables }>();
   guarded.use('*', requireAuth);
+  // 仕様書はコードから生成する（要件 3章）。口の一覧も、ログインした人だけに見せる。
+  guarded.get('/openapi.json', (c) => c.json(buildOpenApiDocument(`${env().APP_URL}/api/v1`)));
+  guarded.get('/docs', (c) => c.html(renderApiIndex()));
   guarded.route('/', treeRoutes);
   guarded.route('/', personRoutes);
   guarded.route('/', unionRoutes);

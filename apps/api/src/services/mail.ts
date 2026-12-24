@@ -26,7 +26,16 @@ export interface MailMessage {
   html?: string;
 }
 
+/** SMTP_HOST を空にすると、メールなしで動く（招待と再設定は、リンクを手で渡す）。 */
+export function mailEnabled(): boolean {
+  return env().SMTP_HOST.trim() !== '';
+}
+
 export async function sendMail(message: MailMessage): Promise<void> {
+  if (!mailEnabled()) {
+    logger.info({ subject: message.subject }, 'メールの設定がないので、送りませんでした');
+    return;
+  }
   try {
     await getTransport().sendMail({ from: env().MAIL_FROM, ...message });
     logger.info({ to: message.to, subject: message.subject }, 'メールを送信しました');

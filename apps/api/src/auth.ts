@@ -1,15 +1,17 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { defaultLocale, type Locale, type Role } from '@family-tree/shared';
 import { hash as argon2Hash, verify as argon2Verify } from '@node-rs/argon2';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
-import { and, desc, eq, gte } from 'drizzle-orm';
+import { and, count, desc, eq, gte } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import { getDb, schema } from './db/index.js';
 import { env, isProduction } from './env.js';
 import { logger } from './logger.js';
-import { mailTemplates, sendMail } from './services/mail.js';
+import { mailEnabled, mailTemplates, sendMail } from './services/mail.js';
+import { clientIp } from './services/rate-limit.js';
 import { siteFamilyName } from './services/site.js';
 
 /**
@@ -20,11 +22,10 @@ const argon2Options = { memoryCost: 19456, timeCost: 2, parallelism: 1 } as cons
 
 /**
  * 管理者が発行した再設定リンクを受け取るための一時置き場。
- * `requestPasswordReset` を呼ぶと sendResetPassword が同期的に走るので、
- * その中で書き込まれたURLをすぐ取り出す。
+ * `requestPasswordReset` を呼んだ流れの中で sendResetPassword が走るので、
+ * その流れだけに結びつけて受け取る（同時に来たほかの人の再設定のメールを、横取りしない）。
  */
-const capturedResetLinks = new Map<string, string>();
-let captureMode = false;
+const resetLinkCapture = new AsyncLocalStorage<{ url: string | null }>();
 
 export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
@@ -90,9 +91,33 @@ async function issueResetCode(email: string, token: string): Promise<string> {
   return code;
 }
 
-/** 6桁コードから再設定トークンを引く。 */
-export async function redeemResetCode(email: string, code: string): Promise<string | null> {
+/** 6桁コードを間違えてよい回数（1つのアカウントに、24時間で）。メールのリンクは、超えても使える。 */
+const MAX_CODE_FAILURES = 10;
+
+/**
+ * 6桁コードから再設定トークンを引く。
+ * 6桁は総当たりできる長さなので、アカウントごとに間違えた回数を数え、多すぎたら正しいコードも受け付けない。
+ */
+export async function redeemResetCode(
+  email: string,
+  code: string,
+  ipAddress?: string,
+): Promise<string | null> {
   const db = getDb();
+  const attemptKey = `reset-code:${email.toLowerCase()}`;
+  // 確かめる前に「失敗」として書いておく（同時にたくさん送っても、回数をごまかせない）。
+  await recordLoginAttempt(attemptKey, false, ipAddress);
+  const [failures] = await db
+    .select({ count: count() })
+    .from(schema.loginAttempt)
+    .where(
+      and(
+        eq(schema.loginAttempt.email, attemptKey),
+        eq(schema.loginAttempt.succeeded, false),
+        gte(schema.loginAttempt.createdAt, new Date(Date.now() - 24 * 60 * 60 * 1000)),
+      ),
+    );
+  if ((failures?.count ?? 0) > MAX_CODE_FAILURES) return null;
   const rows = await db
     .select()
     .from(schema.resetCodes)
@@ -112,6 +137,8 @@ export async function redeemResetCode(email: string, code: string): Promise<stri
       .update(schema.resetCodes)
       .set({ usedAt: new Date() })
       .where(eq(schema.resetCodes.id, row.id));
+    // 正しく使えたら、数え直す。
+    await db.delete(schema.loginAttempt).where(eq(schema.loginAttempt.email, attemptKey));
     return row.token;
   }
   return null;
@@ -170,11 +197,17 @@ export const auth = betterAuth({
       verify: ({ hash, password }) => argon2Verify(hash, password, argon2Options),
     },
     sendResetPassword: async ({ user, url, token }) => {
-      const code = await issueResetCode(user.email, token);
-      if (captureMode) {
-        capturedResetLinks.set(user.email.toLowerCase(), url);
+      const capture = resetLinkCapture.getStore();
+      if (capture) {
+        capture.url = url;
         return;
       }
+      // メールを送れないなら、コードも作らない（だれにも届かないコードを、当てられるだけになる）。
+      if (!mailEnabled()) {
+        logger.warn('メールの設定がないので、再設定のメールを送れません');
+        return;
+      }
+      const code = await issueResetCode(user.email, token);
       const locale = ((user as { locale?: Locale }).locale ?? defaultLocale) as Locale;
       const template = mailTemplates(locale).reset(await siteFamilyName(locale), url, code);
       await sendMail({ to: user.email, ...template });
@@ -200,6 +233,21 @@ export const auth = betterAuth({
       disabledAt: { type: 'date', required: false, input: false },
     },
   },
+  databaseHooks: {
+    session: {
+      create: {
+        // 止められた人は、ログインもできない。
+        before: async (session) => {
+          const [owner] = await getDb()
+            .select({ disabledAt: schema.user.disabledAt })
+            .from(schema.user)
+            .where(eq(schema.user.id, session.userId))
+            .limit(1);
+          if (owner?.disabledAt) return false;
+        },
+      },
+    },
+  },
   rateLimit: {
     enabled: true,
     window: 60,
@@ -219,6 +267,11 @@ export const auth = betterAuth({
      * アカウントのロックはしない。身内のアプリで締め出すと復旧が大変なため。
      */
     before: createAuthMiddleware(async (ctx) => {
+      // HTTP からの自由登録は、ここでも塞ぐ（app.ts の道筋をすり抜けられても、作らせない）。
+      // 招待と `make init-admin` は、サーバーの中から呼ぶので request がない。
+      if (ctx.path.startsWith('/sign-up') && ctx.request) {
+        throw new APIError('FORBIDDEN', { code: 'signup_disabled' });
+      }
       if (ctx.path !== '/sign-in/email') return;
       const email = (ctx.body as { email?: string } | undefined)?.email;
       if (!email) return;
@@ -239,7 +292,7 @@ export const auth = betterAuth({
       await recordLoginAttempt(
         email,
         succeeded,
-        ctx.request?.headers.get('x-forwarded-for') ?? undefined,
+        (ctx.request && clientIp(ctx.request.headers)) ?? undefined,
       );
     }),
   },
@@ -250,18 +303,17 @@ export type AuthSession = Awaited<ReturnType<typeof auth.api.getSession>>;
 
 /** メールを送らずに再設定リンクだけを作る（管理者がLINEなどで手渡す運用）。 */
 export async function createResetLink(email: string): Promise<string | null> {
-  captureMode = true;
+  const capture: { url: string | null } = { url: null };
   try {
-    await auth.api.requestPasswordReset({
-      body: { email, redirectTo: `${env().APP_URL}/reset-password` },
-    });
-    return capturedResetLinks.get(email.toLowerCase()) ?? null;
+    await resetLinkCapture.run(capture, () =>
+      auth.api.requestPasswordReset({
+        body: { email, redirectTo: `${env().APP_URL}/reset-password` },
+      }),
+    );
+    return capture.url;
   } catch (error) {
     logger.error({ err: error }, '再設定リンクの発行に失敗しました');
     return null;
-  } finally {
-    captureMode = false;
-    capturedResetLinks.delete(email.toLowerCase());
   }
 }
 

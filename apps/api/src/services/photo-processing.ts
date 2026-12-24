@@ -1,26 +1,12 @@
-import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import { encode as encodeBlurhash } from 'blurhash';
 import { eq } from 'drizzle-orm';
 import sharp from 'sharp';
 import { getDb, schema } from '../db/index.js';
 import { env } from '../env.js';
 import { logger } from '../logger.js';
-
-let client: S3Client | null = null;
-function s3(): S3Client {
-  if (client) return client;
-  const config = env();
-  client = new S3Client({
-    endpoint: config.S3_ENDPOINT,
-    region: config.S3_REGION,
-    forcePathStyle: config.S3_FORCE_PATH_STYLE,
-    credentials: {
-      accessKeyId: config.S3_ACCESS_KEY_ID,
-      secretAccessKey: config.S3_SECRET_ACCESS_KEY,
-    },
-  });
-  return client;
-}
+import { cleanPhoto } from './clean-photo.js';
+import { s3 } from './storage.js';
 
 /**
  * アップロードされた写真から位置情報（EXIF）を消し、寸法と blurhash を記録する
@@ -42,10 +28,7 @@ export async function processPhoto(photoId: string): Promise<void> {
   const original = Buffer.from(await object.Body.transformToByteArray());
 
   // 回転情報だけ反映し、他のメタデータ（GPSを含む）は落とす。
-  const cleaned = await sharp(original)
-    .rotate()
-    .withMetadata({ exif: {} })
-    .toBuffer({ resolveWithObject: true });
+  const cleaned = await cleanPhoto(original);
   const { width, height } = cleaned.info;
 
   const small = await sharp(cleaned.data)

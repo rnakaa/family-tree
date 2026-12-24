@@ -676,7 +676,8 @@ function MembersSection({ me }: { me: SessionUser }) {
                     onChange={(personId) => updateUser.mutate({ id: user.id, patch: { personId } })}
                   />
                 </div>
-                {!isSelf && (
+                {/* オーナーのアカウントに触れるのはオーナーだけ。 */}
+                {!isSelf && !(user.role === 'owner' && me.role !== 'owner') && (
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Button
                       size="xs"
@@ -687,18 +688,16 @@ function MembersSection({ me }: { me: SessionUser }) {
                       <KeyRound className="size-3.5" aria-hidden />
                       {m.members_reset_link()}
                     </Button>
-                    {!(user.role === 'owner' && me.role !== 'owner') && (
-                      <Button
-                        size="xs"
-                        variant={user.disabledAt ? 'outline' : 'danger'}
-                        disabled={updateUser.isPending}
-                        onClick={() =>
-                          updateUser.mutate({ id: user.id, patch: { disabled: !user.disabledAt } })
-                        }
-                      >
-                        {user.disabledAt ? m.members_enable() : m.members_disable()}
-                      </Button>
-                    )}
+                    <Button
+                      size="xs"
+                      variant={user.disabledAt ? 'outline' : 'danger'}
+                      disabled={updateUser.isPending}
+                      onClick={() =>
+                        updateUser.mutate({ id: user.id, patch: { disabled: !user.disabledAt } })
+                      }
+                    >
+                      {user.disabledAt ? m.members_enable() : m.members_disable()}
+                    </Button>
                   </div>
                 )}
               </li>

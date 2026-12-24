@@ -266,7 +266,9 @@ describe('家系図のデータ', () => {
 
 describe('仕様書', () => {
   it('OpenAPIを返す', async () => {
-    const response = await app.request('http://localhost/api/v1/openapi.json');
+    // 口の一覧も、ログインした人だけに見せる。
+    expect((await app.request('http://localhost/api/v1/openapi.json')).status).toBe(401);
+    const response = await request('/api/v1/openapi.json');
     expect(response.status).toBe(200);
     const document = (await response.json()) as { paths: Record<string, unknown> };
     expect(Object.keys(document.paths).length).toBeGreaterThan(30);

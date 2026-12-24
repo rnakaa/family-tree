@@ -21,6 +21,7 @@ import { doc } from '../openapi.js';
 import { recordAudit } from '../services/audit.js';
 import { publishChange } from '../services/events.js';
 import { geocode, geocodingEnabled } from '../services/geocode.js';
+import { canSee } from '../services/persons.js';
 import { localizePlace } from '../services/places.js';
 
 export const profileRoutes = new Hono<{ Variables: AppVariables }>();
@@ -79,7 +80,7 @@ profileRoutes.delete('/contacts/:id', async (c) => {
     .from(schema.contacts)
     .where(eq(schema.contacts.id, id))
     .limit(1);
-  if (!row) throw notFound();
+  if (!row || !canSee(row.visibility, user, row.personId)) throw notFound();
   assertCanEdit(user, row.personId);
   await getDb().delete(schema.contacts).where(eq(schema.contacts.id, id));
   await recordAudit(getDb(), user, {
@@ -109,7 +110,8 @@ profileRoutes.patch('/contacts/:id', async (c) => {
     .from(schema.contacts)
     .where(eq(schema.contacts.id, id))
     .limit(1);
-  if (!before) throw notFound();
+  // 見えない連絡先（本人と管理者だけのもの）は、書き直して見ることもできない。
+  if (!before || !canSee(before.visibility, user, before.personId)) throw notFound();
   assertCanEdit(user, before.personId);
   const [updated] = await db
     .update(schema.contacts)
