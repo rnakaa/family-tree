@@ -43,6 +43,8 @@ async function board(host: Page, guest: Page): Promise<void> {
     .click();
   await guest.getByTestId('invitation').getByRole('button', { name: '行く' }).click();
   await guest.waitForURL(host.url());
+  // 1人でもはじめられるので、相手が部屋に着くまで待ってから押す。
+  await expect(host.getByTestId('room-member')).toHaveCount(2, { timeout: 30_000 });
   await host.getByTestId('room-start').click();
   await expect(host.getByTestId('trolley')).toBeVisible();
   await expect(guest.getByTestId('trolley')).toBeVisible();
