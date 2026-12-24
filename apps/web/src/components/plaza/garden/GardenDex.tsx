@@ -43,7 +43,7 @@ export function Thumb({
           className={cn('size-full object-contain', hidden && 'garden-shadow')}
         />
       ) : (
-        <span className="size-1/2 rounded-full bg-sunken" />
+        <span className="size-1/2 animate-pulse rounded-full bg-ink/10" />
       )}
     </span>
   );

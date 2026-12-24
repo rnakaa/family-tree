@@ -35,6 +35,9 @@ import {
 
 /** みんなの花壇の庭（#45）。光・景色・花壇・花・生き物を組み合わせ、カメラと名札を動かす。 */
 
+/** 芝を植えておく区画（いまのページと両どなり）。 */
+const LAWN = [-1, 0, 1] as const;
+
 /** 花壇の花の、いちばん高いところ。 */
 function heightOf({ bed }: PlacedBed): number {
   const plant = bed.plant;
@@ -71,7 +74,7 @@ function Flora({
   const shadowMap = useThree((state) => state.gl.shadowMap);
   const kit = useMemo(() => {
     const uniforms = floraUniforms();
-    const shapes = new FloraShapes(detail);
+    const shapes = new FloraShapes(detail, quality.quality === 'medium');
     const material = floraMaterial(uniforms);
     return {
       uniforms,
@@ -80,7 +83,7 @@ function Flora({
       flowers: new FloraField(shapes, material, shadows),
       lawn: new FloraField(shapes, material, false),
     };
-  }, [detail, shadows]);
+  }, [detail, shadows, quality]);
   useEffect(
     () => () => {
       kit.flowers.dispose();
@@ -96,7 +99,13 @@ function Flora({
       out.push(...plantBed(entry, { hour, evening }));
       if (entry.bed.birthday) out.push(birthdayBloom(entry));
       vaseSpots(entry).forEach((spot, index) => {
-        out.push(...arrange(entry.bed.bouquets[index]!.stems, { ...spot, y: VASE_TOP }));
+        out.push(
+          ...arrange(
+            entry.bed.bouquets[index]!.stems,
+            { ...spot, y: VASE_TOP },
+            entry.bed.personId,
+          ),
+        );
       });
     }
     return out;
@@ -109,12 +118,13 @@ function Flora({
   const where = placed.map((entry) => `${entry.index}`).join();
   // biome-ignore lint/correctness/useExhaustiveDependencies: 花壇の場所が変わったときだけ
   useEffect(() => {
-    const count = quality.quality === 'low' ? 160 : quality.quality === 'medium' ? 420 : 900;
+    const count = quality.quality === 'low' ? 140 : quality.quality === 'medium' ? 320 : 650;
     kit.lawn.set(
-      [-1, 0, 1].flatMap((offset) =>
+      LAWN.flatMap((offset) =>
         lawnTufts(
           placed,
           {
+            id: `lawn:${page + offset}`,
             x: pageX(page + offset, layout),
             width: pageX(1, layout),
             from: hedgeZ(layout) + 0.4,
@@ -129,9 +139,36 @@ function Flora({
   useEffect(() => {
     kit.uniforms.uWind.value = windy ? 1.5 : 0.9;
     // 夜は、花びらをとおる日の光がない。
-    kit.uniforms.uGlow.value = palette.night ? 0.09 : 0.2;
+    kit.uniforms.uGlow.value = palette.night ? 0.15 : 0.2;
   }, [kit, windy, palette]);
-  useFrame(({ clock }, delta) => {
+  // 画面に入っている花壇と芝の区画だけを描く（となりのページや、花壇に近づいたときの後ろの列を省く）。
+  const frustum = useMemo(
+    () => ({
+      planes: new THREE.Frustum(),
+      matrix: new THREE.Matrix4(),
+      sphere: new THREE.Sphere(),
+      areas: new Set<string>(),
+    }),
+    [],
+  );
+  useFrame(({ clock, camera }, delta) => {
+    const { planes, matrix, sphere, areas } = frustum;
+    planes.setFromProjectionMatrix(
+      matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    );
+    areas.clear();
+    for (const entry of placed) {
+      sphere.center.set(entry.x + 0.15, 0.6, entry.z);
+      sphere.radius = 1.45;
+      if (planes.intersectsSphere(sphere)) areas.add(entry.bed.personId);
+    }
+    for (const lawn of LAWN) {
+      sphere.center.set(pageX(page + lawn, layout), 0, 0.8);
+      sphere.radius = Math.hypot(pageX(1, layout), pageDepth(layout) + 3) / 2;
+      if (planes.intersectsSphere(sphere)) areas.add(`lawn:${page + lawn}`);
+    }
+    if (kit.flowers.show(areas)) shadowMap.needsUpdate = true;
+    kit.lawn.show(areas);
     kit.uniforms.uTime.value = clock.elapsedTime;
     if (kit.flowers.update(Math.min(delta, 0.05), events.current, performance.now())) {
       shadowMap.needsUpdate = true;

@@ -35,6 +35,10 @@ export class FloraField {
   private readonly live = new Map<string, Live>();
   private readonly beds = new Map<string, { batch: Batch; index: number }[]>();
 
+  private all: readonly FloraInstance[] = [];
+  /** いま描いているまとまり（null なら全部）。 */
+  private shown: ReadonlySet<string> | null = null;
+
   constructor(
     private readonly shapes: FloraShapes,
     private readonly material: THREE.Material,
@@ -42,6 +46,23 @@ export class FloraField {
   ) {}
 
   set(instances: readonly FloraInstance[]): void {
+    this.all = instances;
+    this.fill();
+  }
+
+  /** 画面に入っているまとまりだけを描く。変わったときだけ詰め直し、true を返す。 */
+  show(areas: ReadonlySet<string>): boolean {
+    const old = this.shown;
+    if (old && old.size === areas.size && [...areas].every((area) => old.has(area))) return false;
+    this.shown = new Set(areas);
+    this.fill();
+    return true;
+  }
+
+  private fill(): void {
+    const instances = this.shown
+      ? this.all.filter((instance) => this.shown!.has(instance.area))
+      : this.all;
     const byKey = new Map<FloraKey, FloraInstance[]>();
     for (const instance of instances) {
       const list = byKey.get(instance.key);
@@ -50,7 +71,7 @@ export class FloraField {
     }
     this.beds.clear();
     const present = new Set<string>();
-    for (const instance of instances) {
+    for (const instance of this.all) {
       if (!instance.bed || present.has(instance.bed)) continue;
       present.add(instance.bed);
       if (!this.live.has(instance.bed)) {

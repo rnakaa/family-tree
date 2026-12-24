@@ -7,6 +7,8 @@ import type { PlazaPalette } from '@/components/plaza/palette';
 import { plank } from './GardenBeds';
 import {
   BED_D,
+  BED_W,
+  GAP_X,
   GAP_Z,
   type GardenLayout,
   hedgeZ,
@@ -130,11 +132,16 @@ export function GardenGround({
         ? '#8fae95'
         : season === 'autumn'
           ? '#8f9f4d'
-          : '#6fae58';
+          : '#84b066';
     // ページが動いても模様がずれないよう、ページの幅でちょうどくり返す。
+    // 芝は、花の色が引き立つよう、少しくすませる。
+    const grass = new THREE.Color(palette.grass[0]).lerp(
+      new THREE.Color(palette.night ? '#3c4a55' : '#c9c08a'),
+      winter ? 0 : 0.3,
+    );
     maps.grass.repeat.set(5 * Math.round(period / 1.9), 18);
     return {
-      grass: new THREE.MeshLambertMaterial({ color: palette.grass[0], map: maps.grass }),
+      grass: new THREE.MeshLambertMaterial({ color: grass, map: maps.grass }),
       leaf: new THREE.MeshLambertMaterial({ color: leaf, map: maps.leaves, vertexColors: true }),
       tree: new THREE.MeshLambertMaterial({ map: maps.leaves, vertexColors: true }),
       stone: new THREE.MeshLambertMaterial({
@@ -212,12 +219,12 @@ export function GardenGround({
           ),
           color: new THREE.Color(
             palette.treeLeaves[Math.floor(random() * palette.treeLeaves.length)],
-          ).multiplyScalar(0.95),
+          ).lerp(new THREE.Color(palette.fog), 0.18),
         });
       });
       for (const lane of lanes) {
-        row(0.6, (at) => {
-          const big = 0.2 + random() * 0.055;
+        row(0.52, (at) => {
+          const big = 0.16 + random() * 0.05;
           stones.push(
             matrix(
               [at + (random() - 0.5) * 0.12, 0.004, lane + (random() - 0.5) * 0.16],
@@ -252,7 +259,14 @@ export function GardenGround({
     }
   }, [placedParts]);
 
-  const lanterns = [-1, 0, 1, 2].map((offset) => x + (offset - 0.5) * period);
+  // 灯りは、ページの境目と、生け垣のまえ（花壇の列のあいだ）。
+  const gap = (BED_W + GAP_X) / 2;
+  const lanterns = [
+    ...[-1, 0, 1, 2].map((offset) => [x + (offset - 0.5) * period, front - 0.6] as const),
+    ...(layout.columns === 2 ? [0] : [-gap, gap]).flatMap((at) =>
+      [-1, 0, 1].map((copy) => [x + copy * period + at, back + 0.72] as const),
+    ),
+  ];
   return (
     <group>
       <mesh
@@ -283,8 +297,8 @@ export function GardenGround({
         frustumCulled={false}
         receiveShadow={shadows}
       />
-      {lanterns.map((at) => (
-        <group key={at} position={[at, 0, front - 0.6]}>
+      {lanterns.map(([at, depth]) => (
+        <group key={`${at}:${depth}`} position={[at, 0, depth]}>
           <mesh geometry={shapes.lantern} material={looks.post} castShadow={shadows} />
           <mesh material={looks.glass} position={[0, 1.39, 0]}>
             <boxGeometry args={[0.17, 0.22, 0.17]} />
@@ -352,20 +366,22 @@ export function GardenLight({
     sun.target.updateMatrixWorld();
   }, [gl, x, angle, shadowSize, reach]);
   const soft = weather === 'sunny' ? 1 : 0.55;
+  // 縦長の画面はカメラが遠いので、かすみはじめも遠く。
+  const near = layout.rows > 2 ? 17 : 9.5;
   return (
     <>
-      <fog attach="fog" args={[palette.fog, 13, 34]} />
+      <fog attach="fog" args={[palette.fog, near, near + 15]} />
       <hemisphereLight
         args={[
           palette.hemiSky,
           palette.hemiGround,
-          palette.hemiIntensity * (1.35 + (1 - soft) * 0.7),
+          palette.hemiIntensity * ((palette.night ? 2.2 : 1.35) + (1 - soft) * 0.7),
         ]}
       />
       <directionalLight
         ref={light}
         position={[x + from.x, from.y, from.z]}
-        intensity={palette.sunIntensity * 2.1 * soft}
+        intensity={palette.sunIntensity * (palette.night ? 3.4 : 2.1) * soft}
         color={palette.sun}
         castShadow={shadowSize > 0}
         shadow-mapSize={[shadowSize || 512, shadowSize || 512]}
@@ -375,6 +391,14 @@ export function GardenLight({
       >
         <orthographicCamera attach="shadow-camera" args={[-reach, reach, reach, -reach, 1, 26]} />
       </directionalLight>
+      {/* 灯りのあたたかい光。手前から花を照らす。 */}
+      {lit && (
+        <directionalLight
+          position={[x + 3, 2.6, 8]}
+          intensity={palette.night ? 1.15 : 0.7}
+          color="#ffb066"
+        />
+      )}
     </>
   );
 }
