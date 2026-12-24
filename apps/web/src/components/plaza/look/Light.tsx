@@ -17,7 +17,7 @@ function useEnvironment(air: Atmosphere, enabled: boolean): THREE.Texture | null
   const target = useMemo(() => {
     if (!enabled) return null;
     const scene = new THREE.Scene();
-    const material = skyMaterial(air, true);
+    const material = skyMaterial(air, 'light');
     const geometry = new THREE.SphereGeometry(10, 24, 12);
     scene.add(new THREE.Mesh(geometry, material));
     const generator = new THREE.PMREMGenerator(gl);
@@ -129,7 +129,8 @@ export function Light({
     gl.toneMappingExposure = air.exposure;
   });
 
-  const size = quality === 'low' ? 1024 : 2048;
+  // 軽い画質では影のふちをぼかさないので、影の絵は同じ細かさにする（描くのは、初めの数回だけ）。
+  const size = 2048;
   const position = useMemo(() => air.sunDirection.clone().multiplyScalar(70), [air]);
   return (
     <>

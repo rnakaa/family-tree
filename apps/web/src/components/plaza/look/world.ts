@@ -135,7 +135,7 @@ function readPart(body: Uint8Array, part: PartHeader, fine: boolean): WorldPart 
 }
 
 /** 縦に並べた10枚の絵を、配列テクスチャにする。 */
-async function readLayers(url: string): Promise<THREE.DataArrayTexture> {
+async function readLayers(url: string, light: boolean): Promise<THREE.DataArrayTexture> {
   const image = new Image();
   image.src = url;
   await image.decode();
@@ -155,10 +155,11 @@ async function readLayers(url: string): Promise<THREE.DataArrayTexture> {
   texture.format = THREE.RGBAFormat;
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  // GPU のない端末では、絵を読む手間がそのまま1こまの長さになる。
+  texture.minFilter = light ? THREE.LinearMipmapNearestFilter : THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
   texture.generateMipmaps = true;
-  texture.anisotropy = 4;
+  texture.anisotropy = light ? 1 : 4;
   texture.needsUpdate = true;
   return texture;
 }
@@ -174,8 +175,8 @@ function plane(data: Uint8Array, size: number): THREE.DataTexture {
 async function load(light: boolean): Promise<WorldAssets> {
   const [bytes, colors, normals] = await Promise.all([
     inflate(worldUrl),
-    readLayers(colorUrl),
-    light ? null : readLayers(normalUrl),
+    readLayers(colorUrl, light),
+    light ? null : readLayers(normalUrl, light),
   ]);
   const { header, body } = readHeader(bytes);
   return {

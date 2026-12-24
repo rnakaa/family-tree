@@ -2,9 +2,12 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { QualitySettings } from '../quality';
 
+/** 描き終えたかを見に行く間隔（ミリ秒）。 */
+const PEEK = 8;
+
 /** 1こまを描いたあとに休む時間（ミリ秒）。軽く描けたら休まない。重いほど、描いたのと同じだけ休む。 */
 export function restAfter(cost: number): number {
-  return cost < 24 ? 0 : Math.min(cost, 250);
+  return cost < 24 ? 0 : Math.min(cost, 400);
 }
 
 /** Canvas に渡す描き方。GPU のない端末では、Rest が頼んだときだけ描く。 */
@@ -20,7 +23,11 @@ export function Rest({ quality }: { quality: QualitySettings }) {
   const invalidate = useThree((three) => three.invalidate);
   const gl = useThree((three) => three.gl);
   const low = frameloopOf(quality) === 'demand';
-  const waiting = useRef<{ frame: number; timer: number }>({ frame: 0, timer: 0 });
+  const waiting = useRef<{ frame: number; timer: number; mark: WebGLSync | null }>({
+    frame: 0,
+    timer: 0,
+    mark: null,
+  });
 
   useLayoutEffect(() => {
     // シェーダーの誤りを調べるたびに、描画の列が空くまで画面全体が待つ。調べるのは、開発のときだけにする。
@@ -44,9 +51,24 @@ export function Rest({ quality }: { quality: QualitySettings }) {
     cancelAnimationFrame(slot.frame);
     clearTimeout(slot.timer);
     const start = performance.now();
-    // 次のこまの順番が回ってくるのは、いまのこまを描き終わったころ。
+    const context = gl.getContext() as WebGL2RenderingContext;
+    context.deleteSync(slot.mark);
+    slot.mark = null;
+    // 描く命令は頼んだだけで返ってくる。描き終わりは、命令の列の最後に置いた印で知る。
+    const peek = () => {
+      const { mark } = slot;
+      const done =
+        !mark ||
+        context.isContextLost() ||
+        context.getSyncParameter(mark, context.SYNC_STATUS) === context.SIGNALED;
+      if (done) slot.timer = window.setTimeout(invalidate, restAfter(performance.now() - start));
+      else slot.timer = window.setTimeout(peek, PEEK);
+    };
+    // この関数は、three.js が描く前に呼ばれる。印を置くのは、描く命令を出したあと。
     slot.frame = requestAnimationFrame(() => {
-      slot.timer = window.setTimeout(() => invalidate(), restAfter(performance.now() - start));
+      slot.mark = context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      context.flush();
+      peek();
     });
   });
   return null;

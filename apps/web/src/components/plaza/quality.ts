@@ -1,6 +1,7 @@
 /**
  * 描く量の目安。高い：PC、ふつう：スマホ、軽い：GPUのない端末（ソフトウェア描画）。
  * 花の本数や解像度をここで決め、重い端末でもカクつかないようにする。
+ * GPU のない端末では、描く手間が点の数に比例するので、少し粗く描いて画面いっぱいに伸ばす。
  */
 export type Quality = 'high' | 'medium' | 'low';
 
@@ -46,6 +47,6 @@ function detect(): QualitySettings {
     case 'medium':
       return { quality, flowers: 3400, grass: 4500, butterflies: 8, dpr: [1, 1.5] };
     case 'low':
-      return { quality, flowers: 1100, grass: 900, butterflies: 0, dpr: [1, 1] };
+      return { quality, flowers: 1100, grass: 900, butterflies: 0, dpr: [0.6, 0.6] };
   }
 }

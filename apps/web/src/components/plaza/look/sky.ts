@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Atmosphere } from './atmosphere';
+import { bakeTexture } from './bake';
 import { noiseTexture } from './noise';
 import { look } from './uniforms';
 
@@ -43,22 +44,80 @@ vec3 clearSky(vec3 dir, vec3 sun) {
 }
 `;
 
-/** 空：グラデーション、日（月）、流れる雲、星、遠くの山なみ。 */
-export function skyMaterial(air: Atmosphere, bake = false): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
+const domeVertex = /* glsl */ `
+  varying vec3 vDir;
+  varying vec2 vUv;
+  void main() {
+    vDir = position;
+    vUv = uv;
+    vec4 p = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.0);
+    gl_Position = p.xyww;
+  }
+`;
+
+/** 球に貼る絵の、1点ごとの向き（three.js の SphereGeometry の貼り方に合わせる）。 */
+const sheetVertex = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+  }
+`;
+const sheetDirection = /* glsl */ `
+  float turn = vUv.x * 6.2831853;
+  float fall = (1.0 - vUv.y) * 3.14159265;
+  vec3 dir = vec3(-cos(turn) * sin(fall), cos(fall), sin(turn) * sin(fall));`;
+
+/** 空を一度だけ描いた絵と、それを貼る材質（軽い画質）。 */
+export function bakedSky(
+  gl: THREE.WebGLRenderer,
+  air: Atmosphere,
+): { material: THREE.Material; dispose: () => void } {
+  const target = bakeTexture(gl, skyMaterial(air, 'sheet'), 1536, 768, {
+    type: THREE.HalfFloatType,
+    wrapS: THREE.RepeatWrapping,
+  });
+  const material = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
-    depthTest: !bake,
     fog: false,
-    uniforms: skyUniforms(air),
-    vertexShader: /* glsl */ `
-      varying vec3 vDir;
+    uniforms: { uSheet: { value: target.texture } },
+    vertexShader: domeVertex,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uSheet;
+      varying vec2 vUv;
       void main() {
-        vDir = position;
-        vec4 p = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.0);
-        gl_Position = p.xyww;
+        gl_FragColor = vec4(texture2D(uSheet, vUv).rgb, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `,
+  });
+  return {
+    material,
+    dispose: () => {
+      material.dispose();
+      target.dispose();
+    },
+  };
+}
+
+/**
+ * 空：グラデーション、日（月）、流れる雲、星、遠くの山なみ。
+ * light は、まわりからの光を作るための控えめな空。sheet は、球に貼る1枚の絵。
+ */
+export function skyMaterial(
+  air: Atmosphere,
+  use: 'dome' | 'light' | 'sheet' = 'dome',
+): THREE.ShaderMaterial {
+  const bake = use === 'light';
+  return new THREE.ShaderMaterial({
+    side: use === 'sheet' ? THREE.FrontSide : THREE.BackSide,
+    depthWrite: false,
+    depthTest: use === 'dome',
+    fog: false,
+    uniforms: skyUniforms(air),
+    vertexShader: use === 'sheet' ? sheetVertex : domeVertex,
     fragmentShader: /* glsl */ `
       ${skyGlsl}
       uniform vec3 uCloudLight;
@@ -72,6 +131,7 @@ export function skyMaterial(air: Atmosphere, bake = false): THREE.ShaderMaterial
       uniform vec3 uSunDirection;
       uniform float uTime;
       varying vec3 vDir;
+      varying vec2 vUv;
 
       float hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 
@@ -81,7 +141,7 @@ export function skyMaterial(air: Atmosphere, bake = false): THREE.ShaderMaterial
       }
 
       void main() {
-        vec3 dir = normalize(vDir);
+        ${use === 'sheet' ? sheetDirection : 'vec3 dir = normalize(vDir);'}
         vec3 color = clearSky(dir, uSunDirection);
         float near = max(dot(dir, uSunDirection), 0.0);
         ${

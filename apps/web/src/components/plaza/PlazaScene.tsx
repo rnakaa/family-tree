@@ -176,12 +176,20 @@ function usePace(adaptive: boolean): {
 }
 
 /** 画面の大きさと段から、描く細かさを決める。 */
-function Sharpness({ pace, limit }: { pace: Pace; limit: [number, number] }) {
-  const setDpr = useThree((state) => state.setDpr);
+function Sharpness({
+  pace,
+  limit,
+  onRatio,
+}: {
+  pace: Pace;
+  limit: [number, number];
+  /** Canvas の dpr に渡す（state.setDpr で変えると、次に描き直したときに Canvas の値へ戻ってしまう）。 */
+  onRatio: (ratio: number) => void;
+}) {
   const { width, height } = useThree((state) => state.size);
   const native = THREE.MathUtils.clamp(window.devicePixelRatio, ...limit);
   const ratio = pixelRatio(pace, width, height, native);
-  useLayoutEffect(() => setDpr(ratio), [setDpr, ratio]);
+  useLayoutEffect(() => onRatio(ratio), [onRatio, ratio]);
   return null;
 }
 
@@ -371,12 +379,13 @@ export function PlazaScene({
   const curtain = useCurtain(useWorld(light));
   const assets = curtain.staged;
   const { pace, onVerdict } = usePace(!light);
+  const [ratio, setRatio] = useState(Math.min(1, quality.dpr[1]));
   return (
     <>
       <Canvas
         flat
-        shadows="percentage"
-        dpr={1}
+        shadows={light ? 'basic' : 'percentage'}
+        dpr={ratio}
         // 軽い画質では、組み立てに時間がかかるので、幕の下でも歩けるように、始めから動かす
         // （1枚ごとに休みを入れるのは Rest）。
         frameloop={light || curtain.running ? frameloopOf(quality) : 'never'}
@@ -386,7 +395,7 @@ export function PlazaScene({
       >
         <Rest quality={quality} />
         <color attach="background" args={[air.horizon]} />
-        <Sharpness pace={pace} limit={quality.dpr} />
+        <Sharpness pace={pace} limit={quality.dpr} onRatio={setRatio} />
         {curtain.open && assets && <PaceKeeper onVerdict={onVerdict} />}
         {assets && (
           <Backstage world={assets} onBuilt={curtain.onBuilt} onSettled={curtain.onSettled} />
@@ -398,7 +407,7 @@ export function PlazaScene({
           shown={curtain.built}
           shadowEvery={pace.shadowEvery}
         />
-        <SkyDome air={air} />
+        <SkyDome air={air} light={light} />
         <Ground air={air} assets={assets} />
         {assets && (
           <group visible={curtain.built}>
