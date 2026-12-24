@@ -81,11 +81,16 @@ test.describe('見た目', () => {
   });
 
   test('詳細パネル', async ({ page }) => {
+    // 見えている顔ぶれや年齢で画像が変わらないよう、亡くなっている人を1人決めて、直接開く。
+    const tree = (await (await page.request.get('/api/v1/tree')).json()) as {
+      persons: { id: string; family: string; given: string; birthYear: number }[];
+    };
+    const kiyoshi = tree.persons.find(
+      (person) => person.family === '山田' && person.given === '清' && person.birthYear === 1890,
+    )!;
+    await page.goto(`/?person=${kiyoshi.id}`);
+    await freeze(page);
     await page.addStyleTag({ content: '[data-question-card] { visibility: hidden !important; }' });
-    // 見えている顔ぶれや年齢で画像が変わらないよう、亡くなっている人を名前で決めて開く。
-    await page.getByRole('button', { name: 'さがす' }).click();
-    await page.getByPlaceholder('名前でさがす').fill('やまだ きよし');
-    await page.locator('[role="dialog"] button[data-group="people"]').first().click();
     await page.getByRole('tab', { name: '基本' }).waitFor();
     await expect(page.getByRole('heading', { name: '山田 清' })).toBeVisible();
     // 続柄は、ログインしている人が家系図のだれかで変わるので、比べない。

@@ -6,6 +6,9 @@ import { openTree, secondStateFile } from './helpers';
  */
 const created: string[] = [];
 
+// 何人も続けて足す長い流れなので、GPU のない遅い環境では標準の45秒に収まらない。
+test.describe.configure({ timeout: 150_000 });
+
 test.beforeEach(({ page }) => {
   page.on('response', async (response) => {
     if (response.request().method() !== 'POST' || !response.url().endsWith('/api/v1/persons'))
@@ -149,20 +152,25 @@ test('エピソードを書いて、直して、消せる', async ({ page }) => 
   await expect(panel.getByText('川で泳いだ話')).toHaveCount(0);
 });
 
-test('削除した人は、すぐにも、あとからでも戻せる', async ({ page }) => {
+async function removePerson(page: Page, name: string): Promise<void> {
+  await button(page, 'プロフィールを編集').click();
+  await button(page, 'この人を削除').click();
+  await page.getByRole('dialog').last().getByRole('button', { name: 'この人を削除' }).click();
+  await expect(page.getByText(`${name}さんを削除しました`)).toBeVisible();
+}
+
+test('削除した人は、その場で元に戻せる', async ({ page }) => {
   const name = `戻す人${Date.now()}`;
   await startFamily(page, name);
-  const remove = async () => {
-    await button(page, 'プロフィールを編集').click();
-    await button(page, 'この人を削除').click();
-    await page.getByRole('dialog').last().getByRole('button', { name: 'この人を削除' }).click();
-    await expect(page.getByText(`${name}さんを削除しました`)).toBeVisible();
-  };
-  await remove();
+  await removePerson(page, name);
   await button(page, '元に戻す').click();
   await expect(page.getByRole('heading', { name })).toBeVisible();
+});
 
-  await remove();
+test('削除した人は、あとからでも一覧から戻せる', async ({ page }) => {
+  const name = `あとで戻す人${Date.now()}`;
+  await startFamily(page, name);
+  await removePerson(page, name);
   await page.reload();
   await page.locator('.react-flow__node').first().waitFor();
   await button(page, '人を追加').click();
