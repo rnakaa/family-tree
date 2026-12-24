@@ -2,6 +2,20 @@
 
 /* ダークモードは data-theme で切り替える（OS設定は起動時のスクリプトで反映）。 */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+/*
+ * ログイン・登録の画面（AuthShell）を、低い画面で詰めるため。low は、幅はあるが高さの足りない PC と
+ * 横向きのタブレット。tight は、それに背の低いスマホを加えたもの。
+ */
+@custom-variant tight {
+  @media (min-width: 64rem) and (max-height: 61rem), (max-width: 63.99rem) and (max-height: 50rem) {
+    @slot;
+  }
+}
+@custom-variant low {
+  @media (min-width: 64rem) and (max-height: 61rem) {
+    @slot;
+  }
+}
 
 /*
  * デザイントークン（要件 9章）。方向性は「静かな紙とインク」。
@@ -624,9 +638,51 @@
   color: transparent;
 }
 .led-text canvas {
+  /* 画面の倍率が半端なときも、粒がにじんで、となりとつながらないように。 */
+  image-rendering: pixelated;
   position: absolute;
   max-width: none;
   pointer-events: none;
+}
+/* 入力欄の見出しとボタンの、粒の文字。これより小さいと、字の形が分かるだけの粒が並ばない。 */
+.auth-led {
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+/* 灯りの扉の主なボタン。粒の文字が映えるよう、暗い面を、あたたかい光で縁取る。 */
+.auth-glow {
+  color: var(--color-ink);
+  background: color-mix(in oklab, var(--color-accent) 15%, var(--color-surface));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 62%, transparent),
+    0 0 22px -5px color-mix(in oklab, var(--color-accent) 55%, transparent);
+}
+.auth-glow:hover {
+  background: color-mix(in oklab, var(--color-accent) 24%, var(--color-surface));
+}
+/* 小さなリンクは、見た目の間を変えずに、押せる範囲だけを上下に広げる。 */
+.auth-card form :is(a, button[type="button"]) {
+  position: relative;
+}
+.auth-card form :is(a, button[type="button"])::after {
+  content: "";
+  position: absolute;
+  inset: -0.25rem -0.5rem;
+}
+/* 低い画面では、入力欄どうしの間と、欄の高さを、画面の高さに合わせて詰める（押す所は40px以上を保つ）。 */
+@media (min-width: 64rem) and (max-height: 61rem), (max-width: 63.99rem) and (max-height: 50rem) {
+  .auth-card form {
+    gap: clamp(0.5rem, 1.7dvh, 1rem);
+  }
+  .auth-card form > div {
+    gap: 0.25rem;
+  }
+  .auth-card input:not([type="checkbox"]) {
+    padding-block: clamp(0.45rem, 1.3dvh, 0.75rem);
+  }
+  .auth-card button[type="submit"] {
+    min-height: 2.75rem;
+  }
 }
 /* 案内のカードは、後ろの文字が透けて読みにくくならないよう、夜では濃くする。 */
 :root[data-theme="dark"] .glass.tour-card {

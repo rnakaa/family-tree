@@ -1,15 +1,15 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ledAll, useLook } from '@/lib/look';
 import { useReducedMotion } from '@/lib/media';
 import { cn } from '@/lib/utils';
-import { drawLed, drawLedBreath, LED_GATHER, type LedPlan, planLed } from './led-draw';
+import { drawLed, LED_GATHER, type LedPlan, planLed } from './led-draw';
 
 /**
  * 灯りの粒でできた文字。ダークモードのときだけ粒で描き、ライトモードではふつうの文字になる。
  * 本物の文字は（透明にして）残すので、読み上げ・選択・検索はそのまま使える。
  * delay は、集まりはじめるまでの秒数。null のあいだは待つ。
  *
- * breathing なら、そろったあとも、息をするようにゆらぎつづける（ログイン・登録の画面の題名と見出し）。
+ * そろったあとは、動かさず、描き直しもしない。
  *
  * small は本文などの小さい文字。粒にすると読みにくいので、ふだんはにじみだけを添える
  * （`?led=all` で、粒にした場合を見比べられる）。
@@ -18,20 +18,18 @@ export function LedText({
   children,
   delay = 0,
   small = false,
-  breathing = false,
   className,
 }: {
   children: string;
   delay?: number | null;
   small?: boolean;
-  breathing?: boolean;
   className?: string;
 }) {
   const lights = useLook() === 'lights';
   if (!lights || (small && !ledAll))
     return <span className={cn(small && 'glow-text', className)}>{children}</span>;
   return (
-    <LedCanvasText key={children} delay={delay} breathing={breathing} className={className}>
+    <LedCanvasText key={children} delay={delay} className={className}>
       {children}
     </LedCanvasText>
   );
@@ -40,18 +38,18 @@ export function LedText({
 function LedCanvasText({
   children,
   delay,
-  breathing,
   className,
 }: {
   children: string;
   delay: number | null;
-  breathing: boolean;
   className?: string;
 }) {
   const host = useRef<HTMLSpanElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const reduced = useReducedMotion();
   const gathered = useRef(false);
+  /** 粒で描けない端末では、ふつうの文字を出す。 */
+  const [plain, setPlain] = useState(false);
 
   /** 集まりはじめる時刻。待っているあいだは null。 */
   const start = useRef<number | null>(null);
@@ -62,11 +60,14 @@ function LedCanvasText({
     const element = host.current;
     const sheet = canvas.current;
     const ctx = sheet?.getContext('2d');
-    if (!element || !sheet || !ctx) return;
+    if (!element || !sheet) return;
+    if (!ctx) {
+      setPlain(true);
+      return;
+    }
     let plan: LedPlan | null = null;
     let raf = 0;
     let gone = false;
-    let last = 0;
     const tick = (now: number) => {
       const t =
         gathered.current || reduced
@@ -74,26 +75,10 @@ function LedCanvasText({
           : start.current === null
             ? -1
             : (now - start.current) / 1000;
-      if (t === LED_GATHER && breathing && start.current !== null) {
-        gathered.current = true;
-        breathe(now);
-        return;
-      }
       if (plan && t >= 0) drawLed(ctx, plan, t);
       if (t < 0 && start.current === null) return;
       if (t < LED_GATHER) raf = requestAnimationFrame(tick);
-      else {
-        gathered.current = true;
-        if (breathing && start.current !== null) raf = requestAnimationFrame(breathe);
-      }
-    };
-    /** そろったあとのゆらぎ。しばらく開いたままなら、扉の絵と同じく、コマ数を半分にする。 */
-    const breathe = (now: number) => {
-      raf = requestAnimationFrame(breathe);
-      const since = (now - (start.current ?? now)) / 1000 - LED_GATHER;
-      if (!plan || (since > 60 && now - last < 1000 / 30 - 2)) return;
-      last = now;
-      drawLedBreath(ctx, plan, Math.max(0, since), !reduced);
+      else gathered.current = true;
     };
     play.current = () => {
       cancelAnimationFrame(raf);
@@ -102,6 +87,7 @@ function LedCanvasText({
     const again = () => {
       if (gone) return;
       plan = planLed(element);
+      if (!plan && element.offsetWidth > 0) setPlain(true);
       if (plan) {
         sheet.width = plan.width;
         sheet.height = plan.height;
@@ -129,7 +115,7 @@ function LedCanvasText({
       cancelAnimationFrame(raf);
       observer.disconnect();
     };
-  }, [reduced, breathing]);
+  }, [reduced]);
 
   useEffect(() => {
     if (delay === null) return;
@@ -137,6 +123,7 @@ function LedCanvasText({
     play.current();
   }, [delay]);
 
+  if (plain) return <span className={className}>{children}</span>;
   return (
     <span ref={host} className={cn('led-text', className)}>
       {children}

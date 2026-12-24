@@ -10,6 +10,7 @@ import {
   hash,
   LOOP,
   OPENING,
+  OVERLAP,
   onStage,
   type Shape,
   spanOf,
@@ -20,6 +21,7 @@ import {
   wordShape,
 } from './lattice';
 import { createLatticeRenderer, type LatticeRenderer, type Panel, type Scene } from './lattice-gl';
+import { createPace } from './pace';
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 
@@ -54,8 +56,8 @@ export function LightsCanvas({
   /** 演出が終わった（ここで入力欄などを出す）。 */
   onReveal: () => void;
   onUnavailable: () => void;
-  /** 動かさない1枚にした（描くのが追いつかない端末）。まわりの文字のゆらぎも止める。 */
-  onStill?: () => void;
+  /** 動かさない1枚にした（描くのが追いつかない端末）か、また動かしはじめた。まわりの説明の文も、それに合わせる。 */
+  onStill?: (still: boolean) => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const reduced = useReducedMotion();
@@ -80,7 +82,7 @@ export function LightsCanvas({
     try {
       renderer = createLatticeRenderer(canvas);
       frozen = renderer.slow;
-      if (renderer.slow) stop.current?.();
+      if (renderer.slow) stop.current?.(true);
     } catch {
       unavailable.current();
       return;
@@ -88,6 +90,7 @@ export function LightsCanvas({
 
     const small = window.matchMedia('(max-width: 1023px), (pointer: coarse)').matches;
     let maxRatio = 2;
+    /** コマの間（ミリ秒）。そろって灯っているあいだは、毎秒30コマで足りる。 */
     let interval = 0;
     const flyCount = small ? 14 : 30;
 
@@ -129,7 +132,7 @@ export function LightsCanvas({
       if (box.width === 0 || inner.width === 0) return;
       for (const turn of turns) drop(turn.panel);
       // 目の大きさを画素の整数倍にすると、電球がにじまず、くっきり並ぶ。
-      const cell = Math.max(3, Math.round(Math.max(3.2, Math.min(6, inner.width / 112)) * ratio));
+      const cell = Math.max(4, Math.round(Math.max(3.2, Math.min(6, inner.width / 112)) * ratio));
       const across = Math.floor((inner.width * ratio) / cell);
       const down = Math.floor((inner.height * ratio) / cell);
       const place = (shape: Shape): Panel => {
@@ -176,7 +179,7 @@ export function LightsCanvas({
         6.4,
         Math.max(3.3, Math.min(window.innerWidth / 236, height / ratio / 118)),
       );
-      const cell = Math.max(3, Math.round(css * ratio));
+      const cell = Math.max(4, Math.round(css * ratio));
       const cols = Math.floor(width / cell);
       reach = Math.min(cols * 0.55, 130);
       const place = (shape: Shape, middle: number, size = cell): Panel => {
@@ -193,7 +196,7 @@ export function LightsCanvas({
       const across = Math.min(82, Math.floor(cols * 0.7));
       const title = wordShape(word, across, Math.floor(across * 0.62));
       const middle = height * 0.47;
-      const tiny = Math.max(2, Math.round(cell * 0.46));
+      const tiny = Math.max(4, Math.round(cell * 0.46));
       // 帯は、次の形の生まれるほうへ流れていく。
       const toward: [number, number] = [
         (center.x * ratio - width / 2) / cell,
@@ -310,10 +313,67 @@ export function LightsCanvas({
       renderer.draw({ panels: [{ panel, t, beats, level: 0.95, reach: 0 }], flies: still });
     };
 
+    /** 演出が終わっていて、形がそろっているか（集まる・ほどけるの途中でないか）。 */
+    const settled = (now: number) =>
+      gentle ||
+      (!opening.current &&
+        now > loopFrom &&
+        onStage(
+          now - loopFrom,
+          turns.map((turn) => turn.beats),
+        ).every(({ index, t }) => {
+          const { gather, hold } = turns[index]!.beats;
+          return t > gather && t < gather + hold;
+        }));
+
     let raf = 0;
     let last = 0;
-    let late = 0;
-    let lighter = false;
+    const pace = createPace();
+    let retry = 0;
+    /** 描くのが追いつかないので、動かさない1枚にする。ときどき速さを見直して、足りていれば戻す。 */
+    const halt = () => {
+      cancelAnimationFrame(raf);
+      frozen = true;
+      stop.current?.(true);
+      finish();
+      skippedAt = Number.NEGATIVE_INFINITY;
+      paintStill();
+      window.clearTimeout(retry);
+      retry = window.setTimeout(probe, pace.stopped());
+    };
+    /** 止めた絵のまま何コマか描いて、速さを測る（見た目は変わらない）。 */
+    const probe = () => {
+      cancelAnimationFrame(raf);
+      last = performance.now();
+      raf = requestAnimationFrame(measure);
+    };
+    const measure = (now: number) => {
+      const enough = pace.probe(now - last, document.hidden);
+      last = now;
+      if (enough) {
+        frozen = false;
+        stop.current?.(false);
+        // 止まっていたのと同じ絵（そろったばかりの家系図）から、つなぎ目なく動きだす。
+        const tree = turns.findIndex((turn) => turn.beats === LOOP.tree);
+        const before = turns.slice(0, tree).map(({ beats }) => spanOf(beats) - OVERLAP);
+        loopFrom = clock - before.reduce((sum, step) => sum + step, 0) - LOOP.tree.gather;
+        raf = requestAnimationFrame(tick);
+        return;
+      }
+      if (enough === false) {
+        retry = window.setTimeout(probe, pace.stopped());
+        return;
+      }
+      paintStill();
+      raf = requestAnimationFrame(measure);
+    };
+    /** 表に戻ったら、待たずに見直す。 */
+    const shown = () => {
+      if (document.hidden || !frozen || renderer.slow) return;
+      window.clearTimeout(retry);
+      probe();
+    };
+    document.addEventListener('visibilitychange', shown);
     /**
      * 演出は、コマがなめらかに出はじめてから始める（長くても0.9秒まで待つ）。
      * 読み込みで詰まっているあいだに、見せ場が過ぎてしまわないように。
@@ -326,21 +386,13 @@ export function LightsCanvas({
       const passed = now - last;
       if (passed < interval - 2) return;
       last = now;
-      // 描くのが追いつかない（毎秒12コマに届かない）ことが続いたら、動かすのをやめる。
-      late = passed > 85 && passed < 2000 ? late + 1 : Math.max(0, late - 1);
-      if (late > 6 && !lighter) {
+      const pacing = pace.frame(passed, document.hidden);
+      if (pacing === 'lighten') {
         // まず、画素の細かさを落として続ける。
-        lighter = true;
-        late = 0;
         maxRatio = 1;
         layout();
-      }
-      if (late > 12) {
-        cancelAnimationFrame(raf);
-        frozen = true;
-        stop.current?.();
-        finish();
-        paintStill();
+      } else if (pacing === 'stop') {
+        halt();
         return;
       }
       if (waiting) {
@@ -352,9 +404,8 @@ export function LightsCanvas({
       // 裏に回っていたあいだの時間は進めない。詰まったときも、コマを飛ばさずに待たせる。
       const step = Math.min(passed, 50) / 1000;
       clock += step;
-      // しばらく開いたままなら、コマ数を半分にして電池と熱を抑える。
-      if (clock > 60) interval = 1000 / 30;
-      level += ((calm ? 0.5 : 1) - level) * Math.min(1, step * 3);
+      interval = settled(clock) ? 1000 / 30 : 0;
+      level += ((calm ? 0.72 : 1) - level) * Math.min(1, step * 3);
       if (gentle) paintGentle(clock);
       else paint(clock);
       if (opening.current && clock >= OPENING.reveal) finish();
@@ -417,6 +468,8 @@ export function LightsCanvas({
 
     return () => {
       cancelAnimationFrame(raf);
+      window.clearTimeout(retry);
+      document.removeEventListener('visibilitychange', shown);
       window.removeEventListener('click', skip);
       window.removeEventListener('keydown', skipKey);
       observer.disconnect();
