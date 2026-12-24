@@ -208,11 +208,13 @@ void main() {
   // ツリーや箱の色のついた所では、その色の光で満ちる。
   float hue = clamp(textureLod(light, uv, 0.6).a / max(textureLod(light, uv, 0.6).r, 0.01), 0.0, 1.0) - 0.5;
   float dyed = min(1.0, abs(hue) * 2.0);
-  vec3 fill = mix(vec3(0.55, 0.285, 0.05), hue > 0.0 ? vec3(0.62, 0.07, 0.03) : vec3(0.16, 0.33, 0.06), dyed);
-  vec3 spill = mix(vec3(0.50, 0.15, 0.02), hue > 0.0 ? vec3(0.50, 0.05, 0.02) : vec3(0.18, 0.26, 0.03), dyed);
+  vec3 fill = mix(vec3(0.55, 0.285, 0.05), hue > 0.0 ? vec3(0.62, 0.07, 0.03) : vec3(0.03, 0.30, 0.10), dyed);
+  vec3 spill = mix(vec3(0.50, 0.15, 0.02), hue > 0.0 ? vec3(0.50, 0.05, 0.02) : vec3(0.02, 0.20, 0.07), dyed);
   vec3 sum = fill * smoothstep(0.10, 0.95, soft) * (0.5 + 0.4 * smoothstep(0.1, 0.7, near));
   sum += spill * min(near, 1.0) * 0.40;
-  sum += vec3(0.75, 0.22, 0.03) * min(wide, 1.0) * 0.15 + vec3(0.8, 0.2, 0.03) * far * 0.09;
+  // 緑の所に、だいだい色のにじみが重なると、黄緑に濁る。
+  float green = hue < 0.0 ? dyed * smoothstep(0.02, 0.2, near) : 0.0;
+  sum += mix(vec3(0.75, 0.22, 0.03), vec3(0.06, 0.24, 0.08), green) * min(wide, 1.0) * 0.15 + vec3(0.8, 0.2, 0.03) * far * 0.09;
 
   vec2 shift = here > 0.02 ? clamp(bulb.gb / bulb.r * 2.0 - 1.0, -1.0, 1.0) * sway : vec2(0.0);
   float d = length(fract(g) - 0.5 - shift) * 2.0;
@@ -224,7 +226,7 @@ void main() {
   // そろったあとの暗い点は、灰色にくすませず、濃いだいだい色に沈める。
   lamp = mix(lamp, mix(vec3(1.05, 0.50, 0.10), lamp, smoothstep(0.3, 0.8, here)), whole);
   float own = here > 0.02 ? clamp(bulb.a / bulb.r, 0.0, 1.0) - 0.5 : 0.0;
-  lamp = mix(lamp, own > 0.0 ? vec3(1.0, 0.42, 0.28) : vec3(0.62, 0.86, 0.42), min(1.0, abs(own) * 2.0));
+  lamp = mix(lamp, own > 0.0 ? vec3(1.0, 0.42, 0.28) : mix(vec3(0.05, 0.50, 0.18), vec3(0.46, 0.92, 0.40), smoothstep(0.35, 1.0, here)), min(1.0, abs(own) * 2.0));
   float text = solid * whole;
   if (text > 0.0) {
     // 文字は、字のかたち全体がクリーム色の光で満ち、その中に粒が見える。
@@ -238,7 +240,7 @@ void main() {
   }
   float glow = min(here, 1.0) + 0.35 * smoothstep(1.0, 2.0, here);
   sum += lamp * core * glow + vec3(0.16, 0.17, 0.16) * core * smoothstep(1.05, 1.9, here);
-  sum += vec3(0.30, 0.12, 0.03) * max(0.0, 1.0 - d) * 0.35 * min(here, 1.5);
+  sum += mix(vec3(0.30, 0.12, 0.03), vec3(0.04, 0.22, 0.08), green) * max(0.0, 1.0 - d) * 0.35 * min(here, 1.5);
 
   float side = fade > 0.0 ? smoothstep(0.0, fade, g.x) * smoothstep(0.0, fade, grid.x - g.x) : 1.0;
   // 格子の上下の端で、にじみが四角く切れて見えないように。

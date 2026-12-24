@@ -1,4 +1,4 @@
-import { fieldShape, hash, type Shape } from './lattice';
+import { fieldShape, hash, rough, type Shape } from './lattice';
 
 /**
  * 根を張った大きな木。枝をいっぱいに広げた樹冠と、地面の下に広がる根が、ゆるく対になる。
@@ -120,16 +120,6 @@ function skeleton(): Limb[] {
   ] as const)
     grow(out, { x, y: GROUND + 0.01, r, order: 0.4, light: 1.35 }, angle, length, 2, seed, true);
   return out;
-}
-
-/** なめらかなでこぼこ（0〜1）。葉のかたまりの縁と、葉の濃淡に使う。 */
-function rough(x: number, y: number): number {
-  const [i, j] = [Math.floor(x), Math.floor(y)];
-  const ease = (f: number) => f * f * (3 - 2 * f);
-  const [u, v] = [ease(x - i), ease(y - j)];
-  const at = (a: number, b: number) => hash(a * 7.13 + b * 31.7 + 0.5);
-  const top = at(i, j) * (1 - u) + at(i + 1, j) * u;
-  return top * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
 }
 
 export function oakShape(across: number, down: number): Shape {
