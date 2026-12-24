@@ -43,6 +43,8 @@ export interface NoticePayloads {
     flower: FlowerId;
     own: boolean;
   };
+  /** 家族の合言葉（/join）で、新しい人が登録した（オーナーへ）。 */
+  joined: { member: { id: string; name: string } };
 }
 
 export type NoticeKind = keyof NoticePayloads;
@@ -75,6 +77,7 @@ export const noticeRules: Record<NoticeKind, NoticeRule> = {
   duel: { keep: false, everywhere: true, ms: 60_000 },
   tournament: { keep: true, everywhere: true, ms: 12_000 },
   garden: { keep: true, everywhere: false, ms: 9_000 },
+  joined: { keep: true, everywhere: true, ms: 15_000 },
 };
 
 export const noticeKinds = Object.keys(noticeRules) as NoticeKind[];

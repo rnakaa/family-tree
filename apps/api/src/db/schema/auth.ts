@@ -107,6 +107,20 @@ export const loginAttempt = pgTable(
 );
 
 /**
+ * 家族の合言葉（/join）。1行だけ使い、行がなければ登録は受け付けない。
+ * 設定（app_settings）は家族のだれでも読めるので、そこには置かない。
+ */
+export const joinPassphrase = pgTable('join_passphrase', {
+  id: text('id').primaryKey().default('singleton'),
+  /** 形をそろえてから Argon2id にしたもの。もとの言葉はどこにも残さない。 */
+  hash: text('hash').notNull(),
+  /** 変えるたびに新しくなる印。登録の途中で変わったら、その登録はなかったことにする。 */
+  generation: text('generation').notNull(),
+  updatedAt: timestamp('updatedAt', { withTimezone: true }).notNull().defaultNow(),
+  updatedByUserId: text('updatedByUserId').references(() => user.id, { onDelete: 'set null' }),
+});
+
+/**
  * パスワード再設定の6桁コード。メールのリンクが開けない端末のために、
  * 同じメールに載せるコードから再設定トークンを引けるようにする（要件 5章）。
  */

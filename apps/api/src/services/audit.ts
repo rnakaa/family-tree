@@ -50,7 +50,7 @@ export async function listAudit(
 }
 
 /** 中身を管理者だけに見せる記録（招待先のメールアドレスや、アカウントの権限）。 */
-const adminOnly = new Set(['invitation', 'user', 'user_reset_link', 'settings']);
+const adminOnly = new Set(['invitation', 'user', 'user_reset_link', 'settings', 'join_passphrase']);
 
 /**
  * 履歴から、その人の画面では見えないものを伏せる。

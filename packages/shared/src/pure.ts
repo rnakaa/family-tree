@@ -7,4 +7,5 @@ export * from './date-core.js';
 export * from './enums-core.js';
 export * from './family-name.js';
 export * from './name-core.js';
+export * from './passphrase.js';
 export * from './tree-core.js';

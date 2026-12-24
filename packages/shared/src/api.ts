@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { answerTypeSchema, localeSchema, questionTargetSchema, roleSchema } from './enums.js';
 import { uuidSchema } from './ids.js';
+import { PASSPHRASE_MAX } from './passphrase.js';
 
 export const errorResponseSchema = z.object({
   error: z.object({
@@ -72,6 +73,19 @@ export const acceptInvitationSchema = z.object({
   name: z.string().min(1).max(80),
 });
 export type AcceptInvitationInput = z.infer<typeof acceptInvitationSchema>;
+
+/** 合言葉の長さの上限は、打ち込みすぎ（貼り間違い）を止めるだけのもの。 */
+export const passphraseInputSchema = z.object({
+  passphrase: z.string().min(1).max(PASSPHRASE_MAX),
+});
+
+/** 合言葉での登録（/join）。 */
+export const joinSchema = passphraseInputSchema.extend({
+  email: z.email().max(200),
+  password: z.string().min(8).max(200),
+  name: z.string().trim().min(1).max(80),
+});
+export type JoinInput = z.infer<typeof joinSchema>;
 
 export const searchResultSchema = z.object({
   personId: uuidSchema,

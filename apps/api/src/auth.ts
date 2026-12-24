@@ -27,6 +27,9 @@ const argon2Options = { memoryCost: 19456, timeCost: 2, parallelism: 1 } as cons
  */
 const resetLinkCapture = new AsyncLocalStorage<{ url: string | null }>();
 
+export const hashSecret = (text: string) => argon2Hash(text, argon2Options);
+export const verifySecret = (hash: string, text: string) => argon2Verify(hash, text, argon2Options);
+
 export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
@@ -193,8 +196,8 @@ export const auth = betterAuth({
     resetPasswordTokenExpiresIn: 30 * 60,
     revokeSessionsOnPasswordReset: true,
     password: {
-      hash: (password) => argon2Hash(password, argon2Options),
-      verify: ({ hash, password }) => argon2Verify(hash, password, argon2Options),
+      hash: hashSecret,
+      verify: ({ hash, password }) => verifySecret(hash, password),
     },
     sendResetPassword: async ({ user, url, token }, request) => {
       const capture = resetLinkCapture.getStore();

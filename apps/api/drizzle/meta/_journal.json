@@ -162,6 +162,13 @@
       "when": 1790875122597,
       "tag": "0022_parched_lockheed",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798102031152,
+      "tag": "0023_fantastic_toro",
+      "breakpoints": true
     }
   ]
 }

@@ -13,6 +13,7 @@ import { eventRoutes } from './routes/events.js';
 import { gedcomRoutes } from './routes/gedcom.js';
 import { healthRoutes } from './routes/health.js';
 import { invitationRoutes } from './routes/invitations.js';
+import { joinAdminRoutes, joinRoutes } from './routes/join.js';
 import { kinshipRoutes } from './routes/kinship.js';
 import { meRoutes } from './routes/me.js';
 import { onboardingRoutes } from './routes/onboarding.js';
@@ -53,9 +54,10 @@ export function createApp() {
   // Better Auth（ログイン・ログアウト・パスワード再設定）。
   app.on(['GET', 'POST'], '/api/auth/*', (c) => auth.handler(c.req.raw));
 
-  // ログイン前でも通れるのは、招待の確認とパスワード再設定の補助だけ。
+  // ログイン前でも通れるのは、招待の確認・合言葉での登録・パスワード再設定の補助だけ。
   const open = new Hono<{ Variables: AppVariables }>();
   open.route('/', invitationRoutes);
+  open.route('/', joinRoutes);
   open.route('/', meRoutes);
   app.route('/api/v1', open);
 
@@ -77,6 +79,7 @@ export function createApp() {
   guarded.route('/', viewRoutes);
   guarded.route('/', gedcomRoutes);
   guarded.route('/', adminRoutes);
+  guarded.route('/', joinAdminRoutes);
   guarded.route('/', eventRoutes);
   guarded.route('/', plazaRoutes);
   guarded.route('/', onboardingRoutes);
