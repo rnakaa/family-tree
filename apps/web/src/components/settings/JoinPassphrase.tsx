@@ -6,13 +6,21 @@ import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
 import { Skeleton, Spinner } from '@/components/ui/misc';
 import { ApiError, api } from '@/lib/api';
-import { relativeTime } from '@/lib/display';
 import { examplePassphrase } from '@/lib/example-passphrase';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 
 const KEY = ['join-passphrase'];
 const canShare = typeof navigator !== 'undefined' && 'share' in navigator;
+
+function dateTime(at: string): string {
+  return new Intl.DateTimeFormat(getLocale(), {
+    month: 'long',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(at));
+}
 
 /** 家族の合言葉（/join）を決める・変える・止める。オーナーにだけ出す。 */
 export function JoinPassphrase() {
@@ -84,9 +92,7 @@ export function JoinPassphrase() {
               className={`size-2 shrink-0 rounded-full ${active ? 'bg-accent' : 'bg-line'}`}
               aria-hidden
             />
-            {active
-              ? m.join_set_on({ when: relativeTime(status.data!.updatedAt!, getLocale()) })
-              : m.join_set_off()}
+            {active ? m.join_set_on({ when: dateTime(status.data!.updatedAt!) }) : m.join_set_off()}
           </p>
           {active && (
             <Button
