@@ -115,6 +115,12 @@ export function TourProvider({ me, children }: { me: SessionUser; children: Reac
   useEffect(() => {
     if (chosen) answerTheme('light');
   }, [chosen]);
+  // 地図はいつも夜なので、そこで聞くと、選んでも何も変わらないように見える。家系図へ戻ってから聞く。
+  const askTheme = question === 'theme' && !chosen;
+  const onMap = arrived(path, '/map');
+  useEffect(() => {
+    if (askTheme && onMap) void navigate({ to: '/' });
+  }, [askTheme, onMap, navigate]);
 
   // この人に見せる手順だけ（役割や、家系図につながっているかで変わる）。
   const steps = useMemo(
@@ -275,7 +281,7 @@ export function TourProvider({ me, children }: { me: SessionUser; children: Reac
           }}
         />
       )}
-      {question === 'theme' && !chosen && <ThemeQuestion onAnswer={answerTheme} />}
+      {askTheme && !onMap && <ThemeQuestion onAnswer={answerTheme} />}
     </TourContext.Provider>
   );
 }

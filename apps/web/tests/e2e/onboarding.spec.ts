@@ -94,9 +94,11 @@ test.describe('はじめての案内', () => {
     await page.getByRole('button', { name: 'おわる' }).click();
 
     // 端末が明るい設定でも、ここまでは灯りの夜で通し、最後にライトモードにするかを聞く。
+    // 地図はいつも暗いので、選んだ結果が見えるよう、家系図へ戻ってから聞く。
     await expect(step(page, 'つづけて、アバターを作りませんか？')).toBeVisible();
     await page.getByRole('button', { name: 'また今度' }).click();
     await expect(step(page, 'ライトモードに切り替えますか？')).toBeVisible();
+    await expect(page).toHaveURL(/\/$/);
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.getByRole('button', { name: /^切り替える/ }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
