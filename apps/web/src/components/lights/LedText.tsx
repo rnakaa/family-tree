@@ -68,6 +68,17 @@ function LedCanvasText({
     let plan: LedPlan | null = null;
     let raf = 0;
     let gone = false;
+    // 画面の画素の境目に合わせる。半端な位置に置かれると、粒の芯がぼけて、となりとつながる。
+    // 書体が届いたり、まわりの高さが変わったりすると、文字の並びが同じでも位置だけ動く。
+    const place = () => {
+      if (!plan) return;
+      const box = sheet.getBoundingClientRect();
+      const scale = box.width / (plan.width / plan.ratio) || 1;
+      const nudge = (at: number) => (Math.round(at * plan!.ratio) / plan!.ratio - at) / scale;
+      const [x, y] = [nudge(box.left), nudge(box.top)];
+      if (Math.abs(x) > 0.02) sheet.style.left = `${Number.parseFloat(sheet.style.left) + x}px`;
+      if (Math.abs(y) > 0.02) sheet.style.top = `${Number.parseFloat(sheet.style.top) + y}px`;
+    };
     const tick = (now: number) => {
       const t =
         gathered.current || reduced
@@ -78,7 +89,10 @@ function LedCanvasText({
       if (plan && t >= 0) drawLed(ctx, plan, t);
       if (t < 0 && start.current === null) return;
       if (t < LED_GATHER) raf = requestAnimationFrame(tick);
-      else gathered.current = true;
+      else {
+        gathered.current = true;
+        place();
+      }
     };
     play.current = () => {
       cancelAnimationFrame(raf);
@@ -104,16 +118,18 @@ function LedCanvasText({
     let width = element.offsetWidth;
     let height = element.offsetHeight;
     const observer = new ResizeObserver(() => {
-      if (element.offsetWidth === width && element.offsetHeight === height) return;
+      if (element.offsetWidth === width && element.offsetHeight === height) return place();
       width = element.offsetWidth;
       height = element.offsetHeight;
       again();
     });
-    observer.observe(element);
+    for (let at: Element | null = element; at; at = at.parentElement) observer.observe(at);
+    window.addEventListener('resize', place);
     return () => {
       gone = true;
       cancelAnimationFrame(raf);
       observer.disconnect();
+      window.removeEventListener('resize', place);
     };
   }, [reduced]);
 

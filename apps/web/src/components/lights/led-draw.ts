@@ -42,7 +42,8 @@ export function planLed(host: HTMLElement): LedPlan | null {
   // 出てくる動きの途中で測っても、文字の大きさがずれないようにする。
   const scale = box.width / host.offsetWidth || 1;
   const ratio = Math.min(window.devicePixelRatio || 1, 3);
-  const cell = Math.max(2, Math.round((size * ratio) / 13));
+  // 見出しの大きさの文字は、画素の粗い画面でも、粒が見えるだけの目にする。
+  const cell = Math.max(size >= 24 ? 3 : 2, Math.round((size * ratio) / 13));
   // 粒が横から流れてくる余白。画面の外へははみ出さない（横に動く画面にしないため）。
   const reach = size * 1.6;
   const snap = (value: number) => Math.max(0, Math.ceil((value * ratio) / cell)) * (cell / ratio);
@@ -103,7 +104,7 @@ export function planLed(host: HTMLElement): LedPlan | null {
     paint.drawImage(mask, -width * 2, 0);
   }
   paint.restore();
-  paint.fillStyle = cell >= 3 ? '#c66a18' : '#ec8c2a';
+  paint.fillStyle = cell >= 3 ? '#c66a18' : '#dd8426';
   for (const glyph of glyphs) paint.fillText(glyph.text, glyph.x, glyph.y);
 
   settle(paint);
@@ -117,17 +118,15 @@ export function planLed(host: HTMLElement): LedPlan | null {
       const v = sum / (255 * cell * cell);
       if (v <= 0.34) continue;
       const seed = (y / cell) * 977 + x / cell;
-      found.push(x / cell, y / cell, Math.min(1, 0.4 + v * 0.65), hash(seed));
+      found.push(x / cell, y / cell, Math.min(1, 0.25 + v * 0.8), hash(seed));
     }
   const dots = new Float32Array(found);
-  // 画面の画素の境目に合わせる。半端な位置に置くと、ぼやけて、となりの粒とつながって見える。
-  const align = (at: number) => Math.round(at * ratio) / ratio - at;
   return {
     width,
     height,
     ratio,
-    left: left - align(box.left),
-    top: pad - align(box.top),
+    left,
+    top: pad,
     cell,
     dots,
     fill,
@@ -144,9 +143,10 @@ export function drawLed(ctx: CanvasRenderingContext2D, plan: LedPlan, t: number)
   ctx.globalAlpha = settled * settled;
   if (settled > 0) ctx.drawImage(plan.fill, 0, 0);
   const core = Math.max(1, Math.round(cell * 0.66));
-  const inset = (cell - core) >> 1;
-  // 1画素の粒は、白に近いと、だいだい色と混ざって黄緑に見える。
-  const lamp = core > 1 ? '#fff0bf' : '#ffd38c';
+  // 粒は目のまん中に置く。半画素にかかって縁がぼけるのが、灯りらしい柔らかさになる。
+  // 1画素の粒だけは、まん中に置くと目いっぱいに広がって粒に見えなくなるので、少し寄せる。
+  const inset = core > 1 ? (cell - core) / 2 : 0.2;
+  const lamp = core > 1 ? '#fff0bf' : '#ffe9b4';
   const columns = width / cell;
   for (let i = 0; i < dots.length; i += DOT) {
     const x = dots[i]!;

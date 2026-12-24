@@ -181,21 +181,25 @@ void main() {
   vec3 bulb = texelFetch(light, c, 0).rgb;
   float here = bulb.r * 2.0;
   vec2 uv = g / grid;
+  float soft = textureLod(light, uv, 0.0).r * 2.0;
   float near = textureLod(light, uv, 1.6).r * 2.0;
-  float wide = textureLod(light, uv, 3.4).r * 2.0;
-  // 点のまわりのにじみ。となりの点との間が、いつも暗く残る弱さにする。
-  vec3 sum = vec3(0.50, 0.15, 0.02) * min(near, 1.0) * 0.10 + vec3(0.8, 0.22, 0.03) * min(wide, 1.0) * 0.09;
+  float wide = textureLod(light, uv, 3.2).r * 2.0;
+  float far = textureLod(light, uv, 5.0).r * 2.0;
+  // 電球と電球のあいだは、濃いだいだい色の光で満ちている。外へは1目ぶんだけ、赤茶にもれる。
+  vec3 sum = vec3(0.55, 0.285, 0.05) * smoothstep(0.10, 0.95, soft) * (0.5 + 0.4 * smoothstep(0.1, 0.7, near));
+  sum += vec3(0.50, 0.15, 0.02) * min(near, 1.0) * 0.40;
+  sum += vec3(0.75, 0.22, 0.03) * min(wide, 1.0) * 0.15 + vec3(0.8, 0.2, 0.03) * far * 0.09;
 
   vec2 shift = here > 0.02 ? clamp(bulb.gb / bulb.r * 2.0 - 1.0, -1.0, 1.0) * sway : vec2(0.0);
   float d = length(fract(g) - 0.5 - shift) * 2.0;
-  float edge = clamp(1.0 / cell, 0.06, 0.3);
-  float core = smoothstep(0.6 + edge, 0.6 - edge, d);
-  float dense = max(whole, smoothstep(0.03, 0.25, near));
-  // はぐれた電球はくすんだ灰桃、集まるほど黄色い金、重なったところは白くまぶしい。縁は、だいだい色。
-  vec3 lamp = mix(vec3(0.62, 0.42, 0.33), vec3(1.0, 0.85, 0.48), dense);
-  lamp = mix(lamp, lamp * vec3(1.0, 0.72, 0.42), smoothstep(0.2, 0.62, d));
+  float edge = clamp(1.6 / cell, 0.12, 0.5);
+  float core = smoothstep(0.62 + edge, 0.62 - edge, d);
+  float dense = max(whole, smoothstep(0.08, 0.40, near));
+  // はぐれた電球はくすんだ灰桃、集まるほど黄色い金、重なったところは白くまぶしい。
+  vec3 lamp = mix(vec3(0.62, 0.42, 0.33), vec3(0.93, 0.80, 0.45), dense);
   float glow = min(here, 1.0) + 0.35 * smoothstep(1.0, 2.0, here);
   sum += lamp * core * glow + vec3(0.16, 0.17, 0.16) * core * smoothstep(1.05, 1.9, here);
+  sum += vec3(0.30, 0.12, 0.03) * max(0.0, 1.0 - d) * 0.35 * min(here, 1.5);
 
   float side = fade > 0.0 ? smoothstep(0.0, fade, g.x) * smoothstep(0.0, fade, grid.x - g.x) : 1.0;
   // 格子の上下の端で、にじみが四角く切れて見えないように。

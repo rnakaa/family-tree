@@ -38,8 +38,8 @@ describe('灯りのゆらぎ', () => {
       .map(([a, b, c]) =>
         Math.min(...Array.from({ length: 100 }, (_, i) => glowOf(a, b, c, false, i * 0.1))),
       );
-    expect(lowest.filter((low) => low < 0.62).length / lowest.length).toBeGreaterThan(0.1);
-    expect(lowest.filter((low) => low > 0.8).length / lowest.length).toBeGreaterThan(0.1);
+    expect(lowest.filter((low) => low < 0.86).length / lowest.length).toBeGreaterThan(0.1);
+    expect(lowest.filter((low) => low > 0.9).length / lowest.length).toBeGreaterThan(0.1);
   });
 
   it('となりの点と、明滅も漂いもそろわない（波に見えない）。全体の明るさも揺れない', () => {
@@ -63,10 +63,9 @@ describe('灯りのゆらぎ', () => {
     }
   });
 
-  it('暗くなりすぎず、漂ってもとなりの点とくっつかない', () => {
-    expect(BREATH.dim[0]).toBeGreaterThanOrEqual(0.5);
-    // 点の直径は 0.6 目（lattice-gl.ts）。両どなりが寄りあっても、間が残る。
-    expect(0.6 + BREATH.sway * 2).toBeLessThan(1);
+  it('暗くなりすぎず、格子が乱れて見えるほどは漂わない', () => {
+    expect(BREATH.dim[0]).toBeGreaterThanOrEqual(0.8);
+    expect(BREATH.sway).toBeLessThanOrEqual(0.08);
   });
 
   it('そろった瞬間はゆらがず、少しずつ満ちる', () => {
