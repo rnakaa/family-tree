@@ -1,6 +1,6 @@
 import type { WearItem } from '@family-tree/plaza';
 import * as THREE from 'three';
-import { toon } from '../../palette';
+import { type SoftMaterial, soft } from '../../look/surface';
 
 /**
  * 服の布地（上着とズボン）。模様は小さな絵をくり返して貼る。
@@ -93,27 +93,26 @@ function pattern(item: WearItem): { canvas: HTMLCanvasElement; repeat: [number, 
 }
 
 /** 布地の色と模様。着ていなければ、いつもの色。 */
-export function clothMaterial(
-  item: WearItem | undefined,
-  fallback: string,
-): THREE.MeshToonMaterial {
-  if (!item) return toon(fallback);
+export function clothMaterial(item: WearItem | undefined, fallback: string): SoftMaterial {
+  if (!item) return soft(fallback, { weave: true, roughness: 0.85 });
   const drawn = pattern(item);
-  if (!drawn) return toon(item.color);
+  if (!drawn) return soft(item.color, { weave: true, roughness: 0.85 });
   const texture = new THREE.CanvasTexture(drawn.canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(...drawn.repeat);
-  return toon('#ffffff', {
+  return soft('#ffffff', {
     map: texture,
+    weave: item.style !== 'shiny',
+    roughness: item.style === 'shiny' ? 0.35 : 0.85,
     ...(item.style === 'shiny'
       ? { emissive: new THREE.Color('#5a4312'), emissiveIntensity: 0.35 }
       : {}),
   });
 }
 
-export function disposeCloth(material: THREE.MeshToonMaterial): void {
+export function disposeCloth(material: SoftMaterial): void {
   material.map?.dispose();
   material.dispose();
 }

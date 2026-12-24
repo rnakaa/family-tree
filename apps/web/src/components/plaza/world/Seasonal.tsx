@@ -2,7 +2,9 @@ import { onPath, type PlazaDecor, seededRandom } from '@family-tree/plaza';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { toon } from '../palette';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { soft } from '../look/surface';
+import { look } from '../look/uniforms';
 
 /**
  * 季節と誕生日の飾り（rnakaa/family-tree#10）。
@@ -30,10 +32,39 @@ function useDisposable<T extends Record<string, { dispose: () => void }>>(
 type Falling = 'petals' | 'leaves' | 'snow';
 
 const fallingColors: Record<Falling, string[]> = {
-  petals: ['#ff9ec4', '#ffb3d1', '#ff85b3', '#ffc9de'],
-  leaves: ['#e8573a', '#f29a3a', '#f3c93f', '#c9442e'],
+  petals: ['#f8b4cd', '#fbc9da', '#f5a2c0', '#fddbe6'],
+  leaves: ['#d9502f', '#e88c34', '#e9bb3f', '#b83f2a'],
   snow: ['#ffffff'],
 };
+
+/** 桜の花びら（先が割れた、しずく形）と、もみじの葉。少し反らせて、光の当たり方を変える。 */
+function pieceGeometry(kind: 'petals' | 'leaves', size: number): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  if (kind === 'petals') {
+    shape.moveTo(0, -size);
+    shape.bezierCurveTo(size * 0.9, -size * 0.5, size * 0.9, size * 0.7, size * 0.28, size);
+    shape.lineTo(0, size * 0.72);
+    shape.lineTo(-size * 0.28, size);
+    shape.bezierCurveTo(-size * 0.9, size * 0.7, -size * 0.9, -size * 0.5, 0, -size);
+  } else {
+    const points = [1, 0.42, 0.9, 0.4, 0.66, 0.3, 0.34, 0.3, 0.66, 0.4, 0.9, 0.42];
+    points.forEach((r, i) => {
+      const angle = (i / points.length) * Math.PI * 2 + Math.PI / 2;
+      const [x, y] = [Math.cos(angle) * r * size * 1.2, Math.sin(angle) * r * size * 1.2];
+      if (i === 0) shape.moveTo(x, y);
+      else shape.lineTo(x, y);
+    });
+    shape.closePath();
+  }
+  const geometry = new THREE.ShapeGeometry(shape, 3).rotateX(-Math.PI / 2);
+  const position = geometry.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < position.count; i++) {
+    const [x, z] = [position.getX(i), position.getZ(i)];
+    position.setY(i, ((x * x + z * z * 0.5) / size) * 0.45);
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
 
 /** 花びら・落ち葉・雪。広場のまわりの空から、ゆらゆら落ちてきて、また上から降る。 */
 export function FallingParticles({ kind, count }: { kind: Falling; count: number }) {
@@ -56,16 +87,9 @@ export function FallingParticles({ kind, count }: { kind: Falling; count: number
     () => ({
       geometry:
         kind === 'snow'
-          ? new THREE.SphereGeometry(0.075, 6, 4)
-          : new THREE.PlaneGeometry(
-              kind === 'leaves' ? 0.2 : 0.17,
-              kind === 'leaves' ? 0.16 : 0.12,
-            ),
-      material: new THREE.MeshBasicMaterial({
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.95,
-      }),
+          ? new THREE.IcosahedronGeometry(0.06, 1)
+          : pieceGeometry(kind, kind === 'leaves' ? 0.12 : 0.085),
+      material: soft('#ffffff', { side: THREE.DoubleSide, roughness: 0.8 }),
     }),
     [kind],
   );
@@ -116,11 +140,87 @@ export function FallingParticles({ kind, count }: { kind: Falling; count: number
 
 /* 夏 ---------------------------------------------------------------------- */
 
+/** 頂点に色を塗って、まとめる。 */
+function painted(parts: [THREE.BufferGeometry, string, string?][]): THREE.BufferGeometry {
+  const merged = mergeGeometries(
+    parts.map(([part, from, to]) => {
+      const plain = part.index ? part.toNonIndexed() : part;
+      plain.deleteAttribute('uv');
+      const position = plain.attributes.position as THREE.BufferAttribute;
+      const [a, b] = [new THREE.Color(from), new THREE.Color(to ?? from)];
+      const reach = Math.max(
+        ...Array.from({ length: position.count }, (_, i) =>
+          Math.hypot(position.getX(i), position.getY(i)),
+        ),
+      );
+      const colors = new Float32Array(position.count * 3);
+      for (let i = 0; i < position.count; i++) {
+        const t = Math.hypot(position.getX(i), position.getY(i)) / reach;
+        a.clone()
+          .lerp(b, t)
+          .toArray(colors, i * 3);
+      }
+      plain.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      return plain;
+    }),
+  );
+  if (!merged) throw new Error('parts do not match');
+  return merged;
+}
+
+/** 茎（高さ1。置くときに伸ばす）と、大きな葉。 */
+function sunflowerStem(): THREE.BufferGeometry {
+  const stem = new THREE.CylinderGeometry(0.022, 0.034, 1, 7).translate(0, 0.5, 0);
+  const leaf = (y: number, turn: number) => {
+    const blade = new THREE.CircleGeometry(0.17, 8).scale(1, 0.62, 1).translate(0.19, 0, 0);
+    const position = blade.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < position.count; i++) {
+      const [x, side] = [position.getX(i), position.getY(i)];
+      position.setXYZ(i, x, 0.12 * x - x * x * 0.9 + Math.abs(side) * 0.35, side);
+    }
+    blade.computeVertexNormals();
+    return blade.rotateY(turn).translate(0, y, 0);
+  };
+  return painted([
+    [stem, '#4f7d33', '#7da24a'],
+    [leaf(0.38, 0.5), '#4f7f35', '#7ba548'],
+    [leaf(0.52, 3.4), '#4f7f35', '#7ba548'],
+    [leaf(0.68, 1.9), '#4f7f35', '#85ad4e'],
+  ]);
+}
+
+/** 花：2重の花びらと、まんなかの種。 */
+function sunflowerHead(): THREE.BufferGeometry {
+  const parts: [THREE.BufferGeometry, string, string?][] = [];
+  for (let i = 0; i < 26; i++) {
+    const outer = i % 2 === 0;
+    const length = outer ? 0.19 : 0.165;
+    const blade = new THREE.PlaneGeometry(length, 0.075, 2, 2).translate(0.12 + length / 2, 0, 0);
+    const position = blade.attributes.position as THREE.BufferAttribute;
+    for (let k = 0; k < position.count; k++) {
+      const t = (position.getX(k) - 0.12) / length;
+      const side = position.getY(k) * (t > 0.9 ? 0.08 : t > 0.4 ? 1.05 : 0.6);
+      const lift = (outer ? 0 : 0.022) + 0.05 * Math.sin(t * 2.4) - Math.abs(side) * 0.35;
+      position.setXYZ(k, position.getX(k), side, lift);
+    }
+    blade.computeVertexNormals();
+    parts.push([blade.rotateZ((i / 26) * Math.PI * 2), '#e8960f', '#ffd23a']);
+  }
+  const heart = new THREE.SphereGeometry(0.15, 16, 5, 0, Math.PI * 2, 0, Math.PI / 2)
+    .rotateX(Math.PI / 2)
+    .scale(1, 1, 0.42);
+  parts.push([heart, '#7a5426', '#3d2412']);
+  const back = new THREE.SphereGeometry(0.14, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2)
+    .rotateX(-Math.PI / 2)
+    .scale(1, 1, 0.5);
+  parts.push([back, '#5f8a3a', '#6f9a42']);
+  return painted(parts);
+}
+
 /** 広場のふちの野原に並ぶ、ひまわり。 */
 export function Sunflowers({ count }: { count: number }) {
   const stems = useRef<THREE.InstancedMesh>(null);
-  const petals = useRef<THREE.InstancedMesh>(null);
-  const centers = useRef<THREE.InstancedMesh>(null);
+  const heads = useRef<THREE.InstancedMesh>(null);
   const spots = useMemo(() => {
     const random = seededRandom(2024);
     const list: { x: number; z: number; h: number; r: number }[] = [];
@@ -140,17 +240,11 @@ export function Sunflowers({ count }: { count: number }) {
     }
     return list;
   }, [count]);
-  const assets = useDisposable(
-    () => ({
-      stem: toon('#5a9a3a'),
-      petal: toon('#ffcf33'),
-      center: toon('#6b4424'),
-      stemGeometry: new THREE.CylinderGeometry(0.035, 0.05, 1, 6).translate(0, 0.5, 0),
-      petalGeometry: new THREE.CylinderGeometry(0.28, 0.28, 0.04, 14).rotateX(Math.PI / 2),
-      centerGeometry: new THREE.CylinderGeometry(0.14, 0.14, 0.07, 14).rotateX(Math.PI / 2),
-    }),
-    [],
-  );
+  const assets = useDisposable(() => {
+    const material = soft('#ffffff', { side: THREE.DoubleSide, roughness: 0.7 });
+    material.vertexColors = true;
+    return { material, stem: sunflowerStem(), head: sunflowerHead() };
+  }, []);
   useEffect(() => {
     const matrix = new THREE.Matrix4();
     const quaternion = new THREE.Quaternion();
@@ -167,34 +261,22 @@ export function Sunflowers({ count }: { count: number }) {
         quaternion,
         new THREE.Vector3(1, 1, 1),
       );
-      petals.current?.setMatrixAt(index, matrix);
-      matrix.compose(
-        new THREE.Vector3(
-          spot.x + Math.sin(spot.r) * 0.03,
-          spot.h + 0.01,
-          spot.z + Math.cos(spot.r) * 0.03,
-        ),
-        quaternion,
-        new THREE.Vector3(1, 1, 1),
-      );
-      centers.current?.setMatrixAt(index, matrix);
+      heads.current?.setMatrixAt(index, matrix);
     });
-    for (const mesh of [stems.current, petals.current, centers.current]) {
+    for (const mesh of [stems.current, heads.current]) {
       if (mesh) mesh.instanceMatrix.needsUpdate = true;
     }
   }, [spots]);
   return (
     <group>
-      <instancedMesh ref={stems} args={[assets.stemGeometry, assets.stem, spots.length]} />
-      <instancedMesh ref={petals} args={[assets.petalGeometry, assets.petal, spots.length]} />
-      <instancedMesh ref={centers} args={[assets.centerGeometry, assets.center, spots.length]} />
+      <instancedMesh ref={stems} args={[assets.stem, assets.material, spots.length]} castShadow />
+      <instancedMesh ref={heads} args={[assets.head, assets.material, spots.length]} castShadow />
     </group>
   );
 }
 
 /** 夕方の、ほたる。ふわふわ飛んで、ぽうっと光る。 */
 export function Fireflies({ count }: { count: number }) {
-  const mesh = useRef<THREE.InstancedMesh>(null);
   const flies = useMemo(() => {
     const random = seededRandom(77);
     return Array.from({ length: count }, () => {
@@ -209,43 +291,59 @@ export function Fireflies({ count }: { count: number }) {
       };
     });
   }, [count]);
-  const assets = useDisposable(
-    () => ({
-      geometry: new THREE.SphereGeometry(0.075, 8, 6),
-      material: new THREE.MeshBasicMaterial({
-        color: '#c8ff3a',
-        transparent: true,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    }),
-    [],
-  );
-  const matrix = useMemo(() => new THREE.Matrix4(), []);
-  useFrame(({ clock }) => {
-    if (!mesh.current) return;
-    const t = clock.elapsedTime;
-    flies.forEach((fly, index) => {
-      const k = t * fly.speed + fly.phase;
-      const glow = Math.max(0, Math.sin(t * 2.2 + fly.phase * 3)) ** 2;
-      const size = 0.5 + glow * 2;
-      matrix.makeScale(size, size, size);
-      matrix.setPosition(
-        fly.x + Math.sin(k) * 1.4,
-        fly.y + Math.sin(k * 1.7) * 0.4,
-        fly.z + Math.cos(k * 0.8) * 1.4,
-      );
-      mesh.current!.setMatrixAt(index, matrix);
+  const points = useMemo(() => {
+    const geometry = new THREE.BufferGeometry();
+    const seeds = new Float32Array(flies.flatMap((fly) => [fly.x, fly.y, fly.z]));
+    geometry.setAttribute('position', new THREE.BufferAttribute(seeds, 3));
+    geometry.setAttribute(
+      'aBeat',
+      new THREE.BufferAttribute(
+        new Float32Array(flies.flatMap((fly) => [fly.phase, fly.speed])),
+        2,
+      ),
+    );
+    const material = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: { uTime: look.uTime },
+      vertexShader: /* glsl */ `
+        attribute vec2 aBeat;
+        uniform float uTime;
+        varying float vGlow;
+        void main() {
+          float k = uTime * aBeat.y + aBeat.x;
+          vec3 p = position + vec3(sin(k) * 1.4, sin(k * 1.7) * 0.4, cos(k * 0.8) * 1.4);
+          float beat = max(0.0, sin(uTime * 2.2 + aBeat.x * 3.0));
+          vGlow = beat * beat;
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_PointSize = min(64.0, (150.0 + 190.0 * vGlow) / -mv.z);
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying float vGlow;
+        void main() {
+          float d = length(gl_PointCoord - 0.5) * 2.0;
+          float halo = pow(max(0.0, 1.0 - d), 3.0) * 0.5;
+          float core = smoothstep(0.2, 0.05, d);
+          gl_FragColor = vec4(vec3(0.72, 1.0, 0.26) * halo + vec3(0.95, 1.0, 0.66) * core, 1.0) * (0.12 + 0.88 * vGlow);
+        }
+      `,
     });
-    mesh.current.instanceMatrix.needsUpdate = true;
-  });
-  return (
-    <instancedMesh
-      ref={mesh}
-      args={[assets.geometry, assets.material, count]}
-      frustumCulled={false}
-    />
+    const object = new THREE.Points(geometry, material);
+    object.frustumCulled = false;
+    object.renderOrder = 4;
+    return object;
+  }, [flies]);
+  useEffect(
+    () => () => {
+      points.geometry.dispose();
+      (points.material as THREE.Material).dispose();
+    },
+    [points],
   );
+  return <primitive object={points} />;
 }
 
 /* 秋 ---------------------------------------------------------------------- */
@@ -255,10 +353,8 @@ export function Fallen({ kind, count }: { kind: 'petals' | 'leaves'; count: numb
   const mesh = useRef<THREE.InstancedMesh>(null);
   const assets = useDisposable(
     () => ({
-      geometry: new THREE.CircleGeometry(kind === 'leaves' ? 0.12 : 0.08, 5)
-        .scale(1, kind === 'leaves' ? 1 : 0.7, 1)
-        .rotateX(-Math.PI / 2),
-      material: new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }),
+      geometry: pieceGeometry(kind, kind === 'leaves' ? 0.12 : 0.08),
+      material: soft('#ffffff', { side: THREE.DoubleSide, roughness: 0.8 }),
     }),
     [kind],
   );
@@ -291,11 +387,11 @@ export function Fallen({ kind, count }: { kind: 'petals' | 'leaves'; count: numb
 function Snowman({ x, z, turn }: { x: number; z: number; turn: number }) {
   const assets = useDisposable(
     () => ({
-      snow: toon('#fbfdff'),
-      coal: toon('#2b2730'),
-      carrot: toon('#ff8a2a'),
-      scarf: toon('#e0584a'),
-      bucket: toon('#5a7ab8'),
+      snow: soft('#fbfdff'),
+      coal: soft('#2b2730'),
+      carrot: soft('#ff8a2a'),
+      scarf: soft('#e0584a'),
+      bucket: soft('#5a7ab8'),
     }),
     [],
   );
@@ -403,7 +499,7 @@ function Banner({
     return {
       map,
       banner: new THREE.MeshBasicMaterial({ map, transparent: true, side: THREE.DoubleSide }),
-      pole: toon('#a0724e'),
+      pole: soft('#a0724e'),
     };
   }, [text, background, color]);
   const flags = ['#ff6b8f', '#ffd43b', '#69db7c', '#4dabf7', '#c77dff'];
@@ -443,11 +539,11 @@ function Banner({
 function Kadomatsu({ x, z }: { x: number; z: number }) {
   const assets = useDisposable(
     () => ({
-      bamboo: toon('#6fae4a'),
-      cut: toon('#e8f5c8'),
-      pine: toon('#2f6a3a'),
-      straw: toon('#d9b56a'),
-      rope: toon('#8a5a36'),
+      bamboo: soft('#6fae4a'),
+      cut: soft('#e8f5c8'),
+      pine: soft('#2f6a3a'),
+      straw: soft('#d9b56a'),
+      rope: soft('#8a5a36'),
     }),
     [],
   );
@@ -495,10 +591,10 @@ function Kadomatsu({ x, z }: { x: number; z: number }) {
 function KagamiMochi() {
   const assets = useDisposable(
     () => ({
-      mochi: toon('#fffaf0'),
-      orange: toon('#ff9a2a'),
-      leaf: toon('#3f8a45'),
-      stand: toon('#c9462c'),
+      mochi: soft('#fffaf0'),
+      orange: soft('#ff9a2a'),
+      leaf: soft('#3f8a45'),
+      stand: soft('#c9462c'),
     }),
     [],
   );
@@ -555,10 +651,10 @@ export function NewYear({ banner }: { banner: string | null }) {
 function Cake() {
   const assets = useDisposable(
     () => ({
-      cream: toon('#fff7f0'),
-      pink: toon('#ffb3c8'),
-      berry: toon('#e0304a'),
-      candle: toon('#8ec5ff'),
+      cream: soft('#fff7f0'),
+      pink: soft('#ffb3c8'),
+      berry: soft('#e0304a'),
+      candle: soft('#8ec5ff'),
       flame: new THREE.MeshBasicMaterial({ color: '#ffd36b' }),
     }),
     [],
@@ -640,7 +736,7 @@ function Balloons() {
   const assets = useDisposable(
     () => ({
       string: new THREE.MeshBasicMaterial({ color: '#9a9a9a' }),
-      ...Object.fromEntries(colors.map((color) => [color, toon(color)])),
+      ...Object.fromEntries(colors.map((color) => [color, soft(color)])),
     }),
     [],
   );
@@ -704,8 +800,19 @@ export function SeasonalDecor({
   newYearBanner: string | null;
 }) {
   const scale = lowQuality ? 0.5 : 1;
+  const group = useRef<THREE.Group>(null);
+  // 大きな飾り（門松・雪だるま・ケーキ・柱）は、影を落とす。
+  useEffect(() => {
+    group.current?.traverse((item) => {
+      if (!(item instanceof THREE.Mesh) || item instanceof THREE.InstancedMesh) return;
+      const material = item.material as THREE.Material;
+      if (material.transparent || material instanceof THREE.MeshBasicMaterial) return;
+      item.castShadow = true;
+      item.receiveShadow = true;
+    });
+  });
   return (
-    <group>
+    <group ref={group}>
       {decor.season === 'spring' && (
         <>
           <FallingParticles kind="petals" count={Math.round(320 * scale)} />

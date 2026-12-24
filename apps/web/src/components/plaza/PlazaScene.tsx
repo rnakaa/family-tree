@@ -1,6 +1,6 @@
 import type { BuildingId, PlazaDecor, PortalId, SeatRef, WeatherVariant } from '@family-tree/plaza';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { useMemo, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
 import type { PlazaConnection } from '@/lib/plaza/connection';
 import type { PlazaState } from '@/lib/plaza/state';
@@ -9,23 +9,30 @@ import { DustProvider } from './avatar/Dust';
 import { CameraRig, type CameraView } from './controls/CameraRig';
 import { LocalPlayer } from './controls/LocalPlayer';
 import { LabelProjector, type LabelRegistry } from './Labels';
+import { atmosphereOf } from './look/atmosphere';
+import { Light } from './look/Light';
+import { loadWorld, type WorldAssets } from './look/world';
 import type { PlazaPalette } from './palette';
 import type { QualitySettings } from './quality';
 import { MAX_PUSHERS, windUniforms } from './wind';
-import { BulletinBoard } from './world/Board';
+import { BenchTaps } from './world/Benches';
+import { BoardPapers } from './world/Board';
+import { Butterflies } from './world/Butterflies';
 import { CoinToss, FountainWatcher } from './world/CoinToss';
 import { Fireworks, type FireworksProps } from './world/Fireworks';
-import { Fountain } from './world/Fountain';
 import { GiftBoxes } from './world/GiftBoxes';
+import { Grass } from './world/Grass';
 import { Ground } from './world/Ground';
 import { Meadow } from './world/Meadow';
 import { Pet, PetWatcher } from './world/Pet';
-import { PlazaSquare } from './world/PlazaSquare';
-import { Buildings, BuildingWatcher, Portals, PortalWatcher } from './world/Portals';
-import { Butterflies, Clouds, Trees } from './world/Scenery';
+import { BuildingWatcher, Portals, PortalWatcher } from './world/Portals';
 import { SeasonalDecor } from './world/Seasonal';
 import { SeatWatcher } from './world/Seats';
+import { Signs } from './world/Signs';
 import { SkyDome } from './world/SkyDome';
+import { Structures } from './world/Structures';
+import { Trees } from './world/Trees';
+import { Water } from './world/Water';
 import { WeatherLayer } from './world/Weather';
 
 /** ほかの人の位置を補間する（アバターより先に動かす）。 */
@@ -138,6 +145,30 @@ function TargetMarker({ state }: { state: PlazaState }) {
   );
 }
 
+/** 建物の形と質感を読む。届くまでは null（空と地面と、みんなの姿は、先に出る）。 */
+function useWorld(light: boolean): WorldAssets | null {
+  const [assets, setAssets] = useState<WorldAssets | null>(null);
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = (wait: number) =>
+      loadWorld(light).then(
+        (loaded) => alive && setAssets(loaded),
+        (error) => {
+          // 電波が切れたときなど。少し待って、読み直す。
+          console.warn('plaza world', error);
+          if (alive) timer = setTimeout(() => void load(Math.min(wait * 2, 30_000)), wait);
+        },
+      );
+    void load(1500);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [light]);
+  return assets;
+}
+
 export function PlazaScene({
   state,
   connection,
@@ -196,50 +227,47 @@ export function PlazaScene({
   onPet?: (owner: string) => void;
   onNearPet?: (owner: string | null) => void;
 }) {
+  const light = quality.quality === 'low';
+  const air = useMemo(() => atmosphereOf(palette), [palette]);
+  const assets = useWorld(light);
   return (
     <Canvas
       flat
       dpr={quality.dpr}
-      gl={{ antialias: quality.quality !== 'low', powerPreference: 'high-performance' }}
+      gl={{ antialias: !light, powerPreference: 'high-performance' }}
       camera={{ fov: 45, near: 0.1, far: 700, position: [0, 30, 40] }}
       className="plaza-canvas"
     >
-      <color attach="background" args={[palette.skyHorizon]} />
-      <fog attach="fog" args={[palette.fog, palette.fogNear, palette.fogFar]} />
-      <hemisphereLight args={[palette.hemiSky, palette.hemiGround, palette.hemiIntensity]} />
-      <directionalLight
-        position={[30, 50, 20]}
-        intensity={palette.sunIntensity}
-        color={palette.sun}
-      />
-      <SkyDome palette={palette} />
-      <Ground palette={palette} segments={quality.quality === 'low' ? 70 : 150} />
-      <Meadow palette={palette} flowerCount={quality.flowers} grassCount={quality.grass} />
-      <PlazaSquare palette={palette} onBench={onBench} />
-      <Fountain palette={palette} />
-      <Trees palette={palette} />
-      {quality.quality !== 'low' && <Clouds night={palette.night} />}
-      <Butterflies count={quality.butterflies} />
+      <color attach="background" args={[air.horizon]} />
+      <Light air={air} quality={quality.quality} assets={assets} />
+      <SkyDome air={air} />
+      <Ground air={air} assets={assets} />
+      {assets && (
+        <>
+          <Structures assets={assets} state={state} beam={air.mood === 'day' ? 0 : air.lamp} />
+          <Signs assets={assets} lit={Math.min(1, air.lamp)} />
+          <Portals assets={assets} state={state} />
+          <BoardPapers papers={boardPapers} />
+          <Grass air={air} assets={assets} count={quality.grass} />
+          <Meadow air={air} colors={palette.flowers} count={quality.flowers} light={light} />
+          <Trees air={air} quality={quality.quality} />
+          <Water air={air} drops={light ? 60 : 220} />
+        </>
+      )}
+      <BenchTaps onBench={onBench} />
+      <Butterflies count={air.snow > 0.3 ? 0 : quality.butterflies} />
       {decor && (
         <SeasonalDecor
           decor={decor}
           night={decor.evening || palette.night}
-          lowQuality={quality.quality === 'low'}
+          lowQuality={light}
           birthdayBanner={banners.birthday}
           newYearBanner={banners.newYear}
         />
       )}
-      {weather && <WeatherLayer variant={weather} scale={quality.quality === 'low' ? 0.4 : 1} />}
+      {weather && <WeatherLayer variant={weather} scale={light ? 0.4 : 1} />}
       {fireworks && <Fireworks {...fireworks} quality={quality.quality} night={palette.night} />}
-      <Portals palette={palette} state={state} />
       {onNearPortal && <PortalWatcher state={state} onNear={onNearPortal} />}
-      <Buildings
-        palette={palette}
-        state={state}
-        models={{
-          board: <BulletinBoard palette={palette} papers={boardPapers} />,
-        }}
-      />
       {onNearBuilding && <BuildingWatcher state={state} onNear={onNearBuilding} />}
       {onNearSeat && <SeatWatcher state={state} onNear={onNearSeat} />}
       {onNearFountain && <FountainWatcher state={state} onNear={onNearFountain} />}

@@ -14,7 +14,7 @@ import { type RefObject, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { Pose } from '@/lib/plaza/state';
 import { damp, dampAngle } from '../avatar/motion';
-import { toon } from '../palette';
+import { soft } from '../look/surface';
 import { type Tappable, tappables } from './tappables';
 
 /**
@@ -339,10 +339,10 @@ export function Pet({
   const colors = isPet(item) ? item.pet : { color: '#f2a65a', accent: '#fff1e0' };
   const looks = useMemo<Looks>(
     () => ({
-      color: toon(colors.color),
-      accent: toon(colors.accent),
-      dark: toon('#2b2730'),
-      white: toon('#fbf7ef'),
+      color: soft(colors.color),
+      accent: soft(colors.accent),
+      dark: soft('#2b2730'),
+      white: soft('#fbf7ef'),
     }),
     [colors.color, colors.accent],
   );
