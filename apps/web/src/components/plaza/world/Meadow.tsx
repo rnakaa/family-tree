@@ -234,6 +234,8 @@ uniform vec3 uPushers[${MAX_PUSHERS}];`,
   float through = pow(max(dot(normalize(vWorld - cameraPosition), uSunDirection), 0.0), 2.0);
   outgoingLight += diffuseColor.rgb * uHazeSun * (0.05 + through * 0.4) * vUp;`,
       });
+      // 花ごとの色は花びらだけに掛けてあるので、three.js が全体へ掛ける分は外す（茎が黒ずむため）。
+      shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '');
       // 裏から見た花びらも、表と同じ明るさに。
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <normal_fragment_begin>',
