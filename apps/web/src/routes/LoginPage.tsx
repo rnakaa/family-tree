@@ -6,13 +6,14 @@ import { Field, Input } from '@/components/ui/field';
 import { Spinner } from '@/components/ui/misc';
 import { api } from '@/lib/api';
 import { signIn } from '@/lib/auth-client';
+import { useDraft } from '@/lib/drafts';
 import * as m from '@/paraglide/messages.js';
 import { AuthShell } from './AuthShell';
 
 export function LoginPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useDraft('email');
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState<string | null>(null);

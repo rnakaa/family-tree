@@ -2,13 +2,19 @@ import { Moon, Play, Sun } from 'lucide-react';
 import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { LedText } from '@/components/lights/LedText';
-import { LightsCanvas } from '@/components/lights/LightsCanvas';
+import { CREDIT, LightsCanvas } from '@/components/lights/LightsCanvas';
 import { BrandMark } from '@/components/shell/BrandMark';
 import { Button } from '@/components/ui/button';
 import { SegmentedControl } from '@/components/ui/misc';
-import { holdNight, setDisplaySettings } from '@/lib/display-settings';
+import {
+  getDisplaySettings,
+  holdNight,
+  playNight,
+  setDisplaySettings,
+} from '@/lib/display-settings';
 import { useLook } from '@/lib/look';
 import { useReducedMotion } from '@/lib/media';
+import { firstVisit, rememberVisit } from '@/lib/opening';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 
@@ -16,33 +22,65 @@ interface AuthShellProps {
   title: string;
   lead?: string;
   children: ReactNode;
+  /** 初めての端末に、最初の演出を見せるか。用があってリンクを開いた画面では出さない。 */
+  opening?: boolean;
 }
-
-/** 題字の演出は、ページを開いたときの1回だけ（ログアウトして戻ったときなどは出さない）。 */
-let opened = false;
 
 /**
  * ログイン前の画面の枠。はじめは灯りの夜で見せ、ライトモードを選んだ端末では、いままでの見た目にする。
+ * 最初の演出は、初めて来た端末で1回だけ流す。あとからは「演出をもう一度見る」で見られる。
  */
-export function AuthShell(props: AuthShellProps) {
+export function AuthShell({ opening = true, ...props }: AuthShellProps) {
   const look = useLook();
   const [unavailable, setUnavailable] = useState(false);
   const [run, setRun] = useState(0);
-  useLayoutEffect(() => holdNight(true), []);
+  const [intro, setIntro] = useState(() => opening && firstVisit());
+  /** 「明るい」の端末で演出を見終えて、紙の画面へ戻るところ。 */
+  const [dawn, setDawn] = useState(false);
+  useLayoutEffect(() => {
+    holdNight(true);
+    return () => playNight(false);
+  }, []);
+  const replay = () => {
+    setDisplaySettings({ motion: 'full' });
+    playNight(true);
+    window.scrollTo(0, 0);
+    setIntro(true);
+    setRun((value) => value + 1);
+  };
+  const finish = () => {
+    rememberVisit();
+    setIntro(false);
+    setDawn(getDisplaySettings().theme === 'light');
+    playNight(false);
+  };
   return look === 'lights' && !unavailable ? (
     <LightsShell
       key={run}
       {...props}
-      onUnavailable={() => setUnavailable(true)}
-      onReplay={() => {
-        opened = false;
-        setDisplaySettings({ motion: 'full' });
-        window.scrollTo(0, 0);
-        setRun((value) => value + 1);
+      intro={intro}
+      onReveal={finish}
+      onUnavailable={() => {
+        finish();
+        setUnavailable(true);
       }}
+      onReplay={replay}
     />
   ) : (
-    <ClassicShell {...props} />
+    <div className="bg-[#080607]">
+      <div className={cn(dawn && 'animate-[fade-in_1100ms_ease-out_both]')}>
+        <ClassicShell {...props} onReplay={unavailable ? undefined : replay} />
+      </div>
+    </div>
+  );
+}
+
+/** 作者の名前。どの言語でも、英語のまま小さく出す。 */
+function Credit() {
+  return (
+    <p className="text-[0.6875rem] tracking-[0.12em] text-subtle" lang="en" translate="no">
+      {CREDIT}
+    </p>
   );
 }
 
@@ -64,34 +102,44 @@ function ThemeSwitch() {
 }
 
 /**
- * 灯りの扉。最初に題字を大きく灯し、それがほどけた粒が、家系図・名前・家並みの形に並びなおす。
+ * 灯りの扉。初めての端末では、真ん中で紋・題字・作者の名前が順に灯り、流れた粒から地球が生まれる。
  * PCでは左に、スマホでは上に形が出る。入力欄は不透明な面に置いて、光に重ねない。
- * 題字のあいだも入力欄はそこにあり、押す・打つなどすればすぐに出る。
+ * 演出のあいだも入力欄はそこにあり、押す・打つなどすればすぐに出る。
  */
 function LightsShell({
   title,
   lead,
   children,
+  intro,
+  onReveal,
   onUnavailable,
   onReplay,
-}: AuthShellProps & { onUnavailable: () => void; onReplay: () => void }) {
+}: AuthShellProps & {
+  intro: boolean;
+  onReveal: () => void;
+  onUnavailable: () => void;
+  onReplay: () => void;
+}) {
   const stage = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
-  const [intro] = useState(() => {
-    const first = !opened && !reduced;
-    opened = true;
-    return first;
-  });
   const [open, setOpen] = useState(!intro);
   // 位置は動かさない（題字のあいだに押したボタンが、指の下からずれないように）。
-  const veil = cn('transition-opacity duration-700 ease-out', !open && 'opacity-0');
+  // 完全に透明にすると、ブラウザは中身を描かずに後回しにし、出す瞬間に画面が詰まる。
+  // 見えないくらいの濃さで、始まりのうちに描かせておく。
+  const veil = cn(
+    'transition-opacity duration-1000 ease-out will-change-[opacity]',
+    !open && 'opacity-[0.004]',
+  );
   return (
     <main className="relative min-h-dvh overflow-clip bg-paper text-ink lg:grid lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
       <LightsCanvas
         stage={stage}
         word={m.app_name()}
         intro={intro}
-        onReveal={() => setOpen(true)}
+        onReveal={() => {
+          setOpen(true);
+          onReveal();
+        }}
         onUnavailable={onUnavailable}
       />
 
@@ -148,6 +196,7 @@ function LightsShell({
               <Play aria-hidden />
               {reduced ? m.motion_play() : m.motion_replay()}
             </Button>
+            <Credit />
           </div>
         </div>
       </section>
@@ -168,7 +217,12 @@ function LightsShell({
  * ログイン前の画面の枠。PCでは左に、家系図の線がひとりでに描かれていく絵を置く。
  * 木の絵ではなく、アプリの中と同じ「夫婦を結ぶ線と、子へ下りる線」で描く（要件 9章）。
  */
-function ClassicShell({ title, lead, children }: AuthShellProps) {
+function ClassicShell({
+  title,
+  lead,
+  children,
+  onReplay,
+}: AuthShellProps & { onReplay?: () => void }) {
   return (
     <main className="grid min-h-dvh bg-paper lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
       <section className="relative hidden overflow-hidden bg-[#0f1216] p-12 text-white lg:flex lg:flex-col lg:justify-between">
@@ -213,6 +267,13 @@ function ClassicShell({ title, lead, children }: AuthShellProps) {
           <div className="mt-6 flex flex-col items-center gap-3">
             <LanguagePicker />
             <ThemeSwitch />
+            {onReplay && (
+              <Button size="sm" variant="ghost" onClick={onReplay}>
+                <Play aria-hidden />
+                {m.motion_replay()}
+              </Button>
+            )}
+            <Credit />
           </div>
         </div>
       </section>

@@ -37,6 +37,7 @@ function read(): DisplaySettings {
 export function applyDisplaySettings(settings: DisplaySettings): void {
   const root = document.documentElement;
   const dark =
+    root.hasAttribute('data-playing') ||
     settings.theme === 'dark' ||
     (settings.theme !== 'light' &&
       (root.hasAttribute('data-first-night') ||
@@ -64,6 +65,12 @@ export function holdNight(on: boolean): void {
   } catch {
     // 覚えられなくても、この画面の色は変わる。
   }
+  applyDisplaySettings(getDisplaySettings());
+}
+
+/** 演出を流しているあいだだけは、「明るい」を選んだ人にも夜で見せる（設定は変えない）。 */
+export function playNight(on: boolean): void {
+  document.documentElement.toggleAttribute('data-playing', on);
   applyDisplaySettings(getDisplaySettings());
 }
 

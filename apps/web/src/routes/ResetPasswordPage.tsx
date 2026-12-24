@@ -5,6 +5,7 @@ import { Field, Input } from '@/components/ui/field';
 import { Spinner } from '@/components/ui/misc';
 import { api } from '@/lib/api';
 import { requestPasswordReset, resetPassword } from '@/lib/auth-client';
+import { useDraft } from '@/lib/drafts';
 import * as m from '@/paraglide/messages.js';
 import { AuthShell } from './AuthShell';
 
@@ -19,14 +20,14 @@ export function ResetPasswordPage() {
 }
 
 function AskForLink({ onToken }: { onToken: (token: string) => void }) {
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useDraft('email');
   const [code, setCode] = useState('');
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   return (
-    <AuthShell title={m.reset_title()} lead={m.reset_lead()}>
+    <AuthShell title={m.reset_title()} lead={m.reset_lead()} opening={false}>
       <form
         className="flex flex-col gap-4"
         onSubmit={async (event) => {
@@ -103,7 +104,7 @@ function ChooseNewPassword({ token }: { token: string }) {
   const [error, setError] = useState<string | null>(null);
 
   return (
-    <AuthShell title={m.reset_title()}>
+    <AuthShell title={m.reset_title()} opening={false}>
       {done ? (
         <div className="flex flex-col gap-4">
           <p className="text-sm leading-relaxed text-ink">{m.reset_done()}</p>

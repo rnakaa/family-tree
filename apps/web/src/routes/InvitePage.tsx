@@ -7,6 +7,7 @@ import { Spinner } from '@/components/ui/misc';
 import { api } from '@/lib/api';
 import { signIn } from '@/lib/auth-client';
 import { getDisplaySettings, setDisplaySettings } from '@/lib/display-settings';
+import { useDraft } from '@/lib/drafts';
 import * as m from '@/paraglide/messages.js';
 import { AuthShell } from './AuthShell';
 
@@ -25,8 +26,8 @@ function forgetSeen() {
 export function InvitePage() {
   const { token } = useParams({ from: '/invite/$token' });
   const navigate = useNavigate();
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [name, setName] = useDraft('name');
+  const [email, setEmail] = useDraft('email');
   const [password, setPassword] = useState('');
   const [warning, setWarning] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +41,7 @@ export function InvitePage() {
 
   useEffect(() => {
     if (invitation.data?.email) setEmail(invitation.data.email);
-  }, [invitation.data?.email]);
+  }, [invitation.data?.email, setEmail]);
 
   // 初めての人の流れは灯りの夜で始める（前にこの端末で「明るい」を選んだ人がいても）。
   const invited = !!invitation.data;
