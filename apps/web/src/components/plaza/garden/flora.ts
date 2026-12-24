@@ -1012,7 +1012,7 @@ export function birthdayBloom(entry: PlacedBed): FloraInstance {
   return {
     key: 'birthday',
     bed: null,
-    area: entry.bed.personId,
+    area: `birthday:${entry.bed.personId}`,
     x: entry.x + 0.05,
     y: SOIL_TOP,
     z: entry.z + 0.12,

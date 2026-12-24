@@ -172,7 +172,10 @@ function Flora({
     for (const entry of placed) {
       sphere.center.set(entry.x + 0.15, 0.6, entry.z);
       sphere.radius = 1.45;
-      if (planes.intersectsSphere(sphere)) areas.add(entry.bed.personId);
+      if (!planes.intersectsSphere(sphere)) continue;
+      areas.add(entry.bed.personId);
+      // 手前の花壇の誕生日の花は、選んだ花壇をかくすので、そのあいだ出さない。
+      if (!low.has(entry.bed.personId)) areas.add(`birthday:${entry.bed.personId}`);
     }
     for (const lawn of LAWN) {
       sphere.center.set(pageX(page + lawn, layout), 0, 0.8);
@@ -399,6 +402,28 @@ function GardenCamera({
   return null;
 }
 
+/** 描くのが追いつかない端末では、画面の細かさを1倍まで下げて、なめらかさを保つ。 */
+function KeepSmooth() {
+  const setDpr = useThree((state) => state.setDpr);
+  const gl = useThree((state) => state.gl);
+  const meter = useRef({ frames: 0, time: 0, warm: 0 });
+  useFrame((_, delta) => {
+    const now = meter.current;
+    // 開いた直後（形や影を用意しているあいだ）と、別の画面から戻った直後は数えない。
+    now.warm += delta;
+    if (now.warm < 2 || delta > 0.5) return;
+    now.frames++;
+    now.time += delta;
+    if (now.time < 1.5) return;
+    const fps = now.frames / now.time;
+    now.frames = 0;
+    now.time = 0;
+    const dpr = gl.getPixelRatio();
+    if (fps < 42 && dpr > 1) setDpr(Math.max(1, dpr * 0.82));
+  });
+  return null;
+}
+
 export interface GardenSky {
   season: Season;
   weather: GardenWeather;
@@ -451,7 +476,7 @@ export function GardenScene({
 
   return (
     <Canvas
-      shadows={shadows ? 'soft' : false}
+      shadows={shadows ? (quality.quality === 'high' ? 'soft' : 'percentage') : false}
       dpr={quality.dpr}
       gl={{
         antialias: !low,
@@ -470,6 +495,7 @@ export function GardenScene({
         page={page}
         shadowSize={shadows ? (quality.quality === 'high' ? 2048 : 1024) : 0}
       />
+      <KeepSmooth />
       <GardenCamera layout={layout} page={page} focus={focus} insets={insets} />
       <GardenGround
         palette={palette}
