@@ -11,7 +11,7 @@ import { type Beats, GRAIN, type Shape } from './lattice';
 
 const GRAIN_VERTEX = `#version 300 es
 precision highp float;
-in vec4 grain;          // x, y（目）, 明るさ, 灯る順
+in vec4 grain;          // x, y（目）, 明るさと色あい（lattice.ts の TINT）, 灯る順
 in vec4 h;              // 乱数3つと、細い線の点なら1
 uniform sampler2D globe;
 uniform vec2 grid;      // 格子の目の数
@@ -21,11 +21,13 @@ uniform float t;
 uniform vec3 beats;     // 集まる・とどまる・ほどける
 uniform float reach;    // 横へ流れる幅（目）
 uniform vec2 drift;     // ほどけるときに、まとまって動く先（目）
-uniform int sweep;      // 0 下へ、1 横へ、2 またたき
+uniform int sweep;      // 0 下へ、1 横へ、2 またたき、3 根もとから上へ
 uniform int round;      // 1 なら回る地球
 uniform float spin;
+uniform float solid;    // 1 なら文字。明滅も、渡っていく光も出さない
 uniform float breath;   // そろったあとのゆらぎ（明滅の強さ）。0 ならゆらがない
 out float v;
+out float tint;         // 0 緑、0.5 琥珀色、1 赤
 out vec2 shift;         // 電球の中での、点の位置のずれ（-1〜1）
 ${BREATH_GLSL}
 float rand(vec2 p) {
@@ -84,7 +86,9 @@ void main() {
   float x = grain.x;
   float y = grain.y;
   vec2 mid = box * 0.5;
-  v = round == 1 ? world() : grain.z;
+  float hue = floor(grain.z * 0.5);
+  tint = hue / 32.0;
+  v = round == 1 ? world() : grain.z - hue * 2.0;
   shift = vec2(0.0);
   float held = t - beats.x;
   // ゆらぎは、そろってから少しずつ満ち、ほどけはじめると、明るさから先に元へ戻る。
@@ -93,6 +97,13 @@ void main() {
     float leaving = smoothstep(0.0, 0.35, (held - beats.y) / beats.z);
     v *= mix(1.0, glowOf(h, t), breath * full * (1.0 - leaving));
     shift = vec2(swayOf(h, t), swayOf(h.yzxw, t)) * full * (1.0 - leaving);
+  }
+
+  // 下から順に灯る絵。粒が集まるのに合わせて、光が根から葉の先へ上っていく。
+  if (sweep == 3) {
+    float front = (t / (beats.x + 1.3)) * 1.35 - 0.15;
+    v *= mix(0.12, 1.0, smoothstep(-0.02, 0.14, front - grain.w));
+    v += 0.5 * bump((front - grain.w - 0.09) / 0.08);
   }
 
   if (e > 0.0) {
@@ -119,9 +130,9 @@ void main() {
     y = floor(y + drift.y * moved + 0.5);
   } else {
     // ゆらがない出番（紋・題字）は、電球らしい、わずかな明滅。
-    if (breath == 0.0) v *= 0.9 + 0.08 * sin(t * (1.1 + h.x * 1.6) + h.y * 6.283);
+    if (breath == 0.0 && solid == 0.0) v *= 0.9 + 0.08 * sin(t * (1.1 + h.x * 1.6) + h.y * 6.283);
     // ゆっくり渡っていく光。ゆらぐ絵では、波に見えるので出さない。
-    if (round == 0 && breath == 0.0) {
+    if (round == 0 && breath == 0.0 && solid == 0.0) {
       if (sweep == 2) {
         v *= 0.9 + 0.3 * pow(max(0.0, sin(t * (0.6 + h.y) + h.z * 40.0)), 6.0);
       } else {
@@ -147,9 +158,10 @@ const GRAIN_FRAGMENT = `#version 300 es
 precision mediump float;
 in float v;
 in vec2 shift;
+in float tint;
 out vec4 color;
-// 明るさと、明るさをかけたずれ。重なった粒は足し算になるので、読むときに明るさで割る。
-void main() { color = vec4(v * 0.5, v * 0.25 * (shift + 1.0), 1.0); }`;
+// 明るさと、明るさをかけたずれ・色あい。重なった粒は足し算になるので、読むときに明るさで割る。
+void main() { color = vec4(v * 0.5, v * 0.25 * (shift + 1.0), v * 0.5 * tint); }`;
 
 const PANEL_VERTEX = `#version 300 es
 precision highp float;
@@ -158,10 +170,15 @@ uniform vec2 origin;    // 格子の左上（画素）
 uniform vec2 grid;
 uniform float cell;
 uniform vec3 lens;      // 寄る中心（画素）と、寄り具合
+uniform vec2 move;      // 寄ったあとに、ずらす幅（画素）
+uniform vec3 turn;      // 回す中心（画素）と、角度
 out vec2 g;             // 格子の中の位置（目）
 void main() {
   g = vec2(gl_VertexID & 1, gl_VertexID >> 1) * grid;
   vec2 pixel = lens.xy + (origin + g * cell - lens.xy) * lens.z;
+  vec2 arm = pixel - turn.xy;
+  float c = cos(turn.z), s = sin(turn.z);
+  pixel = turn.xy + vec2(c * arm.x - s * arm.y, s * arm.x + c * arm.y) + move;
   gl_Position = vec4(pixel.x / size.x * 2.0 - 1.0, 1.0 - pixel.y / size.y * 2.0, 0.0, 1.0);
 }`;
 
@@ -171,14 +188,16 @@ in vec2 g;
 uniform sampler2D light;
 uniform vec2 grid;
 uniform float cell;
+uniform vec3 lens;
 uniform float level;
 uniform float sway;     // 漂う幅（目）
+uniform float solid;    // 1 なら文字。点のあいだを、濃いだいだい色の光で満たす（led-draw.ts と同じ見え方）
 uniform float whole;    // そろい具合。1 なら、細い線の点も、くすませない
 uniform float fade;     // 左右の端で、すっと消える幅（目）。0 なら消さない
 out vec4 color;
 void main() {
   ivec2 c = clamp(ivec2(floor(g)), ivec2(0), ivec2(grid) - 1);
-  vec3 bulb = texelFetch(light, c, 0).rgb;
+  vec4 bulb = texelFetch(light, c, 0);
   float here = bulb.r * 2.0;
   vec2 uv = g / grid;
   float soft = textureLod(light, uv, 0.0).r * 2.0;
@@ -186,17 +205,37 @@ void main() {
   float wide = textureLod(light, uv, 3.2).r * 2.0;
   float far = textureLod(light, uv, 5.0).r * 2.0;
   // 電球と電球のあいだは、濃いだいだい色の光で満ちている。外へは1目ぶんだけ、赤茶にもれる。
-  vec3 sum = vec3(0.55, 0.285, 0.05) * smoothstep(0.10, 0.95, soft) * (0.5 + 0.4 * smoothstep(0.1, 0.7, near));
-  sum += vec3(0.50, 0.15, 0.02) * min(near, 1.0) * 0.40;
+  // ツリーや箱の色のついた所では、その色の光で満ちる。
+  float hue = clamp(textureLod(light, uv, 0.6).a / max(textureLod(light, uv, 0.6).r, 0.01), 0.0, 1.0) - 0.5;
+  float dyed = min(1.0, abs(hue) * 2.0);
+  vec3 fill = mix(vec3(0.55, 0.285, 0.05), hue > 0.0 ? vec3(0.62, 0.07, 0.03) : vec3(0.16, 0.33, 0.06), dyed);
+  vec3 spill = mix(vec3(0.50, 0.15, 0.02), hue > 0.0 ? vec3(0.50, 0.05, 0.02) : vec3(0.18, 0.26, 0.03), dyed);
+  vec3 sum = fill * smoothstep(0.10, 0.95, soft) * (0.5 + 0.4 * smoothstep(0.1, 0.7, near));
+  sum += spill * min(near, 1.0) * 0.40;
   sum += vec3(0.75, 0.22, 0.03) * min(wide, 1.0) * 0.15 + vec3(0.8, 0.2, 0.03) * far * 0.09;
 
   vec2 shift = here > 0.02 ? clamp(bulb.gb / bulb.r * 2.0 - 1.0, -1.0, 1.0) * sway : vec2(0.0);
   float d = length(fract(g) - 0.5 - shift) * 2.0;
-  float edge = clamp(1.6 / cell, 0.12, 0.5);
+  float edge = clamp(1.6 / (cell * lens.z), 0.12, 0.5);
   float core = smoothstep(0.62 + edge, 0.62 - edge, d);
   float dense = max(whole, smoothstep(0.08, 0.40, near));
   // はぐれた電球はくすんだ灰桃、集まるほど黄色い金、重なったところは白くまぶしい。
   vec3 lamp = mix(vec3(0.62, 0.42, 0.33), vec3(0.93, 0.80, 0.45), dense);
+  // そろったあとの暗い点は、灰色にくすませず、濃いだいだい色に沈める。
+  lamp = mix(lamp, mix(vec3(1.05, 0.50, 0.10), lamp, smoothstep(0.3, 0.8, here)), whole);
+  float own = here > 0.02 ? clamp(bulb.a / bulb.r, 0.0, 1.0) - 0.5 : 0.0;
+  lamp = mix(lamp, own > 0.0 ? vec3(1.0, 0.42, 0.28) : vec3(0.62, 0.86, 0.42), min(1.0, abs(own) * 2.0));
+  float text = solid * whole;
+  if (text > 0.0) {
+    // 文字は、字のかたち全体がクリーム色の光で満ち、その中に粒が見える。
+    float body = smoothstep(0.25, 0.75, soft);
+    vec3 halo = vec3(1.0, 0.40, 0.05) * (min(near, 1.0) * 0.28 + min(wide, 1.0) * 0.20);
+    vec2 q = abs(fract(g) - 0.5) * 2.0;
+    float square = smoothstep(0.5 + edge, 0.5 - edge, max(q.x, q.y)) * smoothstep(0.3, 0.7, here);
+    vec3 letter = mix(mix(halo, vec3(0.86, 0.60, 0.30), body), vec3(1.0, 0.94, 0.75), square);
+    sum = mix(sum, letter, text);
+    core *= 1.0 - text;
+  }
   float glow = min(here, 1.0) + 0.35 * smoothstep(1.0, 2.0, here);
   sum += lamp * core * glow + vec3(0.16, 0.17, 0.16) * core * smoothstep(1.05, 1.9, here);
   sum += vec3(0.30, 0.12, 0.03) * max(0.0, 1.0 - d) * 0.35 * min(here, 1.5);
@@ -230,6 +269,16 @@ void main() {
   float d = length(gl_PointCoord - 0.5) * 2.0;
   if (d > 1.0) discard;
   // s=0 は小さな火の粒（芯と光のにじみ）、s=1 はピントの外れた大きな玉。
+  // s=2 は、箱からあふれる粒。格子の点と同じ、くっきりした丸。
+  if (s > 1.5) {
+    color = vec4(mix(vec3(1.0, 0.87, 0.52), vec3(1.0, 0.61, 0.2), smoothstep(0.2, 0.8, d)) * smoothstep(0.95, 0.6, d) * v, 0.0);
+    return;
+  }
+  // s=1.2 は、箱の口からもれる明かり。縁の見えない、やわらかな光。
+  if (s > 1.1) {
+    color = vec4(vec3(1.0, 0.5, 0.13) * pow(1.0 - d, 2.2) * v, 0.0);
+    return;
+  }
   float spark = exp(-d * d * 60.0) * 1.2 + exp(-d * d * 7.0) * 0.32 * (1.0 - d);
   float ball = smoothstep(1.0, 0.35, d) * 0.7;
   vec3 warm = mix(vec3(1.0, 0.42, 0.07), vec3(1.0, 0.86, 0.58), smoothstep(0.35, 0.0, d) * (1.0 - s));
@@ -295,6 +344,11 @@ export interface Scene {
     reach: number;
     drift?: [number, number];
     lens?: [number, number, number];
+    /** 寄ったあとに、ずらす幅（画素）と、回す中心・角度。 */
+    move?: [number, number];
+    /** 文字か。点のあいだを光で満たし、明滅させない。 */
+    solid?: boolean;
+    turn?: [number, number, number];
     spin?: number;
     /** そろったあとのゆらぎ：明滅の強さ（0〜1）、漂う幅（目）。 */
     breath?: { glow: number; sway: number };
@@ -320,7 +374,7 @@ function wholeness(t: number, { gather, hold, scatter }: Beats): number {
   return c * c * (3 - 2 * c);
 }
 
-const SWEEPS = { down: 0, across: 1, twinkle: 2 } as const;
+const SWEEPS = { down: 0, across: 1, twinkle: 2, up: 3 } as const;
 
 /** 夜の地の色。ページの地（styles.css の --color-paper）と同じにして、境目を見せない。 */
 const NIGHT = [8 / 255, 6 / 255, 7 / 255] as const;
@@ -341,9 +395,9 @@ export function createLatticeRenderer(canvas: HTMLCanvasElement): LatticeRendere
       WebGLUniformLocation | null
     >;
   // biome-ignore format: 1行に並べたほうが読みやすい
-  const g = locate(grains, ['globe', 'grid', 'at', 'box', 't', 'beats', 'reach', 'drift', 'sweep', 'round', 'spin', 'breath']);
+  const g = locate(grains, ['globe', 'grid', 'at', 'box', 't', 'beats', 'reach', 'drift', 'sweep', 'round', 'spin', 'breath', 'solid']);
   // biome-ignore format: 1行に並べたほうが読みやすい
-  const p = locate(sheet, ['size', 'origin', 'grid', 'cell', 'lens', 'light', 'level', 'sway', 'whole', 'fade']);
+  const p = locate(sheet, ['size', 'origin', 'grid', 'cell', 'lens', 'move', 'turn', 'light', 'level', 'sway', 'whole', 'solid', 'fade']);
   const flySize = gl.getUniformLocation(fly, 'size');
   const grainAt = gl.getAttribLocation(grains, 'grain');
   const hashAt = gl.getAttribLocation(grains, 'h');
@@ -436,8 +490,8 @@ export function createLatticeRenderer(canvas: HTMLCanvasElement): LatticeRendere
       // biome-ignore lint/correctness/useHookAtTopLevel: WebGL の関数で、React のフックではない
       if (panels.length > 0) gl.useProgram(grains);
       gl.uniform1i(g.globe, 1);
-      gl.clearColor(0, 0, 0, 1);
-      for (const { panel, t, beats, reach, drift, spin, breath } of panels) {
+      gl.clearColor(0, 0, 0, 0);
+      for (const { panel, t, beats, reach, drift, spin, breath, solid } of panels) {
         const { shape } = panel;
         gl.bindFramebuffer(gl.FRAMEBUFFER, panel.frame);
         gl.viewport(0, 0, panel.cols, panel.rows);
@@ -453,6 +507,7 @@ export function createLatticeRenderer(canvas: HTMLCanvasElement): LatticeRendere
         gl.uniform1i(g.round, shape.kind === 'globe' ? 1 : 0);
         gl.uniform1f(g.spin, spin ?? 0);
         gl.uniform1f(g.breath, breath?.glow ?? 0);
+        gl.uniform1f(g.solid, solid ? 1 : 0);
         gl.bindVertexArray(panel.vertices);
         gl.drawArraysInstanced(gl.POINTS, 0, 2, shape.count);
         gl.bindTexture(gl.TEXTURE_2D, panel.texture);
@@ -469,13 +524,16 @@ export function createLatticeRenderer(canvas: HTMLCanvasElement): LatticeRendere
         gl.bindVertexArray(empty);
         gl.uniform1i(p.light, 0);
         gl.uniform2f(p.size, canvas.width, canvas.height);
-        for (const { panel, t, beats, level, lens, breath } of panels) {
+        for (const { panel, t, beats, level, lens, move, turn, breath, solid } of panels) {
           gl.bindTexture(gl.TEXTURE_2D, panel.texture);
           gl.uniform2f(p.origin, panel.left, panel.top);
           gl.uniform2f(p.grid, panel.cols, panel.rows);
           gl.uniform1f(p.cell, panel.cell);
           gl.uniform3f(p.lens, ...(lens ?? [0, 0, 1]));
+          gl.uniform2f(p.move, ...(move ?? [0, 0]));
+          gl.uniform3f(p.turn, ...(turn ?? [0, 0, 0]));
           gl.uniform1f(p.level, level);
+          gl.uniform1f(p.solid, solid ? 1 : 0);
           gl.uniform1f(p.whole, wholeness(t, beats));
           gl.uniform1f(p.sway, breath?.sway ?? 0);
           gl.uniform1f(p.fade, panel.fade);
