@@ -625,10 +625,13 @@ export function GardenPage({ dateOverride }: { dateOverride?: string }) {
             type="button"
             onClick={() => select(birthday.personId)}
             data-testid="garden-birthday"
-            className="glass pointer-events-auto flex max-w-full items-center gap-2 rounded-full px-4 py-2 text-sm text-ink"
+            className="glass pointer-events-auto flex max-w-full items-center gap-2 rounded-[22px] px-4 py-2 text-sm text-ink"
           >
             <Cake className="size-4 shrink-0 text-accent" aria-hidden />
-            <span className="truncate">{m.garden_birthday_banner({ name: birthday.name })}</span>
+            {/* 長い名前や言語でも、2行に折り返して全部読めるようにする。 */}
+            <span className="text-balance text-left leading-snug">
+              {m.garden_birthday_banner({ name: birthday.name })}
+            </span>
           </button>
         </div>
       )}
