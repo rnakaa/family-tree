@@ -152,12 +152,14 @@ test.describe('はじめての案内', () => {
     browser,
   }) => {
     const { page, close } = await newcomer(browser);
-    // 家系図の案内は、どの版も見たことにして、ひろばの案内だけを見る。
-    for (const tour of ['welcome', 'first-theme'])
-      await page.request.put(`/api/v1/me/onboarding/${tour}`, {
-        data: { version: 1000, status: 'completed' },
-      });
-    await page.goto('/plaza');
+    // ログインすると家系図が開く。家系図の案内はやめて、メニューの「ゲーム」から、ひろばへ行く。
+    await page.waitForURL('/');
+    await expect(step(page, 'ようこそ')).toBeVisible();
+    await page.getByRole('button', { name: /^案内をやめる/ }).click();
+    await page.getByRole('button', { name: /^このまま灯りで/ }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.locator('[data-tour="nav-switch"]:visible').click();
+    await page.waitForURL('/plaza');
     // その日に初めて来たので、まずスタンプカードが出る（閉じるまで、ほかのカードも案内も出ない）。
     await expect(page.getByTestId('stamp-card')).toBeVisible({ timeout: 30_000 });
     await expect(step(page, 'ひろばへようこそ')).toHaveCount(0);
