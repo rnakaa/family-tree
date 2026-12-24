@@ -240,6 +240,23 @@ function compile(gl: WebGL2RenderingContext, vertex: string): WebGLProgram {
 /** 点の間隔は、画面の上でおよそこの画素数（CSS）を保つ。 */
 const FINEST = 3.6;
 
+/** これより長くかかるコマが続いたら、描く細かさを下げる（ミリ秒）。 */
+const TOO_SLOW = 90;
+/** 描く細かさの下限（CSS の1画素あたり）。 */
+const COARSEST = 0.4;
+/** この端末で落ち着いた細かさ。地図を開き直したときは、ここから始める。 */
+let learned = Number.POSITIVE_INFINITY;
+
+/** 描く細かさの、はじめの値。 */
+export function startingRatio(): number {
+  return Math.min(learned, window.devicePixelRatio || 1);
+}
+
+/** 遅かったときの、次の細かさ。画素の数がかかる時間に比べて減るようにし、一度に下げすぎない。 */
+export function coarser(ratio: number, took: number): number {
+  return Math.max(COARSEST, ratio * Math.max(0.4, Math.min(0.75, Math.sqrt(45 / took))));
+}
+
 export class NightGlobe implements CustomLayerInterface {
   readonly id = 'night';
   readonly type = 'custom' as const;
@@ -260,7 +277,37 @@ export class NightGlobe implements CustomLayerInterface {
   private changed = true;
   private origin: [number, number, number] = [0, 0, 1];
 
+  /** GPU がまだ描き終えていないコマの印と、頼んだ時刻。 */
+  private fence: WebGLSync | null = null;
+  private sentAt = 0;
+  private measured = 0;
+  private slow = 0;
+
   constructor(private world: NightWorld) {}
+
+  /**
+   * 前のコマを、GPU がまだ描いているか。描いているあいだに次を頼むと、頼んだ仕事がたまり、
+   * 画面全体が何秒も固まる（GPU の弱い端末）。回すのも広げるのも、これが済んでからにする。
+   * ついでにかかった時間を測り、遅いコマが続いたら細かさを下げる。
+   */
+  busy(): boolean {
+    const { gl, fence, map } = this;
+    if (!gl || !fence || !map) return false;
+    if (gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED) return true;
+    gl.deleteSync(fence);
+    this.fence = null;
+    const took = performance.now() - this.sentAt;
+    // 1コマ目は、下ごしらえの時間が混ざるので数えない。
+    if (this.measured++ === 0) return false;
+    this.slow = took > TOO_SLOW ? this.slow + (took > 400 ? 2 : 1) : 0;
+    const ratio = map.getPixelRatio();
+    if (this.slow >= 3 && ratio > COARSEST) {
+      this.slow = 0;
+      learned = coarser(ratio, took);
+      map.setPixelRatio(learned);
+    }
+    return false;
+  }
 
   setHome([lng, lat]: LngLat) {
     const a = (lng * Math.PI) / 180;
@@ -338,6 +385,8 @@ export class NightGlobe implements CustomLayerInterface {
     gl.deleteTexture(this.texture);
     gl.deleteTexture(this.glowTexture);
     gl.deleteVertexArray(this.mesh);
+    if (this.fence) gl.deleteSync(this.fence);
+    this.fence = null;
     this.gl = null;
   }
 
@@ -414,5 +463,9 @@ void main() { merc = at; gl_Position = projectTile(at); }`,
     gl.bindVertexArray(this.mesh);
     gl.drawElements(gl.TRIANGLES, COLUMNS * ROWS * 6, gl.UNSIGNED_SHORT, 0);
     gl.bindVertexArray(null);
+    if (!this.fence) {
+      this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      this.sentAt = performance.now();
+    }
   }
 }
