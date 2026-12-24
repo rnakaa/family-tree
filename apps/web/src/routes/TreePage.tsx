@@ -368,7 +368,7 @@ export function TreePage({
           setRemoved({ id, name });
           window.setTimeout(
             () => setRemoved((current) => (current?.id === id ? null : current)),
-            10_000,
+            20_000,
           );
         }}
       />
