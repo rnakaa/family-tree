@@ -13,6 +13,7 @@ import {
   planName,
   stepName,
 } from './place-name';
+import { Rim, SUN } from './rim';
 
 /**
  * 地図の上に重ねる灯り。人のいる場所に灯りがともり、灯りから灯りへ光の線が伸びていく。
@@ -104,9 +105,6 @@ function glowSprite(stops: [number, string][]): HTMLCanvasElement {
   return sprite;
 }
 
-/** 陽の向き。地球の中心から右上へ、半径の何倍か。ふちの光も、こちらの側が明るい。 */
-const SUN = { right: 0.75, up: 0.6 };
-
 /** 地球の後ろの夜空。まばらな星と、右上の縁からもれる陽の光。大きさが変わったときだけ描く。 */
 function paintSpace(canvas: HTMLCanvasElement, width: number, height: number, ratio: number) {
   canvas.width = Math.round(width * ratio);
@@ -193,6 +191,7 @@ export class LightsOverlay {
     [0.6, 'rgba(60,100,240,0.09)'],
     [1, 'rgba(40,80,220,0)'],
   ]);
+  private rim = new Rim(() => this.redraw());
   private ratio: number;
   private gone = false;
 
@@ -230,6 +229,7 @@ export class LightsOverlay {
   destroy() {
     this.gone = true;
     cancelAnimationFrame(this.raf);
+    this.rim.destroy();
     this.map.off('render', this.onRender);
     this.canvas.remove();
     this.space.remove();
@@ -525,7 +525,7 @@ export class LightsOverlay {
     ctx.globalCompositeOperation = 'lighter';
 
     if (this.globe && map.getPitch() < 5)
-      this.drawRim(ctx, width / 2, height / 2, this.globeRadius());
+      this.rim.draw(ctx, width, height, ratio, this.globeRadius());
 
     if (this.showLinks) for (const link of this.links) this.drawLink(ctx, link, t);
 
@@ -563,48 +563,6 @@ export class LightsOverlay {
     const r = (512 * 2 ** map.getZoom()) / (2 * Math.PI) / Math.cos(lat);
     const d = this.cameraDistance();
     return (d * r) / Math.sqrt((r + d) ** 2 - r ** 2);
-  }
-
-  /**
-   * 地球のふちの、暗めの金色の細い光。右上の陽（paintSpace）に近いところがいちばん明るく、
-   * 反対側へ向かって静かに消える。細い線に、だんだん広く薄い線を重ねて、にじみにする。
-   */
-  private drawRim(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
-    const near = clamp01((2200 - r) / 700);
-    if (near === 0) return;
-    // 円をぐるりと回る濃淡。使えない古いブラウザでは、全体を同じ控えめな明るさにする。
-    const around = (color: string) => {
-      if (typeof ctx.createConicGradient !== 'function') return `rgba(${color},0.4)`;
-      const turn = ctx.createConicGradient(Math.atan2(-SUN.up, SUN.right), x, y);
-      for (const [at, alpha] of [
-        [0, 1],
-        [0.14, 0.66],
-        [0.32, 0.26],
-        [0.5, 0.14],
-        [0.68, 0.26],
-        [0.86, 0.66],
-        [1, 1],
-      ] as const)
-        turn.addColorStop(at, `rgba(${color},${alpha})`);
-      return turn;
-    };
-    const inner = around('255,190,104');
-    const outer = around('255,122,36');
-    for (const [wide, alpha] of [
-      [1.4, 0.5],
-      [4, 0.17],
-      [9, 0.085],
-      [18, 0.05],
-      [34, 0.03],
-      [60, 0.018],
-    ] as const) {
-      ctx.globalAlpha = alpha * near;
-      ctx.lineWidth = wide;
-      ctx.strokeStyle = wide < 6 ? inner : outer;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.stroke();
-    }
   }
 
   /** 地図の中心からカメラまでの距離（画素）。 */
