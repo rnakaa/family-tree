@@ -146,6 +146,16 @@ export function FormSection({
   );
 }
 
+const familyFirst = [
+  ['familyName', () => m.field_family_name()],
+  ['givenName', () => m.field_given_name()],
+  ['familyKana', () => partLabel(m.field_kana(), m.field_family_name(), getLocale())],
+  ['givenKana', () => partLabel(m.field_kana(), m.field_given_name(), getLocale())],
+  ['familyRomaji', () => partLabel(m.field_romaji(), m.field_family_name(), getLocale())],
+  ['givenRomaji', () => partLabel(m.field_romaji(), m.field_given_name(), getLocale())],
+] as const;
+const givenFirst = [1, 0, 3, 2, 5, 4].map((index) => familyFirst[index]!);
+
 /**
  * プロフィールの編集（要件 6章・7章）。
  * 人物そのものの項目はここでまとめて保存し、家族・経歴・連絡先・墓所・質問は
@@ -217,7 +227,7 @@ export function PersonEditForm({
   });
 
   const text = (key: keyof Draft, label: string, hint?: string, placeholder?: string) => (
-    <Field label={label} hint={hint}>
+    <Field key={key} label={label} hint={hint}>
       {(id) => (
         <Input
           id={id}
@@ -256,13 +266,9 @@ export function PersonEditForm({
       <FormSection id="edit-names" title={m.edit_section_names()}>
         <div className="grid gap-4 sm:grid-cols-2">
           {/* 英語では、名を先に書く。 */}
-          {getLocale() === 'en' && text('givenName', m.field_given_name())}
-          {text('familyName', m.field_family_name())}
-          {getLocale() !== 'en' && text('givenName', m.field_given_name())}
-          {text('familyKana', partLabel(m.field_kana(), m.field_family_name(), getLocale()))}
-          {text('givenKana', partLabel(m.field_kana(), m.field_given_name(), getLocale()))}
-          {text('familyRomaji', partLabel(m.field_romaji(), m.field_family_name(), getLocale()))}
-          {text('givenRomaji', partLabel(m.field_romaji(), m.field_given_name(), getLocale()))}
+          {(getLocale() === 'en' ? givenFirst : familyFirst).map(([key, label]) =>
+            text(key, label()),
+          )}
         </div>
         {text('calledBy', m.field_called_by(), undefined, m.field_called_by_placeholder())}
         {tags('formerFamilyNames', m.field_former_family())}

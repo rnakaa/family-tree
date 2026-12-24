@@ -183,6 +183,30 @@ function AddPersonForm({
 
   const relationLabels = relative?.kind === 'parent' ? parentRelationLabel : childRelationLabel;
 
+  const familyKanaField = (
+    <Field label={partLabel(m.field_kana(), m.field_family_name(), getLocale())}>
+      {(id) => (
+        <Input
+          id={id}
+          value={familyKana}
+          onChange={(event) => setFamilyKana(event.target.value)}
+          autoComplete="off"
+        />
+      )}
+    </Field>
+  );
+  const givenKanaField = (
+    <Field label={partLabel(m.field_kana(), m.field_given_name(), getLocale())}>
+      {(id) => (
+        <Input
+          id={id}
+          value={givenKana}
+          onChange={(event) => setGivenKana(event.target.value)}
+          autoComplete="off"
+        />
+      )}
+    </Field>
+  );
   const familyField = (
     <Field label={m.field_family_name()}>
       {(id) => (
@@ -330,26 +354,8 @@ function AddPersonForm({
           {more && (
             <div className="flex animate-pop-in flex-col gap-4">
               <div className="grid grid-cols-2 gap-x-3">
-                <Field label={partLabel(m.field_kana(), m.field_family_name(), getLocale())}>
-                  {(id) => (
-                    <Input
-                      id={id}
-                      value={familyKana}
-                      onChange={(event) => setFamilyKana(event.target.value)}
-                      autoComplete="off"
-                    />
-                  )}
-                </Field>
-                <Field label={partLabel(m.field_kana(), m.field_given_name(), getLocale())}>
-                  {(id) => (
-                    <Input
-                      id={id}
-                      value={givenKana}
-                      onChange={(event) => setGivenKana(event.target.value)}
-                      autoComplete="off"
-                    />
-                  )}
-                </Field>
+                {getLocale() === 'en' ? givenKanaField : familyKanaField}
+                {getLocale() === 'en' ? familyKanaField : givenKanaField}
               </div>
               <AmbiguousDateField
                 label={m.field_birth()}
