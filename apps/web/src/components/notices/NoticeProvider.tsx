@@ -141,7 +141,7 @@ export function NoticeProvider({ children }: { children: ReactNode }) {
           await beforeNavigate.current?.();
           await navigate({ to: target.to, params: target.params });
         } else {
-          await navigate({ to: target.to });
+          await navigate(target);
         }
       },
       setBeforeNavigate: (fn) => {

@@ -24,6 +24,7 @@ import { useEffect, useState } from 'react';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { PersonPicker } from '@/components/PersonPicker';
 import { EconomySection } from '@/components/settings/EconomySection';
+import { JoinPassphrase } from '@/components/settings/JoinPassphrase';
 import { Row, Section } from '@/components/settings/SettingsParts';
 import { PageShell } from '@/components/shell/PageShell';
 import { useTour } from '@/components/tour/TourProvider';
@@ -542,6 +543,7 @@ function MembersSection({ me }: { me: SessionUser }) {
 
   return (
     <Section id="members" title={m.settings_members()} icon={<Users />} lead={m.invite_link_note()}>
+      {me.role === 'owner' && <JoinPassphrase />}
       <div className="flex flex-col gap-4 px-5 py-4">
         <p className="text-sm font-medium text-ink">{m.invite_create()}</p>
         <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">

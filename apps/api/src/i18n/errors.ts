@@ -68,17 +68,17 @@ export const errorText = {
   joinWrong: {
     ja: 'この合言葉では登録できません。家族から届いた言葉を、もう一度確かめてください',
     en: "This passphrase can't be used to join. Please check the words your family sent you.",
-    ru: 'С этой кодовой фразой войти не получится. Проверьте слова, которые прислали родные.',
+    ru: 'С этими секретными словами зарегистрироваться нельзя. Проверьте сообщение от родных.',
   },
   joinPassphraseShort: {
     ja: '合言葉が短すぎます。関係のない言葉を4つ以上つなげてください',
     en: 'The passphrase is too short. Please use four or more unrelated words.',
-    ru: 'Кодовая фраза слишком короткая. Возьмите четыре или больше не связанных между собой слов.',
+    ru: 'Слишком коротко. Возьмите четыре или больше не связанных между собой слова.',
   },
   joinPassphraseSimple: {
     ja: 'この合言葉は当てられやすそうです。くり返しや並び順をさけて、別の言葉にしてください',
     en: 'This passphrase is too easy to guess. Please avoid repeats and sequences.',
-    ru: 'Эту кодовую фразу легко угадать. Избегайте повторов и последовательностей.',
+    ru: 'Эти слова легко угадать. Избегайте повторов и последовательностей.',
   },
   inviteEmailTaken: {
     ja: 'このメールアドレスは、もう登録されています。ログインしてください',

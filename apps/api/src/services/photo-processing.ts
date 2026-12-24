@@ -6,7 +6,7 @@ import { getDb, schema } from '../db/index.js';
 import { env } from '../env.js';
 import { logger } from '../logger.js';
 import { cleanPhoto } from './clean-photo.js';
-import { s3 } from './storage.js';
+import { fetchAsJpeg, s3 } from './storage.js';
 
 /**
  * アップロードされた写真から位置情報（EXIF）を消し、寸法と blurhash を記録する
@@ -28,7 +28,10 @@ export async function processPhoto(photoId: string): Promise<void> {
   const original = Buffer.from(await object.Body.transformToByteArray());
 
   // 回転情報だけ反映し、他のメタデータ（GPSを含む）は落とす。
-  const cleaned = await cleanPhoto(original);
+  // iPhone の HEIC は、ここで JPEG に変えて置きかえる（位置情報の入った元の写真を残さない）。
+  const heic = photo.contentType === 'image/heic';
+  const cleaned = await cleanPhoto(heic ? await fetchAsJpeg(photo.storageKey) : original);
+  const contentType = heic ? 'image/jpeg' : photo.contentType;
   const { width, height } = cleaned.info;
 
   const small = await sharp(cleaned.data)
@@ -49,13 +52,20 @@ export async function processPhoto(photoId: string): Promise<void> {
       Bucket: env().S3_BUCKET,
       Key: photo.storageKey,
       Body: cleaned.data,
-      ContentType: photo.contentType,
+      ContentType: contentType,
     }),
   );
 
   await db
     .update(schema.photos)
-    .set({ width, height, byteSize: cleaned.data.byteLength, blurhash, processed: true })
+    .set({
+      width,
+      height,
+      contentType,
+      byteSize: cleaned.data.byteLength,
+      blurhash,
+      processed: true,
+    })
     .where(eq(schema.photos.id, photoId));
   logger.info({ photoId, width, height }, '写真を処理しました（EXIF除去・blurhash生成）');
 }

@@ -86,6 +86,31 @@ export interface MediaOptions {
   crop?: { x: number; y: number; w: number; h: number } | null;
 }
 
+/** imgproxy への道に、署名を付ける。 */
+function signImgproxyPath(path: string): string {
+  const config = env();
+  if (!config.IMGPROXY_KEY || !config.IMGPROXY_SALT) return `/insecure${path}`;
+  const hmac = createHmac('sha256', Buffer.from(config.IMGPROXY_KEY, 'hex'));
+  hmac.update(Buffer.from(config.IMGPROXY_SALT, 'hex'));
+  hmac.update(path);
+  return `/${hmac.digest('base64url')}${path}`;
+}
+
+/**
+ * 保管してある写真を、imgproxy で JPEG にして受け取る（サーバーの中だけの通り道）。
+ * iPhone の HEIC は sharp では読めないが、imgproxy なら読める。
+ */
+export async function fetchAsJpeg(storageKey: string): Promise<Buffer> {
+  const config = env();
+  const source = Buffer.from(`s3://${config.S3_BUCKET}/${storageKey}`).toString('base64url');
+  const path = signImgproxyPath(`/q:92/f:jpg/${source}`);
+  const response = await fetch(`${config.IMGPROXY_INTERNAL_URL}${path}`, {
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!response.ok) throw new Error(`imgproxy で変換できませんでした（${response.status}）`);
+  return Buffer.from(await response.arrayBuffer());
+}
+
 /**
  * imgproxy の署名付きURL。`exp` を付けて数時間で失効させる（要件 5章）。
  * ログインしていない人にURLが渡っても、期限切れで開けない。
@@ -129,13 +154,7 @@ export function mediaUrl(storageKey: string, options: MediaOptions = {}): string
   parts.push('f:avif');
   const path = `/${parts.join('/')}/${source}`;
 
-  if (!config.IMGPROXY_KEY || !config.IMGPROXY_SALT)
-    return `${config.IMGPROXY_URL}/insecure${path}`;
-  const hmac = createHmac('sha256', Buffer.from(config.IMGPROXY_KEY, 'hex'));
-  hmac.update(Buffer.from(config.IMGPROXY_SALT, 'hex'));
-  hmac.update(path);
-  const signature = hmac.digest('base64url');
-  return `${config.IMGPROXY_URL}/${signature}${path}`;
+  return `${config.IMGPROXY_URL}${signImgproxyPath(path)}`;
 }
 
 function round4(value: number): number {

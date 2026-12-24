@@ -16,6 +16,7 @@ import { applyAccentColor } from '@/lib/display-settings';
 import { syncLocale } from '@/lib/locale-sync';
 import { resumeAt, returnTarget, undecided } from '@/lib/side';
 import { InvitePage } from '@/routes/InvitePage';
+import { JoinPage } from '@/routes/JoinPage';
 import { LoginPage } from '@/routes/LoginPage';
 import { ResetPasswordPage } from '@/routes/ResetPasswordPage';
 import { StartPage } from '@/routes/StartPage';
@@ -333,6 +334,13 @@ const inviteRoute = createRoute({
   component: InvitePage,
 });
 
+/** 家族の合言葉での登録。 */
+const joinRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/join',
+  component: JoinPage,
+});
+
 const routeTree = rootRoute.addChildren([
   appRoute.addChildren([
     startRoute,
@@ -354,6 +362,7 @@ const routeTree = rootRoute.addChildren([
   loginRoute,
   resetRoute,
   inviteRoute,
+  joinRoute,
 ]);
 
 export function buildRouter(queryClient: QueryClient) {

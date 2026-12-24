@@ -35,7 +35,7 @@ import { returnTarget } from './side';
 const base = '/api/v1';
 
 /** ログイン前でも開けるページ。ここでは追い出さない。 */
-const openPaths = ['/login', '/invite/', '/reset-password'];
+const openPaths = ['/login', '/invite/', '/join', '/reset-password'];
 let redirecting = false;
 
 /**
@@ -49,6 +49,13 @@ function handleSignedOut(): void {
   redirecting = true;
   const to = returnTarget(path + window.location.search);
   window.location.assign(to ? `/login?to=${encodeURIComponent(to)}` : '/login');
+}
+
+/** 合言葉での登録を受け付けているか（合言葉そのものは返らない）。 */
+export interface JoinPassphraseStatus {
+  active: boolean;
+  updatedAt: string | null;
+  updatedBy: string | null;
 }
 
 export class ApiError extends Error {
@@ -452,6 +459,19 @@ export const api = {
     }>(`/invitations/lookup?token=${encodeURIComponent(token)}`),
   acceptInvitation: (input: { token: string; email: string; password: string; name: string }) =>
     request<{ ok: true }>('/invitations/accept', { method: 'POST', body: json(input) }),
+
+  checkJoin: (passphrase: string) =>
+    request<{ ok: true }>('/join/check', { method: 'POST', body: json({ passphrase }) }),
+  join: (input: { passphrase: string; name: string; email: string; password: string }) =>
+    request<{ ok: true }>('/join', { method: 'POST', body: json(input) }),
+  joinPassphrase: () => request<JoinPassphraseStatus>('/admin/join-passphrase'),
+  setJoinPassphrase: (passphrase: string) =>
+    request<JoinPassphraseStatus>('/admin/join-passphrase', {
+      method: 'PUT',
+      body: json({ passphrase }),
+    }),
+  stopJoinPassphrase: () =>
+    request<JoinPassphraseStatus>('/admin/join-passphrase', { method: 'DELETE' }),
 
   passwordCheck: (password: string) =>
     request<{ breached: boolean; checked: boolean }>('/auth-help/password-check', {
