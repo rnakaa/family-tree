@@ -25,13 +25,13 @@ let running = false;
 
 /** 花の向き（横から見た方がきれいな花と、上から見た方がきれいな花がある）。 */
 const view: Record<FlowerId, { tilt: number; up: number; size: number }> = {
-  wild: { tilt: 0.95, up: 0.17, size: 0.13 },
-  cosmos: { tilt: 0.95, up: 0.17, size: 0.165 },
-  tulip: { tilt: 0.12, up: 0.22, size: 0.19 },
-  sunflower: { tilt: 1.15, up: 0.17, size: 0.19 },
-  hydrangea: { tilt: 0.5, up: 0.19, size: 0.15 },
-  rose: { tilt: 0.75, up: 0.18, size: 0.165 },
-  moonflower: { tilt: 0.95, up: 0.17, size: 0.19 },
+  wild: { tilt: 0.95, up: 0.17, size: 0.081 },
+  cosmos: { tilt: 0.95, up: 0.17, size: 0.102 },
+  tulip: { tilt: 0.12, up: 0.22, size: 0.118 },
+  sunflower: { tilt: 1.15, up: 0.17, size: 0.118 },
+  hydrangea: { tilt: 0.5, up: 0.19, size: 0.093 },
+  rose: { tilt: 0.75, up: 0.18, size: 0.102 },
+  moonflower: { tilt: 0.95, up: 0.17, size: 0.118 },
 };
 
 async function makeAll(): Promise<void> {
@@ -81,7 +81,7 @@ async function makeAll(): Promise<void> {
     const { tilt, up, size } = view[flower];
     aim(new THREE.Vector3(0, up, 0), size, new THREE.Vector3(0, Math.sin(0.12), Math.cos(0.12)));
     for (const variety of flowers[flower].varieties) {
-      const [stem] = arrange([{ flower, variety: variety.id }], { x: 0, y: 0, z: 0 });
+      const [stem] = arrange([{ flower, variety: variety.id }], { x: 0, y: 0, z: 0 }, 'thumb');
       if (!stem) continue;
       // 花の真ん中を中心に、こちらへ向ける。
       stem.yaw = 0;

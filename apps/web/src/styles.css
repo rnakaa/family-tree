@@ -1592,6 +1592,10 @@
 :root[data-motion="reduce"] .garden-visitor--new > svg {
   animation: none;
 }
+:root .garden-card,
+:root .garden-reveal {
+  background: color-mix(in srgb, var(--color-surface) 86%, transparent);
+}
 /* 花図鑑のます目。 */
 .garden-cell {
   display: flex;

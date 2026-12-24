@@ -136,7 +136,7 @@ function head(
         8,
         { length: 0.115, width: 0.043, from: 1.2, to: 1.62, radius: 0.012, cup: 0.18 },
         { length: 0.06, width: 0.022, from: 0.55, to: -0.4, radius: 0.008, cup: 0.9 },
-        { outline: broad, notch: 0.13, segments: seg(6, 6), wild: 0.12, ruffle: 0.1 },
+        { outline: broad, notch: detail ? 0.13 : 0, segments: seg(4, 6), wild: 0.12, ruffle: 0.1 },
       );
       dome(0.019, 0.016, (y, i) => 0.7 + y * 0.3 + (i % 2) * 0.1);
       break;
@@ -242,8 +242,8 @@ function head(
     }
     case 'hydrangea': {
       // 小さな4枚花が、まりのように集まる。
-      const count = detail ? 78 : 40;
-      const radius = 0.135;
+      const count = detail ? 54 : 34;
+      const radius = 0.132;
       for (let i = 0; i < count; i++) {
         const y = 1 - (i / count) * 1.45;
         const a = i * 2.39996;
@@ -263,8 +263,8 @@ function head(
         const spin = random() * TAU;
         for (let p = 0; p < 4; p++) {
           const open: PetalShape = {
-            length: 0.036,
-            width: 0.0185,
+            length: detail ? 0.043 : 0.052,
+            width: detail ? 0.022 : 0.027,
             from: 1.25,
             to: 1.6,
             radius: 0.002,
@@ -293,7 +293,7 @@ function head(
           );
         }
         if (detail) {
-          const dot = new THREE.OctahedronGeometry(0.0045, 0);
+          const dot = new THREE.TetrahedronGeometry(0.006, 0);
           s.solid(
             dot,
             local.clone().multiply(pose(v(0, 0.003, 0))),
@@ -786,7 +786,11 @@ function moundShape(): THREE.BufferGeometry {
 /** 形を1度だけ作って、使い回す入れ物。 */
 export class FloraShapes {
   private readonly made = new Map<FloraKey, THREE.BufferGeometry>();
-  constructor(private readonly detail: FloraDetail) {}
+  /** thrifty：三角形の多い花（あじさい・コスモス）だけ、粗い形にする（スマホ）。 */
+  constructor(
+    private readonly detail: FloraDetail,
+    private readonly thrifty = false,
+  ) {}
   get(key: FloraKey): THREE.BufferGeometry {
     const known = this.made.get(key);
     if (known) return known;
@@ -800,7 +804,9 @@ export class FloraShapes {
     if (key === 'mound') return moundShape();
     if (key === 'birthday') return birthdayShape(this.detail);
     const [flower, part] = key.split(':') as [FlowerId, 'plant' | 'cut'];
-    return part === 'plant' ? plantShape(flower, this.detail) : cutShape(flower, this.detail);
+    const detail =
+      this.thrifty && (flower === 'hydrangea' || flower === 'cosmos') ? 0 : this.detail;
+    return part === 'plant' ? plantShape(flower, detail) : cutShape(flower, detail);
   }
   dispose(): void {
     for (const shape of this.made.values()) shape.dispose();
@@ -815,6 +821,8 @@ export interface FloraInstance {
   key: FloraKey;
   /** どの花壇のものか（花束や芝は null）。 */
   bed: string | null;
+  /** 画面の外なら描かない、ひとまとまり（花壇か、芝の1区画）。 */
+  area: string;
   x: number;
   y: number;
   z: number;
@@ -971,6 +979,7 @@ export function plantBed(entry: PlacedBed, now: GardenHour): FloraInstance[] {
     return {
       key: stage === 'seed' ? 'mound' : stage === 'sprout' ? 'sprout' : `${flower}:plant`,
       bed: bed.personId,
+      area: bed.personId,
       x: x + px + jitterX,
       y: SOIL_TOP + 0.012,
       z: z + pz + jitterZ,
@@ -1003,6 +1012,7 @@ export function birthdayBloom(entry: PlacedBed): FloraInstance {
   return {
     key: 'birthday',
     bed: null,
+    area: entry.bed.personId,
     x: entry.x + 0.05,
     y: SOIL_TOP,
     z: entry.z + 0.12,
@@ -1036,6 +1046,7 @@ export const VASE_TOP = 0.47;
 export function arrange(
   stems: readonly Stem[],
   at: { x: number; y: number; z: number },
+  area: string,
 ): FloraInstance[] {
   return stems.flatMap((stem, index) => {
     const colors = varietyOf(stem.flower, stem.variety);
@@ -1046,6 +1057,7 @@ export function arrange(
       {
         key: `${stem.flower}:cut` as const,
         bed: null,
+        area,
         x: at.x + Math.sin(around) * (index === 0 ? 0 : 0.02),
         y: at.y + (index === 0 ? 0.03 : 0),
         z: at.z + Math.cos(around) * (index === 0 ? 0 : 0.02),
@@ -1068,7 +1080,7 @@ export function arrange(
 /** 花壇のまわりの芝。色は季節の色（先は明るく）。 */
 export function lawnTufts(
   beds: readonly { x: number; z: number }[],
-  area: { x: number; width: number; from: number; to: number },
+  area: { id: string; x: number; width: number; from: number; to: number },
   count: number,
   colors: { base: string; tip: string },
 ): FloraInstance[] {
@@ -1086,6 +1098,7 @@ export function lawnTufts(
     out.push({
       key: 'tuft',
       bed: null,
+      area: area.id,
       x,
       y: 0,
       z,

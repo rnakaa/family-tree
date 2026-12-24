@@ -21,6 +21,8 @@ interface Batch {
 interface Live {
   open: number;
   droop: number;
+  /** 手前の列の花が、選んだ花壇をかくさないよう、低くなっている量。 */
+  duck: number;
 }
 
 const matrix = new THREE.Matrix4();
@@ -35,6 +37,10 @@ export class FloraField {
   private readonly live = new Map<string, Live>();
   private readonly beds = new Map<string, { batch: Batch; index: number }[]>();
 
+  private all: readonly FloraInstance[] = [];
+  /** いま描いているまとまり（null なら全部）。 */
+  private shown: ReadonlySet<string> | null = null;
+
   constructor(
     private readonly shapes: FloraShapes,
     private readonly material: THREE.Material,
@@ -42,6 +48,23 @@ export class FloraField {
   ) {}
 
   set(instances: readonly FloraInstance[]): void {
+    this.all = instances;
+    this.fill();
+  }
+
+  /** 画面に入っているまとまりだけを描く。変わったときだけ詰め直し、true を返す。 */
+  show(areas: ReadonlySet<string>): boolean {
+    const old = this.shown;
+    if (old && old.size === areas.size && [...areas].every((area) => old.has(area))) return false;
+    this.shown = new Set(areas);
+    this.fill();
+    return true;
+  }
+
+  private fill(): void {
+    const instances = this.shown
+      ? this.all.filter((instance) => this.shown!.has(instance.area))
+      : this.all;
     const byKey = new Map<FloraKey, FloraInstance[]>();
     for (const instance of instances) {
       const list = byKey.get(instance.key);
@@ -50,11 +73,15 @@ export class FloraField {
     }
     this.beds.clear();
     const present = new Set<string>();
-    for (const instance of instances) {
+    for (const instance of this.all) {
       if (!instance.bed || present.has(instance.bed)) continue;
       present.add(instance.bed);
       if (!this.live.has(instance.bed)) {
-        this.live.set(instance.bed, { open: instance.open, droop: instance.droop });
+        this.live.set(instance.bed, {
+          open: instance.open,
+          droop: instance.droop,
+          duck: 0,
+        });
       }
     }
     for (const bed of this.live.keys()) if (!present.has(bed)) this.live.delete(bed);
@@ -89,8 +116,13 @@ export class FloraField {
     }
   }
 
-  /** 動いている花壇の花だけを書き換える。影を描き直すべきなら true。 */
-  update(delta: number, events: ReadonlyMap<string, BedEvent>, now: number): boolean {
+  /** 動いている花壇の花だけを書き換える。影を描き直すべきなら true。low は、低くする花壇。 */
+  update(
+    delta: number,
+    events: ReadonlyMap<string, BedEvent>,
+    now: number,
+    low: ReadonlySet<string>,
+  ): boolean {
     let moved = false;
     for (const [bed, refs] of this.beds) {
       const live = this.live.get(bed);
@@ -100,13 +132,17 @@ export class FloraField {
       const event = events.get(bed);
       const age = event ? (now - event.at) / 1000 : Number.POSITIVE_INFINITY;
       const growing = age >= 0 && age < 1.3 && event?.kind !== 'water' && event?.kind !== 'wake';
+      const duck = low.has(bed) ? 1 : 0;
       const settled =
-        Math.abs(live.open - target.open) < 0.01 && Math.abs(live.droop - target.droop) < 0.01;
+        Math.abs(live.open - target.open) < 0.01 &&
+        Math.abs(live.droop - target.droop) < 0.01 &&
+        Math.abs(live.duck - duck) < 0.004;
       if (settled && !growing) continue;
       moved = true;
       const ease = (speed: number) => 1 - Math.exp(-delta * speed);
       live.open += (target.open - live.open) * ease(1.5);
       live.droop += (target.droop - live.droop) * ease(1.7);
+      live.duck += (duck - live.duck) * ease(6);
       refs.forEach(({ batch, index }, order) => {
         const item = batch.items[index]!;
         this.state(batch, index, item);
@@ -124,7 +160,8 @@ export class FloraField {
   private pose(batch: Batch, index: number, item: FloraInstance, spring: number): void {
     place.set(item.x, item.y, item.z);
     turn.setFromEuler(euler.set(item.pitch, item.yaw, item.roll, 'YXZ'));
-    const scale = item.scale;
+    const live = item.bed ? this.live.get(item.bed) : undefined;
+    const scale = item.scale * (1 - (live?.duck ?? 0) * 0.985);
     size.set(scale * (0.5 + spring * 0.5), scale * spring, scale * (0.5 + spring * 0.5));
     batch.mesh.setMatrixAt(index, matrix.compose(place, turn, size));
   }
