@@ -15,6 +15,8 @@ async function visitor(browser: Browser): Promise<BrowserContext> {
   const ip = [10, randomInt(256), randomInt(256), randomInt(1, 255)].join('.');
   return browser.newContext({
     storageState: { cookies: [], origins: [] },
+    // 扉の演出は anonymous.spec.ts で確かめる。ここでは動かさず、2人分の描画を軽くする。
+    reducedMotion: 'reduce',
     extraHTTPHeaders: { 'x-forwarded-for': ip },
   });
 }
@@ -25,6 +27,9 @@ async function setWords(page: Page, passphrase: string): Promise<void> {
   });
   expect(response.ok()).toBe(true);
 }
+
+// 2人分の画面を、ソフトウェア描画で開く。
+test.beforeEach(() => test.slow());
 
 test.afterAll(async ({ browser }) => {
   const context = await browser.newContext({ storageState: stateFile });

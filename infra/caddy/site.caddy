@@ -101,13 +101,22 @@
 		@hidden path *.map /.*
 		respond @hidden 404
 		# 名前に中身の印（ハッシュ）が入っているものだけ、ずっと覚えてよい。
-		@hashed path /assets/*
+		@hashed {
+			path /assets/*
+			not path *.map
+			file {path}
+		}
 		header @hashed Cache-Control "public, max-age=31536000, immutable"
 		# それ以外（index.html・sw.js・ゲームなど）は、毎回新しいか確かめる。更新がすぐ届く。
 		@fresh not path /assets/*
 		header @fresh Cache-Control "no-cache"
-		@page not path /assets/* /games/* /.*
-		try_files @page {path} /index.html
+		# 画面の道（/plaza など）は index.html に戻す。資産やゲームのファイルがなければ、画面を返さず 404 にする
+		# （更新の前に開いた画面が古い名前の .js を取りに来たとき、HTML を .js として覚えてしまわないように）。
+		@page {
+			not path /assets/* /games/* /.* *.map
+			not file {path}
+		}
+		rewrite @page /index.html
 		file_server
 	}
 }
