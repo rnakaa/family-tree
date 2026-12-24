@@ -26,15 +26,15 @@ test.describe('年表', () => {
   });
 
   test('出来事が古い順に並ぶ', async ({ page }) => {
-    const vertical = '[data-timeline="vertical"] > li[data-year]';
-    await page.locator(vertical).first().waitFor();
-    const list = await years(page, vertical);
+    const rows = '[data-timeline="scroll"] > li[data-year]';
+    await page.locator(rows).first().waitFor();
+    const list = await years(page, rows);
     expect(list.length).toBeGreaterThan(5);
     expect(list).toEqual([...list].sort((a, b) => a - b));
   });
 
   test('種類では絞れず、自分の家系とそれ以外に分けられる', async ({ page }) => {
-    await page.locator('[data-timeline="vertical"] article').first().waitFor();
+    await page.locator('[data-timeline="scroll"] article').first().waitFor();
     await expect(page.getByRole('button', { name: /^結婚/ })).toHaveCount(0);
 
     const mine = page.getByRole('button', { name: /^自分の家系/ });
@@ -43,7 +43,7 @@ test.describe('年表', () => {
     test.skip((await mine.count()) === 0, 'このアカウントは家系図の人物につながっていない');
 
     const number = async (text: Promise<string>) => Number((await text).match(/\d+/)?.[0]);
-    const shown = () => number(page.getByText(/^\d+件の出来事$/).innerText());
+    const shown = () => number(page.locator('header').getByText(/^\d+件の出来事$/).innerText());
     const total = await shown();
     const mineCount = await number(mine.innerText());
     const othersCount = await number(others.innerText());
@@ -65,13 +65,119 @@ test.describe('年表', () => {
   });
 
   test('人物から家系図へ戻れる', async ({ page }) => {
-    await page.locator('[data-timeline="vertical"] article a').first().click();
+    await page.locator('[data-timeline="scroll"] article a').first().click();
     await page.waitForURL(/\/\?person=/);
     await expect(page.getByRole('tab', { name: '基本' })).toBeVisible();
   });
 
-  test('見方は縦の年表だけ（切り替えはない）', async ({ page }) => {
-    await expect(page.locator('[data-timeline="vertical"]')).toBeVisible();
+  /** 巻物のはじまりからどれだけ進んだか（日本語は左へ、ほかの言語は右へ進む）。 */
+  const progress = (page: Page) =>
+    page.locator('[data-timeline-window]').evaluate((box) => Math.abs(box.scrollLeft));
+
+  /** 2つの年の、画面での左右の位置。 */
+  const places = (page: Page) =>
+    page
+      .locator('[data-timeline="scroll"] > li[data-year]')
+      .evaluateAll((items) => items.slice(0, 5).map((item) => item.getBoundingClientRect().left));
+
+  test('日本語は縦書きで、右が古く、左へ進むほど新しい', async ({ page }) => {
+    await page.locator('[data-timeline="scroll"] article').first().waitFor();
+    const lefts = await places(page);
+    expect(lefts).toEqual([...lefts].sort((a, b) => b - a));
+    const mode = await page
+      .locator('[data-timeline="scroll"] article')
+      .first()
+      .evaluate((article) => getComputedStyle(article).writingMode);
+    expect(mode).toBe('vertical-rl');
+    // ページは縦に流れない（巻物が画面に収まっている）。
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollHeight - window.innerHeight,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+
+  test('英語は横書きで、左から右へ進む', async ({ page }) => {
+    await page.evaluate(() => localStorage.setItem('PARAGLIDE_LOCALE', 'en'));
+    await page.reload();
+    await page.locator('[data-timeline="scroll"] article').first().waitFor();
+    const lefts = await places(page);
+    expect(lefts).toEqual([...lefts].sort((a, b) => a - b));
+    const mode = await page
+      .locator('[data-timeline="scroll"] article')
+      .first()
+      .evaluate((article) => getComputedStyle(article).writingMode);
+    expect(mode).toBe('horizontal-tb');
+  });
+
+  test('ホイール・キーボード・目盛りで進む', async ({ page, isMobile }) => {
+    await page.locator('[data-timeline="scroll"] article').first().waitFor();
+    await settle(page);
+    expect(await progress(page)).toBeLessThan(5);
+
+    if (!isMobile) {
+      // 縦に回しても、横へ進む。
+      await page.locator('[data-timeline-window]').hover();
+      await page.mouse.wheel(0, 400);
+      await expect.poll(() => progress(page)).toBeGreaterThan(300);
+      // つかんで右へ引くと、続き（左）が出てくる。
+      const before = await progress(page);
+      const box = (await page.locator('[data-timeline-window]').boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height - 40);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2 + 200, box.y + box.height - 40, { steps: 5 });
+      await page.waitForTimeout(100);
+      await page.mouse.up();
+      expect(await progress(page)).toBeGreaterThan(before + 150);
+    }
+
+    // 左向きの矢印で新しい方へ、右向きで古い方へ。
+    await page.keyboard.press('Home');
+    await expect.poll(() => progress(page)).toBeLessThan(5);
+    await page.keyboard.press('ArrowLeft');
+    await expect.poll(() => progress(page)).toBeGreaterThan(150);
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => progress(page)).toBeLessThan(5);
+
+    // 目盛りの最後の元号を押すと、その章の扉が見える。
+    const last = page
+      .getByRole('navigation', { name: '年代の目盛り' })
+      .locator('[data-era]')
+      .last();
+    const era = await last.getAttribute('data-era');
+    await last.click();
+    await expect(last).toHaveAttribute('aria-current', 'true');
+    await expect(
+      page.locator(`[data-timeline="scroll"] > li[data-era="${era}"]`).first(),
+    ).toBeInViewport();
+  });
+
+  test('人のページから戻ると、読んでいたところから続く', async ({ page }) => {
+    await page.locator('[data-timeline="scroll"] article').first().waitFor();
+    await settle(page);
+    await page.keyboard.press('PageDown');
+    await page.keyboard.press('PageDown');
+    await expect.poll(() => progress(page)).toBeGreaterThan(300);
+    await page.waitForTimeout(700);
+    const links = page.locator('[data-timeline="scroll"] article a');
+    const index = await links.evaluateAll((items) =>
+      items.findIndex((item) => {
+        // 画面の外の年は描いていないので、まず年の場所で確かめる。
+        const year = item.closest('li')!.getBoundingClientRect();
+        if (year.right < 0 || year.left > window.innerWidth) return false;
+        const box = item.getBoundingClientRect();
+        return box.left > 40 && box.right < window.innerWidth - 40;
+      }),
+    );
+    const at = await progress(page);
+    await links.nth(index).click();
+    await page.waitForURL(/\/\?person=/);
+    await page.goBack();
+    await page.locator('[data-timeline="scroll"] article').first().waitFor();
+    await expect.poll(async () => Math.abs((await progress(page)) - at)).toBeLessThan(60);
+  });
+
+  test('見方は巻物だけ（切り替えはない）', async ({ page }) => {
+    await expect(page.locator('[data-timeline="scroll"]')).toBeVisible();
     await expect(page.locator('[data-timeline]')).toHaveCount(1);
   });
 });
