@@ -4,6 +4,8 @@ import type { QualitySettings } from '../quality';
 
 /** 描き終えたかを見に行く間隔（ミリ秒）。 */
 const PEEK = 8;
+/** 印が返ってこないときに、待つのをやめるまで（ミリ秒）。 */
+const PATIENCE = 5000;
 
 /** 1こまを描いたあとに休む時間（ミリ秒）。軽く描けたら休まない。重いほど、描いたのと同じだけ休む。 */
 export function restAfter(cost: number): number {
@@ -59,6 +61,7 @@ export function Rest({ quality }: { quality: QualitySettings }) {
       const { mark } = slot;
       const done =
         !mark ||
+        performance.now() - start > PATIENCE ||
         context.isContextLost() ||
         context.getSyncParameter(mark, context.SYNC_STATUS) === context.SIGNALED;
       if (done) slot.timer = window.setTimeout(invalidate, restAfter(performance.now() - start));
