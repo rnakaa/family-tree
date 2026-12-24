@@ -34,9 +34,12 @@ async function clearMine(page: Page): Promise<void> {
   }
 }
 
-/** datetime-local に入れる値（この端末の時刻）。 */
+/**
+ * datetime-local に入れる値。画面の時刻は、いつも日本時間（playwright.config.ts の timezoneId）。
+ * テストを動かす側の時計で作ると、UTC で動く CI では9時間前の時刻になってしまう。
+ */
 function localInput(date: Date): string {
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  return new Date(date.getTime() + 9 * 60 * 60_000).toISOString().slice(0, 16);
 }
 
 test('掲示板で参加者が集まると開催が決まり、試合の部屋で決勝をして優勝が決まる（#42）', async ({
