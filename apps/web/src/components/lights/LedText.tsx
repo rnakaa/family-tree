@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ledAll, useLook } from '@/lib/look';
 import { useReducedMotion } from '@/lib/media';
 import { cn } from '@/lib/utils';
@@ -48,6 +48,8 @@ function LedCanvasText({
   const canvas = useRef<HTMLCanvasElement>(null);
   const reduced = useReducedMotion();
   const gathered = useRef(false);
+  /** 粒で描けない端末では、ふつうの文字を出す。 */
+  const [plain, setPlain] = useState(false);
 
   /** 集まりはじめる時刻。待っているあいだは null。 */
   const start = useRef<number | null>(null);
@@ -58,7 +60,11 @@ function LedCanvasText({
     const element = host.current;
     const sheet = canvas.current;
     const ctx = sheet?.getContext('2d');
-    if (!element || !sheet || !ctx) return;
+    if (!element || !sheet) return;
+    if (!ctx) {
+      setPlain(true);
+      return;
+    }
     let plan: LedPlan | null = null;
     let raf = 0;
     let gone = false;
@@ -81,6 +87,7 @@ function LedCanvasText({
     const again = () => {
       if (gone) return;
       plan = planLed(element);
+      if (!plan && element.offsetWidth > 0) setPlain(true);
       if (plan) {
         sheet.width = plan.width;
         sheet.height = plan.height;
@@ -116,6 +123,7 @@ function LedCanvasText({
     play.current();
   }, [delay]);
 
+  if (plain) return <span className={className}>{children}</span>;
   return (
     <span ref={host} className={cn('led-text', className)}>
       {children}

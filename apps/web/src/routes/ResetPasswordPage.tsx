@@ -1,13 +1,12 @@
 import { useSearch } from '@tanstack/react-router';
 import { useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Field, Input } from '@/components/ui/field';
-import { Spinner } from '@/components/ui/misc';
+import { Input } from '@/components/ui/field';
 import { api } from '@/lib/api';
 import { requestPasswordReset, resetPassword } from '@/lib/auth-client';
 import { useDraft } from '@/lib/drafts';
 import * as m from '@/paraglide/messages.js';
 import { AuthShell } from './AuthShell';
+import { AuthButton, AuthField, AuthLink } from './auth-form';
 
 /**
  * 再設定はリンクとコードの両方から進める（要件 5章）。
@@ -41,7 +40,7 @@ function AskForLink({ onToken }: { onToken: (token: string) => void }) {
           setSent(true);
         }}
       >
-        <Field label={m.email()}>
+        <AuthField label={m.email()}>
           {(id) => (
             <Input
               id={id}
@@ -52,10 +51,10 @@ function AskForLink({ onToken }: { onToken: (token: string) => void }) {
               onChange={(event) => setEmail(event.target.value)}
             />
           )}
-        </Field>
-        <Button type="submit" variant="primary" size="lg" block disabled={busy}>
-          {busy ? <Spinner className="size-5" /> : m.reset_send()}
-        </Button>
+        </AuthField>
+        <AuthButton busy={busy} disabled={busy}>
+          {m.reset_send()}
+        </AuthButton>
       </form>
 
       {sent && (
@@ -73,7 +72,7 @@ function AskForLink({ onToken }: { onToken: (token: string) => void }) {
               else setError(m.error_generic());
             }}
           >
-            <Field label={m.reset_code_label()} error={error}>
+            <AuthField label={m.reset_code_label()} error={error}>
               {(id) => (
                 <Input
                   id={id}
@@ -85,10 +84,8 @@ function AskForLink({ onToken }: { onToken: (token: string) => void }) {
                   className="tabular text-center text-xl tracking-[0.4em]"
                 />
               )}
-            </Field>
-            <Button type="submit" disabled={code.length !== 6}>
-              {m.reset_code_submit()}
-            </Button>
+            </AuthField>
+            <AuthButton disabled={code.length !== 6}>{m.reset_code_submit()}</AuthButton>
           </form>
         </>
       )}
@@ -108,9 +105,7 @@ function ChooseNewPassword({ token }: { token: string }) {
       {done ? (
         <div className="flex flex-col gap-4">
           <p className="text-sm leading-relaxed text-ink">{m.reset_done()}</p>
-          <Button variant="primary" size="lg" block asChild>
-            <a href="/login">{m.sign_in()}</a>
-          </Button>
+          <AuthLink href="/login">{m.sign_in()}</AuthLink>
         </div>
       ) : (
         <form
@@ -125,7 +120,11 @@ function ChooseNewPassword({ token }: { token: string }) {
             else setDone(true);
           }}
         >
-          <Field label={m.reset_new_password()} hint={warning ?? m.password_hint()} error={error}>
+          <AuthField
+            label={m.reset_new_password()}
+            hint={warning ?? m.password_hint()}
+            error={error}
+          >
             {(id) => (
               <Input
                 id={id}
@@ -143,16 +142,10 @@ function ChooseNewPassword({ token }: { token: string }) {
                 }}
               />
             )}
-          </Field>
-          <Button
-            type="submit"
-            variant="primary"
-            size="lg"
-            block
-            disabled={busy || password.length < 8}
-          >
-            {busy ? <Spinner className="size-5" /> : m.save()}
-          </Button>
+          </AuthField>
+          <AuthButton busy={busy} disabled={busy || password.length < 8}>
+            {m.save()}
+          </AuthButton>
         </form>
       )}
     </AuthShell>

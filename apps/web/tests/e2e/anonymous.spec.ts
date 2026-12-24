@@ -43,7 +43,11 @@ test('「動きを減らす」設定の端末でも、扉の「演出を見る�
   await page.goto('/login');
   const root = page.locator('html');
   await expect(root).toHaveAttribute('data-motion', 'reduce');
-  await page.getByRole('button', { name: '演出を見る' }).click();
+  // 初めて開いたときは、絵の上に大きく1つだけ出る。2回目からは、ほかの切り替えと並ぶ。
+  const play = page.getByRole('button', { name: '演出を見る' });
+  await expect(play).toHaveCount(1);
+  expect((await play.boundingBox())!.x).toBeLessThan(640);
+  await play.click();
   await expect(root).toHaveAttribute('data-motion', 'full');
   await expect(page.getByLabel('メールアドレス')).toBeVisible();
   await page.reload();
@@ -82,4 +86,36 @@ test('最初の演出は1回だけ。見終えた印が残り、「もう一度�
   await page.getByRole('button', { name: '演出をもう一度見る' }).click();
   await page.keyboard.press('Escape');
   await expect(page.getByLabel('メールアドレス')).toBeVisible();
+});
+
+test('PC の低い画面でも、ログインと登録の画面は、スクロールなしの1枚に収まる', async ({ page }) => {
+  test.slow();
+  // 絵の動きは、ここでは確かめない。
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const locale of ['ja', 'en', 'ru'])
+    for (const path of ['/login', '/join']) {
+      await page.goto(path);
+      await page.evaluate((value) => localStorage.setItem('PARAGLIDE_LOCALE', value), locale);
+      await page.reload();
+      await expect(page.locator('html')).toHaveAttribute('lang', locale);
+      await expect(page.locator('form')).toBeVisible();
+      for (const [width, height] of [
+        [1536, 730],
+        [1440, 780],
+        [1366, 640],
+        [1280, 600],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        await expect
+          .poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight), {
+            message: `${path} ${locale} ${width}×${height} のはみ出し`,
+          })
+          .toBeLessThanOrEqual(0);
+      }
+      // もっと低い画面では、切れずにスクロールできる。
+      await page.setViewportSize({ width: 1280, height: 380 });
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight))
+        .toBeGreaterThan(0);
+    }
 });

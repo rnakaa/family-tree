@@ -1,8 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Field, Input } from '@/components/ui/field';
+import { Input } from '@/components/ui/field';
 import { Spinner } from '@/components/ui/misc';
 import { api } from '@/lib/api';
 import { signIn } from '@/lib/auth-client';
@@ -11,6 +10,7 @@ import { useDraft } from '@/lib/drafts';
 import { welcomeNewcomer } from '@/lib/side';
 import * as m from '@/paraglide/messages.js';
 import { AuthShell } from './AuthShell';
+import { AuthButton, AuthField, AuthLink } from './auth-form';
 
 /** 招待リンクからの登録（要件 5章）。自由登録はできない。 */
 export function InvitePage() {
@@ -52,9 +52,7 @@ export function InvitePage() {
   if (invitation.isError || !invitation.data) {
     return (
       <AuthShell title={m.invite_expired()}>
-        <Button variant="primary" size="lg" block asChild>
-          <a href="/login">{m.sign_in()}</a>
-        </Button>
+        <AuthLink href="/login">{m.sign_in()}</AuthLink>
       </AuthShell>
     );
   }
@@ -82,7 +80,7 @@ export function InvitePage() {
           }
         }}
       >
-        <Field label={m.invite_name()}>
+        <AuthField label={m.invite_name()}>
           {(id) => (
             <Input
               id={id}
@@ -93,8 +91,8 @@ export function InvitePage() {
               onChange={(event) => setName(event.target.value)}
             />
           )}
-        </Field>
-        <Field label={m.email()}>
+        </AuthField>
+        <AuthField label={m.email()}>
           {(id) => (
             <Input
               id={id}
@@ -106,8 +104,8 @@ export function InvitePage() {
               onChange={(event) => setEmail(event.target.value)}
             />
           )}
-        </Field>
-        <Field label={m.password()} hint={warning ?? m.password_hint()} error={error}>
+        </AuthField>
+        <AuthField label={m.password()} hint={warning ?? m.password_hint()} error={error}>
           {(id) => (
             <Input
               id={id}
@@ -124,10 +122,10 @@ export function InvitePage() {
               }}
             />
           )}
-        </Field>
-        <Button type="submit" variant="primary" size="lg" block disabled={busy}>
-          {busy ? <Spinner className="size-5" /> : m.invite_submit()}
-        </Button>
+        </AuthField>
+        <AuthButton busy={busy} disabled={busy}>
+          {m.invite_submit()}
+        </AuthButton>
       </form>
     </AuthShell>
   );

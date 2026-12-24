@@ -1,9 +1,7 @@
 import { useNavigate } from '@tanstack/react-router';
 import { Check } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Field, Input } from '@/components/ui/field';
-import { Spinner } from '@/components/ui/misc';
+import { Input } from '@/components/ui/field';
 import { api } from '@/lib/api';
 import { signIn } from '@/lib/auth-client';
 import { getDisplaySettings, setDisplaySettings } from '@/lib/display-settings';
@@ -11,6 +9,7 @@ import { useDraft } from '@/lib/drafts';
 import { welcomeNewcomer } from '@/lib/side';
 import * as m from '@/paraglide/messages.js';
 import { AuthShell } from './AuthShell';
+import { AuthButton, AuthField } from './auth-form';
 
 /**
  * 家族の合言葉での登録（/join）。合言葉が合ってから、お名前などを聞く。
@@ -69,7 +68,7 @@ export function JoinPage() {
             })
           }
         >
-          <Field label={m.join_words()} hint={m.join_words_hint()} error={error}>
+          <AuthField label={m.join_words()} hint={m.join_words_hint()} error={error}>
             {(id) => (
               <Input
                 id={id}
@@ -87,10 +86,10 @@ export function JoinPage() {
                 onChange={(event) => setWords(event.target.value)}
               />
             )}
-          </Field>
-          <Button type="submit" variant="primary" size="lg" block disabled={busy}>
-            {busy ? <Spinner className="size-5" /> : m.join_next()}
-          </Button>
+          </AuthField>
+          <AuthButton busy={busy} disabled={busy}>
+            {m.join_next()}
+          </AuthButton>
           <a href="/login" className="mt-1 text-center text-sm text-muted hover:text-accent">
             {m.join_have_account()}
           </a>
@@ -129,7 +128,7 @@ export function JoinPage() {
             {m.join_words_again()}
           </button>
         </div>
-        <Field label={m.invite_name()}>
+        <AuthField label={m.invite_name()}>
           {(id) => (
             <Input
               id={id}
@@ -140,8 +139,8 @@ export function JoinPage() {
               onChange={(event) => setName(event.target.value)}
             />
           )}
-        </Field>
-        <Field label={m.email()}>
+        </AuthField>
+        <AuthField label={m.email()}>
           {(id) => (
             <Input
               id={id}
@@ -153,8 +152,8 @@ export function JoinPage() {
               onChange={(event) => setEmail(event.target.value)}
             />
           )}
-        </Field>
-        <Field label={m.password()} hint={warning ?? m.password_hint()} error={error}>
+        </AuthField>
+        <AuthField label={m.password()} hint={warning ?? m.password_hint()} error={error}>
           {(id) => (
             <Input
               id={id}
@@ -171,10 +170,10 @@ export function JoinPage() {
               }}
             />
           )}
-        </Field>
-        <Button type="submit" variant="primary" size="lg" block disabled={busy}>
-          {busy ? <Spinner className="size-5" /> : m.invite_submit()}
-        </Button>
+        </AuthField>
+        <AuthButton busy={busy} disabled={busy}>
+          {m.invite_submit()}
+        </AuthButton>
       </form>
     </AuthShell>
   );
