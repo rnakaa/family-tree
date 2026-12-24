@@ -11,18 +11,12 @@ export interface LedPlan {
   cell: number;
   /** 粒ひとつにつき、x・y（目）・明るさ・乱数。 */
   dots: Float32Array;
-  /** 文字のまわりの、弱いにじみ。 */
+  /** 文字のかたちそのもの（粒のあいだを満たす、濃いだいだい色の光）と、そのまわりのにじみ。 */
   fill: HTMLCanvasElement;
 }
 
 /** dots の、粒ひとつぶんの数。 */
 const DOT = 4;
-
-/**
- * 粒ごとに少しだけ違う明るさ（時間では変わらない）。作り物の電球らしく見せるためで、
- * 0.75 を下回ると、暗くて抜けて見える粒ができる。1 を超えたぶんは、白に寄る。
- */
-const SPREAD = [0.8, 1.1] as const;
 
 export const LED_GATHER = 1.15;
 
@@ -48,7 +42,7 @@ export function planLed(host: HTMLElement): LedPlan | null {
   // 出てくる動きの途中で測っても、文字の大きさがずれないようにする。
   const scale = box.width / host.offsetWidth || 1;
   const ratio = Math.min(window.devicePixelRatio || 1, 3);
-  const cell = Math.max(2, Math.round((size * ratio) / 17));
+  const cell = Math.max(2, Math.round((size * ratio) / 13));
   // 粒が横から流れてくる余白。画面の外へははみ出さない（横に動く画面にしないため）。
   const reach = size * 1.6;
   const snap = (value: number) => Math.max(0, Math.ceil((value * ratio) / cell)) * (cell / ratio);
@@ -68,10 +62,11 @@ export function planLed(host: HTMLElement): LedPlan | null {
   // にじみは、GPU に頼むと最初の1回の用意が長い（0.4秒、GPU のない端末では10秒）。計算で描くと一瞬で済む。
   const paint = fill.getContext('2d', { willReadFrequently: true });
   if (!ctx || !paint) return null;
-  ctx.setTransform(ratio, 0, 0, ratio, left * ratio, pad * ratio);
-  // 太い字は、粒にすると画と画のあいだがつぶれる。粒そのものが太さになるので、細めの字を写す。
-  ctx.font = `500 ${size}px ${style.fontFamily}`;
-  ctx.textBaseline = 'alphabetic';
+  for (const target of [ctx, paint]) {
+    target.setTransform(ratio, 0, 0, ratio, left * ratio, pad * ratio);
+    target.font = `${style.fontWeight} ${size}px ${style.fontFamily}`;
+    target.textBaseline = 'alphabetic';
+  }
   const metrics = ctx.measureText('家');
   const glyphs: { text: string; x: number; y: number }[] = [];
   const range = document.createRange();
@@ -91,15 +86,25 @@ export function planLed(host: HTMLElement): LedPlan | null {
   }
   ctx.fillStyle = '#fff';
   for (const glyph of glyphs) ctx.fillText(glyph.text, glyph.x, glyph.y);
-  // 文字のまわりに、弱いにじみだけを置く。粒と粒のあいだは、暗いすき間のまま残す。
+  // にじみを2回、その上に濃いだいだい色のかたちを置く。文字は、粒のあいだもこの光で満たして、
+  // 輪郭と明るさを保つ（扉の絵の点は、1つずつ離して見せる。lattice-gl.ts）。
+  // 粒が細かくて見分けにくい大きさでは、かたちの光を明るくして読みやすさを守る。
   // にじみは重いので、1文字ずつではなく、書き終えた文字の並びをまとめて1回でぼかす
   // （元の絵は画面の外に置き、ずらした影だけを写す）。
   paint.save();
+  paint.setTransform(1, 0, 0, 1, 0, 0);
   paint.shadowOffsetX = width * 2;
-  paint.shadowBlur = size * 0.5 * ratio;
-  paint.shadowColor = 'rgba(255,96,10,0.3)';
-  paint.drawImage(mask, -width * 2, 0);
+  for (const [blur, color] of [
+    [size * 0.5, 'rgba(255,96,10,0.62)'],
+    [size * 0.12, 'rgba(255,110,20,0.55)'],
+  ] as const) {
+    paint.shadowBlur = blur * ratio;
+    paint.shadowColor = color;
+    paint.drawImage(mask, -width * 2, 0);
+  }
   paint.restore();
+  paint.fillStyle = cell >= 3 ? '#c66a18' : '#ec8c2a';
+  for (const glyph of glyphs) paint.fillText(glyph.text, glyph.x, glyph.y);
 
   settle(paint);
   const { data } = ctx.getImageData(0, 0, width, height);
@@ -110,10 +115,9 @@ export function planLed(host: HTMLElement): LedPlan | null {
       for (let j = 0; j < cell; j++)
         for (let i = 0; i < cell; i++) sum += data[((y + j) * width + x + i) * 4 + 3]!;
       const v = sum / (255 * cell * cell);
-      if (v <= 0.4) continue;
+      if (v <= 0.34) continue;
       const seed = (y / cell) * 977 + x / cell;
-      const spread = SPREAD[0] + (SPREAD[1] - SPREAD[0]) * hash(seed + 0.37);
-      found.push(x / cell, y / cell, Math.min(1, 0.84 + v * 0.2) * spread, hash(seed));
+      found.push(x / cell, y / cell, Math.min(1, 0.4 + v * 0.65), hash(seed));
     }
   const dots = new Float32Array(found);
   // 画面の画素の境目に合わせる。半端な位置に置くと、ぼやけて、となりの粒とつながって見える。
@@ -130,31 +134,6 @@ export function planLed(host: HTMLElement): LedPlan | null {
   };
 }
 
-/** 粒の絵（遠い・近い・そろった・とくに明るい）。大きさごとに1度だけ作る。 */
-const lamps = new Map<number, HTMLCanvasElement[]>();
-function lampsOf(size: number): HTMLCanvasElement[] {
-  const made =
-    lamps.get(size) ??
-    ['#a88c84', '#fff0c8', size < 2 ? '#fff0c4' : '#ffe2a0', '#fff6dc'].map((color) => {
-      const lamp = document.createElement('canvas');
-      lamp.width = size;
-      lamp.height = size;
-      const ctx = lamp.getContext('2d');
-      if (ctx) {
-        ctx.fillStyle = color;
-        // 2画素までは、丸めるとかえってぼやける。
-        if (size < 3) ctx.fillRect(0, 0, size, size);
-        else {
-          ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-      return lamp;
-    });
-  lamps.set(size, made);
-  return made;
-}
-
 /** 集まりはじめてから t 秒の絵。LED_GATHER を過ぎると、そろって動かない。 */
 export function drawLed(ctx: CanvasRenderingContext2D, plan: LedPlan, t: number) {
   const { cell, dots, width, height } = plan;
@@ -164,9 +143,10 @@ export function drawLed(ctx: CanvasRenderingContext2D, plan: LedPlan, t: number)
   const settled = clamp01((t - LED_GATHER * 0.5) / (LED_GATHER * 0.5));
   ctx.globalAlpha = settled * settled;
   if (settled > 0) ctx.drawImage(plan.fill, 0, 0);
-  const gap = Math.max(1, Math.round(cell * 0.36));
-  const inset = gap >> 1;
-  const [far, near, still, hot] = lampsOf(cell - gap);
+  const core = Math.max(1, Math.round(cell * 0.66));
+  const inset = (cell - core) >> 1;
+  // 1画素の粒は、白に近いと、だいだい色と混ざって黄緑に見える。
+  const lamp = core > 1 ? '#fff0bf' : '#ffd38c';
   const columns = width / cell;
   for (let i = 0; i < dots.length; i += DOT) {
     const x = dots[i]!;
@@ -177,10 +157,9 @@ export function drawLed(ctx: CanvasRenderingContext2D, plan: LedPlan, t: number)
     if (e >= 1) continue;
     const wave = Math.sin(x * 0.05 + y * 0.42 + t * 3) * 0.6 + Math.sin(y * 0.9 + t * 2 + 2) * 0.4;
     const moved = x + (wave * 14 + (h - 0.5) * 34 * e) * e;
-    const level = dots[i + 2]!;
-    ctx.globalAlpha = Math.min(1, level * (1 - e) ** 1.3);
-    const lamp = e > 0.35 ? far : e > 0.02 ? near : level > 1 ? hot : still;
-    ctx.drawImage(lamp!, moved * cell + inset, y * cell + inset);
+    ctx.globalAlpha = Math.min(1, dots[i + 2]! * (1 - e) ** 1.3);
+    ctx.fillStyle = e > 0.35 ? '#a88c84' : e > 0.02 ? '#fff0c8' : lamp;
+    ctx.fillRect(moved * cell + inset, y * cell + inset, core, core);
   }
   ctx.globalAlpha = 1;
 }
