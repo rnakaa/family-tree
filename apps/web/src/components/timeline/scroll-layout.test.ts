@@ -151,6 +151,13 @@ describe('言語ごとの章の分け方', () => {
       expect(offsetOfPlace(from, place)).toBeCloseTo(block.offset + block.size / 2, 3);
     }
     expect(placeAt(from, 0)).toBeNull();
+    // 章の扉を見ているときは、前の章の終わりではなく、その章のはじめの年。
+    for (const chapter of from.chapters) {
+      const door = placeAt(from, chapter.offset + 20)!;
+      expect(door.year).toBe(chapter.years[0]!.year);
+      expect(offsetOfPlace(from, door)).toBeCloseTo(chapter.offset + 20, 3);
+      expect(readingAt(to, offsetOfPlace(to, door) + 1)?.year.year).toBe(door.year);
+    }
     // その年の出来事が絞り込みで消えていたら、いちばん近い前の年へ。
     const near = offsetOfPlace(to, { key: '1970-1975', year: 1975, into: 0.5 });
     expect(readingAt(to, near + 1)?.year.year).toBe(1915);

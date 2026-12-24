@@ -456,7 +456,13 @@ function Hero({
   const focus = face
     ? `${(face.x + face.size / 2) * 100}% ${(face.y + face.size / 2) * 100}%`
     : '50% 35%';
-  const reading = [person.familyKana, person.givenKana].filter(Boolean).join(' ');
+  // 日本語ではふりがなを、ほかの言語では、もとの字の名前を添える。
+  const original =
+    context.locale === 'ja'
+      ? [person.familyKana, person.givenKana]
+      : [person.familyName, person.givenName];
+  const joined = original.filter(Boolean).join(' ');
+  const reading = joined === display ? '' : joined;
   const years = lifeSpan(
     person.birthDate?.year ?? null,
     person.deathDate?.year ?? null,

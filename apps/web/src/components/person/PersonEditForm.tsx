@@ -7,7 +7,7 @@ import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { SegmentedControl, Spinner, Toggle } from '@/components/ui/misc';
 import { TagInput, withPending } from '@/components/ui/tag-input';
 import { ApiError, api, type PersonDetail } from '@/lib/api';
-import { withNote } from '@/lib/display';
+import { partLabel } from '@/lib/display';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 import { AmbiguousDateField } from './AmbiguousDateField';
@@ -255,12 +255,14 @@ export function PersonEditForm({
     >
       <FormSection id="edit-names" title={m.edit_section_names()}>
         <div className="grid gap-4 sm:grid-cols-2">
+          {/* 英語では、名を先に書く。 */}
+          {getLocale() === 'en' && text('givenName', m.field_given_name())}
           {text('familyName', m.field_family_name())}
-          {text('givenName', m.field_given_name())}
-          {text('familyKana', withNote(m.field_kana(), m.field_family_name(), getLocale()))}
-          {text('givenKana', withNote(m.field_kana(), m.field_given_name(), getLocale()))}
-          {text('familyRomaji', withNote(m.field_romaji(), m.field_family_name(), getLocale()))}
-          {text('givenRomaji', withNote(m.field_romaji(), m.field_given_name(), getLocale()))}
+          {getLocale() !== 'en' && text('givenName', m.field_given_name())}
+          {text('familyKana', partLabel(m.field_kana(), m.field_family_name(), getLocale()))}
+          {text('givenKana', partLabel(m.field_kana(), m.field_given_name(), getLocale()))}
+          {text('familyRomaji', partLabel(m.field_romaji(), m.field_family_name(), getLocale()))}
+          {text('givenRomaji', partLabel(m.field_romaji(), m.field_given_name(), getLocale()))}
         </div>
         {text('calledBy', m.field_called_by(), undefined, m.field_called_by_placeholder())}
         {tags('formerFamilyNames', m.field_former_family())}

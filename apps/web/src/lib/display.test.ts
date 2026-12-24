@@ -44,6 +44,18 @@ describe('表示の組み立て', () => {
     expect(formatDate(date, en)).toBe('2 Mar 1932');
   });
 
+  it('ロシア語の月は、日が付くかどうかで形が変わる', () => {
+    const ru = { locale: 'ru' as const, calendar: 'gregorian' as const };
+    const may = {
+      year: 1999,
+      month: 5,
+      qualifier: 'exact' as const,
+      calendar: 'gregorian' as const,
+    };
+    expect(formatDate(may, ru)).toBe('май 1999');
+    expect(formatDate({ ...may, day: 12 }, ru)).toBe('12 мая 1999');
+  });
+
   it('曖昧な日付は「頃」を付ける', () => {
     const date = { year: 1932, qualifier: 'about' as const, calendar: 'gregorian' as const };
     expect(formatDate(date, ja)).toBe('1932年頃');
