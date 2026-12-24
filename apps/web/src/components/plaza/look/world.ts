@@ -31,6 +31,8 @@ export interface WorldHeader {
   signs: { id: string; matrix: number[]; width: number }[];
   mask: { size: number; span: number; data: Slice };
   light: { size: number; span: number; data: Slice };
+  /** 灯りのある所：x, y, z, 強さ, 炎なら1。 */
+  glows: number[][];
 }
 
 export interface WorldPart {
@@ -49,6 +51,8 @@ export interface WorldAssets {
   mask: THREE.DataTexture;
   light: THREE.DataTexture;
   span: number;
+  /** 灯りのある所：x, y, z, 強さ, 炎なら1。 */
+  glows: number[][];
   colors: THREE.DataArrayTexture;
   /** 軽い画質では読まない。 */
   normals: THREE.DataArrayTexture | null;
@@ -187,6 +191,7 @@ async function load(light: boolean): Promise<WorldAssets> {
       header.light.size,
     ),
     span: header.mask.span,
+    glows: header.glows,
     colors,
     normals,
   };

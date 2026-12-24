@@ -14,6 +14,8 @@ import { bend, chamferBox, type Kit, type Surface, type Vec } from './kit';
 
 /** 噴水。石を積んだ八角のふちと、2段の水盤。水は画面のほうで描く。 */
 export function fountain(kit: Kit): void {
+  // 池の底の灯り。夜、水と、縁の石を、下からほんのり照らす。
+  kit.light([0, 0.3, 0], 0.85, 7);
   const sides = 24;
   const step = (Math.PI * 2) / sides;
   // 池の底と、内側
@@ -338,7 +340,7 @@ export function lamp(kit: Kit): void {
     {},
     6,
   );
-  kit.light([0, 2.48, 0], 1.25, 7.5);
+  kit.light([0, 2.48, 0], 1.35, 9);
 }
 
 /** 広場のふちの石と、入口までの飛び石。 */

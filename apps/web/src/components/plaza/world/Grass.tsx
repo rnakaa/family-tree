@@ -50,10 +50,13 @@ export function Grass({
   air,
   assets,
   count,
+  share,
 }: {
   air: Atmosphere;
   assets: WorldAssets;
   count: number;
+  /** 生やす割合（遅い端末で減らす）。 */
+  share: number;
 }) {
   const light = !assets.normals;
   const mesh = useRef<THREE.Mesh>(null);
@@ -78,6 +81,9 @@ export function Grass({
     return instanced;
   }, [count, light]);
   useEffect(() => () => geometry.dispose(), [geometry]);
+  useEffect(() => {
+    geometry.instanceCount = Math.round(count * share);
+  }, [geometry, count, share]);
   const material = useMemo(() => {
     // 葉の面の向きは使わず、地面と同じ上向きの光で照らす（ちらつかず、野原とひと続きに見える）。
     const blades = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
@@ -118,7 +124,8 @@ float hill(vec2 p) {
   mask = mix(vec4(0.0, 1.0, 1.0, 1.0), mask, inside);
   float clump = texture2D(uNoise, root * 0.043).r * 0.65 + texture2D(uNoise, root * 0.21).g * 0.35;
   float away = length(root - uCenter) / ${(FIELD / 2).toFixed(1)};
-  float grow = mask.g * smoothstep(0.02, 0.25, aSeed.z + mask.g - 0.55) * (1.0 - smoothstep(0.78, 1.0, away));
+  // 雪の季節は、雪からのぞく枯れ草が、かたまって少しだけ。
+  float grow = mask.g * mix(1.0, smoothstep(0.56, 0.62, clump) * step(aSeed.z, 0.55), uSnow) * smoothstep(0.02, 0.25, aSeed.z + mask.g - 0.55) * (1.0 - smoothstep(0.78, 1.0, away));
   float tall = (0.13 + 0.25 * smoothstep(0.32, 0.68, clump) + 0.08 * aSeed.w) * grow * mix(1.0, 0.5, uSnow);
   float yaw = aSeed.w * 6.2831853;
   mat2 turn = mat2(cos(yaw), sin(yaw), -sin(yaw), cos(yaw));
@@ -142,7 +149,7 @@ float hill(vec2 p) {
   transformed = vec3(root.x, hill(root), root.y) + blade;
   vec3 ground = meadowColor(root);
   vBlade = mix(ground * 0.66, mix(ground, uTip, 0.42 + 0.3 * aSeed.z) * 1.12, up);
-  vBlade = mix(vBlade, vec3(0.83, 0.885, 0.97), uSnow * smoothstep(0.1, 0.75, up) * 0.75);
+  vBlade = mix(vBlade, vec3(0.62, 0.54, 0.4) * (0.7 + 0.5 * up), uSnow * 0.8);
   vShade = mask.b * mix(0.6, 1.0, up);`,
         head: `
 varying vec3 vBlade;

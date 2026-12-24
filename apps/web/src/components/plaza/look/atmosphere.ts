@@ -137,8 +137,8 @@ const moods: Record<Mood, Light> = {
   },
   night: {
     sunDirection: direction(-28, 42),
-    sunColor: '#9fb8ee',
-    sunIntensity: 0.72,
+    sunColor: '#a9bdec',
+    sunIntensity: 0.95,
     zenith: '#0a1430',
     middle: '#182a55',
     horizon: '#33487a',
@@ -150,11 +150,11 @@ const moods: Record<Mood, Light> = {
     ridge: '#1c2c52',
     stars: 1,
     bounce: '#1d2a3c',
-    ambient: 0.95,
-    haze: '#26386a',
-    hazeDensity: 0.0088,
-    lamp: 1.5,
-    window: 1.6,
+    ambient: 1.15,
+    haze: '#2b3d6c',
+    hazeDensity: 0.0062,
+    lamp: 2.1,
+    window: 1.7,
     exposure: 1.3,
     shadowTint: '#6f86d6',
     lightTint: '#ffdca8',
@@ -189,8 +189,12 @@ export function atmosphereOf(palette: PlazaPalette): Atmosphere {
     // 雪の照り返しで、影が明るい。空は、うすい水色。
     result.bounce = mixed(base.bounce, mood === 'night' ? '#4a5d8c' : '#dbe6f2', 0.75);
     result.zenith = mixed(base.zenith, mood === 'night' ? '#141f42' : '#7fa9d0', 0.4);
-    result.sunIntensity *= 0.82;
-    result.saturation *= 0.97;
+    // 雪は白いので、明るさを抑えて、日なたと日かげの差（青い影）を残す。
+    result.sunIntensity *= mood === 'night' ? 1 : 0.6;
+    result.ambient *= mood === 'night' ? 0.9 : 0.72;
+    result.lightTint = mixed(base.lightTint, '#ffffff', 0.6);
+    result.contrast *= 1.05;
+    result.saturation *= 1.04;
   }
   if (season === 'autumn' && mood === 'day') {
     result.sunColor = '#ffe3ba';

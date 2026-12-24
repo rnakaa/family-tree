@@ -95,10 +95,13 @@ function instrument({
   quality,
   dark,
   software,
+  sync,
 }: {
   quality: string;
   dark: boolean;
   software: boolean;
+  /** 1こまごとに、GPU が描き終わるのを待って測る。 */
+  sync: boolean;
 }) {
   localStorage.setItem('PARAGLIDE_LOCALE', 'ja');
   localStorage.setItem('family-tree.display', JSON.stringify({ theme: dark ? 'dark' : 'light' }));
@@ -168,8 +171,17 @@ function instrument({
   let last = 0;
   window.requestAnimationFrame = (callback) =>
     raf((now) => {
+      const before = performance.now();
       callback(now);
       if (!stats.calls) return;
+      if (sync && !stats.skip) {
+        // GPU が描き終わるまで待って、1こまの本当の長さを測る。
+        const canvas = document.querySelector<HTMLCanvasElement>('.plaza-page canvas');
+        const gl = canvas?.getContext('webgl2');
+        gl?.readPixels(0, 0, 1, 1, 0x1908, 0x1401, new Uint8Array(4));
+        now = performance.now();
+        last = before;
+      }
       stats.frames.push({ calls: stats.calls, triangles: stats.triangles, ms: now - last });
       stats.calls = 0;
       stats.triangles = 0;
@@ -219,7 +231,11 @@ const browser = await chromium.launch({
   // --software：GPU を使わない（既定は、この PC の GPU で描く。無ければソフトウェア描画になる）。
   args: software
     ? ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--use-gl=angle']
-    : ['--use-angle=gl-egl', '--use-gl=angle', '--ignore-gpu-blocklist'],
+    : [
+        '--use-angle=gl-egl',
+        '--use-gl=angle',
+        '--ignore-gpu-blocklist',
+      ],
 });
 mkdirSync(out, { recursive: true });
 const report: Record<string, unknown> = {};
@@ -244,11 +260,15 @@ async function run(
   });
   // tsx が関数に付ける目印（__name）は、ブラウザには無い。
   await context.addInitScript('globalThis.__name = (value) => value');
-  await context.addInitScript(instrument, { quality, dark, software });
+  await context.addInitScript(instrument, { quality, dark, software, sync: measure });
   await signIn(context, account);
   const page = await context.newPage();
-  page.on('pageerror', (error) => console.log('  !!', error.message));
+  
   const told = new Set<string>();
+  page.on('pageerror', (error) => {
+    if (!told.has(error.message)) console.log('  !!', error.message);
+    told.add(error.message);
+  });
   page.on('console', (message) => {
     const text = message.text();
     if (!/THREE|WebGL|shader/i.test(text) || told.has(text)) return;

@@ -99,6 +99,8 @@ function waterMaterial(
         color = mix(color, mirror, fresnel);
         // 街灯の映りこみ
         color += lampLight(vWorld, vec3(0.0, 1.0, 0.0)) * smoothstep(0.55, 0.95, h) * 0.55;
+        // 池の中の灯り：夜は、水の底から、あたたかい光がゆらめく。
+        color += vec3(1.0, 0.66, 0.32) * uLamp * (0.1 + net(bent) * 0.3) * ${options.fall > 0 ? 'smoothstep(1.05, 0.35, r)' : '0.35'} * 0.55;
         // 泡：水の落ちる所と、岸ぎわ
         float froth = texture2D(uNoise, vLocal * 0.9 + uTime * 0.05).g;
         float foam = ${options.fall > 0 ? `smoothstep(0.24, 0.0, abs(length(vLocal) - ${options.fall.toFixed(2)})) * 0.8` : '0.0'};
@@ -235,7 +237,7 @@ export function Water({ air, drops }: { air: Atmosphere; drops: number }) {
     }
     spray.setAttribute('position', new THREE.BufferAttribute(new Float32Array(drops * 3), 3));
     spray.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 4));
-    const stone = { deep: '#2f7f8f', shallow: '#8fc3bb' };
+    const stone = { deep: '#2d6f7d', shallow: '#9dbfb2' };
     return {
       pool: waterMaterial(air, { radius: 2.72, fall: 1.62, ...stone }),
       bowl: waterMaterial(air, { radius: 1.2, fall: 0.6, ...stone }),

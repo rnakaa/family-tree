@@ -197,7 +197,7 @@ export function Meadow({
 }) {
   const plan = useMemo(() => {
     // 雪の季節は、雪の間からのぞくくらいに。
-    const flowers = placeFlowers(Math.round(count * (1 - air.snow * 0.78)), colors.length);
+    const flowers = placeFlowers(Math.round(count * (1 - air.snow * 0.96)), colors.length);
     // 丘の花は、形を簡単にする。
     const far = (flower: Placement) => Math.hypot(flower.x, flower.z) > 38;
     return [

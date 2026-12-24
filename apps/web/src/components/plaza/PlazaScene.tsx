@@ -11,6 +11,7 @@ import { LocalPlayer } from './controls/LocalPlayer';
 import { LabelProjector, type LabelRegistry } from './Labels';
 import { atmosphereOf } from './look/atmosphere';
 import { Light } from './look/Light';
+import { PaceMeter, type Pace, paces } from './look/pace';
 import { loadWorld, type WorldAssets } from './look/world';
 import type { PlazaPalette } from './palette';
 import type { QualitySettings } from './quality';
@@ -21,6 +22,7 @@ import { Butterflies } from './world/Butterflies';
 import { CoinToss, FountainWatcher } from './world/CoinToss';
 import { Fireworks, type FireworksProps } from './world/Fireworks';
 import { GiftBoxes } from './world/GiftBoxes';
+import { Glows } from './world/Glows';
 import { Grass } from './world/Grass';
 import { Ground } from './world/Ground';
 import { Meadow } from './world/Meadow';
@@ -145,6 +147,33 @@ function TargetMarker({ state }: { state: PlazaState }) {
   );
 }
 
+/** この端末で決まった軽さ（ひろばを出入りしても、覚えておく）。 */
+let settled = 0;
+
+/** こま送りが遅い端末では、描く重さを1段ずつ下げる。 */
+function usePace(adaptive: boolean): { pace: Pace; onSlow: () => void } {
+  const [step, setStep] = useState(settled);
+  return {
+    pace: paces[adaptive ? step : 0]!,
+    onSlow: () => {
+      if (!adaptive) return;
+      settled = Math.min(paces.length - 1, step + 1);
+      setStep(settled);
+    },
+  };
+}
+
+function PaceKeeper({ onSlow }: { onSlow: () => void }) {
+  const meter = useMemo(() => new PaceMeter(), []);
+  const born = useRef(0);
+  useFrame((_, dt) => {
+    // 入ってすぐは、絵の用意で引っかかるので、待つ。
+    born.current += Math.min(dt, 0.1);
+    if (born.current > 3 && meter.add(dt)) onSlow();
+  });
+  return null;
+}
+
 /** 建物の形と質感を読む。届くまでは null（空と地面と、みんなの姿は、先に出る）。 */
 function useWorld(light: boolean): WorldAssets | null {
   const [assets, setAssets] = useState<WorldAssets | null>(null);
@@ -230,16 +259,27 @@ export function PlazaScene({
   const light = quality.quality === 'low';
   const air = useMemo(() => atmosphereOf(palette), [palette]);
   const assets = useWorld(light);
+  const { pace, onSlow } = usePace(!light);
+  const dpr = useMemo<[number, number]>(
+    () => [Math.min(quality.dpr[0], pace.dpr), Math.min(quality.dpr[1], pace.dpr)],
+    [quality.dpr, pace.dpr],
+  );
   return (
     <Canvas
       flat
-      dpr={quality.dpr}
+      dpr={dpr}
       gl={{ antialias: !light, powerPreference: 'high-performance' }}
       camera={{ fov: 45, near: 0.1, far: 700, position: [0, 30, 40] }}
       className="plaza-canvas"
     >
       <color attach="background" args={[air.horizon]} />
-      <Light air={air} quality={quality.quality} assets={assets} />
+      {assets && <PaceKeeper onSlow={onSlow} />}
+      <Light
+        air={air}
+        quality={quality.quality}
+        assets={assets}
+        shadowEvery={pace.shadowEvery}
+      />
       <SkyDome air={air} />
       <Ground air={air} assets={assets} />
       {assets && (
@@ -248,9 +288,10 @@ export function PlazaScene({
           <Signs assets={assets} lit={Math.min(1, air.lamp)} />
           <Portals assets={assets} state={state} />
           <BoardPapers papers={boardPapers} />
-          <Grass air={air} assets={assets} count={quality.grass} />
+          <Grass air={air} assets={assets} count={quality.grass} share={pace.grass} />
           <Meadow air={air} colors={palette.flowers} count={quality.flowers} light={light} />
           <Trees air={air} quality={quality.quality} />
+          <Glows assets={assets} strength={air.lamp} />
           <Water air={air} drops={light ? 60 : 220} />
         </>
       )}

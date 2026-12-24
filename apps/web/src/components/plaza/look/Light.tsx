@@ -33,17 +33,20 @@ function useEnvironment(air: Atmosphere, enabled: boolean): THREE.Texture | null
 
 /**
  * ひろばの光：太陽（夜は月）と影、空からの光、かすみ、街灯。
- * 影は、高い画質では毎こま描き、ほかでは動かない物の分だけを1度描いて使い回す
+ * 影は、高い画質では動きに合わせて描き直し、ほかでは動かない物の分だけを1度描いて使い回す
  * （アバターの足元には、丸い影がある）。
  */
 export function Light({
   air,
   quality,
   assets,
+  shadowEvery,
 }: {
   air: Atmosphere;
   quality: Quality;
   assets: WorldAssets | null;
+  /** 影を何こまに1回描くか。 */
+  shadowEvery: number;
 }) {
   const { gl, scene } = useThree();
   const sun = useRef<THREE.DirectionalLight>(null);
@@ -95,7 +98,8 @@ export function Light({
   useEffect(() => {
     gl.shadowMap.enabled = true;
     gl.shadowMap.type = THREE.PCFShadowMap;
-    gl.shadowMap.autoUpdate = live;
+    // 毎こまは描かない（人の影の動きは、数こまに1回でも、なめらかに見える）。
+    gl.shadowMap.autoUpdate = false;
     gl.shadowMap.needsUpdate = true;
     // 木や草が出そろったあとに、もう一度。
     const timers = live
@@ -108,7 +112,9 @@ export function Light({
     return () => timers.forEach(clearTimeout);
   }, [gl, live, air, assets]);
 
+  const frame = useRef(0);
   useFrame((_, dt) => {
+    if (live && frame.current++ % shadowEvery === 0) gl.shadowMap.needsUpdate = true;
     look.uTime.value += Math.min(dt, 0.05);
     gl.toneMapping = THREE.NeutralToneMapping;
     gl.toneMappingExposure = air.exposure;

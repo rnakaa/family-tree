@@ -341,6 +341,10 @@ const header = {
   signs: kit.signs,
   mask: { size: MASK, span: SPAN, data: put(mask, 4) },
   light: { size: LIGHT, span: SPAN, data: put(light, 4) },
+  glows: kit.lights
+    // 水の底の灯りは、水面が光るので、にじみは描かない。
+    .filter((source) => source.y > 0.4)
+    .map(({ x, y, z, power, ember }) => [...[x, y, z, power].map((v) => Math.round(v * 100) / 100), ember ? 1 : 0]),
 };
 const json = Buffer.from(JSON.stringify(header));
 const length = Buffer.alloc(4);
