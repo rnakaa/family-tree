@@ -95,8 +95,15 @@ jobs:
         run: pnpm --filter @family-tree/api test:integration
 
   e2e:
-    name: 画面の自動テスト
+    name: 画面の自動テスト（${{ matrix.shard }}/${{ strategy.job-total }}）
     runs-on: ubuntu-latest
+    # 全部を1台で通すと1時間を超えるので、テストのファイルごとに分けて並行に動かす。
+    # 台ごとに自分のデータベースと下ごしらえを持つので、互いに影響しない。
+    strategy:
+      # 1台が落ちても、残りの結果は最後まで見る。
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
     services:
       postgres:
         image: postgres:17-alpine
@@ -141,11 +148,11 @@ jobs:
           ADMIN_EMAIL=e2e@example.com ADMIN_PASSWORD=familytree1 ADMIN_NAME=テスト \
             pnpm --filter @family-tree/api init-admin
       - name: スマホとPCの両方で画面を確認する
-        run: pnpm --filter @family-tree/web e2e
+        run: pnpm --filter @family-tree/web exec playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: apps/web/playwright-report
           retention-days: 7
 
