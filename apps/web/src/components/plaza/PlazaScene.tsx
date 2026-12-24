@@ -227,7 +227,11 @@ function Backstage({
   const calls = useRef({ onBuilt, onSettled });
   calls.current = { onBuilt, onSettled };
   const built = useRef(false);
-  const seen = useRef({ frames: 0, time: 0, done: false });
+  const seen = useRef<{ frames: number; time: number; done: boolean; first?: number }>({
+    frames: 0,
+    time: 0,
+    done: false,
+  });
   useEffect(() => {
     let alive = true;
     const prepare = async () => {
@@ -251,14 +255,16 @@ function Backstage({
   useFrame((_, dt) => {
     const now = seen.current;
     if (!built.current || now.done) return;
-    now.frames++;
+    // GPU のない端末では、描かずに進むこまもある（look/Rest.tsx）。描いた枚数で数える。
+    if (light) {
+      now.first ??= gl.info.render.frame;
+      now.frames = gl.info.render.frame - now.first;
+    } else now.frames++;
     now.time += dt;
     // 初めの1こまは、絵を GPU へ送るので長い。そのあとの、ふつうの速さのこまを待つ。
     // GPU のない端末では、どのこまも長い。絵を送り終えた次のこまで、幕を開ける。
     if (
-      (light && now.frames > 2) ||
-      (now.frames > 4 && dt < 0.08) ||
-      (now.frames > 3 && now.time > 1.5)
+      light ? now.frames > 1 : (now.frames > 4 && dt < 0.08) || (now.frames > 3 && now.time > 1.5)
     ) {
       now.done = true;
       calls.current.onSettled();
