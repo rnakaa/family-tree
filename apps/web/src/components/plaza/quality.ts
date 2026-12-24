@@ -1,3 +1,5 @@
+import { drawnByCpu } from '@/lib/gpu';
+
 /**
  * 描く量の目安。高い：PC、ふつう：スマホ、軽い：GPUのない端末（ソフトウェア描画）。
  * 花の本数や解像度をここで決め、重い端末でもカクつかないようにする。
@@ -12,18 +14,18 @@ export interface QualitySettings {
   dpr: [number, number];
 }
 
-function rendererName(): string {
+/** GPU を使わず、計算だけで描く端末か。 */
+function software(): boolean {
   try {
     const canvas = document.createElement('canvas');
     const gl = (canvas.getContext('webgl2') ??
       canvas.getContext('webgl')) as WebGLRenderingContext | null;
-    if (!gl) return '';
-    const info = gl.getExtension('WEBGL_debug_renderer_info');
-    const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
+    if (!gl) return false;
+    const slow = drawnByCpu(gl);
     gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return name;
+    return slow;
   } catch {
-    return '';
+    return false;
   }
 }
 
@@ -36,10 +38,9 @@ export function detectQuality(): QualitySettings {
 }
 
 function detect(): QualitySettings {
-  const software = /swiftshader|llvmpipe|software|basic render/i.test(rendererName());
   const coarse = matchMedia('(pointer: coarse)').matches;
   const cores = navigator.hardwareConcurrency ?? 4;
-  const quality: Quality = software ? 'low' : coarse || cores < 4 ? 'medium' : 'high';
+  const quality: Quality = software() ? 'low' : coarse || cores < 4 ? 'medium' : 'high';
   switch (quality) {
     case 'high':
       return { quality, flowers: 6000, grass: 9000, butterflies: 12, dpr: [1, 1.75] };

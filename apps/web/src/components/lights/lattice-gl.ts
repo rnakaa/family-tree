@@ -5,7 +5,7 @@
  * （同じ電球に重なるほど明るい）、次に格子を電球の並びとして画面に広げる。
  * 粒の動きは頂点シェーダーが時刻だけから計算するので、CPU の仕事はほとんどない。
  */
-import { drawnByCpu } from '@/lib/gpu';
+import { openWebgl2 } from '@/lib/gpu';
 import { BREATH_GLSL } from './breath';
 import { type Beats, GRAIN, type Shape } from './lattice';
 
@@ -312,12 +312,9 @@ const NIGHT = [8 / 255, 6 / 255, 7 / 255] as const;
 /** WebGL2 が使えない端末では例外を投げる（呼ぶ側で、いままでの絵に戻す）。 */
 export function createLatticeRenderer(canvas: HTMLCanvasElement): LatticeRenderer {
   const options: WebGLContextAttributes = { alpha: false, antialias: false, depth: false };
-  const context =
-    canvas.getContext('webgl2', { ...options, failIfMajorPerformanceCaveat: true }) ??
-    canvas.getContext('webgl2', options);
-  if (!context) throw new Error('webgl2');
-  const gl = context;
-  const fast = !drawnByCpu(gl);
+  const opened = openWebgl2(canvas, options);
+  if (!opened) throw new Error('webgl2');
+  const { gl, slow } = opened;
 
   const grains = program(gl, GRAIN_VERTEX, GRAIN_FRAGMENT);
   const sheet = program(gl, PANEL_VERTEX, PANEL_FRAGMENT);
@@ -359,7 +356,7 @@ export function createLatticeRenderer(canvas: HTMLCanvasElement): LatticeRendere
   gl.clearColor(...NIGHT, 1);
 
   return {
-    slow: !fast,
+    slow,
     setGlobe(image) {
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, globe);
