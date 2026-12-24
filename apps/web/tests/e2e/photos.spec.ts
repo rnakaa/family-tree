@@ -12,7 +12,7 @@ async function addTestPerson(page: Page, given: string): Promise<string> {
       response.url().endsWith('/api/v1/persons') && response.request().method() === 'POST',
   );
   await page.getByRole('button', { name: '人を追加' }).click();
-  await page.getByLabel('姓').fill('テスト');
+  await page.getByLabel('姓', { exact: true }).fill('テスト');
   await page.getByLabel('名', { exact: true }).fill(given);
   await page.getByRole('button', { name: '追加', exact: true }).click();
   const { id } = (await (await created).json()) as { id: string };

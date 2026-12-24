@@ -373,6 +373,11 @@ export const api = {
       body: json(input),
     }),
   deletePerson: (id: string) => request<{ ok: true }>(`/persons/${id}`, { method: 'DELETE' }),
+  /** 消した人の一覧（新しい順）。元に戻すときに選ぶ。 */
+  deletedPersons: () =>
+    request<{ id: string; display: string; birthYear: number | null; deletedAt: string }[]>(
+      '/persons/deleted',
+    ),
   restorePerson: (id: string) =>
     request<{ ok: true }>(`/persons/${id}/restore`, { method: 'POST' }),
 
@@ -380,8 +385,9 @@ export const api = {
   linkRelation: (
     personId: string,
     anchor:
-      | { kind: 'parent' | 'child' | 'sibling'; personId: string; relation?: string }
-      | { kind: 'spouse'; personId: string; unionType?: string },
+      | { kind: 'parent' | 'sibling'; personId: string; relation?: string }
+      | { kind: 'child'; personId: string; relation?: string; unionId?: string | null }
+      | { kind: 'spouse'; personId: string; unionType?: string; unionId?: string },
   ) =>
     request<{ ok: true }>(`/persons/${personId}/relations`, {
       method: 'POST',
@@ -401,14 +407,17 @@ export const api = {
       method: 'PATCH',
       body: json(input),
     }),
-  deleteUnion: (id: string) => request<{ ok: true }>(`/unions/${id}`, { method: 'DELETE' }),
+  deleteUnion: (id: string) =>
+    request<{ ok: true; auditId: string }>(`/unions/${id}`, { method: 'DELETE' }),
   updateChildRelation: (unionId: string, childId: string, relation: string) =>
     request<{ ok: true }>(`/unions/${unionId}/children/${childId}`, {
       method: 'PATCH',
       body: json({ relation }),
     }),
   removeChild: (unionId: string, childId: string) =>
-    request<{ ok: true }>(`/unions/${unionId}/children/${childId}`, { method: 'DELETE' }),
+    request<{ ok: true; auditId: string }>(`/unions/${unionId}/children/${childId}`, {
+      method: 'DELETE',
+    }),
   reorderChildren: (unionId: string, childIds: string[]) =>
     request<{ ok: true }>(`/unions/${unionId}/children`, {
       method: 'PATCH',

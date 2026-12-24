@@ -1,0 +1,102 @@
+/*
+ * 家系図のキャンバス。
+ * 明るい画面は、日の当たる生成りの紙。存命の人は白い縁の写真、故人は薄い縁で静かに。
+ * 暗い画面は、一族の夜。存命の人には灯りがともり、故人は熾火のように沈む。
+ */
+.tree-canvas {
+  --tree-dot: rgb(90 66 34 / 0.16);
+  --tree-line: #b8ab95;
+  --tree-own: color-mix(in oklab, var(--color-accent) 78%, #6b5a3c);
+  --disc-edge: #fffdf8;
+  background:
+    radial-gradient(ellipse 90% 70% at 50% 34%, #fffdf7, transparent 72%),
+    linear-gradient(#f8f5ec, #f3eee2);
+}
+:root[data-theme="dark"] .tree-canvas {
+  --tree-dot: rgb(255 206 150 / 0.09);
+  --tree-line: #6d5645;
+  --tree-own: #e0a04c;
+  --disc-edge: #251b15;
+  background:
+    radial-gradient(ellipse 80% 65% at 50% 40%, #1d130c, transparent 75%),
+    linear-gradient(#0b0807, #080607);
+}
+
+.tree-line--own {
+  stroke: var(--tree-own);
+}
+.tree-knot {
+  fill: var(--tree-line);
+  stroke: none;
+}
+/* 人の丸。 */
+.tree-disc {
+  box-shadow:
+    0 0 0 3px var(--disc-edge),
+    0 0 0 4px rgb(90 66 34 / 0.16),
+    0 10px 20px -8px rgb(70 48 18 / 0.42);
+  transition: box-shadow 260ms var(--ease-out-expo);
+}
+.tree-node:hover .tree-disc {
+  box-shadow:
+    0 0 0 3px var(--disc-edge),
+    0 0 0 4px rgb(90 66 34 / 0.2),
+    0 18px 28px -10px rgb(70 48 18 / 0.5);
+}
+.tree-disc--past {
+  box-shadow:
+    0 0 0 3px var(--disc-edge),
+    0 0 0 4px rgb(90 66 34 / 0.26);
+}
+:root[data-theme="dark"] .tree-disc {
+  box-shadow:
+    0 0 0 2px var(--disc-edge),
+    0 0 0 3px rgb(255 196 120 / 0.62),
+    0 0 22px 1px rgb(255 166 72 / 0.26);
+}
+:root[data-theme="dark"] .tree-node:hover .tree-disc {
+  box-shadow:
+    0 0 0 2px var(--disc-edge),
+    0 0 0 3px rgb(255 206 140 / 0.95),
+    0 0 34px 4px rgb(255 166 72 / 0.42);
+}
+:root[data-theme="dark"] .tree-disc--past {
+  box-shadow:
+    0 0 0 2px var(--disc-edge),
+    0 0 0 3px rgb(255 226 190 / 0.17);
+  filter: saturate(0.7) brightness(0.86);
+}
+.tree-disc--ghost {
+  opacity: 0.8;
+  outline: 2px dashed var(--tree-line);
+  outline-offset: 4px;
+}
+
+/* 押した瞬間に、指の下で少し沈む。 */
+.tree-node__lift {
+  transition: transform 320ms var(--ease-spring);
+}
+.tree-node:active .tree-node__lift {
+  transform: scale(0.94);
+  transition-duration: 90ms;
+}
+@media (hover: hover) {
+  .tree-node:hover .tree-node__lift {
+    transform: translateY(-3px);
+  }
+}
+/* 名前は、線や点に重なっても読めるよう、紙の色で縁取る。 */
+.tree-name {
+  text-shadow:
+    0 0 3px var(--tree-halo),
+    0 0 3px var(--tree-halo),
+    0 0 6px var(--tree-halo);
+  --tree-halo: #f8f5ec;
+}
+:root[data-theme="dark"] .tree-name {
+  --tree-halo: #0d0907;
+}
+/* 遠くから見たときの点。暗い画面では、窓の灯りのように見える。 */
+:root[data-theme="dark"] .tree-far[data-living] {
+  box-shadow: 0 0 1.2em 0.2em rgb(255 170 80 / 0.5);
+}

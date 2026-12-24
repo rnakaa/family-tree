@@ -1,37 +1,48 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, MessageCircleQuestion, Shuffle, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { SaveError } from '@/components/person/save-error';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/field';
 import { Spinner } from '@/components/ui/misc';
 import { api } from '@/lib/api';
+import { questionDelay, questionIsDue, scheduleQuestion } from '@/lib/question-schedule';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 
 /**
- * ログイン直後に1問だけ出すカード（要件 7章）。
+ * ときどき1問だけ出すカード（要件 7章、rnakaa/family-tree#63）。
  * 空欄の自由記入欄は誰も書かないので、質問に答える形にする。
- * スマホでは家系図を隠さないよう、小さな札にたたんでおき、触ると開く。
+ * 数日おきに、開いてしばらくしてから、小さな札でそっと出す。触ると開く。
  */
 export function QuestionCard({
   onOpenPerson,
-  initiallyCollapsed,
+  busy,
 }: {
   onOpenPerson: (personId: string) => void;
-  initiallyCollapsed: boolean;
+  /** 人物を見ている・足しているなど、じゃまをしたくないとき。 */
+  busy: boolean;
 }) {
   const queryClient = useQueryClient();
   const [skip, setSkip] = useState(false);
   const [body, setBody] = useState('');
   const [dismissed, setDismissed] = useState(false);
-  const [collapsed, setCollapsed] = useState(initiallyCollapsed);
+  const [collapsed, setCollapsed] = useState(true);
+  const [due, setDue] = useState(false);
   const [thanks, setThanks] = useState(false);
+
+  useEffect(() => {
+    if (due || busy || !questionIsDue()) return;
+    const timer = window.setTimeout(() => setDue(true), questionDelay());
+    return () => window.clearTimeout(timer);
+  }, [due, busy]);
 
   const card = useQuery({
     queryKey: ['question-today', skip],
     queryFn: () => api.todaysQuestion(skip),
     staleTime: 5 * 60 * 1000,
+    enabled: due,
   });
 
   const answer = useMutation({
@@ -51,10 +62,15 @@ export function QuestionCard({
 
   const question = card.data?.question;
   const subject = card.data?.subject;
+  const shown = due && !!question;
+  // 出したら、次は数日あと。読み込み直しても、続けては出さない。
+  useEffect(() => {
+    if (shown) scheduleQuestion('shown');
+  }, [shown]);
   const visible = !dismissed && !card.isLoading && !!question && !!subject;
 
   return (
-    <AnimatePresence initial={false} mode="wait">
+    <AnimatePresence mode="wait">
       {visible &&
         (collapsed ? (
           <motion.button
@@ -104,15 +120,18 @@ export function QuestionCard({
                   type="button"
                   aria-label={m.question_collapse()}
                   onClick={() => setCollapsed(true)}
-                  className="grid size-8 place-items-center rounded-full text-muted transition-colors hover:bg-sunken hover:text-ink"
+                  className="grid size-11 place-items-center rounded-full text-muted transition-colors hover:bg-sunken hover:text-ink"
                 >
                   <ChevronDown className="size-4 rotate-180" aria-hidden />
                 </button>
                 <button
                   type="button"
                   aria-label={m.close()}
-                  onClick={() => setDismissed(true)}
-                  className="grid size-8 place-items-center rounded-full text-muted transition-colors hover:bg-sunken hover:text-ink"
+                  onClick={() => {
+                    scheduleQuestion('dismissed');
+                    setDismissed(true);
+                  }}
+                  className="grid size-11 place-items-center rounded-full text-muted transition-colors hover:bg-sunken hover:text-ink"
                 >
                   <X className="size-4" aria-hidden />
                 </button>
@@ -147,6 +166,7 @@ export function QuestionCard({
                     aria-label={question.text}
                     className={cn('min-h-20 bg-surface/80')}
                   />
+                  <SaveError cause={answer.error} />
                   <div className="flex items-center justify-between">
                     <Button
                       type="button"

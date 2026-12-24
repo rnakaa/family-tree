@@ -10,6 +10,8 @@ import { Badge, Spinner } from '@/components/ui/misc';
 import { api, type PersonDetail } from '@/lib/api';
 import * as m from '@/paraglide/messages.js';
 import { contactKindLabel, visibilityLabel } from './labels';
+import { SaveError } from './save-error';
+import { useUnsaved } from './unsaved';
 
 interface Draft {
   id: string | null;
@@ -31,6 +33,12 @@ const selectableKinds = contactKinds.filter((kind) => kind !== 'address');
 export function ContactsEditor({ data, personId }: { data: PersonDetail; personId: string }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<Draft | null>(null);
+  useUnsaved(
+    'contacts',
+    !!draft &&
+      draft.value.trim() !==
+        (data.contacts.find((contact) => contact.id === draft.id)?.value ?? ''),
+  );
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['person', personId] });
 
@@ -185,6 +193,7 @@ export function ContactsEditor({ data, personId }: { data: PersonDetail; personI
             )}
           </Field>
 
+          <SaveError cause={save.error} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(null)}>
               {m.cancel()}
@@ -211,6 +220,7 @@ export function ContactsEditor({ data, personId }: { data: PersonDetail; personI
           {m.contact_add()}
         </Button>
       )}
+      <SaveError cause={remove.error} />
     </div>
   );
 }

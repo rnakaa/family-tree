@@ -1,5 +1,5 @@
 /**
- * 配置の寸法。すべてCSSピクセル。既定値は要件 9章（アイコン直径56〜64px）と
+ * 配置の寸法。すべてCSSピクセル。既定値は要件 9章（アイコン直径。名前を大きく読めるよう、少し大きめの72px）と
  * 8章 ルール7（アイコン同士はアイコン幅の0.5倍以上あける）に合わせてある。
  */
 export interface LayoutOptions {
@@ -24,13 +24,13 @@ export interface LayoutOptions {
 }
 
 export const defaultLayoutOptions: LayoutOptions = {
-  nodeWidth: 96,
-  nodeHeight: 104,
-  iconDiameter: 64,
-  minGap: 32,
+  nodeWidth: 108,
+  nodeHeight: 128,
+  iconDiameter: 72,
+  minGap: 28,
   spouseGap: 36,
-  groupGap: 48,
-  rowGap: 88,
+  groupGap: 44,
+  rowGap: 84,
   laneStep: 14,
   laneOffset: 26,
 };

@@ -1,5 +1,5 @@
 import { type Role, roleAtLeast, type Visibility } from '@family-tree/shared';
-import { and, desc, eq, lt } from 'drizzle-orm';
+import { and, desc, eq, like, lt, or, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import type { AuthUser } from '../auth.js';
 import { type Database, schema } from '../db/index.js';
@@ -40,6 +40,25 @@ export async function listAudit(
   const conditions = [];
   if (options.entityType) conditions.push(eq(schema.auditLog.entityType, options.entityType));
   if (options.entityId) conditions.push(eq(schema.auditLog.entityId, options.entityId));
+  // 人物の履歴には、その人の夫婦と親子のつながりの変更も並べる（つながりも元に戻せるように）。
+  if (options.entityType === 'person' && options.entityId) {
+    const id = options.entityId;
+    conditions.length = 0;
+    conditions.push(
+      or(
+        and(eq(schema.auditLog.entityType, 'person'), eq(schema.auditLog.entityId, id)),
+        and(
+          eq(schema.auditLog.entityType, 'union_child'),
+          like(schema.auditLog.entityId, `%:${id}`),
+        ),
+        and(
+          eq(schema.auditLog.entityType, 'union'),
+          sql`coalesce(${schema.auditLog.after}, ${schema.auditLog.before}) ->> 'partnerAId' = ${id}
+            or coalesce(${schema.auditLog.after}, ${schema.auditLog.before}) ->> 'partnerBId' = ${id}`,
+        ),
+      ),
+    );
+  }
   if (options.before) conditions.push(lt(schema.auditLog.createdAt, options.before));
   return db
     .select()

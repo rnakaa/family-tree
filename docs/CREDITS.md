@@ -73,3 +73,11 @@
 次の7枚は、このリポジトリのために自分で描いた図です: `a18e43ab.webp`、`56176070.webp`、`b4a85fcd.webp`、`d8cb9761.webp`、`127f964c.webp`、`4185e47f.webp`、`df8e86bf.webp`
 
 問題の事実を確かめたページは、問題ごとに `apps/api/src/realtime/trolley-bank/` の `source` にあります。
+
+## 家系図・人物の編集・年表
+
+| 素材 | 使っているところ | 作者 | ライセンス | 出典 |
+| --- | --- | --- | --- | --- |
+| Yuji Syuku（書体） | 年表の元号の筆文字（日本語） | The Yuji Project Authors（片岡佑之） | SIL Open Font License 1.1 | <https://fonts.google.com/specimen/Yuji+Syuku> / <https://github.com/Kinutafontfactory/Yuji> |
+
+年表の巻物の紙・金の砂子・七宝の縁・霞・水引・梅の花は、CSS と SVG で自作したものです。

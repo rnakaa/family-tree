@@ -1,9 +1,19 @@
 import type { AmbiguousDate, Locale, TreePayload } from '@family-tree/shared/pure';
 import * as Tabs from '@radix-ui/react-tabs';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Camera, Check, MapPin, MessageSquareQuote, Pencil, Trash2, X } from 'lucide-react';
+import { useBlocker } from '@tanstack/react-router';
+import {
+  Camera,
+  Check,
+  MapPin,
+  MessageSquareQuote,
+  Pencil,
+  Trash2,
+  UserPlus,
+  X,
+} from 'lucide-react';
 import { motion } from 'motion/react';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { useTour } from '@/components/tour/TourProvider';
 import { Button } from '@/components/ui/button';
 import { EmptyNote } from '@/components/ui/card';
@@ -20,7 +30,7 @@ import {
   lifeSpan,
   nameOf,
 } from '@/lib/display';
-import { cn } from '@/lib/utils';
+import { cn, prefersReducedMotion } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { AnswersTab } from './AnswersTab';
 import { BurialEditor } from './BurialEditor';
@@ -35,6 +45,8 @@ import { FormSection, PersonEditForm } from './PersonEditForm';
 import { PhotosTab } from './PhotosTab';
 import { ProfileView } from './ProfileView';
 import { QuestionsEditor } from './QuestionsEditor';
+import { SaveError } from './save-error';
+import { UnsavedProvider, useUnsaved, useUnsavedTracker } from './unsaved';
 import { usePhotoManager } from './usePhotoManager';
 
 export interface PersonPanelProps {
@@ -49,12 +61,44 @@ export interface PersonPanelProps {
   onClose: () => void;
   onSelectPerson: (personId: string) => void;
   onAddRelative: (personId: string, kind: RelativeKind) => void;
+  /** いま足した家族（家族タブで印を付ける）。 */
+  justAddedId?: string | null;
+  /** 書きかけがあるとき、閉じてよいかをたずねる。閉じてよければ true。 */
+  leaveGuard?: RefObject<() => Promise<boolean>>;
   /** 人物を消したあと（元に戻す案内を出すため）。 */
   onDeleted?: (personId: string, name: string) => void;
 }
 
 export function PersonPanel(props: PersonPanelProps) {
-  const { personId, compact, onClose } = props;
+  const { personId, compact, onClose, leaveGuard } = props;
+  const [dirty, setDirty] = useState(false);
+  const tracker = useUnsavedTracker(setDirty);
+  const [confirm, confirmDialog] = useConfirm();
+  const mayLeave = useCallback(
+    async () =>
+      !tracker.any() ||
+      confirm({
+        title: m.edit_unsaved_title(),
+        body: m.edit_unsaved_body(),
+        confirmLabel: m.edit_unsaved_discard(),
+        cancelLabel: m.edit_unsaved_back(),
+        danger: true,
+      }),
+    [tracker, confirm],
+  );
+  // 家系図で別の人を押したときなど、外からも同じようにたずねられるようにする。
+  useEffect(() => {
+    if (leaveGuard) leaveGuard.current = mayLeave;
+  }, [leaveGuard, mayLeave]);
+  // ほかのページへ移るときと、タブを閉じるとき。
+  useBlocker({
+    shouldBlockFn: async () => !(await mayLeave()),
+    enableBeforeUnload: dirty,
+    disabled: !dirty,
+  });
+  const requestClose = async () => {
+    if (await mayLeave()) onClose();
+  };
   // 案内の最中に開いたときは、スマホのシートで画面をふさがない（案内のカードを押せるように）。
   // ふさぐかどうかは開くときに決め、閉じるまで変えない（開いたまま変えると、シートが壊れる）。
   const tour = useTour();
@@ -67,12 +111,24 @@ export function PersonPanel(props: PersonPanelProps) {
   return (
     <Sheet
       open={!!personId}
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={(open) => !open && void requestClose()}
       title={m.profile_basic()}
       compact={compact}
       modal={modal.current}
+      dismissible={!dirty}
     >
-      {personId && <PanelBody key={personId} {...props} personId={personId} />}
+      <UnsavedProvider tracker={tracker}>
+        {personId && (
+          <PanelBody
+            key={personId}
+            {...props}
+            personId={personId}
+            onRequestClose={requestClose}
+            mayLeave={mayLeave}
+          />
+        )}
+        {confirmDialog}
+      </UnsavedProvider>
     </Sheet>
   );
 }
@@ -90,9 +146,24 @@ function PanelBody({
   onSelectPerson,
   onAddRelative,
   onDeleted,
-}: PersonPanelProps & { personId: string }) {
+  justAddedId,
+  onRequestClose,
+  mayLeave,
+}: PersonPanelProps & {
+  personId: string;
+  onRequestClose: () => void;
+  mayLeave: () => Promise<boolean>;
+}) {
   const [editing, setEditing] = useState(false);
   const [tab, setTab] = useState<Tab>('basic');
+  const [memory, setMemory] = useState('');
+  useUnsaved('memory', memory.trim() !== '');
+  const root = useRef<HTMLDivElement>(null);
+  /** 編集の出入りでは、中身が入れ替わるので、いちばん上から見せる。 */
+  const switchEditing = (next: boolean) => {
+    setEditing(next);
+    root.current?.parentElement?.scrollTo({ top: 0 });
+  };
   const photos = usePhotoManager(personId);
   const detail = useQuery({
     queryKey: ['person', personId],
@@ -138,19 +209,39 @@ function PanelBody({
   const canEditThisPerson = canEdit || selfPersonId === person.id;
 
   return (
-    <div className="flex min-h-full flex-col">
-      <Hero
-        data={data}
-        display={display}
-        names={names}
-        context={context}
-        relation={kinship.data?.kinship?.label}
-        onClose={onClose}
-        onEdit={canEditThisPerson && !editing ? () => setEditing(true) : undefined}
-        onChangePhoto={canEditThisPerson ? photos.pick : undefined}
-        changingPhoto={photos.uploading}
-        onAnswers={() => setTab('stories')}
-      />
+    <div ref={root} className="flex min-h-full flex-col">
+      {editing ? (
+        <EditHeader
+          data={data}
+          display={display}
+          names={names}
+          context={context}
+          onClose={onRequestClose}
+          onChangePhoto={photos.pick}
+          changingPhoto={photos.uploading}
+        />
+      ) : (
+        <Hero
+          data={data}
+          display={display}
+          names={names}
+          context={context}
+          relation={kinship.data?.kinship?.label}
+          onClose={onRequestClose}
+          onEdit={canEditThisPerson ? () => switchEditing(true) : undefined}
+          onChangePhoto={canEditThisPerson ? photos.pick : undefined}
+          changingPhoto={photos.uploading}
+          onAnswers={() => setTab('stories')}
+        />
+      )}
+      {photos.error && tab !== 'photos' && (
+        <p
+          role="alert"
+          className="mx-5 mb-3 rounded-[12px] bg-danger/10 px-3 py-2 text-sm text-danger"
+        >
+          {photos.error}
+        </p>
+      )}
 
       {editing ? (
         <EditView
@@ -159,7 +250,11 @@ function PanelBody({
           context={context}
           canEdit={canEdit}
           display={display}
-          onDone={() => setEditing(false)}
+          onAddRelative={(kind) => onAddRelative(personId, kind)}
+          onSaved={() => switchEditing(false)}
+          onDone={async () => {
+            if (await mayLeave()) switchEditing(false);
+          }}
           onDeleted={() => {
             onDeleted?.(person.id, display);
             onClose();
@@ -216,11 +311,25 @@ function PanelBody({
           </Tabs.List>
 
           <Tabs.Content value="basic" className="flex flex-col gap-8 px-5 py-5 outline-none">
+            {canEdit &&
+              data.parents.length === 0 &&
+              data.spouses.length === 0 &&
+              data.children.length === 0 && (
+                <div className="flex flex-col items-start gap-3 rounded-[16px] border border-accent/30 bg-accent-soft p-4">
+                  <p className="text-sm leading-relaxed text-ink">{m.family_not_connected()}</p>
+                  <Button variant="primary" onClick={() => setTab('family')}>
+                    <UserPlus className="size-4" aria-hidden />
+                    {m.family_add_title()}
+                  </Button>
+                </div>
+              )}
             <ProfileView data={data} context={context} onAnswer={() => setTab('stories')} />
-            <section>
-              <h2 className="mb-2 text-xs font-medium text-muted">{m.settings_history()}</h2>
-              <HistoryList personId={personId} context={context} canRevert={canEdit} />
-            </section>
+            {canEdit && (
+              <section>
+                <h2 className="mb-2 text-xs font-medium text-muted">{m.settings_history()}</h2>
+                <HistoryList personId={personId} context={context} canRevert={canEdit} />
+              </section>
+            )}
           </Tabs.Content>
           <Tabs.Content value="family" className="px-3 py-4 outline-none">
             <FamilyView
@@ -230,13 +339,19 @@ function PanelBody({
               canEdit={canEdit}
               onSelectPerson={onSelectPerson}
               onAddRelative={(kind) => onAddRelative(personId, kind)}
+              justAddedId={justAddedId}
             />
           </Tabs.Content>
           <Tabs.Content value="history" className="px-5 py-5 outline-none">
             <LifeRecord data={data} payload={payload} context={context} />
           </Tabs.Content>
           <Tabs.Content value="stories" className="px-5 py-5 outline-none">
-            <AnswersTab personId={personId} context={context} />
+            <AnswersTab
+              personId={personId}
+              context={context}
+              draft={memory}
+              onDraftChange={setMemory}
+            />
           </Tabs.Content>
           <Tabs.Content value="photos" className="px-5 py-5 outline-none">
             <PhotosTab data={data} canEdit={canEditThisPerson} photos={photos} />
@@ -382,10 +497,7 @@ function Hero({
 
   return (
     <div className="relative">
-      <div
-        className="relative h-56 w-full overflow-hidden md:h-60"
-        style={{ viewTransitionName: `person-photo-${person.id}` }}
-      >
+      <div className="relative h-56 w-full overflow-hidden md:h-60">
         {photo ? (
           <>
             <img
@@ -466,7 +578,7 @@ function Hero({
                   {stat.icon}
                   {stat.label}
                 </span>
-                <span className="mt-0.5 block truncate text-[0.8125rem] font-medium text-ink">
+                <span className="mt-0.5 line-clamp-2 text-[0.8125rem] font-medium leading-snug text-ink [word-break:auto-phrase]">
                   {stat.value}
                 </span>
               </>
@@ -495,6 +607,53 @@ function Hero({
   );
 }
 
+/** 編集中の上部。書く欄をすぐ出せるよう、だれを直しているかだけを小さく見せる。 */
+function EditHeader({
+  data,
+  display,
+  names,
+  context,
+  onClose,
+  onChangePhoto,
+  changingPhoto,
+}: {
+  data: PersonDetail;
+  display: string;
+  names: Parameters<typeof initialOf>[0];
+  context: DisplayContext;
+  onClose: () => void;
+  onChangePhoto: () => void;
+  changingPhoto: boolean;
+}) {
+  const tone = avatarTone(data.person.id);
+  return (
+    <div className="flex items-center gap-3 px-5 pb-3 pt-6 md:pt-5">
+      {data.avatar ? (
+        <img
+          src={data.avatar.roundUrl}
+          alt=""
+          className="size-12 shrink-0 rounded-full object-cover shadow-soft"
+        />
+      ) : (
+        <span
+          className="serif grid size-12 shrink-0 place-items-center rounded-full text-xl shadow-soft"
+          style={{ background: tone.background, color: tone.color }}
+          aria-hidden
+        >
+          {initialOf(names, context.locale as Locale)}
+        </span>
+      )}
+      <h1 className="serif min-w-0 flex-1 truncate text-xl text-ink">{display}</h1>
+      <RoundButton label={m.photo_change_top()} onClick={onChangePhoto} disabled={changingPhoto}>
+        <Camera />
+      </RoundButton>
+      <RoundButton label={m.close()} onClick={onClose}>
+        <X />
+      </RoundButton>
+    </div>
+  );
+}
+
 /**
  * 編集画面。上の目次から、書きたいところへすぐ飛べる。
  * それぞれのまとまりは独立して保存される。
@@ -505,6 +664,8 @@ function EditView({
   context,
   canEdit,
   display,
+  onAddRelative,
+  onSaved,
   onDone,
   onDeleted,
 }: {
@@ -513,6 +674,9 @@ function EditView({
   context: DisplayContext;
   canEdit: boolean;
   display: string;
+  onAddRelative: (kind: RelativeKind) => void;
+  /** プロフィールを保存し終えた（書きかけは残っていない）。 */
+  onSaved: () => void;
   onDone: () => void;
   onDeleted: () => void;
 }) {
@@ -542,37 +706,36 @@ function EditView({
     { id: 'edit-contacts', label: m.edit_section_contacts() },
     ...(!person.isLiving ? [{ id: 'edit-grave', label: m.edit_section_grave() }] : []),
     { id: 'edit-questions', label: m.edit_section_questions() },
-    { id: 'edit-log', label: m.settings_history() },
+    ...(canEdit ? [{ id: 'edit-log', label: m.settings_history() }] : []),
   ];
 
   return (
     <div className="flex flex-col">
       <nav
         aria-label={m.edit_profile()}
-        className="no-scrollbar sticky top-0 z-20 flex items-center gap-1.5 overflow-x-auto border-b border-line bg-surface/90 px-4 py-2.5 backdrop-blur-md"
+        className="sticky top-0 z-20 flex items-center gap-2 border-y border-line bg-surface/95 py-1.5 pr-3 backdrop-blur-md"
       >
-        <span className="mr-1 flex shrink-0 items-center gap-1.5 text-xs font-medium text-accent-strong dark:text-accent">
-          <Pencil className="size-3.5" aria-hidden />
-          {m.edit_mode()}
-        </span>
-        {sections.map((section) => (
-          <button
-            key={section.id}
-            type="button"
-            onClick={() =>
-              document
-                .getElementById(section.id)
-                ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-            }
-            className="shrink-0 rounded-full border border-line px-3 py-1 text-xs text-muted transition-colors hover:border-accent/50 hover:text-ink"
-          >
-            {section.label}
-          </button>
-        ))}
+        <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pl-4 [mask-image:linear-gradient(to_right,#000_calc(100%-1.5rem),transparent)]">
+          {sections.map((section) => (
+            <button
+              key={section.id}
+              type="button"
+              onClick={() =>
+                document.getElementById(section.id)?.scrollIntoView({
+                  behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+                  block: 'start',
+                })
+              }
+              className="min-h-10 shrink-0 rounded-full border border-line px-3.5 text-[0.8125rem] text-muted transition-colors last:mr-6 hover:border-accent/50 hover:text-ink"
+            >
+              {section.label}
+            </button>
+          ))}
+        </div>
         <button
           type="button"
           onClick={onDone}
-          className="ml-auto flex shrink-0 items-center gap-1 rounded-full bg-ink px-3 py-1 text-xs text-paper"
+          className="flex min-h-10 shrink-0 items-center gap-1 rounded-full bg-ink px-3.5 text-[0.8125rem] text-paper"
         >
           <Check className="size-3.5" aria-hidden />
           {m.edit_finish()}
@@ -580,7 +743,7 @@ function EditView({
       </nav>
 
       <div className="flex flex-col gap-12 px-5 py-6">
-        <PersonEditForm data={data} onDone={onDone} onCancel={onDone} />
+        <PersonEditForm data={data} onDone={onSaved} onCancel={onDone} />
 
         {canEdit && (
           <FormSection
@@ -588,7 +751,12 @@ function EditView({
             title={m.profile_family()}
             description={m.family_edit_lead()}
           >
-            <FamilyEditor data={data} payload={payload} context={context} />
+            <FamilyEditor
+              data={data}
+              payload={payload}
+              context={context}
+              onAddRelative={onAddRelative}
+            />
           </FormSection>
         )}
 
@@ -610,9 +778,11 @@ function EditView({
           <QuestionsEditor personId={personId} context={context} />
         </FormSection>
 
-        <FormSection id="edit-log" title={m.settings_history()}>
-          <HistoryList personId={personId} context={context} canRevert={canEdit} />
-        </FormSection>
+        {canEdit && (
+          <FormSection id="edit-log" title={m.settings_history()}>
+            <HistoryList personId={personId} context={context} canRevert={canEdit} />
+          </FormSection>
+        )}
 
         {canEdit && (
           <section className="rounded-card border border-danger/25 bg-danger/5 p-4">
@@ -621,7 +791,6 @@ function EditView({
             <Button
               type="button"
               variant="danger"
-              size="sm"
               className="mt-3"
               disabled={remove.isPending}
               onClick={async () => {
@@ -637,6 +806,9 @@ function EditView({
               <Trash2 className="size-4" aria-hidden />
               {m.person_delete()}
             </Button>
+            <div className="mt-3 empty:hidden">
+              <SaveError cause={remove.error} />
+            </div>
           </section>
         )}
       </div>

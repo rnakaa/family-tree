@@ -214,7 +214,7 @@ async function main(): Promise<void> {
   await shot(page, 'tree');
 
   await page.goto(`${base}/timeline`);
-  await page.locator('[data-timeline="vertical"] article').first().waitFor();
+  await page.locator('[data-timeline="scroll"] article').first().waitFor();
   await page.waitForTimeout(1500);
   await shot(page, 'timeline');
 
