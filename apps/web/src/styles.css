@@ -975,6 +975,11 @@
 .trolley-seal--bad {
   background: #c1443a;
 }
+/* 終わりの札。溶岩の明るい柄が透けると読みにくいので、ガラスを濃くする。 */
+.trolley-result,
+:root[data-theme="dark"] .trolley-result {
+  background: color-mix(in oklab, var(--color-surface) 94%, transparent);
+}
 /* 木の札。正解は金の縁、はずれは焼けた木。 */
 .trolley-banner {
   padding: 0.7rem 2rem 0.8rem;

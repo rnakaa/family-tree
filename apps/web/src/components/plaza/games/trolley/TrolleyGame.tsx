@@ -813,11 +813,11 @@ function TrolleyResult({
   }, [delay]);
   if (!shown || !state.result) return null;
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] top-[calc(max(0.75rem,env(safe-area-inset-top))+3.25rem)] z-30 flex items-end justify-center px-3 md:bottom-8 md:top-[5.25rem] md:items-center">
+    <div className="pointer-events-none absolute inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] top-[calc(max(0.75rem,env(safe-area-inset-top))+6.5rem)] z-30 flex items-end justify-center px-3 md:bottom-8 md:top-[8.25rem] md:items-center">
       <div
         role="status"
         data-testid="game-result"
-        className="glass pointer-events-auto flex max-h-full w-full max-w-lg animate-rise-in flex-col rounded-[26px] p-5 text-center"
+        className="glass trolley-result pointer-events-auto flex max-h-full w-full max-w-lg animate-rise-in flex-col rounded-[26px] p-5 text-center"
       >
         <p className="serif text-2xl text-ink">
           {state.result === 'goal' && state.correct === state.rounds

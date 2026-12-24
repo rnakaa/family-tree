@@ -1,6 +1,6 @@
 import { flowers, type GardenWeather, type Season, type VisitorId } from '@family-tree/plaza';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { PlazaPalette } from '@/components/plaza/palette';
 import type { QualitySettings } from '@/components/plaza/quality';
@@ -402,16 +402,40 @@ function GardenCamera({
   return null;
 }
 
-/** 描くのが追いつかない端末では、画面の細かさを1倍まで下げて、なめらかさを保つ。 */
-function KeepSmooth() {
-  const setDpr = useThree((state) => state.setDpr);
+/** 描く重さ。scale は細かさの倍率、gap は次のコマまであける時間（ミリ秒。0 なら休まず描く）。 */
+interface Effort {
+  scale: number;
+  gap: number;
+}
+
+/**
+ * 描くのが遅い端末では、少しずつ軽くする。まず細かさを下げ、それでもとても遅いときは、
+ * コマのあいだに休みを入れて、ボタンや文字が先に動けるようにする。
+ * 一時の引っかかりでは変えず、休みは15秒ごとに測り直す。
+ */
+function KeepSmooth({ effort, onChange }: { effort: Effort; onChange: (effort: Effort) => void }) {
   const gl = useThree((state) => state.gl);
-  const meter = useRef({ frames: 0, time: 0, warm: 0 });
+  const invalidate = useThree((state) => state.invalidate);
+  const meter = useRef({ frames: 0, time: 0, warm: 0, slow: 0, restUntil: 0 });
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    if (effort.gap) invalidate();
+    return () => clearTimeout(timer.current);
+  }, [effort.gap, invalidate]);
   useFrame((_, delta) => {
+    if (effort.gap) {
+      clearTimeout(timer.current);
+      if (performance.now() > meter.current.restUntil) {
+        onChange({ ...effort, gap: 0 });
+        return;
+      }
+      timer.current = setTimeout(() => invalidate(), effort.gap);
+      return;
+    }
     const now = meter.current;
     // 開いた直後（形や影を用意しているあいだ）と、別の画面から戻った直後は数えない。
     now.warm += delta;
-    if (now.warm < 2 || delta > 0.5) return;
+    if (now.warm < 2 || delta > 2) return;
     now.frames++;
     now.time += delta;
     if (now.time < 1.5) return;
@@ -419,7 +443,18 @@ function KeepSmooth() {
     now.frames = 0;
     now.time = 0;
     const dpr = gl.getPixelRatio();
-    if (fps < 42 && dpr > 1) setDpr(Math.max(1, dpr * 0.82));
+    now.slow = fps < 15 ? now.slow + 1 : 0;
+    if (now.slow >= 2 && dpr > 0.7) {
+      now.slow = 0;
+      onChange({ scale: (effort.scale * 0.66) / dpr, gap: 0 });
+    } else if (now.slow >= 2 && fps < 10) {
+      // 測り直しでは、1回遅ければすぐ休みに戻る。
+      now.slow = 1;
+      now.restUntil = performance.now() + 15_000;
+      onChange({ ...effort, gap: Math.min(500, Math.round(1500 / fps)) });
+    } else if (fps < 42 && dpr > 1) {
+      onChange({ scale: effort.scale * Math.max(1 / dpr, 0.82), gap: 0 });
+    }
   });
   return null;
 }
@@ -468,6 +503,8 @@ export function GardenScene({
   const at = (personId: string | null | undefined) =>
     placed.find((entry) => entry.bed.personId === personId) ?? null;
   const focus = at(selected);
+  const [effort, setEffort] = useState<Effort>({ scale: 1, gap: 0 });
+  const dpr = Math.min(Math.max(window.devicePixelRatio || 1, quality.dpr[0]), quality.dpr[1]);
   const low = quality.quality === 'low';
   const detail = low ? 0 : 1;
   const shadows = !low;
@@ -477,7 +514,8 @@ export function GardenScene({
   return (
     <Canvas
       shadows={shadows ? (quality.quality === 'high' ? 'soft' : 'percentage') : false}
-      dpr={quality.dpr}
+      dpr={dpr * effort.scale}
+      frameloop={effort.gap ? 'demand' : 'always'}
       gl={{
         antialias: !low,
         powerPreference: 'high-performance',
@@ -495,7 +533,7 @@ export function GardenScene({
         page={page}
         shadowSize={shadows ? (quality.quality === 'high' ? 2048 : 1024) : 0}
       />
-      <KeepSmooth />
+      <KeepSmooth effort={effort} onChange={setEffort} />
       <GardenCamera layout={layout} page={page} focus={focus} insets={insets} />
       <GardenGround
         palette={palette}
