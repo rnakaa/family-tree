@@ -352,6 +352,171 @@
   animation: lineage-pop 700ms var(--ease-spring) forwards;
   animation-delay: var(--delay, 0s);
 }
+/* ログインしたあとの、選ぶ画面の2つの扉。近づくと広がり、選ぶと画面いっぱいに開く。 */
+.start-door {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 13.5rem;
+  overflow: hidden;
+  border-radius: 28px;
+  border: 1px solid var(--color-hairline);
+  box-shadow: var(--shadow-float);
+  transition:
+    flex-grow 620ms var(--ease-out-expo),
+    opacity 320ms ease-out,
+    box-shadow 420ms ease-out;
+  animation: rise-in 700ms var(--ease-out-expo) both;
+}
+.start-door + .start-door {
+  animation-delay: 90ms;
+}
+.start-door[data-side="family"] {
+  color: var(--color-ink);
+  /* 電球の下に家族が集まっているような、あたたかい明かり。 */
+  background:
+    radial-gradient(
+      95% 75% at 50% 18%,
+      light-dark(oklch(0.93 0.065 82), oklch(0.33 0.06 70)),
+      transparent 78%
+    ),
+    var(--color-surface);
+}
+.start-door[data-side="games"] {
+  color: #f4f1ea;
+  background: #0b0e20;
+  border-color: rgb(255 255 255 / 0.1);
+}
+@media (min-width: 48rem) {
+  .start-door[data-near] {
+    flex-grow: 1.1;
+  }
+}
+.start-door[data-state="open"] {
+  flex-grow: 1;
+  box-shadow: var(--shadow-panel);
+}
+.start-door[data-state="gone"] {
+  flex-grow: 0.0001;
+  min-height: 0;
+  opacity: 0;
+}
+.start-door-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+[data-side="games"] > .start-door-shade {
+  background:
+    radial-gradient(80% 60% at 50% 110%, rgb(255 122 89 / 0.2), transparent 70%),
+    linear-gradient(to top, rgb(11 14 32 / 0.92) 12%, transparent 56%);
+}
+.start-door-words {
+  z-index: 11;
+  align-self: flex-end;
+  width: 100%;
+  padding: 1.25rem;
+  pointer-events: none;
+}
+.start-door-words a {
+  pointer-events: auto;
+}
+@media (min-width: 48rem) {
+  .start-door-words {
+    position: relative;
+    padding: clamp(1.5rem, 2.6vw, 2.75rem);
+  }
+}
+.start-door-note,
+.start-door-lead {
+  color: color-mix(in oklab, currentColor 74%, transparent);
+}
+.start-door-chip {
+  border: 1px solid color-mix(in oklab, currentColor 16%, transparent);
+  background: color-mix(in oklab, currentColor 5%, transparent);
+  transition:
+    background-color 180ms ease-out,
+    border-color 180ms ease-out;
+}
+.start-door-chip:hover {
+  border-color: color-mix(in oklab, currentColor 40%, transparent);
+  background: color-mix(in oklab, currentColor 12%, transparent);
+}
+/* 家族をつなぐ線。端から伸びる。 */
+.start-branch {
+  position: absolute;
+  height: 2px;
+  margin: -1px 0 0 -1px;
+  border-radius: 1px;
+  background: color-mix(in oklab, var(--color-accent) 45%, var(--color-branch));
+  transform-origin: left;
+  animation: start-across 800ms var(--ease-out-expo) var(--delay, 0s) both;
+}
+.start-branch[data-down] {
+  width: 2px;
+  transform-origin: top;
+  animation-name: start-down;
+}
+@keyframes start-across {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes start-down {
+  from {
+    transform: scaleY(0);
+  }
+}
+.start-face {
+  box-shadow:
+    0 0 0 4px var(--color-surface),
+    var(--shadow-soft);
+}
+.start-face-self {
+  box-shadow:
+    0 0 0 4px var(--color-surface),
+    0 0 0 6px var(--color-accent),
+    0 10px 30px -8px color-mix(in oklab, var(--color-accent) 60%, transparent);
+}
+
+/* ゲームの部屋の一覧。色はゲームごとの --hue から作る。 */
+.room-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  border: 1px solid var(--color-hairline);
+  background:
+    radial-gradient(
+      70% 110% at 100% 0%,
+      light-dark(oklch(0.9 0.075 var(--hue)), oklch(0.4 0.1 var(--hue))),
+      transparent 72%
+    ),
+    var(--color-surface);
+  box-shadow: var(--shadow-soft);
+  transition:
+    transform 420ms var(--ease-out-expo),
+    box-shadow 420ms var(--ease-out-expo);
+}
+.room-card:hover:enabled {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-float);
+}
+.room-card-mark {
+  position: absolute;
+  right: 1.1rem;
+  top: 1.1rem;
+  width: 4.25rem;
+  height: 4.25rem;
+  color: light-dark(oklch(0.52 0.12 var(--hue)), oklch(0.84 0.1 var(--hue)));
+  transition: transform 520ms var(--ease-spring);
+}
+.room-card:hover .room-card-mark {
+  transform: rotate(-6deg) scale(1.08);
+}
+
 @keyframes lineage-draw {
   to {
     stroke-dashoffset: 0;

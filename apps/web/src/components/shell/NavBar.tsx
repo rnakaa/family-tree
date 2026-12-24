@@ -1,46 +1,53 @@
 import { familyNameFor } from '@family-tree/shared/pure';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useRouterState } from '@tanstack/react-router';
-import { CalendarRange, Flower2, Globe2, Network, Search, Settings } from 'lucide-react';
+import { ArrowLeftRight, Search, Settings } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { ReactNode } from 'react';
 import { NoticeBell } from '@/components/notices/NoticeBell';
 import { useNotices } from '@/components/notices/NoticeProvider';
 import { Hint, Kbd } from '@/components/ui/misc';
 import { api } from '@/lib/api';
+import { lastSide, type Side, sideOf } from '@/lib/side';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 import { BrandMark } from './BrandMark';
 import { useCommandPalette } from './CommandPalette';
-
-type Destination = '/' | '/timeline' | '/map' | '/plaza' | '/settings';
-
-const tabs: { to: Destination; label: () => string; icon: ReactNode }[] = [
-  { to: '/', label: m.nav_tree, icon: <Network /> },
-  { to: '/timeline', label: m.nav_timeline, icon: <CalendarRange /> },
-  { to: '/map', label: m.nav_map, icon: <Globe2 /> },
-  { to: '/plaza', label: m.nav_plaza, icon: <Flower2 /> },
-];
-
-function useCurrentPath(): string {
-  return useRouterState({ select: (state) => state.location.pathname });
-}
+import { activeTab, destinations, sideIcon } from './destinations';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
+/** 反対の側へ移るボタンの、行き先と文。 */
+const crossing: Record<Side, { to: '/' | '/plaza'; name: () => string; label: () => string }> = {
+  family: { to: '/', name: m.side_family, label: m.side_to_family },
+  games: { to: '/plaza', name: m.side_games, label: m.side_to_games },
+};
+
 /**
  * 画面の移動。PCは上に浮かぶ小さな棒、スマホは親指の届く下のタブ。
+ * いまいる側（家系図かゲーム）の画面だけを並べ、反対の側へは、端のボタン1つで移る。
  * どちらも家系図の邪魔をしないよう、すりガラスで浮かせる。
  */
 export function NavBar() {
-  const path = useCurrentPath();
+  const path = useRouterState({ select: (state) => state.location.pathname });
   const palette = useCommandPalette();
+  const unread = useNotices().inbox?.unread ?? 0;
   const settings = useQuery({ queryKey: ['settings'], queryFn: api.settings, staleTime: 300_000 });
   // 一族の名前をまだ決めていなければ、その言語の既定の名前にする。
   const familyName = settings.data
     ? familyNameFor(settings.data.familyName, getLocale())
     : m.app_name();
+
+  // 設定のように、どちらの側でもない画面では、前にいた側のまま。
+  const side = sideOf(path) ?? lastSide() ?? 'family';
+  const other: Side = side === 'family' ? 'games' : 'family';
+  const tabs = destinations[side];
+  const active = activeTab(path);
+  const inSettings = path.startsWith('/settings');
+  const cross = crossing[other];
+  // 知らせのほとんどは、ゲームの側で起きたこと。家系図の側では、移るボタンに印を付ける。
+  const dotOnSwitch = other === 'games' && unread > 0;
 
   return (
     <>
@@ -51,46 +58,64 @@ export function NavBar() {
       >
         <nav
           aria-label={m.nav_label()}
-          className="glass pointer-events-auto flex items-center gap-1 rounded-[18px] p-1.5"
+          data-side={side}
+          className="glass pointer-events-auto flex items-center gap-0.5 rounded-[18px] p-1.5 lg:gap-1"
         >
-          <Link
-            to="/"
-            search={{ person: undefined }}
-            className="flex min-h-10 items-center gap-2 rounded-[12px] pl-2 pr-3 text-ink"
-          >
-            <BrandMark className="size-5 text-accent" />
-            <span className="serif max-w-[14rem] truncate text-[0.95rem]">{familyName}</span>
-          </Link>
-          <span className="mx-1 h-5 w-px bg-line" aria-hidden />
+          <Hint label={m.nav_home()} side="bottom">
+            <Link
+              to="/start"
+              aria-label={m.nav_home()}
+              className="flex min-h-10 items-center gap-2 rounded-[12px] px-2.5 text-ink transition-colors hover:bg-sunken/70"
+            >
+              <BrandMark className="size-5 text-accent" />
+              <span className="serif hidden max-w-[12rem] truncate text-[0.95rem] xl:inline">
+                {familyName}
+              </span>
+            </Link>
+          </Hint>
+          <span className="mx-0.5 h-5 w-px bg-line" aria-hidden />
           {tabs.map((tab) => {
-            const active = tab.to === '/' ? path === '/' : path.startsWith(tab.to);
+            const current = active === tab.to;
             return (
               <Link
                 key={tab.to}
                 to={tab.to}
-                search={tab.to === '/' ? { person: undefined } : undefined}
-                aria-current={active ? 'page' : undefined}
-                data-tour={tourName(tab.to)}
+                search={{}}
+                aria-current={current ? 'page' : undefined}
+                data-tour={tab.tour}
                 className={cn(
-                  'relative flex min-h-10 items-center gap-2 rounded-[12px] px-3.5 text-sm transition-colors [&_svg]:size-4',
-                  active ? 'text-ink' : 'text-muted hover:text-ink',
+                  'relative flex min-h-10 items-center gap-2 whitespace-nowrap rounded-[12px] px-2.5 text-sm transition-colors lg:px-3.5 [&_svg]:size-4',
+                  current ? 'text-ink' : 'text-muted hover:text-ink',
                 )}
               >
-                {active && (
+                {current && (
                   <motion.span
-                    layoutId="nav-desktop-active"
+                    layoutId={`nav-desktop-${side}`}
                     className="absolute inset-0 rounded-[12px] bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.08),0_2px_8px_-3px_rgb(0_0_0/0.12)] dark:bg-raised"
                     transition={{ type: 'spring', stiffness: 420, damping: 36 }}
                     aria-hidden
                   />
                 )}
-                <span className="relative" aria-hidden>
+                <span className="relative hidden lg:inline" aria-hidden>
                   {tab.icon}
                 </span>
                 <span className="relative font-medium">{tab.label()}</span>
               </Link>
             );
           })}
+          <span className="mx-0.5 h-5 w-px bg-line" aria-hidden />
+          <Link
+            to={cross.to}
+            search={{}}
+            aria-label={cross.label()}
+            title={cross.label()}
+            data-tour="nav-switch"
+            className="relative flex min-h-10 items-center gap-2 whitespace-nowrap rounded-[12px] bg-accent-soft px-3 text-sm font-medium text-accent transition-[background-color,transform] duration-200 hover:bg-[color-mix(in_oklab,var(--color-accent)_18%,transparent)] active:scale-[0.97] [&_svg]:size-4"
+          >
+            <ArrowLeftRight aria-hidden />
+            {cross.name()}
+            {dotOnSwitch && <UnreadDot className="right-1 top-1" />}
+          </Link>
         </nav>
 
         <div
@@ -102,11 +127,11 @@ export function NavBar() {
             onClick={palette.open}
             aria-label={m.search()}
             data-tour="search"
-            className="flex min-h-10 items-center gap-2.5 rounded-[12px] pl-3 pr-2 text-sm text-muted transition-colors hover:bg-sunken/70 hover:text-ink"
+            className="flex min-h-10 items-center gap-2.5 rounded-[12px] px-3 text-sm text-muted transition-colors hover:bg-sunken/70 hover:text-ink xl:pr-2"
           >
             <Search className="size-4" aria-hidden />
-            <span className="hidden lg:inline">{m.search()}</span>
-            <span className="hidden items-center gap-0.5 lg:flex" aria-hidden>
+            <span className="hidden xl:inline">{m.search()}</span>
+            <span className="hidden items-center gap-0.5 xl:flex" aria-hidden>
               <Kbd>{isMac ? '⌘' : 'Ctrl'}</Kbd>
               <Kbd>K</Kbd>
             </span>
@@ -119,7 +144,7 @@ export function NavBar() {
               data-tour="nav-settings"
               className={cn(
                 'grid size-10 place-items-center rounded-[12px] transition-colors hover:bg-sunken/70',
-                path.startsWith('/settings') ? 'bg-surface text-ink shadow-xs' : 'text-muted',
+                inSettings ? 'bg-surface text-ink shadow-xs' : 'text-muted',
               )}
             >
               <Settings className="size-[18px]" aria-hidden />
@@ -128,84 +153,132 @@ export function NavBar() {
         </div>
       </div>
 
-      {/* スマホ：親指の届く下のタブ。真ん中に検索。 */}
+      {/* スマホ：親指の届く下のタブ。家系図の側は真ん中に検索、どちらの側も右の端に、反対の側へ移るボタン。 */}
       <nav
         aria-label={m.nav_label()}
-        className="glass fixed inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-30 grid grid-cols-6 rounded-[22px] p-1 md:hidden"
+        data-side={side}
+        className="glass fixed inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-30 grid grid-cols-7 rounded-[22px] p-1 md:hidden"
         style={{ viewTransitionName: 'app-nav' }}
       >
-        {tabs.slice(0, 2).map((tab) => (
-          <MobileTab key={tab.to} tab={tab} path={path} />
+        {tabs.map((tab, index) => (
+          <MobileTab
+            key={tab.to}
+            to={tab.to}
+            tour={tab.tour}
+            icon={tab.icon}
+            label={(tab.short ?? tab.label)()}
+            name={tab.label()}
+            current={active === tab.to}
+            side={side}
+            dot={tab.to === '/plaza' && unread > 0}
+            className={side === 'family' && index === 3 ? 'order-2' : index > 2 ? 'order-1' : ''}
+          />
         ))}
-        <button
-          type="button"
-          onClick={palette.open}
-          aria-label={m.search()}
-          data-tour="search"
-          className="flex flex-col items-center justify-center gap-0.5 py-1.5 text-muted"
+        {side === 'family' && (
+          <button
+            type="button"
+            onClick={palette.open}
+            aria-label={m.search()}
+            data-tour="search"
+            className="order-1 flex flex-col items-center justify-center gap-0.5 py-1.5 text-muted"
+          >
+            <span className="grid size-9 place-items-center rounded-full bg-ink text-paper shadow-soft">
+              <Search className="size-[18px]" aria-hidden />
+            </span>
+          </button>
+        )}
+        <MobileTab
+          to="/settings"
+          tour="nav-settings"
+          icon={<Settings />}
+          label={m.nav_settings_short()}
+          name={m.settings()}
+          current={inSettings}
+          side={side}
+          className="order-3"
+        />
+        <Link
+          to={cross.to}
+          search={{}}
+          aria-label={cross.label()}
+          data-tour="nav-switch"
+          className="relative order-4 flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-[16px] bg-accent-soft py-1.5 text-[min(0.6875rem,2.9vw)] text-accent active:scale-[0.96] [&_svg]:size-5"
         >
-          <span className="grid size-9 place-items-center rounded-full bg-ink text-paper shadow-soft">
-            <Search className="size-[18px]" aria-hidden />
+          <span className="relative" aria-hidden>
+            {sideIcon[other]}
+            {dotOnSwitch && <UnreadDot className="-right-1 -top-0.5" />}
           </span>
-        </button>
-        <MobileTab tab={tabs[2]!} path={path} />
-        <MobileTab tab={tabs[3]!} path={path} />
-        <MobileTab tab={{ to: '/settings', label: m.settings, icon: <Settings /> }} path={path} />
+          <span className="whitespace-nowrap font-medium">{cross.name()}</span>
+          <span
+            className="absolute -left-0.5 top-1/2 h-7 w-px -translate-x-px -translate-y-1/2 bg-line"
+            aria-hidden
+          />
+        </Link>
       </nav>
     </>
   );
 }
 
+function UnreadDot({ className }: { className: string }) {
+  return (
+    <span
+      className={cn(
+        'absolute size-2 rounded-full bg-danger ring-2 ring-[var(--color-surface)]',
+        className,
+      )}
+      data-testid="notice-dot"
+    />
+  );
+}
+
 function MobileTab({
-  tab,
-  path,
+  to,
+  tour,
+  icon,
+  label,
+  name,
+  current,
+  side,
+  dot,
+  className,
 }: {
-  tab: { to: Destination; label: () => string; icon: ReactNode };
-  path: string;
+  to: string;
+  tour: string;
+  icon: ReactNode;
+  label: string;
+  /** 読み上げの名前。短い名前にしたときも、ちゃんと伝わるように。 */
+  name: string;
+  current: boolean;
+  side: Side;
+  dot?: boolean;
+  className?: string;
 }) {
-  const active = tab.to === '/' ? path === '/' : path.startsWith(tab.to);
-  const unread = useNotices().inbox?.unread ?? 0;
   return (
     <Link
-      to={tab.to}
-      search={tab.to === '/' ? { person: undefined } : undefined}
-      aria-current={active ? 'page' : undefined}
-      data-tour={tourName(tab.to)}
+      to={to}
+      search={{}}
+      aria-label={name}
+      aria-current={current ? 'page' : undefined}
+      data-tour={tour}
       className={cn(
-        'relative flex flex-col items-center justify-center gap-0.5 rounded-[16px] py-1.5 text-[0.6875rem] transition-colors [&_svg]:size-5',
-        active ? 'text-ink' : 'text-muted',
+        'relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-[16px] py-1.5 text-[min(0.6875rem,2.9vw)] transition-colors [&_svg]:size-5',
+        current ? 'text-ink' : 'text-muted',
+        className,
       )}
     >
-      {active && (
+      {current && (
         <motion.span
-          layoutId="nav-mobile-active"
+          layoutId={`nav-mobile-${side}`}
           className="absolute inset-0.5 rounded-[16px] bg-surface shadow-xs dark:bg-raised"
           transition={{ type: 'spring', stiffness: 420, damping: 36 }}
           aria-hidden
         />
       )}
-      <span className={cn('relative', active && 'text-accent')} aria-hidden>
-        {tab.icon}
-        {tab.to === '/plaza' && unread > 0 && (
-          <span
-            className="absolute -right-1 -top-0.5 size-2 rounded-full bg-danger ring-2 ring-[var(--color-surface)]"
-            data-testid="notice-dot"
-          />
-        )}
+      <span className={cn('relative', current && 'text-accent')} aria-hidden>
+        {icon}
+        {dot && <UnreadDot className="-right-1 -top-0.5" />}
       </span>
-      <span className="relative font-medium">{tab.label()}</span>
+      <span className="relative whitespace-nowrap font-medium">{label}</span>
     </Link>
   );
-}
-
-/** 案内ツアー（#18）の目印の名前。PCの上のナビと、スマホの下のナビで同じ名前を付ける。 */
-function tourName(to: string): string {
-  const names: Record<string, string> = {
-    '/': 'nav-tree',
-    '/timeline': 'nav-timeline',
-    '/map': 'nav-map',
-    '/plaza': 'nav-plaza',
-    '/settings': 'nav-settings',
-  };
-  return names[to] ?? '';
 }

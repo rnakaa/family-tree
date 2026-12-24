@@ -1,72 +1,194 @@
-/** 格子の明るさを1枚の絵にする WebGL2 の描画。重い計算は画素側にまかせ、CPU では明るさの表だけを作る。 */
+/**
+ * 灯りの粒を描く WebGL2。
+ *
+ * 形ごとに、電球1つを1画素とする小さな絵（格子）を持つ。1コマごとに、まず粒を格子へ足し込み
+ * （同じ電球に重なるほど明るい）、次に格子を電球の並びとして画面に広げる。
+ * 粒の動きは頂点シェーダーが時刻だけから計算するので、CPU の仕事はほとんどない。
+ */
+import { type Beats, GRAIN, type Shape } from './lattice';
 
-import type { Sparks } from './lattice';
-
-const LATTICE_VERTEX = `#version 300 es
-in vec2 corner;
-void main() { gl_Position = vec4(corner, 0.0, 1.0); }`;
-
-const LATTICE_FRAGMENT = `#version 300 es
+const GRAIN_VERTEX = `#version 300 es
 precision highp float;
-uniform sampler2D light;
-uniform vec2 size;      // 画面の大きさ（画素）
+in vec4 grain;          // x, y（目）, 明るさ, 灯る順
+in vec3 h;              // 乱数3つ
+uniform sampler2D globe;
 uniform vec2 grid;      // 格子の目の数
-uniform float cell;     // 目の大きさ（画素）
-uniform float level;
-uniform vec3 lens;      // 寄る中心（画素）と、寄り具合
-out vec4 color;
+uniform vec2 at;        // 絵の左上（目）
+uniform vec2 box;       // 絵の大きさ（目）
+uniform float t;
+uniform vec3 beats;     // 集まる・とどまる・ほどける
+uniform float reach;    // 横へ流れる幅（目）
+uniform vec2 drift;     // ほどけるときに、まとまって動く先（目）
+uniform int sweep;      // 0 下へ、1 横へ、2 またたき
+uniform int round;      // 1 なら回る地球
+uniform float spin;
+out float v;
+
+float rand(vec2 p) {
+  p = fract(p * vec2(123.34, 345.45));
+  p += dot(p, p + 34.345);
+  return fract(p.x * p.y);
+}
+/** なめらかなゆらぎ（-1〜1）。 */
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(rand(i), rand(i + vec2(1, 0)), f.x),
+             mix(rand(i + vec2(0, 1)), rand(i + vec2(1, 1)), f.x), f.y) * 2.0 - 1.0;
+}
+float bump(float x) { return exp(-x * x); }
+
+// lattice.ts の looseness() と同じ式。
+float loose() {
+  if (t < beats.x) {
+    float wait = beats.x * (grain.w * 0.12 + h.x * 0.1);
+    return pow(1.0 - clamp((t - wait) / (beats.x * 0.78), 0.0, 1.0), 1.45);
+  }
+  float s = t - beats.x - beats.y;
+  if (s <= 0.0) return 0.0;
+  return pow(clamp((s / beats.z - h.x * 0.08) / 0.92, 0.0, 1.0), 1.25);
+}
+
+float world() {
+  vec2 p = (grain.xy + 0.5 - box * 0.5) / (box * 0.5);
+  float rr = dot(p, p);
+  if (rr > 1.0) return 0.0;
+  vec3 n = vec3(p.x, -p.y, sqrt(1.0 - rr));
+  // 少し北を手前に傾ける。
+  float c = 0.891, s = 0.454;
+  n = vec3(n.x, c * n.y + s * n.z, c * n.z - s * n.y);
+  float lat = asin(clamp(n.y, -1.0, 1.0));
+  float lng = atan(n.x, n.z) + spin;
+  vec2 uv = vec2(fract(lng / 6.28318 + 0.5), 0.5 - lat / 3.14159);
+  vec4 here = textureLod(globe, uv, 0.0);
+  // 灯りは日本のあたりから、世界へ順にともっていく。
+  vec3 q = vec3(cos(lat) * sin(lng), sin(lat), cos(lat) * cos(lng));
+  float far = acos(clamp(dot(q, vec3(0.526, 0.584, -0.619)), -1.0, 1.0)) / 3.14159;
+  float on = smoothstep(0.0, 0.16, (t - beats.x * 0.55) / 4.2 - far * 1.05);
+  float limb = smoothstep(1.0, 0.72, rr);
+  float rim = smoothstep(0.9, 0.985, rr) * (0.14 + 0.2 * smoothstep(-0.4, 0.9, p.x - p.y));
+  float twinkle = 0.86 + 0.14 * sin(t * (1.3 + h.x * 2.0) + h.y * 6.283);
+  return rim + here.r * (0.15 + 0.16 * limb) + here.g * on * 1.35 * twinkle * (0.35 + 0.65 * limb)
+    + here.r * bump((on - 0.45) / 0.22) * 0.35;
+}
 
 void main() {
-  vec2 pixel = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
-  vec2 uv = (lens.xy + (pixel - lens.xy) / lens.z) / cell / grid;
-  // 粒と粒のあいだは、濃いだいだい色の光で満ちている。外へは1目ぶんだけ、赤茶にもれる。
-  float here = textureLod(light, uv, 0.0).r * 2.0;
+  float e = loose();
+  float x = grain.x;
+  float y = grain.y;
+  vec2 mid = box * 0.5;
+  v = round == 1 ? world() : grain.z;
+
+  if (e > 0.0) {
+    float s = (t - beats.x - beats.y) / beats.z;
+    // 集まるときは少しずつ現れ、ほどけるときは多くが先に消えて、一部だけが帯に残る。
+    v *= t < beats.x
+      ? smoothstep(h.z * 0.6, h.z * 0.6 + 0.3, t / beats.x)
+      : 1.0 - smoothstep(0.12 + h.z * 0.5, 0.45 + h.z * 0.55, s);
+    // 大きなうねりで流れ、小さなうねりで折り重なる。となりの段とは少しずつずれる。
+    float wide = noise(vec2(x * 0.05 + 3.0, y * 0.33 + t * 0.35));
+    float fold = noise(vec2(x * 0.17 + 11.0, y * 0.27 - t * 0.5))
+      + 0.45 * noise(vec2(x * 0.4 + 5.0, y * 0.6 + t * 0.4));
+    float near = smoothstep(0.0, 0.2, e);
+    x += wide * reach * 0.42 * pow(e, 1.5)
+      + fold * (5.5 * near + 12.0 * e)
+      + (h.y - 0.5) * reach * 0.7 * e * e
+      + (x - mid.x) * 0.9 * e * e;
+    // 形がわからなくなってから、細い横長の帯につぶれる。
+    float flatten = smoothstep(0.32, 0.9, e);
+    float band = mid.y + (h.x - 0.5) * min(box.y * 0.22, 9.0);
+    y = mix(y, band, flatten * 0.92);
+    float moved = smoothstep(0.15, 1.0, e);
+    x += drift.x * moved;
+    y = floor(y + drift.y * moved + 0.5);
+  } else {
+    float held = t - beats.x;
+    // 電球らしい、わずかな明滅と、ゆっくり渡っていく光。
+    v *= 0.9 + 0.08 * sin(t * (1.1 + h.x * 1.6) + h.y * 6.283);
+    if (round == 0) {
+      if (sweep == 2) {
+        v *= 0.9 + 0.3 * pow(max(0.0, sin(t * (0.6 + h.y) + h.z * 40.0)), 6.0);
+      } else {
+        float along = sweep == 0 ? y / box.y : x / box.x;
+        v *= 0.93 + 0.42 * bump((along - (held / beats.y * 1.7 - 0.35)) / 0.13);
+      }
+    }
+  }
+
+  // 粒は左右2つの電球に光を分ける。動いても、電球の位置は格子のまま。
+  float base = floor(x);
+  float share = x - base;
+  float side = float(gl_VertexID);
+  v *= side < 0.5 ? 1.0 - share : share;
+  vec2 cell = vec2(base + side, y) + at;
+  gl_PointSize = 1.0;
+  gl_Position = v < 0.004
+    ? vec4(2.0, 2.0, 2.0, 1.0)
+    : vec4((cell + 0.5) / grid * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+const GRAIN_FRAGMENT = `#version 300 es
+precision mediump float;
+in float v;
+out vec4 color;
+void main() { color = vec4(v * 0.5, 0.0, 0.0, 1.0); }`;
+
+const PANEL_VERTEX = `#version 300 es
+precision highp float;
+uniform vec2 size;      // 画面の大きさ（画素）
+uniform vec2 origin;    // 格子の左上（画素）
+uniform vec2 grid;
+uniform float cell;
+uniform vec3 lens;      // 寄る中心（画素）と、寄り具合
+out vec2 g;             // 格子の中の位置（目）
+void main() {
+  g = vec2(gl_VertexID & 1, gl_VertexID >> 1) * grid;
+  vec2 pixel = lens.xy + (origin + g * cell - lens.xy) * lens.z;
+  gl_Position = vec4(pixel.x / size.x * 2.0 - 1.0, 1.0 - pixel.y / size.y * 2.0, 0.0, 1.0);
+}`;
+
+const PANEL_FRAGMENT = `#version 300 es
+precision highp float;
+in vec2 g;
+uniform sampler2D light;
+uniform vec2 grid;
+uniform float cell;
+uniform float level;
+uniform vec4 tint;      // 灯りの色と、その強さ（0 なら、いつもの電球の色）
+uniform float fade;     // 左右の端で、すっと消える幅（目）。0 なら消さない
+out vec4 color;
+void main() {
+  ivec2 c = clamp(ivec2(floor(g)), ivec2(0), ivec2(grid) - 1);
+  float here = texelFetch(light, c, 0).r * 2.0;
+  vec2 uv = g / grid;
+  float soft = textureLod(light, uv, 0.0).r * 2.0;
   float near = textureLod(light, uv, 1.6).r * 2.0;
   float wide = textureLod(light, uv, 3.2).r * 2.0;
   float far = textureLod(light, uv, 5.0).r * 2.0;
-  vec3 sum = vec3(0.55, 0.285, 0.05) * smoothstep(0.10, 0.95, here) * (0.55 + 0.45 * smoothstep(0.1, 0.7, near));
-  sum += vec3(0.50, 0.15, 0.02) * min(near, 1.0) * 0.42;
-  sum += vec3(0.75, 0.22, 0.03) * min(wide, 1.0) * 0.17 + vec3(0.8, 0.2, 0.03) * far * 0.10;
+  // 電球と電球のあいだは、濃いだいだい色の光で満ちている。外へは1目ぶんだけ、赤茶にもれる。
+  vec3 sum = vec3(0.55, 0.285, 0.05) * smoothstep(0.10, 0.95, soft) * (0.5 + 0.4 * smoothstep(0.1, 0.7, near));
+  sum += vec3(0.50, 0.15, 0.02) * min(near, 1.0) * 0.40;
+  sum += vec3(0.75, 0.22, 0.03) * min(wide, 1.0) * 0.15 + vec3(0.8, 0.2, 0.03) * far * 0.09;
 
-  // ほぼ真っ黒の夜。下のほうだけ、街あかりのようにわずかに暖かい。
-  vec2 p = gl_FragCoord.xy / size;
-  vec3 night = mix(vec3(0.034, 0.021, 0.015), vec3(0.014, 0.011, 0.012), smoothstep(0.0, 0.5, p.y));
-  float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-  color = vec4(night + sum * level + grain / 255.0, 1.0);
-}`;
+  float d = length(fract(g) - 0.5) * 2.0;
+  float edge = clamp(1.6 / cell, 0.12, 0.5);
+  float core = smoothstep(0.62 + edge, 0.62 - edge, d);
+  float dense = smoothstep(0.08, 0.40, near);
+  // はぐれた電球はくすんだ灰桃、集まるほど黄色い金、重なったところは白くまぶしい。
+  vec3 lamp = mix(vec3(0.62, 0.42, 0.33), vec3(0.93, 0.80, 0.45), dense);
+  float glow = min(here, 1.0) + 0.35 * smoothstep(1.0, 2.0, here);
+  sum += lamp * core * glow + vec3(0.16, 0.17, 0.16) * core * smoothstep(1.05, 1.9, here);
+  sum += vec3(0.30, 0.12, 0.03) * max(0.0, 1.0 - d) * 0.35 * min(here, 1.5);
 
-const SPARK_VERTEX = `#version 300 es
-in vec3 spark;          // 横の位置（目）、段、明るさ
-uniform sampler2D light;
-uniform vec2 size;
-uniform vec2 grid;
-uniform float cell;
-uniform vec3 lens;
-out float v;
-out float dense;
-void main() {
-  vec2 at = spark.xy + 0.5;
-  vec2 pixel = lens.xy + (at * cell - lens.xy) * lens.z;
-  gl_Position = vec4(pixel.x / size.x * 2.0 - 1.0, 1.0 - pixel.y / size.y * 2.0, 0.0, 1.0);
-  gl_PointSize = max(2.0, cell * lens.z * 1.15);
-  v = spark.z;
-  dense = smoothstep(0.10, 0.42, textureLod(light, at / grid, 1.6).r * 2.0);
-}`;
+  float bright = dot(sum, vec3(0.45, 0.42, 0.13));
+  sum = mix(sum, tint.rgb * bright * 1.7 + vec3(0.5) * core * smoothstep(0.75, 1.7, here), tint.a);
 
-const SPARK_FRAGMENT = `#version 300 es
-precision mediump float;
-in float v;
-in float dense;
-uniform float level;
-out vec4 color;
-void main() {
-  float d = length(gl_PointCoord - 0.5) * 2.0;
-  if (d > 1.0) discard;
-  float core = smoothstep(0.74, 0.36, d);
-  // はぐれた粒はくすんだ灰桃、集まるほど黄色い金になる。
-  vec3 lone = vec3(0.60, 0.44, 0.40);
-  vec3 gold = vec3(0.90, 0.80, 0.46);
-  color = vec4((mix(lone, gold, dense) * core + vec3(0.30, 0.12, 0.03) * (1.0 - d) * 0.5) * min(v, 1.6) * level, 0.0);
+  float side = fade > 0.0 ? smoothstep(0.0, fade, g.x) * smoothstep(0.0, fade, grid.x - g.x) : 1.0;
+  // 格子の上下の端で、にじみが四角く切れて見えないように。
+  side *= smoothstep(0.0, 14.0, g.y) * smoothstep(0.0, 14.0, grid.y - g.y);
+  float grit = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+  color = vec4(max(vec3(0.0), sum * level * side + grit / 255.0), 0.0);
 }`;
 
 const FLY_VERTEX = `#version 300 es
@@ -117,69 +239,96 @@ function program(gl: WebGL2RenderingContext, vertex: string, fragment: string): 
   return made;
 }
 
+/** 形ひとつぶんの格子。画面のどこに、どの細かさで広げるかを持つ。 */
+export interface Panel {
+  shape: Shape;
+  /** 格子の目の数と、その中での絵の左上。 */
+  cols: number;
+  rows: number;
+  x: number;
+  y: number;
+  /** 格子の左上（画素）と、目の大きさ（画素）。 */
+  left: number;
+  top: number;
+  cell: number;
+  fade: number;
+  vertices: WebGLVertexArrayObject;
+  buffer: WebGLBuffer;
+  texture: WebGLTexture;
+  frame: WebGLFramebuffer;
+}
+
+export interface PanelSpec {
+  shape: Shape;
+  cell: number;
+  /** 絵の左上（画素）。 */
+  left: number;
+  top: number;
+  /** 絵のまわりに持つ余白（目）。粒が流れる先と、にじみのぶん。 */
+  margin: { left: number; right: number; top: number; bottom: number };
+  fade?: number;
+}
+
+export interface Scene {
+  panels: {
+    panel: Panel;
+    t: number;
+    beats: Beats;
+    level: number;
+    reach: number;
+    drift?: [number, number];
+    lens?: [number, number, number];
+    spin?: number;
+    /** 灯りの色（0〜1）。なければ電球の色。 */
+    tint?: readonly [number, number, number];
+  }[];
+  /** 1つにつき [x, y, 直径, 明るさ, ぼけ]。座標は画素。 */
+  flies: Float32Array;
+}
+
 export interface LatticeRenderer {
   /** 画面の部品（GPU）が使えず、計算だけで描いている。動かすと操作が重くなる。 */
   slow: boolean;
-  /** flies は1つにつき [x, y, 直径, 明るさ, ぼけ]。座標は画素。 */
-  draw: (frame: {
-    light: Float32Array;
-    cols: number;
-    rows: number;
-    cell: number;
-    level: number;
-    /** 寄る中心（画素）と、寄り具合（1で等倍）。 */
-    lens: [number, number, number];
-    sparks: Sparks;
-    flies: Float32Array;
-  }) => void;
+  panel: (spec: PanelSpec) => Panel;
+  drop: (panel: Panel) => void;
+  /** 回る地球の絵を渡す。 */
+  setGlobe: (image: TexImageSource) => void;
+  draw: (scene: Scene) => void;
 }
 
+const SWEEPS = { down: 0, across: 1, twinkle: 2 } as const;
+
+/** 夜の地の色。ページの地（styles.css の --color-paper）と同じにして、境目を見せない。 */
+const NIGHT = [8 / 255, 6 / 255, 7 / 255] as const;
+
 /** WebGL2 が使えない端末では例外を投げる（呼ぶ側で、いままでの絵に戻す）。 */
-export function createLatticeRenderer(canvas: HTMLCanvasElement): LatticeRenderer {
-  const options: WebGLContextAttributes = {
-    alpha: false,
-    antialias: false,
-    depth: false,
-    powerPreference: 'low-power',
-  };
+export function createLatticeRenderer(
+  canvas: HTMLCanvasElement,
+  night: readonly [number, number, number] = NIGHT,
+): LatticeRenderer {
+  const options: WebGLContextAttributes = { alpha: false, antialias: false, depth: false };
   const fast = canvas.getContext('webgl2', { ...options, failIfMajorPerformanceCaveat: true });
-  const gl = fast ?? canvas.getContext('webgl2', options);
-  if (!gl) throw new Error('webgl2');
+  const context = fast ?? canvas.getContext('webgl2', options);
+  if (!context) throw new Error('webgl2');
+  const gl = context;
 
-  const lattice = program(gl, LATTICE_VERTEX, LATTICE_FRAGMENT);
-  const spark = program(gl, SPARK_VERTEX, SPARK_FRAGMENT);
+  const grains = program(gl, GRAIN_VERTEX, GRAIN_FRAGMENT);
+  const sheet = program(gl, PANEL_VERTEX, PANEL_FRAGMENT);
   const fly = program(gl, FLY_VERTEX, FLY_FRAGMENT);
-  const uniform = (target: WebGLProgram, name: string) => gl.getUniformLocation(target, name);
-  const at = {
-    size: uniform(lattice, 'size'),
-    grid: uniform(lattice, 'grid'),
-    cell: uniform(lattice, 'cell'),
-    level: uniform(lattice, 'level'),
-    lens: uniform(lattice, 'lens'),
-    sparkSize: uniform(spark, 'size'),
-    sparkGrid: uniform(spark, 'grid'),
-    sparkCell: uniform(spark, 'cell'),
-    sparkLevel: uniform(spark, 'level'),
-    sparkLens: uniform(spark, 'lens'),
-    flySize: uniform(fly, 'size'),
-  };
+  const locate = <K extends string>(target: WebGLProgram, names: readonly K[]) =>
+    Object.fromEntries(names.map((name) => [name, gl.getUniformLocation(target, name)])) as Record<
+      K,
+      WebGLUniformLocation | null
+    >;
+  // biome-ignore format: 1行に並べたほうが読みやすい
+  const g = locate(grains, ['globe', 'grid', 'at', 'box', 't', 'beats', 'reach', 'drift', 'sweep', 'round', 'spin']);
+  // biome-ignore format: 1行に並べたほうが読みやすい
+  const p = locate(sheet, ['size', 'origin', 'grid', 'cell', 'lens', 'light', 'level', 'fade', 'tint']);
+  const flySize = gl.getUniformLocation(fly, 'size');
+  const grainAt = gl.getAttribLocation(grains, 'grain');
+  const hashAt = gl.getAttribLocation(grains, 'h');
 
-  const corners = gl.createVertexArray();
-  gl.bindVertexArray(corners);
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const corner = gl.getAttribLocation(lattice, 'corner');
-  gl.enableVertexAttribArray(corner);
-  gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
-
-  const cluster = gl.createVertexArray();
-  const clusterBuffer = gl.createBuffer();
-  gl.bindVertexArray(cluster);
-  gl.bindBuffer(gl.ARRAY_BUFFER, clusterBuffer);
-  const sparkAt = gl.getAttribLocation(spark, 'spark');
-  gl.enableVertexAttribArray(sparkAt);
-  gl.vertexAttribPointer(sparkAt, 3, gl.FLOAT, false, 0, 0);
-
+  const empty = gl.createVertexArray();
   const swarm = gl.createVertexArray();
   const swarmBuffer = gl.createBuffer();
   gl.bindVertexArray(swarm);
@@ -191,58 +340,136 @@ export function createLatticeRenderer(canvas: HTMLCanvasElement): LatticeRendere
   gl.enableVertexAttribArray(softAt);
   gl.vertexAttribPointer(softAt, 1, gl.FLOAT, false, 20, 16);
 
-  const texture = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, texture);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  const globe = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, globe);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.activeTexture(gl.TEXTURE0);
   gl.blendFunc(gl.ONE, gl.ONE);
-  let bytes = new Uint8Array(0);
+  gl.clearColor(...night, 1);
 
   return {
     slow: !fast,
-    draw({ light, cols, rows, cell, level, lens, sparks, flies }) {
-      if (bytes.length !== light.length) bytes = new Uint8Array(light.length);
-      // 0〜2 の明るさを1バイトに詰める。
-      for (let i = 0; i < light.length; i++) bytes[i] = Math.min(255, light[i]! * 127.5);
-      gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.disable(gl.BLEND);
-      // biome-ignore lint/correctness/useHookAtTopLevel: WebGL の関数で、React のフックではない
-      gl.useProgram(lattice);
-      gl.bindVertexArray(corners);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, cols, rows, 0, gl.RED, gl.UNSIGNED_BYTE, bytes);
-      gl.generateMipmap(gl.TEXTURE_2D);
-      gl.uniform2f(at.size, canvas.width, canvas.height);
-      gl.uniform2f(at.grid, cols, rows);
-      gl.uniform1f(at.cell, cell);
-      gl.uniform1f(at.level, level);
-      gl.uniform3f(at.lens, ...lens);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-
+    setGlobe(image) {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, globe);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+      gl.activeTexture(gl.TEXTURE0);
+    },
+    panel({ shape, cell, left, top, margin, fade = 0 }) {
+      const cols = Math.ceil(margin.left + shape.width + margin.right);
+      const rows = Math.ceil(margin.top + shape.height + margin.bottom);
+      const vertices = gl.createVertexArray();
+      const buffer = gl.createBuffer();
+      gl.bindVertexArray(vertices);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, shape.grains, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(grainAt);
+      gl.vertexAttribPointer(grainAt, 4, gl.FLOAT, false, GRAIN * 4, 0);
+      gl.vertexAttribDivisor(grainAt, 1);
+      gl.enableVertexAttribArray(hashAt);
+      gl.vertexAttribPointer(hashAt, 3, gl.FLOAT, false, GRAIN * 4, 16);
+      gl.vertexAttribDivisor(hashAt, 1);
+      const texture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texStorage2D(
+        gl.TEXTURE_2D,
+        Math.floor(Math.log2(Math.max(cols, rows))) + 1,
+        gl.RGBA8,
+        cols,
+        rows,
+      );
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      const frame = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return {
+        shape,
+        cols,
+        rows,
+        x: margin.left,
+        y: margin.top,
+        left: left - margin.left * cell,
+        top: top - margin.top * cell,
+        cell,
+        fade,
+        vertices,
+        buffer,
+        texture,
+        frame,
+      };
+    },
+    drop(panel) {
+      gl.deleteVertexArray(panel.vertices);
+      gl.deleteBuffer(panel.buffer);
+      gl.deleteTexture(panel.texture);
+      gl.deleteFramebuffer(panel.frame);
+    },
+    draw({ panels, flies }) {
       gl.enable(gl.BLEND);
-      if (sparks.count > 0) {
-        // biome-ignore lint/correctness/useHookAtTopLevel: WebGL の関数で、React のフックではない
-        gl.useProgram(spark);
-        gl.bindVertexArray(cluster);
-        gl.bindBuffer(gl.ARRAY_BUFFER, clusterBuffer);
-        gl.bufferData(gl.ARRAY_BUFFER, sparks.data.subarray(0, sparks.count * 3), gl.DYNAMIC_DRAW);
-        gl.uniform2f(at.sparkSize, canvas.width, canvas.height);
-        gl.uniform2f(at.sparkGrid, cols, rows);
-        gl.uniform1f(at.sparkCell, cell);
-        gl.uniform1f(at.sparkLevel, level);
-        gl.uniform3f(at.sparkLens, ...lens);
-        gl.drawArrays(gl.POINTS, 0, sparks.count);
+      // biome-ignore lint/correctness/useHookAtTopLevel: WebGL の関数で、React のフックではない
+      if (panels.length > 0) gl.useProgram(grains);
+      gl.uniform1i(g.globe, 1);
+      gl.clearColor(0, 0, 0, 1);
+      for (const { panel, t, beats, reach, drift, spin } of panels) {
+        const { shape } = panel;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, panel.frame);
+        gl.viewport(0, 0, panel.cols, panel.rows);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.uniform2f(g.grid, panel.cols, panel.rows);
+        gl.uniform2f(g.at, panel.x, panel.y);
+        gl.uniform2f(g.box, shape.width, shape.height);
+        gl.uniform1f(g.t, t);
+        gl.uniform3f(g.beats, beats.gather, beats.hold, beats.scatter);
+        gl.uniform1f(g.reach, reach);
+        gl.uniform2f(g.drift, ...(drift ?? [0, 0]));
+        gl.uniform1i(g.sweep, SWEEPS[shape.sweep]);
+        gl.uniform1i(g.round, shape.kind === 'globe' ? 1 : 0);
+        gl.uniform1f(g.spin, spin ?? 0);
+        gl.bindVertexArray(panel.vertices);
+        gl.drawArraysInstanced(gl.POINTS, 0, 2, shape.count);
+        gl.bindTexture(gl.TEXTURE_2D, panel.texture);
+        gl.generateMipmap(gl.TEXTURE_2D);
       }
 
-      // biome-ignore lint/correctness/useHookAtTopLevel: WebGL の関数で、React のフックではない
-      gl.useProgram(fly);
-      gl.bindVertexArray(swarm);
-      gl.bindBuffer(gl.ARRAY_BUFFER, swarmBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER, flies, gl.DYNAMIC_DRAW);
-      gl.uniform2f(at.flySize, canvas.width, canvas.height);
-      gl.drawArrays(gl.POINTS, 0, flies.length / 5);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.clearColor(...night, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      if (panels.length > 0) {
+        // biome-ignore lint/correctness/useHookAtTopLevel: WebGL の関数で、React のフックではない
+        gl.useProgram(sheet);
+        gl.bindVertexArray(empty);
+        gl.uniform1i(p.light, 0);
+        gl.uniform2f(p.size, canvas.width, canvas.height);
+        for (const { panel, level, lens, tint } of panels) {
+          gl.bindTexture(gl.TEXTURE_2D, panel.texture);
+          gl.uniform2f(p.origin, panel.left, panel.top);
+          gl.uniform2f(p.grid, panel.cols, panel.rows);
+          gl.uniform1f(p.cell, panel.cell);
+          gl.uniform3f(p.lens, ...(lens ?? [0, 0, 1]));
+          gl.uniform1f(p.level, level);
+          gl.uniform4f(p.tint, ...(tint ?? [0, 0, 0]), tint ? 1 : 0);
+          gl.uniform1f(p.fade, panel.fade);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        }
+      }
+
+      if (flies.length > 0) {
+        // biome-ignore lint/correctness/useHookAtTopLevel: WebGL の関数で、React のフックではない
+        gl.useProgram(fly);
+        gl.bindVertexArray(swarm);
+        gl.bindBuffer(gl.ARRAY_BUFFER, swarmBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, flies, gl.DYNAMIC_DRAW);
+        gl.uniform2f(flySize, canvas.width, canvas.height);
+        gl.drawArrays(gl.POINTS, 0, flies.length / 5);
+      }
     },
   };
 }

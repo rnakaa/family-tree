@@ -1,9 +1,11 @@
 import type { SessionUser } from '@family-tree/shared';
 import { useQueryClient } from '@tanstack/react-query';
+import { useRouterState } from '@tanstack/react-router';
 import { type ReactNode, useEffect } from 'react';
 import { NoticeProvider } from '@/components/notices/NoticeProvider';
 import { TourProvider } from '@/components/tour/TourProvider';
 import { useLook } from '@/lib/look';
+import { rememberSide, sideOf } from '@/lib/side';
 import { CommandPaletteProvider } from './CommandPalette';
 import { NavBar } from './NavBar';
 
@@ -40,11 +42,17 @@ function usePreloadedMap() {
 /** ログイン後の画面すべてに共通する枠。移動の棒と、どこからでも開ける検索と、知らせ（#31）。 */
 export function AppShell({ me, children }: { me: SessionUser; children: ReactNode }) {
   usePreloadedMap();
+  const path = useRouterState({ select: (state) => state.location.pathname });
+  // 次に開き直したときに直接入れるよう、いま使っている側を覚える。
+  useEffect(() => {
+    const side = sideOf(path);
+    if (side) rememberSide(side);
+  }, [path]);
   return (
     <CommandPaletteProvider me={me}>
       <TourProvider me={me}>
         <NoticeProvider>
-          <NavBar />
+          {path !== '/start' && <NavBar />}
           {children}
         </NoticeProvider>
       </TourProvider>

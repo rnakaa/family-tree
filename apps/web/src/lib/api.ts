@@ -30,6 +30,7 @@ import type {
 } from '@family-tree/shared';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
+import { returnTarget } from './side';
 
 const base = '/api/v1';
 
@@ -46,7 +47,8 @@ function handleSignedOut(): void {
   const path = window.location.pathname;
   if (openPaths.some((open) => path.startsWith(open))) return;
   redirecting = true;
-  window.location.assign('/login');
+  const to = returnTarget(path + window.location.search);
+  window.location.assign(to ? `/login?to=${encodeURIComponent(to)}` : '/login');
 }
 
 export class ApiError extends Error {

@@ -1,4 +1,5 @@
 import { SegmentedControl } from '@/components/ui/misc';
+import { saveDrafts } from '@/lib/drafts';
 import * as m from '@/paraglide/messages.js';
 import { getLocale, locales, setLocale } from '@/paraglide/runtime.js';
 
@@ -11,7 +12,10 @@ export function LanguagePicker() {
     <SegmentedControl
       label={m.settings_language()}
       value={current}
-      onChange={(next) => setLocale(next)}
+      onChange={(next) => {
+        saveDrafts();
+        setLocale(next);
+      }}
       options={locales.map((locale) => ({ value: locale, label: labels[locale] ?? locale }))}
     />
   );

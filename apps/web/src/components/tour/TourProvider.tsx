@@ -35,6 +35,11 @@ const TourContext = createContext<TourApi>({
   closePerson: false,
 });
 
+/** その画面（か、その中の画面）に着いたか。「/」は、家系図の画面だけ。 */
+function arrived(path: string, to: string): boolean {
+  return path === to || (to !== '/' && path.startsWith(`${to}/`));
+}
+
 export function useTour(): TourApi {
   return useContext(TourContext);
 }
@@ -195,7 +200,7 @@ export function TourProvider({ me, children }: { me: SessionUser; children: Reac
 
   // 「◯◯へ行きましょう」は、その画面へ移ったら進む。
   useEffect(() => {
-    if (step?.advance === 'route' && step.to && path.startsWith(step.to)) next();
+    if (step?.advance === 'route' && step.to && arrived(path, step.to)) next();
   }, [step, path, next]);
 
   const restart = useCallback(

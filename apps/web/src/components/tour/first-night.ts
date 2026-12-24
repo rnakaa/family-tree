@@ -18,10 +18,10 @@ export type Progresses = Record<string, Progress | undefined>;
 const over = (record: Progress | undefined, version: number) =>
   !!record && record.version >= version && !!(record.completedAt || record.dismissedAt);
 
-/** まだ最初の流れの中か。前からいる人（案内を終えている人）は入らない。 */
+/** まだ最初の流れの中か。前からいる人（前の版でも、案内を終えている人）は入らない。 */
 export function inFirstNight(tours: Progresses): boolean {
   const record = tours[FIRST_THEME];
-  return record ? !over(record, 1) : !over(tours.welcome, welcomeTour.version);
+  return record ? !over(record, 1) : !over(tours.welcome, 1);
 }
 
 /**

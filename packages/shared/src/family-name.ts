@@ -6,7 +6,7 @@ export const DEFAULT_FAMILY_NAME = 'わたしたちの家系図';
 const defaultFamilyNames: Record<Locale, string> = {
   ja: DEFAULT_FAMILY_NAME,
   en: 'Our Family Tree',
-  ru: 'Наше семейное древо',
+  ru: 'Наши корни',
 };
 
 /**

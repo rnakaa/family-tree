@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
-import { defaultLocale, type Locale, type Role } from '@family-tree/shared';
+import { defaultLocale, type Locale, locales, type Role } from '@family-tree/shared';
 import { hash as argon2Hash, verify as argon2Verify } from '@node-rs/argon2';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
@@ -196,7 +196,7 @@ export const auth = betterAuth({
       hash: (password) => argon2Hash(password, argon2Options),
       verify: ({ hash, password }) => argon2Verify(hash, password, argon2Options),
     },
-    sendResetPassword: async ({ user, url, token }) => {
+    sendResetPassword: async ({ user, url, token }, request) => {
       const capture = resetLinkCapture.getStore();
       if (capture) {
         capture.url = url;
@@ -208,7 +208,9 @@ export const auth = betterAuth({
         return;
       }
       const code = await issueResetCode(user.email, token);
-      const locale = ((user as { locale?: Locale }).locale ?? defaultLocale) as Locale;
+      // 頼んだ人がいま見ている画面の言語で送る。わからなければ、アカウントの言語。
+      const shown = locales.find((locale) => locale === request?.headers.get('x-locale'));
+      const locale = shown ?? (user as { locale?: Locale }).locale ?? defaultLocale;
       const template = mailTemplates(locale).reset(await siteFamilyName(locale), url, code);
       await sendMail({ to: user.email, ...template });
     },
