@@ -5,7 +5,7 @@ import globeUrl from './globe.png';
 import {
   type Beats,
   type Cue,
-  crestShape,
+  GRAIN,
   globeShape,
   hash,
   LOOP,
@@ -22,24 +22,46 @@ import {
 import { createLatticeRenderer, type LatticeRenderer, type Panel, type Scene } from './lattice-gl';
 import { oakShape } from './oak';
 import { createPace } from './pace';
+import {
+  boxShape,
+  firShape,
+  lidShape,
+  sparkAt,
+  sparksOf,
+  starShape,
+  trimShape,
+  yardOf,
+} from './yule';
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
+
+/** あふれた光の、最後の1粒が着く時刻。 */
+const SPARKS_END = OPENING.pour.start + OPENING.pour.lasts + 3;
 
 /** どの言語でも、英語のまま出す。 */
 export const CREDIT = 'made by rnaka';
 
-/** 演出のひとまとまり。紋・題字・作者の名前は、出番の時刻が決まっている。 */
+/** 演出のひとまとまり。どれも、出番の時刻が決まっている（OPENING）。 */
 interface Act {
   panel: Panel;
   cue: Cue;
   drift: [number, number];
+  /** 開く箱の、本体とふた。ほかの形が消えたあとも残り、近づいて、開く。 */
+  part?: 'box' | 'lid';
+  /** 文字か。 */
+  solid?: boolean;
 }
+
+const ease = (x: number) => {
+  const c = clamp01(x);
+  return c * c * (3 - 2 * c);
+};
 
 /**
  * 扉の灯り。電球の格子の上で、粒が集まって形になり、横に流れて帯になり、次の形が生まれる。
  *
  * stage は、かわるがわる灯る形（地球・家系図・大きな木）を置く場所。入力中は光を弱める。
- * intro を渡すと、その前に、真ん中で「紋 → 題字と作者の名前 → 帯」を1回だけ灯す。
+ * intro を渡すと、その前に、真ん中で「ツリー → 題字と作者の名前 → 開く箱」を1回だけ灯す。
  * 画面を押すかキーを打つと、すぐに終わる。スクロールや、Ctrl などの単独のキーでは飛ばさない。
  */
 export function LightsCanvas({
@@ -97,12 +119,18 @@ export function LightsCanvas({
     let ratio = 1;
     let calm = false;
     let level = 1;
-    let acts: Partial<Record<'crest' | 'title' | 'credit', Act>> = {};
+    let acts: Act[] = [];
+    /** 開く箱の、まん中と幅・口の高さ（画素。寄る前）と、寄ったときの倍率・まん中。 */
+    let gift = { x: 0, y: 0, width: 1, mouth: 0, zoom: 1, toX: 0, toY: 0, cell: 4 };
+    /** 箱からあふれる光と、その行き先（画素）。 */
+    const sparks = opening.current ? sparksOf(small ? 280 : 460) : [];
+    let goals: { x: number; y: number }[] = [];
+    let goalCell = 4;
     let turns: { panel: Panel; beats: Beats }[] = [];
     let center = { x: 0, y: 0, width: 1, height: 1 };
     /** 形がまとまって動く、流れの幅（目）。 */
     let reach = 60;
-    const flies = new Float32Array(flyCount * 5);
+    const flies = new Float32Array((flyCount + sparks.length + 1) * 5);
     const still = new Float32Array(0);
 
     /** 地球の絵。届くまでは家系図から始める。 */
@@ -167,12 +195,36 @@ export function LightsCanvas({
         width: inner.width,
         height: inner.height,
       };
+      if (opening.current) aim(box);
     };
 
-    /** 真ん中で灯る、紋・題字・作者の名前。題字は書体が届いてから作り直す。 */
+    /** あふれた光の行き先を決める。7割は最初の形の点へ、3割は題名と見出しの文字へ。 */
+    const aim = (box: DOMRect) => {
+      const panel = turns[0]?.panel;
+      if (!panel) return;
+      const words = [...(canvas.parentElement?.querySelectorAll('.led-text') ?? [])]
+        .map((word) => word.getBoundingClientRect())
+        .filter((word) => word.width > 0 && word.bottom < window.innerHeight);
+      goalCell = panel.cell;
+      goals = sparks.map(({ goal, h }, i) => {
+        const word = words[i % Math.max(1, words.length)];
+        if (word && goal < 0.3)
+          return {
+            x: (word.left - box.left + word.width * h) * ratio,
+            y: (word.top - box.top + word.height * (0.25 + hash(i + 0.4) * 0.5)) * ratio,
+          };
+        const at = Math.floor(((goal * 7.31) % 1) * panel.shape.count) * GRAIN;
+        return {
+          x: panel.left + (panel.x + panel.shape.grains[at]! + 0.5) * panel.cell,
+          y: panel.top + (panel.y + panel.shape.grains[at + 1]! + 0.5) * panel.cell,
+        };
+      });
+    };
+
+    /** 真ん中で灯る、ツリーと箱・題字・作者の名前。題字は書体が届いてから作り直す。 */
     const layoutActs = () => {
       if (!opening.current || frozen || gentle) return;
-      for (const act of Object.values(acts)) drop(act?.panel);
+      for (const act of acts) drop(act.panel);
       const width = canvas.width;
       const height = window.innerHeight * ratio;
       const css = Math.min(
@@ -182,42 +234,99 @@ export function LightsCanvas({
       const cell = Math.max(4, Math.round(css * ratio));
       const cols = Math.floor(width / cell);
       reach = Math.min(cols * 0.55, 130);
-      const place = (shape: Shape, middle: number, size = cell): Panel => {
-        const left = Math.round((width - shape.width * size) / 2);
-        const side = Math.ceil(left / size);
+      const rows = Math.floor(height / cell);
+      const place = (shape: Shape, left: number, top: number, size = cell, below = 24): Panel => {
+        const side = Math.min(90, Math.ceil(left / size));
         return renderer.panel({
           shape,
           cell: size,
-          left,
-          top: Math.round(middle - (shape.height * size) / 2),
-          margin: { left: side, right: side, top: 24, bottom: 24 },
+          left: Math.round(left),
+          top: Math.round(top),
+          margin: { left: side, right: side, top: 24, bottom: below },
         });
       };
+      const between = (shape: Shape, size = cell) => (width - shape.width * size) / 2;
+
+      // ツリーと箱。題字は、足元に残る箱の上に灯る。
+      const yard = yardOf(
+        Math.max(40, Math.min(76, Math.floor(rows * 0.62), Math.floor(cols * 0.68))),
+      );
+      const left = Math.round((width - yard.width * cell) / 2);
+      const top = Math.round((rows * 0.49 - yard.height / 2) * cell);
+      const box = boxShape(yard);
+      const boxLeft = left + yard.gift.x * cell;
+      const boxTop = top + (yard.gift.y + yard.gift.bow + yard.gift.lid + 1) * cell;
+      const lidTop = top + yard.gift.y * cell;
+      gift = {
+        x: width / 2,
+        y: boxTop + (box.height * cell) / 2,
+        width: box.width * cell,
+        mouth: boxTop,
+        zoom: Math.min(2.4, (width * 0.5) / (box.width * cell), (rows * 0.36) / yard.gift.height),
+        toX: width / 2,
+        toY: height * 0.62,
+        cell,
+      };
+
       const across = Math.min(82, Math.floor(cols * 0.7));
-      const title = wordShape(word, across, Math.floor(across * 0.62));
-      const middle = height * 0.47;
       const tiny = Math.max(4, Math.round(cell * 0.46));
-      // 帯は、次の形の生まれるほうへ流れていく。
-      const toward: [number, number] = [
-        (center.x * ratio - width / 2) / cell,
-        (center.y * ratio - middle) / cell,
-      ];
-      acts = {
-        crest: {
-          panel: place(crestShape(Math.min(61, Math.floor(cols * 0.5))), middle),
-          cue: OPENING.crest,
+      const apart = Math.max(18 * ratio, cell * 4);
+      const under = apart + 7 * tiny;
+      const room = lidTop - cell * 9 - under;
+      const title = wordShape(
+        word,
+        across,
+        Math.min(Math.floor(across * 0.62), Math.floor(room / cell)),
+      );
+      const titleTop = Math.max(cell * 4, (lidTop - cell * 5 - under - title.height * cell) / 2);
+      const credit = tinyShape(CREDIT);
+      // 題字は、ほどけると、箱の中へ吸い込まれていく。
+      const fall = Math.round((boxTop - titleTop) / cell - title.height / 2);
+      acts = [
+        { panel: place(firShape(yard), left, top), cue: OPENING.fir, drift: [0, 0] },
+        { panel: place(trimShape(yard), left, top), cue: OPENING.trim, drift: [0, 0] },
+        { panel: place(starShape(yard), left, top), cue: OPENING.star, drift: [0, 0] },
+        { panel: place(box, boxLeft, boxTop), cue: OPENING.gift, drift: [0, 0], part: 'box' },
+        {
+          panel: place(lidShape(yard), boxLeft, lidTop),
+          cue: OPENING.gift,
           drift: [0, 0],
+          part: 'lid',
         },
-        title: { panel: place(title, middle), cue: OPENING.title, drift: toward },
-        credit: {
-          panel: place(
-            tinyShape(CREDIT),
-            middle + (title.height * cell) / 2 + Math.max(26 * ratio, cell * 6),
-            tiny,
-          ),
+        {
+          panel: place(title, between(title), titleTop, cell, fall + 24),
+          cue: OPENING.title,
+          solid: true,
+          drift: [0, fall],
+        },
+        {
+          panel: place(credit, between(credit, tiny), titleTop + title.height * cell + apart, tiny),
           cue: OPENING.credit,
+          solid: true,
           drift: [0, 0],
         },
+      ];
+    };
+
+    /** 箱とふたの、いまの位置。寄って、小さく揺れて、ふたが持ち上がる。 */
+    const pose = (now: number, lid: boolean): Partial<Scene['panels'][number]> => {
+      const { approach, lift } = OPENING;
+      const near = ease((now - approach.start) / approach.lasts);
+      const zoom = 1 + (gift.zoom - 1) * near;
+      const move: [number, number] = [(gift.toX - gift.x) * near, (gift.toY - gift.y) * near];
+      const lens: [number, number, number] = [gift.x, gift.y, zoom];
+      if (!lid) return { lens, move };
+      const shiver = clamp01((now - lift.start + lift.shiver) / lift.shiver);
+      const shake = Math.sin(shiver * Math.PI) * Math.sin(shiver * 26) * gift.cell * zoom * 0.35;
+      const up = 1 - (1 - clamp01((now - lift.start) / lift.lasts)) ** 3;
+      const float = up * Math.sin((now - lift.start) * 1.9) * 0.025;
+      const width = gift.width * zoom;
+      // ふたのまん中（寄ったあと、ずらす前）を軸に、傾ける。
+      const axis: [number, number] = [gift.x, gift.y + (gift.mouth - gift.y) * zoom];
+      return {
+        lens,
+        move: [move[0] + shake + up * width * 0.36, move[1] - up * width * (0.62 + float)],
+        turn: [...axis, up * 0.36 + float],
       };
     };
 
@@ -229,6 +338,42 @@ export function LightsCanvas({
       canvas.height = Math.round(box.height * ratio);
       layoutLoop();
       layoutActs();
+    };
+
+    /** いま見えている、箱からあふれた光。描く数を返す。 */
+    const pour = (now: number, level: number) => {
+      const { pour: flow } = OPENING;
+      let count = flyCount;
+      const put = (x: number, y: number, size: number, v: number, soft: number) => {
+        flies.set([x, y, size, v, soft], count * 5);
+        count++;
+      };
+      if (sparks.length === 0 || level <= 0 || now > SPARKS_END) return count;
+      const mouth = {
+        x: gift.toX,
+        y: gift.toY + (gift.mouth - gift.y) * gift.zoom,
+        width: gift.width * gift.zoom,
+      };
+      // 口からもれる、やわらかな明かり。ふたが揺れるときに、かすかに見えはじめる。
+      const { lift } = OPENING;
+      const leak = ease((now - lift.start + lift.shiver) / lift.shiver) * 0.12;
+      const open = ease((now - lift.start) / 1.4) * 0.42;
+      const shut = 1 - ease((now - flow.start - flow.lasts + 0.3) / 1.3);
+      const ball = (leak + open) * shut * level;
+      if (ball > 0)
+        put(mouth.x, mouth.y - mouth.width * 0.28, Math.min(1000, mouth.width * 3), ball, 1.2);
+      for (const [i, spark] of sparks.entries()) {
+        const k = (now - flow.start - spark.born * flow.lasts) / spark.life;
+        const goal = goals[i];
+        if (k <= 0 || k >= 1 || !goal) continue;
+        const { x, y } = sparkAt(spark, k, mouth, goal);
+        // 箱の中の大きな点から、着く先の点の大きさへ。
+        const size = gift.cell * gift.zoom * (0.55 + spark.h * 0.25);
+        const cell = size + (goalCell * 0.75 - size) * ease(k * 1.3);
+        const v = Math.min(1, k / 0.05) * (1 - ease((k - 0.88) / 0.12)) * (0.8 + spark.h * 0.3);
+        put(x, y, Math.max(3, cell), v * level, 2);
+      }
+      return count;
     };
 
     const swarm = (t: number, glow: number) => {
@@ -267,20 +412,21 @@ export function LightsCanvas({
       const panels: Scene['panels'] = [];
       const gone = skippedAt === null ? 1 : 1 - clamp01((now - skippedAt) / 0.28);
       if (gone > 0)
-        for (const act of Object.values(acts)) {
-          if (!act) continue;
-          const t = now - act.cue.start;
-          if (t < 0 || t > spanOf(act.cue)) continue;
-          // 集まりながら近づき、とどまるあいだに、ごくゆっくり遠ざかる。
-          const away = 1.045 - 0.05 * clamp01(t / spanOf(act.cue));
+        for (const { panel, cue, drift, part, solid } of acts) {
+          const t = now - cue.start;
+          if (t < 0 || t > spanOf(cue)) continue;
+          // はじめは少し近くから見て、ごくゆっくり遠ざかる。
+          const away = 1.03 - 0.03 * ease(now / OPENING.title.start);
           panels.push({
-            panel: act.panel,
+            panel,
             t,
-            beats: act.cue,
+            beats: cue,
             level: gone,
+            solid,
             reach,
-            drift: t > act.cue.gather ? act.drift : [0, 0],
-            lens: [canvas.width / 2, window.innerHeight * ratio * 0.47, away],
+            drift: t > cue.gather ? drift : [0, 0],
+            lens: [canvas.width / 2, window.innerHeight * ratio * 0.49, away],
+            ...(part && now > OPENING.title.start ? pose(now, part === 'lid') : {}),
           });
         }
       for (const { index, t } of onStage(
@@ -302,7 +448,8 @@ export function LightsCanvas({
       }
       // 最初の演出のあいだは、余計な光を出さない。
       swarm(now, clamp01((now - loopFrom - 1) / 2.5));
-      renderer.draw({ panels, flies });
+      const shown = pour(now, gone);
+      renderer.draw({ panels, flies: flies.subarray(0, shown * 5) });
     };
 
     const paintStill = () => {
@@ -318,6 +465,7 @@ export function LightsCanvas({
       gentle ||
       (!opening.current &&
         now > loopFrom &&
+        (sparks.length === 0 || skippedAt !== null || now > SPARKS_END) &&
         onStage(
           now - loopFrom,
           turns.map((turn) => turn.beats),
@@ -438,7 +586,7 @@ export function LightsCanvas({
       if (frozen) paintStill();
     };
     start();
-    // 題字の形は、書体が届いたら作り直す。紋が灯っているあいだに届けば、差し替えは見えない。
+    // 題字の形は、書体が届いたら作り直す。ツリーが灯っているあいだに届けば、差し替えは見えない。
     if (opening.current)
       void document.fonts.load(`700 100px ${TITLE_FONT}`, word).then(
         () => clock < OPENING.title.start && layoutActs(),
@@ -476,7 +624,7 @@ export function LightsCanvas({
       document.removeEventListener('focusin', typing);
       document.removeEventListener('focusout', typing);
       canvas.removeEventListener('webglcontextlost', lost);
-      for (const act of Object.values(acts)) drop(act?.panel);
+      for (const act of acts) drop(act.panel);
       for (const turn of turns) drop(turn.panel);
     };
   }, [reduced, stage, word]);

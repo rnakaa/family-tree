@@ -6,7 +6,13 @@
  * ここでは、絵を格子の目に写し取ることと、いつ集まって、いつほどけるかだけを決める。
  */
 
-/** 粒ひとつにつき、x・y（目）・明るさ・灯る順・乱数3つ・細い線の点か（1か0）を並べた数。 */
+/**
+ * 粒の色あい。0（緑）〜0.5（琥珀色）〜1（赤）。white は、琥珀色のまま白くまぶしい点。
+ * 粒の並びでは、明るさ（0〜2）に、色あいの32倍を2倍して足して持つ。
+ */
+export const TINT = { fir: 0.09, gold: 0.5, red: 1, white: 2 } as const;
+
+/** 粒ひとつにつき、x・y（目）・明るさと色あい・灯る順・乱数3つ・細い線の点か（1か0）を並べた数。 */
 export const GRAIN = 8;
 
 export interface Shape {
@@ -34,19 +40,32 @@ export interface Cue extends Beats {
 }
 
 /**
- * 扉を初めて開いたときの流れ（秒）。
- * 紋 → 題字（そろってから、下に小さく作者の名前）→ 帯 → 最初の形（地球）→ ログイン欄。
- * 前の形がうすい帯になって残っているうちに、次の形がその帯から集まりはじめる。
+ * 扉を初めて開いたときの流れ（秒）。長さや間を変えたいときは、ここの数だけを変える。
+ *
+ * ツリーが下から灯り、飾り、最後に星 → ツリーがほどけて題字に（足元の箱は残る）→ 作者の名前 →
+ * 題字の光が箱へ吸い込まれ、箱に寄る → ひと呼吸おいて、ふたが開く → 光があふれ、最初の形（地球）と
+ * 題名・見出しへ飛んでいく → ログイン欄。
+ *
+ * gather（集まる速さ）は変えずに、hold（そろって見せる長さ）で、ゆったりさを決めている。
  */
 export const OPENING = {
-  crest: { start: 0, gather: 1.8, hold: 1.4, scatter: 1.5 },
-  title: { start: 3.8, gather: 2.1, hold: 2.5, scatter: 1.5 },
-  credit: { start: 5.8, gather: 1, hold: 1.6, scatter: 1.1 },
+  fir: { start: 0, gather: 1.8, hold: 4.4, scatter: 1.5 },
+  trim: { start: 0.9, gather: 1.4, hold: 3.9, scatter: 1.5 },
+  star: { start: 1.9, gather: 0.9, hold: 3.4, scatter: 1.5 },
+  gift: { start: 0.5, gather: 1.6, hold: 15.7, scatter: 1.4 },
+  title: { start: 6.9, gather: 2.1, hold: 3.6, scatter: 1.5 },
+  credit: { start: 8.8, gather: 1, hold: 2.8, scatter: 1.1 },
+  /** 箱に寄る。 */
+  approach: { start: 13.1, lasts: 1.7 },
+  /** ふたが持ち上がる。その少し前に、小さく揺れる。 */
+  lift: { start: 15.5, lasts: 1.1, shiver: 0.6 },
+  /** 光があふれ出る。 */
+  pour: { start: 15.8, lasts: 2.2 },
   /** 最初の形が集まりはじめる時刻。 */
-  finale: 9.2,
-  /** ログイン欄が静かに出はじめる時刻。題字がほどけきってから出す。 */
-  reveal: 9.9,
-} as const satisfies Record<string, Cue | number>;
+  finale: 17.9,
+  /** ログイン欄が静かに出はじめる時刻。 */
+  reveal: 18.9,
+} as const;
 
 /** 扉で、かわるがわる灯る形の時間。ゆらぎ（breath.ts）が見えるだけ、長くとどめる。 */
 export const LOOP = {
@@ -100,12 +119,13 @@ export function onStage(t: number, order: Beats[]): { index: number; t: number }
 type Paint = (ctx: CanvasRenderingContext2D, width: number, height: number) => void;
 
 /** 絵を格子の目の細かさで写し取り、光っている目を粒にする。 */
-function sample(
+export function sample(
   width: number,
   height: number,
   sweep: Shape['sweep'],
   paint: Paint,
   order: (x: number, y: number) => number,
+  tint: (x: number, y: number) => number = () => TINT.gold,
 ): Shape {
   const over = 4;
   const canvas = document.createElement('canvas');
@@ -127,14 +147,30 @@ function sample(
             sum += data[((y * over + j) * canvas.width + x * over + i) * 4 + 3]!;
         const v = sum / (255 * over * over);
         if (v < 0.3) continue;
-        pushGrain(grains, x, y, Math.min(1, 0.5 + v * 0.6), order(x / width, y / height));
+        pushGrain(
+          grains,
+          x,
+          y,
+          Math.min(1, 0.5 + v * 0.6),
+          order(x / width, y / height),
+          tint(x, y),
+        );
       }
     }
   }
   return shapeOf('still', grains, sweep, width, height);
 }
 
-function pushGrain(grains: number[], x: number, y: number, v: number, order: number) {
+function pushGrain(
+  grains: number[],
+  x: number,
+  y: number,
+  light: number,
+  order: number,
+  tint: number = TINT.gold,
+) {
+  const white = tint === TINT.white;
+  const v = (white ? 1.5 : light) + Math.round((white ? TINT.gold : tint) * 32) * 2;
   const seed = y * 512 + x;
   grains.push(x, y, v, clamp01(order), hash(seed), hash(seed + 0.37), hash(seed + 0.71), 0);
 }
@@ -165,47 +201,6 @@ function shapeOf(
   const data = new Float32Array(grains);
   if (kind === 'still') markThin(data, GRAIN, 7);
   return { kind, grains: data, count: data.length / GRAIN, sweep, width, height };
-}
-
-/**
- * 扉のはじめに灯る紋。5つの輪が、となりどうしと結び合って、ひとつの花になる。
- * 日本の文様の「輪違い」の組み立て方で、家族のつながりを描いた、このアプリだけの形。
- */
-export function crestShape(size: number): Shape {
-  return sample(
-    size,
-    size,
-    'twinkle',
-    (ctx) => {
-      const c = size / 2;
-      const r = size / 2 - 1;
-      const ring = r * 0.45;
-      const width = Math.max(1.6, r * 0.09);
-      const around = Array.from({ length: 5 }, (_, i) => {
-        const angle = -Math.PI / 2 + (i * Math.PI * 2) / 5;
-        return { x: c + Math.cos(angle) * (r - ring), y: c + Math.sin(angle) * (r - ring), angle };
-      });
-      const arc = (at: { x: number; y: number }, from: number, to: number, wide: number) => {
-        ctx.lineWidth = wide;
-        ctx.beginPath();
-        ctx.arc(at.x, at.y, ring - width / 2, from, to);
-        ctx.stroke();
-      };
-      for (const at of around) arc(at, 0, Math.PI * 2, width);
-      // 上を通る輪のまわりをひとすじ抜いて、鎖のように、くぐっているところを見せる。
-      for (const at of around) {
-        const [from, to] = [at.angle + 0.35, at.angle + 1.75];
-        ctx.globalCompositeOperation = 'destination-out';
-        arc(at, from, to, width + Math.max(2, r * 0.09));
-        ctx.globalCompositeOperation = 'source-over';
-        arc(at, from - 0.12, to + 0.12, width);
-      }
-      ctx.beginPath();
-      ctx.arc(c, c, r * 0.1, 0, Math.PI * 2);
-      ctx.fill();
-    },
-    (x, y) => Math.hypot(x - 0.5, y - 0.5) * 1.6,
-  );
 }
 
 /** 5×7の点で描く小さな文字（「made by rnaka」に要る字だけ）。1段が1文字。 */

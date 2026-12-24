@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GRAIN } from './lattice';
-import { oakShape } from './oak';
+import { DARKEST, oakShape } from './oak';
 
 const dotsOf = (across: number, down: number) => {
   const shape = oakShape(across, down);
@@ -38,7 +38,7 @@ describe('大きな木', () => {
 
   it('暗すぎる点がなく、根もとがいちばん明るい', () => {
     const { shape, dots } = dotsOf(112, 76);
-    expect(Math.min(...dots.map(({ light }) => light))).toBeGreaterThan(0.55);
+    expect(Math.min(...dots.map(({ light }) => light))).toBeGreaterThanOrEqual(DARKEST - 1e-6);
     const mean = (list: typeof dots) =>
       list.reduce((sum, { light }) => sum + light, 0) / list.length;
     const collar = dots.filter(({ y }) => Math.abs(y / shape.height - 0.7) < 0.03);
