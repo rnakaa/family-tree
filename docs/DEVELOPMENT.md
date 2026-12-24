@@ -4,6 +4,7 @@ README は「何ができるか」の紹介に絞り、開発や運用の細か�
 仕様の全体は [家系図Webアプリ 要件定義書](../家系図Webアプリ%20要件定義書.md)、
 これからの予定は [issue #11](https://github.com/rnakaa/family-tree/issues/11)、
 ひろばのコイン・お店・景品の決めごとは [ひろばのコインの決めごと](plaza-economy.md) にあります。
+ひろばの3Dの素材の作り方と描き方は [ひろばの3Dのしくみ](plaza-3d.md) に、素材の出典は [CREDITS.md](CREDITS.md) にあります。
 
 ## 手元で動かす
 
