@@ -1355,7 +1355,7 @@
   -webkit-tap-highlight-color: transparent;
   outline: none;
 }
-/* 花壇の名札。杭の上に、毎フレーム動かす（押すと、その花壇を選ぶ）。 */
+/* 花壇の名札。花壇の手前の板に、毎フレーム合わせて動かす（押すと、その花壇を選ぶ）。 */
 .garden-tag {
   position: absolute;
   left: 0;
@@ -1390,4 +1390,117 @@
 :root[data-theme="dark"] .garden-tag:not(.garden-tag--mine) {
   background: rgb(33 37 68 / 0.9);
   color: #f3f0ff;
+}
+/* 庭に来た生き物のしるし。まだ会っていなければ、光って呼ぶ。 */
+.garden-visitor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.55);
+  color: #a8650f;
+  will-change: transform, opacity;
+}
+.garden-visitor--new {
+  background: #fff4cf;
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 18px 4px rgb(255 201 92 / 0.65);
+}
+.garden-visitor--new > svg {
+  animation: garden-call 1.6s ease-in-out infinite;
+}
+@keyframes garden-call {
+  50% {
+    transform: scale(1.25) rotate(8deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .garden-visitor--new > svg {
+    animation: none;
+  }
+}
+:root[data-motion="reduce"] .garden-visitor--new > svg {
+  animation: none;
+}
+/* 花図鑑のます目。 */
+.garden-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.5rem 0.4rem 0.65rem;
+  border-radius: 18px;
+  background: var(--color-raised);
+  text-align: center;
+}
+.garden-cell--dream {
+  background: linear-gradient(160deg, rgb(255 214 236 / 0.7), rgb(206 226 255 / 0.7));
+}
+:root[data-theme="dark"] .garden-cell--dream {
+  background: linear-gradient(160deg, rgb(110 62 110 / 0.6), rgb(52 74 130 / 0.6));
+}
+/* まだ見つけていない花や生き物は、影だけ。 */
+.garden-shadow {
+  filter: brightness(0);
+  opacity: 0.14;
+}
+:root[data-theme="dark"] .garden-shadow {
+  filter: brightness(0) invert(1);
+  opacity: 0.16;
+}
+.garden-rarity {
+  flex-shrink: 0;
+  padding: 0.1rem 0.5rem;
+  border-radius: 9999px;
+  background: #fbe9c0;
+  color: #7a4d06;
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+.garden-rarity--dream {
+  background: linear-gradient(100deg, #ffd3e8, #d6dcff);
+  color: #59307d;
+}
+/* 種・かけ合わせの相手を選ぶ行。 */
+.garden-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.6rem 0.35rem 0.4rem;
+  border: 1px solid var(--color-line);
+  border-radius: 14px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 0.875rem;
+  text-align: left;
+  transition: background-color 150ms ease-out;
+}
+.garden-row:hover:not(:disabled) {
+  background: var(--color-raised);
+}
+.garden-row:disabled {
+  opacity: 0.45;
+}
+.garden-row--hybrid {
+  border-color: #d9b7ec;
+}
+.garden-reveal {
+  display: flex;
+  min-width: 13rem;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 1rem 1.75rem 1.25rem;
+  border-radius: 28px;
+}
+.garden-reveal--rare {
+  box-shadow:
+    0 0 0 2px rgb(255 214 120 / 0.9),
+    0 0 60px 6px rgb(255 206 120 / 0.55);
 }

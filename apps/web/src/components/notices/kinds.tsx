@@ -147,6 +147,7 @@ export const noticeViews: { [K in NoticeKind]: NoticeView<K> } = {
       const { event, by, person, flower, own } = notice.payload;
       const name = textOf(flowers[flower].name);
       if (event === 'watered') return m.garden_notice_watered({ name: by.name });
+      if (event === 'bouquet') return m.garden_notice_bouquet({ name: by.name });
       return own
         ? m.garden_notice_bloomed_own({ flower: name })
         : m.garden_notice_bloomed({ person: person.name, flower: name });

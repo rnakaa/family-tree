@@ -478,7 +478,11 @@ function rockGeometry(seed: number): THREE.BufferGeometry {
     const up = row / (rows - 1);
     // 上へいくほど、天井のように内側へかぶさる。
     const lean = up ** 3 * 7;
-    return [-lean + bump(row, column), MAGMA_Y - 0.5 + up * height, -(column / columns) * ROCK_TILE];
+    return [
+      -lean + bump(row, column),
+      MAGMA_Y - 0.5 + up * height,
+      -(column / columns) * ROCK_TILE,
+    ];
   };
   const push = (row: number, column: number) => {
     const [x, y, z] = point(row, column);

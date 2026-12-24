@@ -568,23 +568,20 @@ export function TrolleyGame({ room, state: raw, selfId, send }: GameViewProps) {
       )}
 
       {/* 残り5秒からの大きな数字 */}
-      {answering &&
-        !state.launched &&
-        seconds <= trolley.COUNTDOWN_FROM &&
-        seconds > 0 && (
-          <div
-            className="pointer-events-none absolute inset-x-0 bottom-[34%] z-20 grid place-items-center md:bottom-[26%]"
-            aria-live="assertive"
+      {answering && !state.launched && seconds <= trolley.COUNTDOWN_FROM && seconds > 0 && (
+        <div
+          className="pointer-events-none absolute inset-x-0 bottom-[34%] z-20 grid place-items-center md:bottom-[26%]"
+          aria-live="assertive"
+        >
+          <span
+            key={seconds}
+            data-testid="countdown"
+            className="trolley-count select-none text-[7rem] font-black leading-none text-white md:text-[10rem]"
           >
-            <span
-              key={seconds}
-              data-testid="countdown"
-              className="trolley-count select-none text-[7rem] font-black leading-none text-white md:text-[10rem]"
-            >
-              {seconds}
-            </span>
-          </div>
-        )}
+            {seconds}
+          </span>
+        </div>
+      )}
       {state.launched && (
         <p className="trolley-launch" data-testid="launch">
           {m.trolley_launch()}
@@ -716,7 +713,10 @@ function Lanterns({ state }: { state: State }) {
           <path d="M6 6a4 4 0 0 1 8 0" className="frame" />
           <rect x="4" y="6" width="12" height="3" rx="1" className="cap" />
           <path d="M5 9h10l1.5 11h-13z" className="glass-pane" />
-          <path d="M10 11c2.4 2.6 2.6 4.2 2.6 5.2a2.6 2.6 0 0 1-5.2 0c0-1 .2-2.6 2.6-5.2z" className="flame" />
+          <path
+            d="M10 11c2.4 2.6 2.6 4.2 2.6 5.2a2.6 2.6 0 0 1-5.2 0c0-1 .2-2.6 2.6-5.2z"
+            className="flame"
+          />
           <rect x="3" y="20" width="14" height="3.5" rx="1.2" className="cap" />
         </svg>
       ))}
@@ -762,7 +762,12 @@ function FactCard({ state, children }: { state: State; children: React.ReactNode
             {textOf(state.fact!)}
           </p>
           {(state.relit || !good) && (
-            <p className={cn('mt-2.5 text-sm font-semibold', state.relit ? 'text-amber-700' : 'text-rose-700')}>
+            <p
+              className={cn(
+                'mt-2.5 text-sm font-semibold',
+                state.relit ? 'text-amber-700' : 'text-rose-700',
+              )}
+            >
               {state.relit ? m.trolley_relit() : m.trolley_lantern_lost()}
             </p>
           )}
