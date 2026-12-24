@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
@@ -7,11 +7,14 @@ import { Spinner } from '@/components/ui/misc';
 import { api } from '@/lib/api';
 import { signIn } from '@/lib/auth-client';
 import { useDraft } from '@/lib/drafts';
+import { askSide } from '@/lib/side';
 import * as m from '@/paraglide/messages.js';
 import { AuthShell } from './AuthShell';
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const router = useRouter();
+  const { to } = useSearch({ from: '/login' });
   const queryClient = useQueryClient();
   const [email, setEmail] = useDraft('email');
   const [password, setPassword] = useState('');
@@ -34,7 +37,12 @@ export function LoginPage() {
     await queryClient
       .fetchQuery({ queryKey: ['onboarding'], queryFn: api.onboarding, staleTime: 0 })
       .catch(() => undefined);
-    await navigate({ to: '/', search: { person: undefined } });
+    // メールの案内などから来た人は開こうとしていた画面へ、ほかの人は、どちらへ行くかを選ぶ画面へ。
+    if (to) router.history.push(to);
+    else {
+      askSide();
+      await navigate({ to: '/start' });
+    }
   }
 
   return (

@@ -14,9 +14,11 @@ import { HintProvider } from '@/components/ui/misc';
 import { api } from '@/lib/api';
 import { applyAccentColor } from '@/lib/display-settings';
 import { syncLocale } from '@/lib/locale-sync';
+import { resumeAt, returnTarget } from '@/lib/side';
 import { InvitePage } from '@/routes/InvitePage';
 import { LoginPage } from '@/routes/LoginPage';
 import { ResetPasswordPage } from '@/routes/ResetPasswordPage';
+import { StartPage } from '@/routes/StartPage';
 import { TreePage } from '@/routes/TreePage';
 
 // 設定画面は最初の表示には要らないので、開いたときに読み込む。
@@ -27,6 +29,9 @@ const SettingsPage = lazy(() =>
 // 家系図しか見ない人には一切届かないようにしておく。
 const TimelinePage = lazy(() =>
   import('@/routes/TimelinePage').then((module) => ({ default: module.TimelinePage })),
+);
+const PeoplePage = lazy(() =>
+  import('@/routes/PeoplePage').then((module) => ({ default: module.PeoplePage })),
 );
 const MapPage = lazy(() =>
   import('@/routes/MapPage').then((module) => ({ default: module.MapPage })),
@@ -46,6 +51,9 @@ const GardenPage = lazy(() =>
 );
 const DeepLinePage = lazy(() =>
   import('@/routes/DeepLinePage').then((module) => ({ default: module.DeepLinePage })),
+);
+const GamesPage = lazy(() =>
+  import('@/routes/GamesPage').then((module) => ({ default: module.GamesPage })),
 );
 const PlazaLayout = lazy(() =>
   import('@/routes/PlazaLayout').then((module) => ({ default: module.PlazaLayout })),
@@ -67,11 +75,11 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
 });
 
 /** すべてのページはログインが必要（要件 1章）。入口でセッションを確かめる。 */
-async function requireSession(context: RouterContext): Promise<SessionUser> {
+async function requireSession(context: RouterContext, href: string): Promise<SessionUser> {
   const me = await context.queryClient
     .ensureQueryData({ queryKey: ['me'], queryFn: api.me, staleTime: 60_000 })
     .catch(() => null);
-  if (!me) throw redirect({ to: '/login' });
+  if (!me) throw redirect({ to: '/login', search: { to: returnTarget(href) } });
   // アカウントの言語を、いま見ている画面の言語にそろえる（メールやクイズの言語に使う）。
   syncLocale(me, context.queryClient);
   // 一族ごとのアクセント色を当てる。
@@ -86,7 +94,9 @@ async function requireSession(context: RouterContext): Promise<SessionUser> {
 const appRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: 'app',
-  beforeLoad: async ({ context }) => ({ me: await requireSession(context) }),
+  beforeLoad: async ({ context, location }) => ({
+    me: await requireSession(context, location.href),
+  }),
   component: function AppLayout() {
     const { me } = appRoute.useRouteContext();
     return (
@@ -97,6 +107,19 @@ const appRoute = createRoute({
   },
 });
 
+/** アプリを開いてから、まだどの画面も出していないか。 */
+let cold = true;
+
+/** ログインしたあとに、家系図とゲームのどちらへ行くかを選ぶ画面。 */
+const startRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/start',
+  component: function Start() {
+    const { me } = startRoute.useRouteContext();
+    return <StartPage me={me} />;
+  },
+});
+
 const treeRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/',
@@ -104,6 +127,12 @@ const treeRoute = createRoute({
   validateSearch: (search: Record<string, unknown>) => ({
     person: typeof search.person === 'string' ? search.person : undefined,
   }),
+  // アプリを開き直したときは、前に使っていた側へ直接入る。中での移動や、人物へのリンクはそのまま。
+  beforeLoad: ({ search, cause }) => {
+    if (!cold || cause === 'preload' || search.person) return;
+    const to = resumeAt();
+    if (to) throw redirect({ to, replace: true });
+  },
   component: function Tree() {
     const { me } = treeRoute.useRouteContext();
     const { person } = treeRoute.useSearch();
@@ -119,6 +148,20 @@ const timelineRoute = createRoute({
     return (
       <Suspense fallback={<PageFallback />}>
         <TimelinePage me={me} />
+      </Suspense>
+    );
+  },
+});
+
+/** 人物の一覧。 */
+const peopleRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/people',
+  component: function People() {
+    const { me } = peopleRoute.useRouteContext();
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <PeoplePage me={me} />
       </Suspense>
     );
   },
@@ -211,6 +254,19 @@ const gardenRoute = createRoute({
   },
 });
 
+/** ゲームの部屋の一覧。ひろばを歩かなくても、ここから部屋に入れる。 */
+const gamesRoute = createRoute({
+  getParentRoute: () => plazaLayoutRoute,
+  path: 'games',
+  component: function Games() {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <GamesPage />
+      </Suspense>
+    );
+  },
+});
+
 /** 灯台の先の、1人の釣りゲーム「ディープライン」（#61）。 */
 const deepLineRoute = createRoute({
   getParentRoute: () => plazaLayoutRoute,
@@ -253,6 +309,11 @@ const settingsRoute = createRoute({
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/login',
+  // ログインしたら戻る画面。
+  validateSearch: (search: Record<string, unknown>): { to?: string } => {
+    const to = returnTarget(search.to);
+    return to ? { to } : {};
+  },
   component: LoginPage,
 });
 
@@ -273,14 +334,17 @@ const inviteRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   appRoute.addChildren([
+    startRoute,
     treeRoute,
     timelineRoute,
     mapRoute,
+    peopleRoute,
     plazaLayoutRoute.addChildren([
       plazaRoute,
       avatarRoute,
       achievementsRoute,
       gardenRoute,
+      gamesRoute,
       deepLineRoute,
       roomRoute,
     ]),
@@ -292,7 +356,7 @@ const routeTree = rootRoute.addChildren([
 ]);
 
 export function buildRouter(queryClient: QueryClient) {
-  return createRouter({
+  const router = createRouter({
     routeTree,
     context: { queryClient },
     defaultPreload: 'intent',
@@ -300,6 +364,10 @@ export function buildRouter(queryClient: QueryClient) {
     // ページを移るとき、中身だけがふわっと入れ替わる（対応ブラウザだけ）。
     defaultViewTransition: true,
   });
+  router.subscribe('onResolved', () => {
+    cold = false;
+  });
+  return router;
 }
 
 declare module '@tanstack/react-router' {

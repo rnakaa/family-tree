@@ -3,14 +3,18 @@ import { FIRST_THEME, inFirstNight, nextQuestion } from './first-night';
 
 const at = '2026-12-24T00:00:00Z';
 const open = { version: 1, step: null, completedAt: null, dismissedAt: null };
-const done = { ...open, completedAt: at };
-const stopped = { ...open, dismissedAt: at };
+/** いまの版を終えた。前の版（1）を終えた人は before。 */
+const done = { ...open, version: 1000, completedAt: at };
+const before = { ...open, completedAt: at };
+const stopped = { ...open, version: 1000, dismissedAt: at };
 
 describe('最初の流れ', () => {
   it('初めての人は灯りの夜で始まり、前からいる人は始まらない', () => {
     expect(inFirstNight({})).toBe(true);
     expect(inFirstNight({ welcome: open })).toBe(true);
     expect(inFirstNight({ welcome: done })).toBe(false);
+    // 案内が新しくなって、もう一度案内される人も、最初の流れには入れない。
+    expect(inFirstNight({ welcome: before })).toBe(false);
   });
 
   it('案内が終わっても、最後の質問に答えるまでは続く', () => {

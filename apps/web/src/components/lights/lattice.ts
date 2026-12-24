@@ -366,3 +366,59 @@ export function townShape(across: number, down: number): Shape {
     (x, y) => (1 - y) * 0.5 + hash(Math.floor(x * 6)) * 0.5,
   );
 }
+
+/** 100×100 の枠に描いた絵を、格子に写す。cut は抜くところ。 */
+function pictureShape(size: number, fill: string, cut = '', stroke = '', line = 5): Shape {
+  return sample(
+    size,
+    size,
+    'twinkle',
+    (ctx) => {
+      ctx.scale(size / 100, size / 100);
+      ctx.fill(new Path2D(fill));
+      ctx.lineWidth = line;
+      ctx.lineCap = 'round';
+      if (stroke) ctx.stroke(new Path2D(stroke));
+      ctx.globalCompositeOperation = 'destination-out';
+      if (cut) ctx.fill(new Path2D(cut));
+    },
+    (_x, y) => 1 - y,
+  );
+}
+
+const dot = (x: number, y: number, r: number) =>
+  `M${x - r} ${y}a${r} ${r} 0 1 0 ${r * 2} 0a${r} ${r} 0 1 0 ${-r * 2} 0Z`;
+
+/** ゲームの側を表す絵：チェスの馬・花壇の花・釣りの魚・優勝カップ。 */
+export function gameShapes(size: number): Record<'knight' | 'flower' | 'fish' | 'cup', Shape> {
+  const petals = Array.from({ length: 6 }, (_, i) => {
+    const angle = (i * Math.PI) / 3 - Math.PI / 2;
+    return dot(50 + Math.cos(angle) * 17, 32 + Math.sin(angle) * 17, 11);
+  }).join('');
+  return {
+    knight: pictureShape(
+      size,
+      'M30 79C30 62 46 57 47 44C41 49 34 53 27 53C20 53 16 47 18 41C22 33 29 28 32 19C32 13 34 8 36 4C41 7 45 10 48 13C67 14 80 30 80 56C80 66 78 73 76 79ZM24 84H82V94H24Z',
+      dot(39, 26, 3.4),
+    ),
+    flower: pictureShape(
+      size,
+      `${petals}M50 74C40 62 28 64 22 70C30 80 42 80 50 80C58 74 70 70 78 60C68 54 56 62 50 74Z`,
+      dot(50, 32, 8),
+      'M50 52V94',
+      5,
+    ),
+    fish: pictureShape(
+      size,
+      `M12 52C22 32 48 28 68 46L92 28C88 44 88 58 92 76L68 58C48 76 22 72 12 52Z${dot(12, 26, 4)}${dot(22, 14, 3)}${dot(8, 10, 2.4)}`,
+      `${dot(28, 48, 3.6)}M41 37C47 46 47 58 41 67L45 67C52 58 52 46 45 37Z`,
+    ),
+    cup: pictureShape(
+      size,
+      'M27 10H73V32C73 50 63 59 50 59C37 59 27 50 27 32ZM46 58H54V76H46ZM32 76H68V88H32Z',
+      'M50 19L53.5 28L63 28.5L55.6 34.5L58 44L50 38.7L42 44L44.400 34.5L37 28.5L46.5 28Z',
+      'M27 17H13C13 32 18 40 29 41M73 17H87C87 32 82 40 71 41',
+      5,
+    ),
+  };
+}

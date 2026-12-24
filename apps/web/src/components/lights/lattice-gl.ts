@@ -155,6 +155,7 @@ uniform sampler2D light;
 uniform vec2 grid;
 uniform float cell;
 uniform float level;
+uniform vec4 tint;      // 灯りの色と、その強さ（0 なら、いつもの電球の色）
 uniform float fade;     // 左右の端で、すっと消える幅（目）。0 なら消さない
 out vec4 color;
 void main() {
@@ -179,6 +180,9 @@ void main() {
   float glow = min(here, 1.0) + 0.35 * smoothstep(1.0, 2.0, here);
   sum += lamp * core * glow + vec3(0.16, 0.17, 0.16) * core * smoothstep(1.05, 1.9, here);
   sum += vec3(0.30, 0.12, 0.03) * max(0.0, 1.0 - d) * 0.35 * min(here, 1.5);
+
+  float bright = dot(sum, vec3(0.45, 0.42, 0.13));
+  sum = mix(sum, tint.rgb * bright * 1.7 + vec3(0.5) * core * smoothstep(0.75, 1.7, here), tint.a);
 
   float side = fade > 0.0 ? smoothstep(0.0, fade, g.x) * smoothstep(0.0, fade, grid.x - g.x) : 1.0;
   // 格子の上下の端で、にじみが四角く切れて見えないように。
@@ -275,6 +279,8 @@ export interface Scene {
     drift?: [number, number];
     lens?: [number, number, number];
     spin?: number;
+    /** 灯りの色（0〜1）。なければ電球の色。 */
+    tint?: readonly [number, number, number];
   }[];
   /** 1つにつき [x, y, 直径, 明るさ, ぼけ]。座標は画素。 */
   flies: Float32Array;
@@ -296,7 +302,10 @@ const SWEEPS = { down: 0, across: 1, twinkle: 2 } as const;
 const NIGHT = [8 / 255, 6 / 255, 7 / 255] as const;
 
 /** WebGL2 が使えない端末では例外を投げる（呼ぶ側で、いままでの絵に戻す）。 */
-export function createLatticeRenderer(canvas: HTMLCanvasElement): LatticeRenderer {
+export function createLatticeRenderer(
+  canvas: HTMLCanvasElement,
+  night: readonly [number, number, number] = NIGHT,
+): LatticeRenderer {
   const options: WebGLContextAttributes = { alpha: false, antialias: false, depth: false };
   const fast = canvas.getContext('webgl2', { ...options, failIfMajorPerformanceCaveat: true });
   const context = fast ?? canvas.getContext('webgl2', options);
@@ -314,7 +323,7 @@ export function createLatticeRenderer(canvas: HTMLCanvasElement): LatticeRendere
   // biome-ignore format: 1行に並べたほうが読みやすい
   const g = locate(grains, ['globe', 'grid', 'at', 'box', 't', 'beats', 'reach', 'drift', 'sweep', 'round', 'spin']);
   // biome-ignore format: 1行に並べたほうが読みやすい
-  const p = locate(sheet, ['size', 'origin', 'grid', 'cell', 'lens', 'light', 'level', 'fade']);
+  const p = locate(sheet, ['size', 'origin', 'grid', 'cell', 'lens', 'light', 'level', 'fade', 'tint']);
   const flySize = gl.getUniformLocation(fly, 'size');
   const grainAt = gl.getAttribLocation(grains, 'grain');
   const hashAt = gl.getAttribLocation(grains, 'h');
@@ -340,7 +349,7 @@ export function createLatticeRenderer(canvas: HTMLCanvasElement): LatticeRendere
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.activeTexture(gl.TEXTURE0);
   gl.blendFunc(gl.ONE, gl.ONE);
-  gl.clearColor(...NIGHT, 1);
+  gl.clearColor(...night, 1);
 
   return {
     slow: !fast,
@@ -431,7 +440,7 @@ export function createLatticeRenderer(canvas: HTMLCanvasElement): LatticeRendere
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.clearColor(...NIGHT, 1);
+      gl.clearColor(...night, 1);
       gl.clear(gl.COLOR_BUFFER_BIT);
       if (panels.length > 0) {
         // biome-ignore lint/correctness/useHookAtTopLevel: WebGL の関数で、React のフックではない
@@ -439,13 +448,14 @@ export function createLatticeRenderer(canvas: HTMLCanvasElement): LatticeRendere
         gl.bindVertexArray(empty);
         gl.uniform1i(p.light, 0);
         gl.uniform2f(p.size, canvas.width, canvas.height);
-        for (const { panel, level, lens } of panels) {
+        for (const { panel, level, lens, tint } of panels) {
           gl.bindTexture(gl.TEXTURE_2D, panel.texture);
           gl.uniform2f(p.origin, panel.left, panel.top);
           gl.uniform2f(p.grid, panel.cols, panel.rows);
           gl.uniform1f(p.cell, panel.cell);
           gl.uniform3f(p.lens, ...(lens ?? [0, 0, 1]));
           gl.uniform1f(p.level, level);
+          gl.uniform4f(p.tint, ...(tint ?? [0, 0, 0]), tint ? 1 : 0);
           gl.uniform1f(p.fade, panel.fade);
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         }

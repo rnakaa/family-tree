@@ -2,19 +2,7 @@ import type { SessionUser } from '@family-tree/shared';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import {
-  CalendarRange,
-  CornerDownLeft,
-  Flower2,
-  Globe2,
-  Locate,
-  Moon,
-  Network,
-  Search,
-  Settings,
-  Sun,
-  Type,
-} from 'lucide-react';
+import { CornerDownLeft, Locate, Moon, Search, Settings, Sun, Type } from 'lucide-react';
 import {
   createContext,
   type ReactNode,
@@ -34,6 +22,7 @@ import { recentPeople } from '@/lib/recent';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
+import { destinations } from './destinations';
 
 type PersonHandler = (personId: string) => void;
 
@@ -196,34 +185,13 @@ function CommandPalette({
     }
 
     const pages: Item[] = [
-      {
-        key: 'page-tree',
-        group: 'pages',
-        label: m.nav_tree(),
-        icon: <Network />,
-        run: () => void navigate({ to: '/', search: { person: undefined } }),
-      },
-      {
-        key: 'page-timeline',
-        group: 'pages',
-        label: m.nav_timeline(),
-        icon: <CalendarRange />,
-        run: () => void navigate({ to: '/timeline' }),
-      },
-      {
-        key: 'page-map',
-        group: 'pages',
-        label: m.nav_map(),
-        icon: <Globe2 />,
-        run: () => void navigate({ to: '/map' }),
-      },
-      {
-        key: 'page-plaza',
-        group: 'pages',
-        label: m.nav_plaza(),
-        icon: <Flower2 />,
-        run: () => void navigate({ to: '/plaza' }),
-      },
+      ...[...destinations.family, ...destinations.games].map((place) => ({
+        key: `page-${place.tour}`,
+        group: 'pages' as const,
+        label: place.label(),
+        icon: place.icon,
+        run: () => void navigate({ to: place.to, search: {} }),
+      })),
       {
         key: 'page-settings',
         group: 'pages',

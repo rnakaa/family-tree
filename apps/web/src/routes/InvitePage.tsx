@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import { signIn } from '@/lib/auth-client';
 import { getDisplaySettings, setDisplaySettings } from '@/lib/display-settings';
 import { useDraft } from '@/lib/drafts';
+import { askSide } from '@/lib/side';
 import * as m from '@/paraglide/messages.js';
 import { AuthShell } from './AuthShell';
 
@@ -84,7 +85,8 @@ export function InvitePage() {
             await api.acceptInvitation({ token, email, password, name });
             forgetSeen();
             await signIn.email({ email, password, rememberMe: true });
-            await navigate({ to: '/', search: { person: undefined } });
+            askSide();
+            await navigate({ to: '/start' });
           } catch (cause) {
             setError(cause instanceof Error ? cause.message : m.error_generic());
           } finally {
