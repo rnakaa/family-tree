@@ -16,11 +16,11 @@ import {
   spanOf,
   TITLE_FONT,
   tinyShape,
-  townShape,
   treeShape,
   wordShape,
 } from './lattice';
 import { createLatticeRenderer, type LatticeRenderer, type Panel, type Scene } from './lattice-gl';
+import { oakShape } from './oak';
 import { createPace } from './pace';
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
@@ -38,7 +38,7 @@ interface Act {
 /**
  * 扉の灯り。電球の格子の上で、粒が集まって形になり、横に流れて帯になり、次の形が生まれる。
  *
- * stage は、かわるがわる灯る形（地球・家系図・家並み）を置く場所。入力中は光を弱める。
+ * stage は、かわるがわる灯る形（地球・家系図・大きな木）を置く場所。入力中は光を弱める。
  * intro を渡すと、その前に、真ん中で「紋 → 題字と作者の名前 → 帯」を1回だけ灯す。
  * 画面を押すかキーを打つと、すぐに終わる。スクロールや、Ctrl などの単独のキーでは飛ばさない。
  */
@@ -158,7 +158,7 @@ export function LightsCanvas({
       const list: [Shape, Beats][] = [
         ...(globeReady ? [[globeShape(globeSize), LOOP.globe] as [Shape, Beats]] : []),
         [treeShape(across, down), LOOP.tree],
-        [townShape(across, down), LOOP.town],
+        [oakShape(across, down), LOOP.oak],
       ];
       turns = list.map(([shape, beats]) => ({ panel: place(shape), beats }));
       center = {

@@ -15,7 +15,7 @@ export interface Shape {
   grains: Float32Array;
   count: number;
   /** そろっているあいだに光の波が走る向き。 */
-  sweep: 'down' | 'across' | 'twinkle';
+  sweep: 'down' | 'across' | 'twinkle' | 'up';
   /** 絵の大きさ（目）。粒の座標は、この枠の左上から数える。 */
   width: number;
   height: number;
@@ -52,7 +52,7 @@ export const OPENING = {
 export const LOOP = {
   globe: { gather: 1.9, hold: 9, scatter: 1.6 },
   tree: { gather: 1.8, hold: 14, scatter: 1.6 },
-  town: { gather: 1.8, hold: 8, scatter: 1.6 },
+  oak: { gather: 1.8, hold: 10, scatter: 1.6 },
 } as const satisfies Record<string, Beats>;
 
 /** 次の形が、前の形の終わりより、これだけ早く集まりはじめる（秒）。 */
@@ -338,48 +338,19 @@ export function wordShape(text: string, across: number, down: number): Shape {
   );
 }
 
-/** 夜の家並み。屋根の輪郭と、灯りのついた窓。 */
-export function townShape(across: number, down: number): Shape {
-  return sample(
-    across,
-    down,
-    'twinkle',
-    (ctx, width, height) => {
-      const u = Math.min(width / 100, height / 56);
-      const ox = (width - 100 * u) / 2;
-      const ground = Math.floor((height + 46 * u) / 2);
-      const px = (x: number) => Math.floor(ox + x * u);
-      const cell = Math.max(1, Math.round(2 * u));
-      // 左端・幅・壁の高さ・屋根の高さ・窓の列と段
-      const houses: [number, number, number, number, number, number][] = [
-        [1, 17, 14, 9, 2, 1],
-        [20, 14, 25, 7, 2, 3],
-        [37, 26, 18, 14, 3, 2],
-        [66, 13, 28, 6, 2, 3],
-        [81, 18, 15, 9, 2, 1],
-      ];
-      ctx.lineWidth = 1;
-      for (const [x, w, wall, roof, across, up] of houses) {
-        const left = px(x) + 0.5;
-        const right = px(x + w) + 0.5;
-        const eaves = Math.floor(ground - wall * u) + 0.5;
-        const top = Math.floor(eaves - roof * u) + 0.5;
-        ctx.beginPath();
-        ctx.moveTo(left, ground);
-        ctx.lineTo(left, eaves);
-        ctx.lineTo((left + right) / 2, top);
-        ctx.lineTo(right, eaves);
-        ctx.lineTo(right, ground);
-        ctx.stroke();
-        for (let i = 0; i < across; i++)
-          for (let j = 0; j < up; j++) {
-            const wx = Math.round(left + ((i + 1) * (right - left)) / (across + 1) - cell / 2);
-            const wy = Math.round(eaves + ((j + 0.6) * (ground - eaves)) / (up + 0.3) - cell / 2);
-            ctx.fillRect(wx, wy, cell, cell);
-          }
-      }
-      ctx.fillRect(px(0), ground, Math.floor(100 * u), 1);
-    },
-    (x, y) => (1 - y) * 0.5 + hash(Math.floor(x * 6)) * 0.5,
-  );
+/** 目ごとの明るさ（0 なら点を置かない）と灯る順から、絵を作る。 */
+export function fieldShape(
+  width: number,
+  height: number,
+  sweep: Shape['sweep'],
+  light: Float32Array,
+  order: Float32Array,
+): Shape {
+  const grains: number[] = [];
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const at = y * width + x;
+      if (light[at]! > 0) pushGrain(grains, x, y, light[at]!, order[at]!);
+    }
+  return shapeOf('still', grains, sweep, width, height);
 }

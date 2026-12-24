@@ -21,7 +21,7 @@ uniform float t;
 uniform vec3 beats;     // 集まる・とどまる・ほどける
 uniform float reach;    // 横へ流れる幅（目）
 uniform vec2 drift;     // ほどけるときに、まとまって動く先（目）
-uniform int sweep;      // 0 下へ、1 横へ、2 またたき
+uniform int sweep;      // 0 下へ、1 横へ、2 またたき、3 根もとから上へ
 uniform int round;      // 1 なら回る地球
 uniform float spin;
 uniform float breath;   // そろったあとのゆらぎ（明滅の強さ）。0 ならゆらがない
@@ -93,6 +93,13 @@ void main() {
     float leaving = smoothstep(0.0, 0.35, (held - beats.y) / beats.z);
     v *= mix(1.0, glowOf(h, t), breath * full * (1.0 - leaving));
     shift = vec2(swayOf(h, t), swayOf(h.yzxw, t)) * full * (1.0 - leaving);
+  }
+
+  // 下から順に灯る絵。粒が集まるのに合わせて、光が根から葉の先へ上っていく。
+  if (sweep == 3) {
+    float front = (t / (beats.x + 1.3)) * 1.35 - 0.15;
+    v *= mix(0.12, 1.0, smoothstep(-0.02, 0.14, front - grain.w));
+    v += 0.5 * bump((front - grain.w - 0.09) / 0.08);
   }
 
   if (e > 0.0) {
@@ -320,7 +327,7 @@ function wholeness(t: number, { gather, hold, scatter }: Beats): number {
   return c * c * (3 - 2 * c);
 }
 
-const SWEEPS = { down: 0, across: 1, twinkle: 2 } as const;
+const SWEEPS = { down: 0, across: 1, twinkle: 2, up: 3 } as const;
 
 /** 夜の地の色。ページの地（styles.css の --color-paper）と同じにして、境目を見せない。 */
 const NIGHT = [8 / 255, 6 / 255, 7 / 255] as const;

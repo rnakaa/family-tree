@@ -67,7 +67,7 @@ describe('最初の演出の流れ', () => {
 });
 
 describe('かわるがわる灯る形', () => {
-  const order = [LOOP.globe, LOOP.tree, LOOP.town];
+  const order = [LOOP.globe, LOOP.tree, LOOP.oak];
   it('いつでも1つか2つが見えていて、最初は前の形が残っていない', () => {
     expect(onStage(-1, order)).toEqual([]);
     expect(onStage(0, order)).toEqual([{ index: 0, t: 0 }]);
