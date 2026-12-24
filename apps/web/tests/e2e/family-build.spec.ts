@@ -166,7 +166,7 @@ test('削除した人は、すぐにも、あとからでも戻せる', async ({
   await page.reload();
   await page.locator('.react-flow__node').first().waitFor();
   await button(page, '人を追加').click();
-  await page.getByText('削除した人を戻す').click();
+  await page.getByRole('radio', { name: '削除した人を戻す' }).click();
   await page.getByRole('button', { name }).click();
   await button(page, '元に戻す').click();
   await expect(page.getByRole('heading', { name })).toBeVisible();
