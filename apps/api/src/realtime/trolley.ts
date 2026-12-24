@@ -48,7 +48,7 @@ export function createTrolley(context: SessionContext): GameSession | null {
     act(userId, action) {
       if (action.type === 'move') {
         // 位置はまとめて tick で配る（10分の1秒ごと）。
-        run.move(userId, action.x, action.z);
+        run.move(userId, action.x, action.z, action.heading);
         return false;
       }
       if (action.type === 'hop') return run.hop(userId);

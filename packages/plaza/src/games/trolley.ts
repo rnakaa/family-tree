@@ -243,17 +243,22 @@ export class TrolleyRun {
     return { ...this.state, now: this.now() };
   }
 
-  /** トロッコの上で動く。配るのは tick（10分の1秒ごと）にまとめる。 */
-  move(userId: string, x: unknown, z: unknown): void {
+  /**
+   * トロッコの上で動く。配るのは tick（10分の1秒ごと）にまとめる。
+   * heading は向かっている側。決めたあと、そちらへ歩いている途中の位置では「決めた」を取り消さない。
+   */
+  move(userId: string, x: unknown, z: unknown, heading?: unknown): void {
     if (this.state.status !== 'playing' || this.state.launched) return;
     const rider = this.state.riders.find((entry) => entry.id === userId);
     if (!rider) return;
     const before = sideOf(rider.x);
-    rider.x = clamp(x, -1, 1);
+    const next = clamp(x, -1, 1);
     rider.z = clamp(z, -1, 1);
+    this.dirty = true;
+    if (rider.ready && before !== null && heading === before && sideOf(next) !== before) return;
+    rider.x = next;
     // 反対側へ移ったら、「決めた」は取り消す。
     if (this.state.phase === 'question' && sideOf(rider.x) !== before) rider.ready = false;
-    this.dirty = true;
   }
 
   hop(userId: string): boolean {
