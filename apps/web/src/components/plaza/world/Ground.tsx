@@ -1,9 +1,12 @@
 import { groundHeight, PLAZA_RADIUS } from '@family-tree/plaza';
+import { useThree } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import type { Atmosphere } from '../look/atmosphere';
+import { bakeTexture } from '../look/bake';
 import { layers } from '../look/layers';
-import { bumpGlsl, patch } from '../look/surface';
+import { patch } from '../look/surface';
+import { look, lookGlsl } from '../look/uniforms';
 import type { WorldAssets } from '../look/world';
 
 const SIZE = 520;
@@ -53,32 +56,12 @@ function terrain(rings: number, sectors: number): THREE.BufferGeometry {
   return geometry;
 }
 
-/**
- * 地面。草・道の砂利・丸く敷いた石畳を、1枚の上に描き分ける。
- * 石畳は計算で描くので、どれだけ近づいてもぼやけない。
- */
-export function Ground({ air, assets }: { air: Atmosphere; assets: WorldAssets | null }) {
-  const light = !assets?.normals;
-  const geometry = useMemo(() => (light ? terrain(26, 72) : terrain(56, 160)), [light]);
-  useEffect(() => () => geometry.dispose(), [geometry]);
-  const material = useMemo(() => {
-    if (!assets) return new THREE.MeshLambertMaterial({ color: air.grass[0] });
-    // 画面のいちばん広い所を占めるので、空の映りこみは計算しない。石のつやは、下で日の光だけを足す。
-    const ground = new THREE.MeshLambertMaterial();
-    ground.onBeforeCompile = (shader) =>
-      patch(shader, {
-        uniforms: {
-          ...meadowUniforms(air),
-          uMask: { value: assets.mask },
-          uColors: { value: assets.colors },
-          uNormals: { value: assets.normals },
-        },
-        head: `
+/** 地面の色を決める式。毎こま計算するか（ふつう）、一度だけ計算して絵にする（軽い画質）。 */
+const paintHead = (relief: boolean) => /* glsl */ `
 uniform sampler2D uMask;
 uniform mediump sampler2DArray uColors;
-${light ? '' : 'uniform mediump sampler2DArray uNormals;'}
+${relief ? 'uniform mediump sampler2DArray uNormals;' : ''}
 ${meadowGlsl}
-${bumpGlsl}
 float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
 /** 同心円に敷いた石畳。x：石の内側か、y：ふちの傾き、z：石ごとの乱数、tilt：傾く向き。 */
@@ -103,8 +86,9 @@ vec3 cobble(vec2 p, out vec2 tilt) {
   tilt = around * slope.x + radial * slope.y;
   float soft = max(0.012, fwidth(r) * 1.2);
   return vec3(smoothstep(soft * 0.5, -soft, edge), smoothstep(-0.085, 0.0, edge), seed);
-}`,
-        color: `
+}`;
+
+const paintColor = /* glsl */ `
   vec2 at = vWorld.xz;
   float reach = length(at);
   vec2 within = at / (2.0 * uSpan) + 0.5;
@@ -166,14 +150,104 @@ vec3 cobble(vec2 p, out vec2 tilt) {
   color = mix(color, vec3(0.83, 0.885, 0.97), snow);
   rough = mix(rough, 0.72, snow);
   lean *= 1.0 - snow * 0.7;
+`;
+
+/** 絵にする広さは、道や石畳のある所（±span m）。1点は 5cm ほど。 */
+const SHEET = 1536;
+
+function paintUniforms(air: Atmosphere, assets: WorldAssets): Record<string, THREE.IUniform> {
+  return {
+    ...meadowUniforms(air),
+    uMask: { value: assets.mask },
+    uColors: { value: assets.colors },
+    uNormals: { value: assets.normals },
+  };
+}
+
+/** 地面の色（平方根にして、暗い所の段差を防ぐ）と陰りを、1枚の絵にする。 */
+function bakedGround(
+  gl: THREE.WebGLRenderer,
+  air: Atmosphere,
+  assets: WorldAssets,
+): THREE.WebGLRenderTarget {
+  const paint = new THREE.ShaderMaterial({
+    depthTest: false,
+    depthWrite: false,
+    uniforms: { ...look, ...paintUniforms(air, assets) },
+    vertexShader: /* glsl */ `
+      uniform float uSpan;
+      varying vec3 vWorld;
+      void main() {
+        vWorld = vec3(position.x * uSpan, 0.0, position.y * uSpan);
+        gl_Position = vec4(position.xy, 0.0, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec3 vWorld;
+      ${lookGlsl}
+      ${paintHead(false)}
+      void main() {
+        ${paintColor}
+        gl_FragColor = vec4(sqrt(clamp(color, 0.0, 1.0)), shadeMap);
+      }
+    `,
+  });
+  return bakeTexture(gl, paint, SHEET, SHEET, {
+    generateMipmaps: true,
+    minFilter: THREE.LinearMipmapLinearFilter,
+  });
+}
+
+/**
+ * 地面。草・道の砂利・丸く敷いた石畳を、1枚の上に描き分ける。
+ * 石畳は計算で描くので、どれだけ近づいてもぼやけない（軽い画質では、一度だけ描いた絵を貼る）。
+ */
+export function Ground({ air, assets }: { air: Atmosphere; assets: WorldAssets | null }) {
+  const light = !assets?.normals;
+  const geometry = useMemo(() => (light ? terrain(26, 72) : terrain(56, 160)), [light]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  const gl = useThree((three) => three.gl);
+  const sheet = useMemo(
+    () => (assets && light ? bakedGround(gl, air, assets) : null),
+    [gl, air, assets, light],
+  );
+  useEffect(() => () => sheet?.dispose(), [sheet]);
+  const material = useMemo(() => {
+    if (!assets) return new THREE.MeshLambertMaterial({ color: air.grass[0] });
+    // 画面のいちばん広い所を占めるので、空の映りこみは計算しない。石のつやは、下で日の光だけを足す。
+    const ground = new THREE.MeshLambertMaterial();
+    if (sheet) {
+      ground.onBeforeCompile = (shader) =>
+        patch(shader, {
+          uniforms: { ...meadowUniforms(air), uSheet: { value: sheet.texture } },
+          head: `
+uniform sampler2D uSheet;
+${meadowGlsl}`,
+          color: `
+  vec4 sheet = texture2D(uSheet, vWorld.xz / (2.0 * uSpan) + 0.5);
+  vec3 color = sheet.rgb * sheet.rgb;
+  float shadeMap = sheet.a;
+  float outside = smoothstep(uSpan - 3.0, uSpan - 0.5, max(abs(vWorld.x), abs(vWorld.z)));
+  if (outside > 0.0) {
+    vec3 field = mix(meadowColor(vWorld.xz) * 0.9, vec3(0.83, 0.885, 0.97), uSnow * 0.96);
+    color = mix(color, field, outside);
+    shadeMap = mix(shadeMap, 1.0, outside);
+  }
+  diffuseColor.rgb = color;`,
+          occlusion: 'shadeMap',
+        });
+      ground.customProgramCacheKey = () => 'plaza-ground-sheet';
+      return ground;
+    }
+    ground.onBeforeCompile = (shader) =>
+      patch(shader, {
+        uniforms: paintUniforms(air, assets),
+        head: paintHead(true),
+        color: `${paintColor}
   diffuseColor.rgb = color;`,
         normal: `
-${
-  light
-    ? 'vec2 relief = vec2(0.0);'
-    : `vec2 relief = (texture(uNormals, vec3(reliefAt, reliefLayer)).xy * 2.0 - 1.0) * reliefSize * (1.0 - snow * 0.75);
-  relief *= 1.0 - smoothstep(25.0, 60.0, length(vViewPosition));`
-}
+  vec2 relief = (texture(uNormals, vec3(reliefAt, reliefLayer)).xy * 2.0 - 1.0) * reliefSize * (1.0 - snow * 0.75);
+  relief *= 1.0 - smoothstep(25.0, 60.0, length(vViewPosition));
   vec3 up = inverseTransformDirection(normal, viewMatrix);
   up = normalize(up + vec3(lean.x + relief.x, 0.0, lean.y - relief.y));
   normal = normalize((viewMatrix * vec4(up, 0.0)).xyz);`,
@@ -192,9 +266,9 @@ ${
     outgoingLight += spark * snow * 1.6 * (1.0 - smoothstep(12.0, 28.0, length(vViewPosition))) * reflectedLight.directDiffuse;
   }`,
       });
-    ground.customProgramCacheKey = () => `plaza-ground-${light}`;
+    ground.customProgramCacheKey = () => 'plaza-ground';
     return ground;
-  }, [air, assets, light]);
+  }, [air, assets, sheet]);
   useEffect(() => () => material.dispose(), [material]);
   return <mesh geometry={geometry} material={material} name="ground" receiveShadow />;
 }

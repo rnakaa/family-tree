@@ -322,6 +322,9 @@ export function GardenPage({ dateOverride }: { dateOverride?: string }) {
     if (next) select(next.personId);
   };
   const mine = beds.find((bed) => bed.mine);
+  // まだ1つも植わっていなければ、水やりの代わりに、種をまける花壇（自分の花壇か、最初の花壇）へ。
+  const bare = beds.length > 0 && !beds.some((bed) => bed.plant);
+  const firstBed = mine ?? beds[0];
   const birthday = beds.find((bed) => bed.birthday);
   const showBanner = !!birthday && !chosen && !searching;
 
@@ -625,10 +628,13 @@ export function GardenPage({ dateOverride }: { dateOverride?: string }) {
             type="button"
             onClick={() => select(birthday.personId)}
             data-testid="garden-birthday"
-            className="glass pointer-events-auto flex max-w-full items-center gap-2 rounded-full px-4 py-2 text-sm text-ink"
+            className="glass pointer-events-auto flex max-w-full items-center gap-2 rounded-[22px] px-4 py-2 text-sm text-ink"
           >
             <Cake className="size-4 shrink-0 text-accent" aria-hidden />
-            <span className="truncate">{m.garden_birthday_banner({ name: birthday.name })}</span>
+            {/* 長い名前や言語でも、2行に折り返して全部読めるようにする。 */}
+            <span className="text-balance text-left leading-snug">
+              {m.garden_birthday_banner({ name: birthday.name })}
+            </span>
           </button>
         </div>
       )}
@@ -710,7 +716,7 @@ export function GardenPage({ dateOverride }: { dateOverride?: string }) {
               <ChevronLeft className="size-5" aria-hidden />
             </Button>
             <span
-              className="min-w-[4.5rem] text-center text-sm tabular-nums text-ink"
+              className="min-w-[3.25rem] whitespace-nowrap text-center md:min-w-[4.5rem] text-sm tabular-nums text-ink"
               data-testid="garden-page-label"
             >
               {m.garden_page({ page: page + 1, pages })}
@@ -730,14 +736,20 @@ export function GardenPage({ dateOverride }: { dateOverride?: string }) {
               variant="ghost"
               size="sm"
               className="rounded-full"
-              disabled={thirsty.length === 0}
-              onClick={nextThirsty}
+              disabled={thirsty.length === 0 && !bare}
+              onClick={bare ? () => firstBed && select(firstBed.personId) : nextThirsty}
               data-testid="garden-next-thirsty"
             >
-              <Droplets className="size-4 text-sky-500" aria-hidden />
-              {thirsty.length > 0
-                ? m.garden_next_thirsty({ count: thirsty.length })
-                : m.garden_all_watered()}
+              {bare ? (
+                <Sprout className="size-4 text-emerald-600 dark:text-emerald-400" aria-hidden />
+              ) : (
+                <Droplets className="size-4 text-sky-500" aria-hidden />
+              )}
+              {bare
+                ? m.garden_plant_first()
+                : thirsty.length > 0
+                  ? m.garden_next_thirsty({ count: thirsty.length })
+                  : m.garden_all_watered()}
             </Button>
           </div>
         )}

@@ -5,6 +5,7 @@ import basicSsl from '@vitejs/plugin-basic-ssl';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { selfHostedFonts } from './scripts/fonts.ts';
 
 /**
  * 開発サーバでは Service Worker を使わない。
@@ -89,6 +90,7 @@ const apiTarget = process.env.VITE_API_URL ?? 'http://localhost:3001';
 export default defineConfig({
   plugins: [
     serviceWorkerEscapeHatch(),
+    selfHostedFonts(),
     // 手元のデモを同じネットワークの別の端末から開くとき（`make demo DEMO_HOST=0.0.0.0`）は、
     // 自己署名の HTTPS で配る。ディープライン（Godot の Web 書き出し）は HTTPS でないと動かないため。
     ...(process.env.DEMO_HTTPS === '1' ? [basicSsl()] : []),
@@ -109,7 +111,8 @@ export default defineConfig({
       manifest: manifestFor('ja'),
       workbox: {
         // 写真は署名付きURLで失効するのでキャッシュしない。画面の骨格だけ持つ。
-        globPatterns: ['**/*.{js,css,html,svg,woff2}'],
+        // 書体は文字の範囲ごとに数百あるので、先には取り込まず、使ったぶんだけを下で残す。
+        globPatterns: ['**/*.{js,css,html,svg}'],
         // ひろばはつながっているときしか遊べないので、3Dの描画ライブラリは先に取り込まない。
         // ディープライン（Godot の Web 書き出し、#61）も、ひろばの中でしか遊ばないので取り込まない。
         globIgnores: ['**/three-*.js', '**/PlazaPage-*.js', 'games/**'],
@@ -117,11 +120,11 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/api/, /^\/img/, /^\/games\//],
         runtimeCaching: [
           {
-            urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\//,
+            urlPattern: /\/assets\/[\w.-]+\.woff2$/,
             handler: 'CacheFirst',
             options: {
               cacheName: 'fonts',
-              expiration: { maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 365 },
+              expiration: { maxEntries: 400, maxAgeSeconds: 60 * 60 * 24 * 365 },
             },
           },
           {
@@ -163,6 +166,8 @@ export default defineConfig({
   build: {
     target: 'es2022',
     sourcemap: true,
+    // 小さな書体を CSS に埋め込むと、使わない文字まで全員に届いてしまう。
+    assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined),
     rollupOptions: {
       output: {
         manualChunks: {

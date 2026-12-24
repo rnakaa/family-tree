@@ -92,16 +92,19 @@ function RiderDriver({
     const dt = Math.min(rawDt, 0.1);
     const wanted = targets();
     if (canMove()) {
-      let vx = (controls.right ? 1 : 0) - (controls.left ? 1 : 0);
+      // 描くのが遅い端末でも、同じ速さで歩く（コマが長くても、行き先は通り越さない）。
+      const time = Math.min(rawDt, 1);
+      const vx = (controls.right ? 1 : 0) - (controls.left ? 1 : 0);
       const vz = (controls.back ? 1 : 0) - (controls.forward ? 1 : 0);
       if (vx !== 0) controls.target = null;
+      let step = vx * MOVE_SPEED * time;
       if (controls.target !== null) {
         const gap = controls.target - controls.x;
-        vx = Math.abs(gap) < 0.04 ? 0 : Math.sign(gap);
-        if (vx === 0) controls.target = null;
+        step = Math.sign(gap) * Math.min(Math.abs(gap), MOVE_SPEED * time);
+        if (Math.abs(gap) < 0.04) controls.target = null;
       }
-      controls.x = Math.max(-1, Math.min(1, controls.x + vx * MOVE_SPEED * dt));
-      controls.z = Math.max(-1, Math.min(1, controls.z + vz * DEPTH_SPEED * dt));
+      controls.x = Math.max(-1, Math.min(1, controls.x + step));
+      controls.z = Math.max(-1, Math.min(1, controls.z + vz * DEPTH_SPEED * time));
     }
     const r = facing();
     for (const rider of riders) {
@@ -816,11 +819,11 @@ function TrolleyResult({
   }, [delay]);
   if (!shown || !state.result) return null;
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] top-[calc(max(0.75rem,env(safe-area-inset-top))+3.25rem)] z-30 flex items-end justify-center px-3 md:bottom-8 md:top-[5.25rem] md:items-center">
+    <div className="pointer-events-none absolute inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] top-[calc(max(0.75rem,env(safe-area-inset-top))+6.5rem)] z-30 flex items-end justify-center px-3 md:bottom-8 md:top-[8.25rem] md:items-center">
       <div
         role="status"
         data-testid="game-result"
-        className="glass pointer-events-auto flex max-h-full w-full max-w-lg animate-rise-in flex-col rounded-[26px] p-5 text-center"
+        className="glass trolley-result pointer-events-auto flex max-h-full w-full max-w-lg animate-rise-in flex-col rounded-[26px] p-5 text-center"
       >
         <p className="serif text-2xl text-ink">
           {state.result === 'goal' && state.correct === state.rounds

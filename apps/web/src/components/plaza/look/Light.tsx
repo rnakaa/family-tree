@@ -1,5 +1,5 @@
 import { useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { Quality } from '../quality';
 import type { Atmosphere } from './atmosphere';
@@ -14,10 +14,16 @@ const SHADOW_SPAN = 33;
 /** 空の絵を小さな立方体に写し、まわりからの光（反射と、影の側の明るさ）にする。 */
 function useEnvironment(air: Atmosphere, enabled: boolean): THREE.Texture | null {
   const gl = useThree((state) => state.gl);
+  // 画面の用意と続けて作ると長く止まるので、初めの1度は、ひと息おいてから。
+  const [begun, setBegun] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setBegun(true));
+    return () => clearTimeout(timer);
+  }, []);
   const target = useMemo(() => {
-    if (!enabled) return null;
+    if (!enabled || !begun) return null;
     const scene = new THREE.Scene();
-    const material = skyMaterial(air, true);
+    const material = skyMaterial(air, 'light');
     const geometry = new THREE.SphereGeometry(10, 24, 12);
     scene.add(new THREE.Mesh(geometry, material));
     const generator = new THREE.PMREMGenerator(gl);
@@ -26,7 +32,7 @@ function useEnvironment(air: Atmosphere, enabled: boolean): THREE.Texture | null
     material.dispose();
     geometry.dispose();
     return result;
-  }, [gl, air, enabled]);
+  }, [gl, air, enabled, begun]);
   useEffect(() => () => target?.dispose(), [target]);
   return target?.texture ?? null;
 }
@@ -129,7 +135,8 @@ export function Light({
     gl.toneMappingExposure = air.exposure;
   });
 
-  const size = quality === 'low' ? 1024 : 2048;
+  // 軽い画質では影のふちをぼかさないので、影の絵は同じ細かさにする（描くのは、初めの数回だけ）。
+  const size = 2048;
   const position = useMemo(() => air.sunDirection.clone().multiplyScalar(70), [air]);
   return (
     <>

@@ -135,7 +135,7 @@ function readPart(body: Uint8Array, part: PartHeader, fine: boolean): WorldPart 
 }
 
 /** 縦に並べた10枚の絵を、配列テクスチャにする。 */
-async function readLayers(url: string): Promise<THREE.DataArrayTexture> {
+async function readLayers(url: string, light: boolean): Promise<THREE.DataArrayTexture> {
   const image = new Image();
   image.src = url;
   await image.decode();
@@ -155,12 +155,35 @@ async function readLayers(url: string): Promise<THREE.DataArrayTexture> {
   texture.format = THREE.RGBAFormat;
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  // GPU のない端末では、絵を読む手間がそのまま1こまの長さになる。
+  texture.minFilter = light ? THREE.LinearMipmapNearestFilter : THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
   texture.generateMipmaps = true;
-  texture.anisotropy = 4;
+  texture.anisotropy = light ? 1 : 4;
   texture.needsUpdate = true;
   return texture;
+}
+
+/**
+ * 質感の絵を、描き始める前に1枚ずつ GPU へ送る（まとめて送ると、最初の1こまで画面が長く止まる）。
+ * 途中で texture の設定（generateMipmaps など）を変えると、three.js が入れ物を作り直し、送った絵が消える。
+ */
+export async function sendLayers(
+  gl: THREE.WebGLRenderer,
+  { colors, normals }: Pick<WorldAssets, 'colors' | 'normals'>,
+  alive: () => boolean,
+): Promise<void> {
+  for (const texture of [colors, normals]) {
+    if (!texture) continue;
+    const { depth } = texture.image;
+    for (let i = 0; i < depth; i++) {
+      if (!alive()) return;
+      texture.addLayerUpdate(i);
+      texture.needsUpdate = true;
+      gl.initTexture(texture);
+      await new Promise((done) => setTimeout(done));
+    }
+  }
 }
 
 function plane(data: Uint8Array, size: number): THREE.DataTexture {
@@ -174,8 +197,8 @@ function plane(data: Uint8Array, size: number): THREE.DataTexture {
 async function load(light: boolean): Promise<WorldAssets> {
   const [bytes, colors, normals] = await Promise.all([
     inflate(worldUrl),
-    readLayers(colorUrl),
-    light ? null : readLayers(normalUrl),
+    readLayers(colorUrl, light),
+    light ? null : readLayers(normalUrl, light),
   ]);
   const { header, body } = readHeader(bytes);
   return {

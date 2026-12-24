@@ -11,17 +11,9 @@ import { LocalPlayer } from './controls/LocalPlayer';
 import { LabelProjector, type LabelRegistry } from './Labels';
 import { atmosphereOf } from './look/atmosphere';
 import { Light } from './look/Light';
-import {
-  nextPace,
-  type Pace,
-  PaceMeter,
-  type PaceState,
-  paces,
-  pixelRatio,
-  START,
-} from './look/pace';
+import { firstPace, nextPace, type Pace, PaceMeter, paces, pixelRatio, START } from './look/pace';
 import { frameloopOf, Rest } from './look/Rest';
-import { loadWorld, type WorldAssets } from './look/world';
+import { loadWorld, sendLayers, type WorldAssets } from './look/world';
 import type { PlazaPalette } from './palette';
 import type { QualitySettings } from './quality';
 import { MAX_PUSHERS, windUniforms } from './wind';
@@ -157,41 +149,58 @@ function TargetMarker({ state }: { state: PlazaState }) {
 }
 
 /** この端末で決まった段（ひろばを出入りしても、覚えておく）。 */
-let settled: PaceState = { step: START, best: 0 };
+let settled = firstPace;
 
 /** こま送りを見て、描く重さを1段ずつ上げ下げする。 */
 function usePace(adaptive: boolean): {
   pace: Pace;
+  /** 始めの段より、細かくしているか。 */
+  raised: boolean;
   onVerdict: (verdict: 'slow' | 'smooth') => void;
 } {
   const [current, setCurrent] = useState(settled);
   return {
     pace: paces[adaptive ? current.step : START]!,
+    raised: adaptive && current.step < START,
     onVerdict: (verdict) => {
       if (!adaptive) return;
-      settled = nextPace(current, verdict);
+      settled = nextPace(current, verdict, performance.now() / 1000);
       setCurrent(settled);
     },
   };
 }
 
 /** 画面の大きさと段から、描く細かさを決める。 */
-function Sharpness({ pace, limit }: { pace: Pace; limit: [number, number] }) {
-  const setDpr = useThree((state) => state.setDpr);
+function Sharpness({
+  pace,
+  limit,
+  onRatio,
+}: {
+  pace: Pace;
+  limit: [number, number];
+  /** Canvas の dpr に渡す（state.setDpr で変えると、次に描き直したときに Canvas の値へ戻ってしまう）。 */
+  onRatio: (ratio: number) => void;
+}) {
   const { width, height } = useThree((state) => state.size);
   const native = THREE.MathUtils.clamp(window.devicePixelRatio, ...limit);
   const ratio = pixelRatio(pace, width, height, native);
-  useLayoutEffect(() => setDpr(ratio), [setDpr, ratio]);
+  useLayoutEffect(() => onRatio(ratio), [onRatio, ratio]);
   return null;
 }
 
-function PaceKeeper({ onVerdict }: { onVerdict: (verdict: 'slow' | 'smooth') => void }) {
+function PaceKeeper({
+  raised,
+  onVerdict,
+}: {
+  raised: boolean;
+  onVerdict: (verdict: 'slow' | 'smooth') => void;
+}) {
   const meter = useMemo(() => new PaceMeter(), []);
   const born = useRef(0);
   useFrame((_, dt) => {
     // 幕が開いてすぐは、絵の用意で引っかかるので、待つ。
     born.current += Math.min(dt, 0.1);
-    const verdict = born.current > 0.6 ? meter.add(dt) : null;
+    const verdict = born.current > 0.6 ? meter.add(dt, raised) : null;
     if (verdict) onVerdict(verdict);
   });
   return null;
@@ -207,8 +216,10 @@ function Backstage({
   world,
   onBuilt,
   onSettled,
+  light,
 }: {
   world: WorldAssets;
+  light: boolean;
   onBuilt: () => void;
   onSettled: () => void;
 }) {
@@ -216,12 +227,22 @@ function Backstage({
   const calls = useRef({ onBuilt, onSettled });
   calls.current = { onBuilt, onSettled };
   const built = useRef(false);
-  const seen = useRef({ frames: 0, time: 0, done: false });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 建物が届いたら、用意を始める
+  const seen = useRef<{ frames: number; time: number; done: boolean; first?: number }>({
+    frames: 0,
+    time: 0,
+    done: false,
+  });
   useEffect(() => {
     let alive = true;
-    const ready = gl.compileAsync(scene, camera).catch(() => undefined);
-    void Promise.race([ready, pause(5000)]).then(() => {
+    const prepare = async () => {
+      if (world.normals) {
+        // 空の映りこみができてから組み立てる（あとから加わると、組み立て直しになる）。
+        while (alive && !scene.environment) await pause(16);
+        await sendLayers(gl, world, () => alive);
+      }
+      if (alive) await gl.compileAsync(scene, camera);
+    };
+    void Promise.race([prepare().catch(() => undefined), pause(5000)]).then(() => {
       if (!alive) return;
       built.current = true;
       gl.shadowMap.needsUpdate = true;
@@ -234,10 +255,17 @@ function Backstage({
   useFrame((_, dt) => {
     const now = seen.current;
     if (!built.current || now.done) return;
-    now.frames++;
+    // GPU のない端末では、描かずに進むこまもある（look/Rest.tsx）。描いた枚数で数える。
+    if (light) {
+      now.first ??= gl.info.render.frame;
+      now.frames = gl.info.render.frame - now.first;
+    } else now.frames++;
     now.time += dt;
     // 初めの1こまは、絵を GPU へ送るので長い。そのあとの、ふつうの速さのこまを待つ。
-    if ((now.frames > 4 && dt < 0.08) || (now.frames > 3 && now.time > 1.5)) {
+    // GPU のない端末では、どのこまも長い。絵を送り終えた次のこまで、幕を開ける。
+    if (
+      light ? now.frames > 1 : (now.frames > 4 && dt < 0.08) || (now.frames > 3 && now.time > 1.5)
+    ) {
       now.done = true;
       calls.current.onSettled();
     }
@@ -370,13 +398,14 @@ export function PlazaScene({
   const air = useMemo(() => atmosphereOf(palette), [palette]);
   const curtain = useCurtain(useWorld(light));
   const assets = curtain.staged;
-  const { pace, onVerdict } = usePace(!light);
+  const { pace, raised, onVerdict } = usePace(!light);
+  const [ratio, setRatio] = useState(Math.min(1, quality.dpr[1]));
   return (
     <>
       <Canvas
         flat
-        shadows="percentage"
-        dpr={1}
+        shadows={light ? 'basic' : 'percentage'}
+        dpr={ratio}
         // 軽い画質では、組み立てに時間がかかるので、幕の下でも歩けるように、始めから動かす
         // （1枚ごとに休みを入れるのは Rest）。
         frameloop={light || curtain.running ? frameloopOf(quality) : 'never'}
@@ -386,10 +415,15 @@ export function PlazaScene({
       >
         <Rest quality={quality} />
         <color attach="background" args={[air.horizon]} />
-        <Sharpness pace={pace} limit={quality.dpr} />
-        {curtain.open && assets && <PaceKeeper onVerdict={onVerdict} />}
+        <Sharpness pace={pace} limit={quality.dpr} onRatio={setRatio} />
+        {curtain.open && assets && <PaceKeeper raised={raised} onVerdict={onVerdict} />}
         {assets && (
-          <Backstage world={assets} onBuilt={curtain.onBuilt} onSettled={curtain.onSettled} />
+          <Backstage
+            world={assets}
+            light={light}
+            onBuilt={curtain.onBuilt}
+            onSettled={curtain.onSettled}
+          />
         )}
         <Light
           air={air}
@@ -398,7 +432,7 @@ export function PlazaScene({
           shown={curtain.built}
           shadowEvery={pace.shadowEvery}
         />
-        <SkyDome air={air} />
+        <SkyDome air={air} light={light} />
         <Ground air={air} assets={assets} />
         {assets && (
           <group visible={curtain.built}>

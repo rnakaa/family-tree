@@ -29,6 +29,17 @@ function software(): boolean {
   }
 }
 
+/**
+ * GPU のない端末で描く点の数の上限。描く手間が点の数に比例するので、大きな画面では粗く描いて、いっぱいに伸ばす
+ * （スマホの大きさなら、そのまま描ける）。
+ */
+const CPU_PIXELS = 4e5;
+
+export function cpuRatio(width: number, height: number): number {
+  const ratio = Math.sqrt(CPU_PIXELS / Math.max(1, width * height));
+  return Math.min(1, Math.max(0.5, ratio));
+}
+
 let detected: QualitySettings | null = null;
 
 /** この端末の段階。何度聞いても同じ答えになるように、一度だけ調べる。 */
@@ -46,7 +57,9 @@ function detect(): QualitySettings {
       return { quality, flowers: 6000, grass: 9000, butterflies: 12, dpr: [1, 1.75] };
     case 'medium':
       return { quality, flowers: 3400, grass: 4500, butterflies: 8, dpr: [1, 1.5] };
-    case 'low':
-      return { quality, flowers: 1100, grass: 900, butterflies: 0, dpr: [1, 1] };
+    case 'low': {
+      const ratio = cpuRatio(window.innerWidth, window.innerHeight);
+      return { quality, flowers: 1100, grass: 900, butterflies: 0, dpr: [ratio, ratio] };
+    }
   }
 }

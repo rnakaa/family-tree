@@ -148,3 +148,16 @@ test('ゲームの部屋の一覧から、部屋に入れる', async ({ page }) 
   await page.waitForURL(/\/plaza\/chess\/.+/, { timeout: 60_000 });
   await expect(nav(page, 'games')).toHaveAttribute('aria-current', 'page');
 });
+
+test('ないアドレスを開くと、案内が出て、家系図へもひろばへも戻れる', async ({ page }) => {
+  // ひろばの中のアドレスでも、家系図へ戻るボタンは家系図を開く。
+  await page.goto('/plaza/no-such-page');
+  const notFound = page.getByTestId('not-found');
+  await expect(notFound.getByRole('heading', { name: 'ページが見つかりません' })).toBeVisible();
+  await notFound.getByRole('link', { name: '家系図へ戻る' }).click();
+  await expect(page).toHaveURL(/\/$/);
+
+  await page.goto('/no-such-page');
+  await notFound.getByRole('link', { name: 'ひろばへ戻る' }).click();
+  await expect(page).toHaveURL(/\/plaza$/);
+});
