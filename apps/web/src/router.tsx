@@ -14,7 +14,7 @@ import { HintProvider } from '@/components/ui/misc';
 import { api } from '@/lib/api';
 import { applyAccentColor } from '@/lib/display-settings';
 import { syncLocale } from '@/lib/locale-sync';
-import { resumeAt, returnTarget } from '@/lib/side';
+import { resumeAt, returnTarget, undecided } from '@/lib/side';
 import { InvitePage } from '@/routes/InvitePage';
 import { LoginPage } from '@/routes/LoginPage';
 import { ResetPasswordPage } from '@/routes/ResetPasswordPage';
@@ -128,8 +128,9 @@ const treeRoute = createRoute({
     person: typeof search.person === 'string' ? search.person : undefined,
   }),
   // アプリを開き直したときは、前に使っていた側へ直接入る。中での移動や、人物へのリンクはそのまま。
+  // ログインや登録のあと、まだどちらも選んでいなければ、選ぶ画面へ。
   beforeLoad: ({ search, cause }) => {
-    if (!cold || cause === 'preload' || search.person) return;
+    if (cause === 'preload' || search.person || (!cold && !undecided())) return;
     const to = resumeAt();
     if (to) throw redirect({ to, replace: true });
   },

@@ -8,20 +8,9 @@ import { api } from '@/lib/api';
 import { signIn } from '@/lib/auth-client';
 import { getDisplaySettings, setDisplaySettings } from '@/lib/display-settings';
 import { useDraft } from '@/lib/drafts';
-import { askSide } from '@/lib/side';
+import { welcomeNewcomer } from '@/lib/side';
 import * as m from '@/paraglide/messages.js';
 import { AuthShell } from './AuthShell';
-
-/** 前にこの端末を使った人の「もう見た」の印を消す（新しい人にも、最初の演出と案内を見せる）。 */
-function forgetSeen() {
-  try {
-    localStorage.removeItem('family-tree.map-lights-seen');
-    localStorage.removeItem('family-tree.plaza-avatar-prompt');
-    sessionStorage.removeItem('family-tree.tour-later');
-  } catch {
-    // 消せなくても、登録はできる。
-  }
-}
 
 /** 招待リンクからの登録（要件 5章）。自由登録はできない。 */
 export function InvitePage() {
@@ -83,9 +72,8 @@ export function InvitePage() {
           setError(null);
           try {
             await api.acceptInvitation({ token, email, password, name });
-            forgetSeen();
             await signIn.email({ email, password, rememberMe: true });
-            askSide();
+            welcomeNewcomer();
             await navigate({ to: '/start' });
           } catch (cause) {
             setError(cause instanceof Error ? cause.message : m.error_generic());
