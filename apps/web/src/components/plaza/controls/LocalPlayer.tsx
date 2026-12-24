@@ -122,12 +122,8 @@ export function LocalPlayer({
   const runToTarget = useRef(false);
   const lastTarget = useRef<unknown>(null);
 
-  useFrame((_, rawDt) => {
-    const dt = Math.min(rawDt, 0.1);
-    const id = state.selfId;
-    const pose = id ? state.poses.get(id) : undefined;
-    if (!pose) return;
-
+  /** dt 秒ぶん歩く。 */
+  const walk = (pose: Pose, dt: number) => {
     if (state.correction) {
       pose.x = state.correction.x;
       pose.z = state.correction.z;
@@ -245,8 +241,7 @@ export function LocalPlayer({
     if (Math.hypot(velocity.current.x, velocity.current.z) > 0.3) {
       pose.r = Math.atan2(velocity.current.x, velocity.current.z);
     }
-    const mode = actual < 0.25 ? 0 : actual > WALK_SPEED + 0.5 ? 2 : 1;
-    pose.mode = mode;
+    pose.mode = actual < 0.25 ? 0 : actual > WALK_SPEED + 0.5 ? 2 : 1;
 
     // 何かに引っかかって進めないときは、タップした行き先をあきらめる。
     if (state.input.target && actual < 0.35 && speed > 0.5) {
@@ -255,6 +250,21 @@ export function LocalPlayer({
     } else {
       stuck.current = 0;
     }
+  };
+
+  useFrame((_, rawDt) => {
+    const pose = state.selfId ? state.poses.get(state.selfId) : undefined;
+    if (!pose) return;
+    // 描くのが遅い端末でも、歩く速さは変えない。長いコマは細かく分けて進める（壁を通りぬけないように）。
+    // しばらく止まっていたあとに、一気に進みすぎないよう、1秒まで。
+    let left = Math.min(rawDt, 1);
+    do {
+      const dt = Math.min(left, 0.1);
+      walk(pose, dt);
+      left -= dt;
+    } while (left > 0.001);
+    const mode = pose.mode;
+    if (state.seat || state.rising || mode === SITTING) return;
 
     const now = performance.now();
     const last = sent.current;

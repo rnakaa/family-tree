@@ -55,8 +55,11 @@ test('掲示板で参加者が集まると開催が決まり、試合の部屋�
     await clearMine(page);
     await clearMine(other);
 
-    // 1人目が「チェスのトーナメント（2人）」を貼り出す。始まるのは少しあと。
+    // 掲示板まで歩くあいだに始まる時刻が来ないよう、2人とも着いてから貼り出す。
     await openBoard(page);
+    await openBoard(other);
+
+    // 1人目が「チェスのトーナメント（2人）」を貼り出す。始まるのは少しあと。
     await page.getByTestId('board-create').click();
     await page.getByTestId('board-game-chess').click();
     await page.getByTestId('board-size').selectOption('2');
@@ -72,7 +75,6 @@ test('掲示板で参加者が集まると開催が決まり、試合の部屋�
     await expect(page.getByTestId('board-create')).toBeDisabled();
 
     // 2人目が「参加したい」を押すと、人数がそろって開催が決まり、知らせが届く。
-    await openBoard(other);
     const card = other.locator(`[data-testid="tournament-card"][data-tournament="${id}"]`);
     await card.getByTestId('tournament-join').click();
     await expect(card).toHaveAttribute('data-state', 'decided', { timeout: 20_000 });
