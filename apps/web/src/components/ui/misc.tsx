@@ -117,7 +117,7 @@ export function SegmentedControl<T extends string>({
   return (
     <fieldset
       className={cn(
-        'inline-flex max-w-full rounded-[13px] bg-sunken p-1 shadow-[inset_0_0_0_1px_var(--color-hairline)]',
+        'inline-flex min-w-0 max-w-full flex-wrap rounded-[13px] bg-sunken p-1 shadow-[inset_0_0_0_1px_var(--color-hairline)]',
         className,
       )}
     >

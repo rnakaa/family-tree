@@ -19,9 +19,12 @@ import { activeTab, destinations, sideIcon } from './destinations';
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
 /** 反対の側へ移るボタンの、行き先と文。 */
-const crossing: Record<Side, { to: '/' | '/plaza'; name: () => string; label: () => string }> = {
-  family: { to: '/', name: m.side_family, label: m.side_to_family },
-  games: { to: '/plaza', name: m.side_games, label: m.side_to_games },
+const crossing: Record<
+  Side,
+  { to: '/' | '/plaza'; name: () => string; short: () => string; label: () => string }
+> = {
+  family: { to: '/', name: m.side_family, short: m.nav_tree_short, label: m.side_to_family },
+  games: { to: '/plaza', name: m.side_games, short: m.side_games, label: m.side_to_games },
 };
 
 /**
@@ -208,7 +211,7 @@ export function NavBar() {
             {sideIcon[other]}
             {dotOnSwitch && <UnreadDot className="-right-1 -top-0.5" />}
           </span>
-          <span className="whitespace-nowrap font-medium">{cross.name()}</span>
+          <span className="whitespace-nowrap font-medium">{cross.short()}</span>
           <span
             className="absolute -left-0.5 top-1/2 h-7 w-px -translate-x-px -translate-y-1/2 bg-line"
             aria-hidden

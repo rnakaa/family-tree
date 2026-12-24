@@ -36,7 +36,7 @@ export interface Destination {
 /** 2つの側の、それぞれの画面。先頭が、その側の入口。ナビ・選ぶ画面・検索が、同じ表を使う。 */
 export const destinations: Record<Side, readonly [Destination, ...Destination[]]> = {
   family: [
-    { to: '/', label: m.nav_tree, icon: <Network />, tour: 'nav-tree' },
+    { to: '/', label: m.nav_tree, short: m.nav_tree_short, icon: <Network />, tour: 'nav-tree' },
     { to: '/timeline', label: m.nav_timeline, icon: <CalendarRange />, tour: 'nav-timeline' },
     { to: '/map', label: m.nav_map, icon: <Globe2 />, tour: 'nav-map' },
     { to: '/people', label: m.nav_people, icon: <UsersRound />, tour: 'nav-people' },
@@ -55,6 +55,7 @@ export const destinations: Record<Side, readonly [Destination, ...Destination[]]
     {
       to: '/plaza/achievements',
       label: m.nav_achievements,
+      short: m.nav_achievements_short,
       icon: <Trophy />,
       tour: 'nav-achievements',
     },
