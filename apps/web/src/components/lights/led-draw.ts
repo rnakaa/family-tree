@@ -156,7 +156,8 @@ export function ledSprite(text: string, size: number, ratio: number, warm: boole
   const image = document.createElement('canvas');
   const cell = Math.max(3, Math.round((size * ratio) / 7));
   const font = `700 ${size}px "Noto Sans JP", "Noto Sans CJK JP", "Inter", system-ui, sans-serif`;
-  const measure = image.getContext('2d');
+  // GPU に頼むと、地球儀を描いている最中は順番待ちで画面が止まる。小さな絵なので、計算で描く。
+  const measure = image.getContext('2d', { willReadFrequently: true });
   if (!measure) return { image, width: 0, ratio };
   measure.font = font;
   measure.letterSpacing = '0.06em';
@@ -167,9 +168,9 @@ export function ledSprite(text: string, size: number, ratio: number, warm: boole
   const mask = document.createElement('canvas');
   mask.width = image.width;
   mask.height = image.height;
-  const ctx = mask.getContext('2d');
-  const paint = image.getContext('2d');
-  if (!ctx || !paint) return { image, width, ratio };
+  const ctx = mask.getContext('2d', { willReadFrequently: true });
+  const paint = measure;
+  if (!ctx) return { image, width, ratio };
   for (const target of [ctx, paint]) {
     target.setTransform(ratio, 0, 0, ratio, 0, 0);
     target.font = font;

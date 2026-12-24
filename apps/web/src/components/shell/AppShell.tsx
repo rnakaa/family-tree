@@ -4,7 +4,6 @@ import { useRouterState } from '@tanstack/react-router';
 import { type ReactNode, useEffect } from 'react';
 import { NoticeProvider } from '@/components/notices/NoticeProvider';
 import { TourProvider } from '@/components/tour/TourProvider';
-import { hasGpu } from '@/lib/gpu';
 import { useLook } from '@/lib/look';
 import { rememberSide, sideOf } from '@/lib/side';
 import { CommandPaletteProvider } from './CommandPalette';
@@ -22,7 +21,6 @@ function usePreloadedMap(ready: boolean) {
   useEffect(() => {
     if (!ready || !lights || savesData()) return;
     const load = () =>
-      hasGpu() &&
       void import('@/components/map/preload').then(
         ({ preloadMap }) => preloadMap(queryClient),
         () => undefined,
