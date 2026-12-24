@@ -13,6 +13,7 @@ import {
   Monitor,
   Moon,
   Palette,
+  Play,
   Share2,
   Smartphone,
   Sun,
@@ -20,7 +21,7 @@ import {
   UserRound,
   Users,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { PersonPicker } from '@/components/PersonPicker';
 import { EconomySection } from '@/components/settings/EconomySection';
@@ -38,6 +39,12 @@ import { applyAccentColor, useDisplaySettings } from '@/lib/display-settings';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
+
+const OpeningReplay = lazy(() =>
+  import('@/components/lights/OpeningReplay').then((module) => ({
+    default: module.OpeningReplay,
+  })),
+);
 
 type Role = AdminUser['role'];
 
@@ -92,6 +99,7 @@ export function SettingsPage({ me }: { me: SessionUser }) {
   const queryClient = useQueryClient();
   const [settings, update] = useDisplaySettings();
   const locale = getLocale();
+  const [replay, setReplay] = useState(false);
   const tour = useTour();
   const isAdmin = roleAtLeast(me.role, 'admin');
   const isOwner = me.role === 'owner';
@@ -202,6 +210,17 @@ export function SettingsPage({ me }: { me: SessionUser }) {
                   {m.settings_tour_plaza_again()}
                 </Button>
               </div>
+            </Row>
+            <Row label={m.opening_settings()} description={m.opening_settings_hint()}>
+              <Button size="sm" onClick={() => setReplay(true)}>
+                <Play className="size-4" aria-hidden />
+                {m.motion_replay()}
+              </Button>
+              {replay && (
+                <Suspense>
+                  <OpeningReplay onDone={() => setReplay(false)} />
+                </Suspense>
+              )}
             </Row>
             <div className="px-5 py-3">
               <Toggle

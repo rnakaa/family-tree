@@ -6,7 +6,19 @@ import { expect, type Page, test } from '@playwright/test';
  * 人名・地名・ユーザー名など、家族が入れたデータは言語に関係なく出るので、APIから集めて外す。
  */
 
-const pages = ['/', '/timeline', '/map', '/settings', '/plaza', '/plaza/avatar'];
+const pages = [
+  '/start',
+  '/',
+  '/timeline',
+  '/map',
+  '/people',
+  '/settings',
+  '/plaza',
+  '/plaza/avatar',
+  '/plaza/games',
+  '/plaza/garden',
+  '/plaza/achievements',
+];
 
 /** 画面の大きさで文言は変わらないので、PCだけで見る。 */
 function onlyOnPc(): void {

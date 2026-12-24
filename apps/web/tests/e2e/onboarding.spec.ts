@@ -47,6 +47,13 @@ function step(page: Page, title: string) {
   return page.getByRole('dialog', { name: title });
 }
 
+/** 2つの扉の手順で、「家系図」の扉を押して中へ入る。 */
+async function openFamily(page: Page): Promise<void> {
+  await expect(step(page, '扉は2つあります')).toBeVisible();
+  await page.locator('[data-tour="start-family"]').click();
+  await page.waitForURL('/');
+}
+
 /** 案内の出し入れ（やめる・あとで）は、PCで見れば十分。 */
 function pcOnly(): void {
   test.skip(test.info().project.name !== 'pc', 'PCだけで見れば十分');
@@ -62,6 +69,7 @@ test.describe('はじめての案内', () => {
 
     await expect(step(page, 'ようこそ')).toBeVisible();
     await page.getByRole('button', { name: 'はじめる' }).click();
+    await openFamily(page);
 
     // 家系図につながっていない人には、まず自分を探す手順を出す。
     await expect(step(page, 'まず自分を探しましょう')).toBeVisible();
@@ -84,7 +92,9 @@ test.describe('はじめての案内', () => {
     await expect(step(page, '地球儀で、一族の広がりを見られます')).toBeVisible();
     await page.getByRole('button', { name: '次へ', exact: true }).click();
 
-    await expect(step(page, '「ひろば」では、家族と集まれます')).toBeVisible();
+    // ゲームへの移り方は、反対の側へ移るボタンを指して教える。
+    await expect(step(page, '「ゲーム」へは、ここから')).toBeVisible();
+    await expect(page.locator('[data-tour="nav-switch"]:visible')).toHaveCount(1);
     await page.getByRole('button', { name: '次へ', exact: true }).click();
     await expect(step(page, '設定')).toBeVisible();
     await page.getByRole('button', { name: '次へ', exact: true }).click();
@@ -115,6 +125,7 @@ test.describe('はじめての案内', () => {
     const { page, close } = await newcomer(browser, { linked: true });
     await expect(step(page, 'ようこそ')).toBeVisible();
     await page.getByRole('button', { name: 'はじめる' }).click();
+    await openFamily(page);
     await expect(step(page, 'あなたはここにいます')).toBeVisible();
     await page.locator('[data-tour-target]').click();
     // 自分のページが開いているので、「人を押してみましょう」は飛ばす。
@@ -136,7 +147,8 @@ test.describe('はじめての案内', () => {
 
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    await page.locator('[data-person-id]').first().waitFor();
+    // まだどちらも選んでいないので、選ぶ画面のまま。
+    await expect(page.locator('[data-tour="start-family"]')).toBeVisible();
     await page.waitForTimeout(1500);
     await expect(step(page, 'ようこそ')).toHaveCount(0);
 
@@ -207,6 +219,7 @@ test.describe('はじめての案内', () => {
     const { page, close } = await newcomer(browser);
     await expect(step(page, 'ようこそ')).toBeVisible();
     await page.getByRole('button', { name: 'はじめる' }).click();
+    await openFamily(page);
     await expect(step(page, 'まず自分を探しましょう')).toBeVisible();
     await page.getByRole('button', { name: 'あとで' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
