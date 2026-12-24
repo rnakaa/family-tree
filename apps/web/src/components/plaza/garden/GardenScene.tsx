@@ -57,6 +57,7 @@ function Flora({
   shadows,
   detail,
   windy,
+  focus,
   events,
 }: {
   placed: PlacedBed[];
@@ -69,6 +70,8 @@ function Flora({
   shadows: boolean;
   detail: 0 | 1;
   windy: boolean;
+  /** 選んだ花壇（手前の列の花を低くして、かくれないようにする）。 */
+  focus: PlacedBed | null;
   events: React.RefObject<Map<string, BedEvent>>;
 }) {
   const shadowMap = useThree((state) => state.gl.shadowMap);
@@ -141,6 +144,15 @@ function Flora({
     // 夜は、花びらをとおる日の光がない。
     kit.uniforms.uGlow.value = palette.night ? 0.15 : 0.2;
   }, [kit, windy, palette]);
+  const low = useMemo(
+    () =>
+      new Set(
+        focus
+          ? placed.filter((entry) => entry.z > focus.z + 0.5).map((entry) => entry.bed.personId)
+          : [],
+      ),
+    [placed, focus],
+  );
   // 画面に入っている花壇と芝の区画だけを描く（となりのページや、花壇に近づいたときの後ろの列を省く）。
   const frustum = useMemo(
     () => ({
@@ -170,7 +182,7 @@ function Flora({
     if (kit.flowers.show(areas)) shadowMap.needsUpdate = true;
     kit.lawn.show(areas);
     kit.uniforms.uTime.value = clock.elapsedTime;
-    if (kit.flowers.update(Math.min(delta, 0.05), events.current, performance.now())) {
+    if (kit.flowers.update(Math.min(delta, 0.05), events.current, performance.now(), low)) {
       shadowMap.needsUpdate = true;
     }
   });
@@ -219,21 +231,25 @@ function Ring({ x, z }: { x: number; z: number }) {
 function TagProjector({
   placed,
   visitors,
+  selected,
   tags,
 }: {
   placed: PlacedBed[];
+  /** 選んだ花壇があるあいだは、ほかの名札をかくす（花に重なるので）。 */
+  selected: string | null;
   visitors: readonly { id: VisitorId; personId: string }[];
   tags: TagRegistry;
 }) {
   const { camera, size } = useThree();
   const point = useMemo(() => new THREE.Vector3(), []);
   const spots = useMemo(() => {
-    const all = new Map<string, { at: THREE.Vector3; anchor: string }>();
+    const all = new Map<string, { at: THREE.Vector3; anchor: string; bed: string | null }>();
     for (const entry of placed) {
       // 名札は、手前の板のまえ（花をかくさない）。
       all.set(entry.bed.personId, {
         at: new THREE.Vector3(entry.x, 0.1, entry.z + BED_D / 2 + 0.06),
         anchor: 'translate(-50%, -30%)',
+        bed: entry.bed.personId,
       });
     }
     visitors.forEach((visitor, index) => {
@@ -243,6 +259,7 @@ function TagProjector({
       all.set(`visitor:${visitor.id}`, {
         at: new THREE.Vector3(x, heightOf(entry) + 0.32, entry.z),
         anchor: 'translate(-50%, -100%)',
+        bed: null,
       });
     });
     return all;
@@ -258,7 +275,11 @@ function TagProjector({
       point.copy(spot.at).project(camera);
       const x = (point.x * 0.5 + 0.5) * size.width;
       const y = (-point.y * 0.5 + 0.5) * size.height;
-      const outside = point.z > 1 || x < -80 || x > size.width + 80;
+      const outside =
+        point.z > 1 ||
+        x < -80 ||
+        x > size.width + 80 ||
+        (selected !== null && spot.bed !== null && spot.bed !== selected);
       element.style.opacity = outside ? '0' : '1';
       element.style.pointerEvents = outside ? 'none' : 'auto';
       element.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) ${spot.anchor}`;
@@ -471,6 +492,7 @@ export function GardenScene({
         shadows={shadows}
         detail={detail}
         windy={sky.weather === 'rain'}
+        focus={focus}
         events={events}
       />
       <GardenVisitors visitors={visitors} placed={placed} heightOf={heightOf} />
@@ -488,7 +510,12 @@ export function GardenScene({
         at={bloom?.at ?? 0}
         colors={bloom?.colors ?? NO_COLORS}
       />
-      <TagProjector placed={placed} visitors={visitors} tags={tags} />
+      <TagProjector
+        placed={placed}
+        visitors={visitors}
+        selected={focus ? selected : null}
+        tags={tags}
+      />
     </Canvas>
   );
 }
