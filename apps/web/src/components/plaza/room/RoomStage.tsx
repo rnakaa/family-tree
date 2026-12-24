@@ -10,6 +10,7 @@ import { Avatar, type EmoteSignal, headTop } from '../avatar/Avatar';
 import { DustProvider } from '../avatar/Dust';
 import { damp, dampAngle } from '../avatar/motion';
 import { floorboards, parquet, rail } from '../games/wood';
+import { frameloopOf, Rest } from '../look/Rest';
 import { RoomLight } from '../look/RoomLight';
 import { soft } from '../look/surface';
 import type { QualitySettings } from '../quality';
@@ -270,10 +271,12 @@ export function RoomStage({
         flat
         shadows={quality.quality === 'low' ? false : 'percentage'}
         dpr={quality.dpr}
+        frameloop={frameloopOf(quality)}
         gl={{ antialias: quality.quality !== 'low', alpha: true }}
         camera={{ fov: FOV, near: 0.1, far: 80, position: [0, 4, 12] }}
         className="plaza-canvas"
       >
+        <Rest quality={quality} />
         <RoomLight from={[4, 9, 6]} trim={0.35} />
         {gameEntry(game).stage === 'trolley' && (
           <pointLight position={[0, 0.5, -5]} color="#ff7a2a" intensity={6} distance={9} />

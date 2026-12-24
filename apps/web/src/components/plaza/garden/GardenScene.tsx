@@ -2,6 +2,7 @@ import { flowers, type GardenWeather, type Season, type VisitorId } from '@famil
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { frameloopOf, Rest } from '@/components/plaza/look/Rest';
 import type { PlazaPalette } from '@/components/plaza/palette';
 import type { QualitySettings } from '@/components/plaza/quality';
 import {
@@ -478,6 +479,7 @@ export function GardenScene({
     <Canvas
       shadows={shadows ? (quality.quality === 'high' ? 'soft' : 'percentage') : false}
       dpr={quality.dpr}
+      frameloop={frameloopOf(quality)}
       gl={{
         antialias: !low,
         powerPreference: 'high-performance',
@@ -486,6 +488,7 @@ export function GardenScene({
       camera={{ fov: 34, near: 0.1, far: 80, position: [0, 8, 10] }}
       className="garden-canvas"
     >
+      <Rest quality={quality} />
       <GardenLight
         palette={palette}
         hour={sky.hour}

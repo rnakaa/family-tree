@@ -12,6 +12,7 @@ import { LabelProjector, type LabelRegistry } from './Labels';
 import { atmosphereOf } from './look/atmosphere';
 import { Light } from './look/Light';
 import { type Pace, PaceMeter, paces } from './look/pace';
+import { frameloopOf, Rest } from './look/Rest';
 import { loadWorld, type WorldAssets } from './look/world';
 import type { PlazaPalette } from './palette';
 import type { QualitySettings } from './quality';
@@ -269,11 +270,13 @@ export function PlazaScene({
       flat
       shadows="percentage"
       dpr={dpr}
+      frameloop={frameloopOf(quality)}
       gl={{ antialias: !light, powerPreference: 'high-performance' }}
       camera={{ fov: 45, near: 0.1, far: 700, position: [0, 30, 40] }}
       className="plaza-canvas"
     >
       <color attach="background" args={[air.horizon]} />
+      <Rest quality={quality} />
       {assets && <PaceKeeper onSlow={onSlow} />}
       <Light air={air} quality={quality.quality} assets={assets} shadowEvery={pace.shadowEvery} />
       <SkyDome air={air} />

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import * as m from '@/paraglide/messages.js';
 import type { EmoteSignal } from '../../avatar/Avatar';
 import { DustProvider } from '../../avatar/Dust';
+import { frameloopOf, Rest } from '../../look/Rest';
 import { RoomLight } from '../../look/RoomLight';
 import { detectQuality } from '../../quality';
 import { BoardPlayers, CameraFit, MarkLayer, type Marks, SquareProjector } from '../board3d';
@@ -232,10 +233,12 @@ export function ChessGame({ room, state: raw, selfId, send }: GameViewProps) {
         flat
         shadows={quality.quality === 'low' ? false : 'percentage'}
         dpr={quality.dpr}
+        frameloop={frameloopOf(quality)}
         gl={{ antialias: quality.quality !== 'low', alpha: true }}
         camera={{ fov: 38, near: 0.1, far: 120, position: [0, 12, 9] }}
         className="plaza-canvas"
       >
+        <Rest quality={quality} />
         <Scene
           model={model}
           marks={marks}

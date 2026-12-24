@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import type { EmoteSignal } from '../../avatar/Avatar';
 import { DustProvider } from '../../avatar/Dust';
+import { frameloopOf, Rest } from '../../look/Rest';
 import { detectQuality } from '../../quality';
 import { textOf } from '../../ui/ItemIcon';
 import { RewardLine } from '../Reward';
@@ -456,10 +457,12 @@ export function TrolleyGame({ room, state: raw, selfId, send }: GameViewProps) {
       <Canvas
         flat
         dpr={quality.dpr}
+        frameloop={frameloopOf(quality)}
         gl={{ antialias: quality.quality !== 'low' }}
         camera={{ fov: 55, near: 0.1, far: 160, position: [0, 3.6, 6.4] }}
         className="plaza-canvas"
       >
+        <Rest quality={quality} />
         <DustProvider>
           <TrolleyScene
             state={state}
