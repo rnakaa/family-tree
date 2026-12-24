@@ -56,7 +56,8 @@ export function planLed(host: HTMLElement): LedPlan | null {
   const fill = document.createElement('canvas');
   fill.width = width;
   fill.height = height;
-  const paint = fill.getContext('2d');
+  // にじみは、GPU に頼むと最初の1回の用意が長い（0.4秒、GPU のない端末では10秒）。計算で描くと一瞬で済む。
+  const paint = fill.getContext('2d', { willReadFrequently: true });
   if (!ctx || !paint) return null;
   for (const target of [ctx, paint]) {
     target.setTransform(ratio, 0, 0, ratio, left * ratio, pad * ratio);

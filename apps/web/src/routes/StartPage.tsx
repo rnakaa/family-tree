@@ -243,7 +243,7 @@ function Door({
             {note}
           </p>
         )}
-        <p className="serif flex items-center gap-3 text-[1.75rem] leading-none md:text-[clamp(2.25rem,3.6vw,3.5rem)]">
+        <p className="serif flex items-center gap-3 text-[1.75rem] leading-[1.1] max-md:max-w-[44%] md:leading-none md:text-[clamp(2.25rem,3.6vw,3.5rem)]">
           {title}
           <ArrowRight
             className="hidden size-7 transition-transform duration-500 ease-[var(--ease-out-expo)] group-data-[near]:translate-x-2 md:block"

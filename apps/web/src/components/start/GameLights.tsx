@@ -36,11 +36,14 @@ const PLACE = 'absolute left-1/2 top-0 h-full w-full -translate-x-1/2 md:w-[62vw
 
 /** 選ぶ画面の「ゲーム」の絵。描くのが追いつかない端末では、動かない1枚にする。 */
 export function GameLights({ lively }: { lively: boolean }) {
-  const [still, setStill] = useState(() => !hasGpu());
+  const [still, setStill] = useState(false);
   // 扉が出てくる動きが済んでから、描く用意をする（用意のあいだ、画面が少し止まるため）。
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    const timer = window.setTimeout(() => setReady(true), 800);
+    const timer = window.setTimeout(() => {
+      setStill(!hasGpu());
+      setReady(true);
+    }, 800);
     return () => window.clearTimeout(timer);
   }, []);
   if (!ready) return null;
