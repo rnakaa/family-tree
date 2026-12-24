@@ -25,12 +25,12 @@
 		>X-Frame-Options "DENY"
 		>Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: {$MAP_TILE_ORIGIN:https://tile.openstreetmap.org}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; script-src 'self'; worker-src 'self' blob:; connect-src 'self' blob: data: https://fonts.googleapis.com https://fonts.gstatic.com {$MAP_TILE_ORIGIN:https://tile.openstreetmap.org}; frame-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
 	}
-	# ディープライン（Godot の書き出し）は、アプリの中の枠（iframe）で開く。書き出しの中の短いスクリプトと
+	# ディープライン（Godot の書き出し）は、アプリの中の枠（iframe）で開く。書き出しの中の短いスクリプト（eval も使う）と
 	# WebAssembly が要るので、この下だけ許す。外とは通信させない。
 	@games path /games/*
 	header @games {
 		>X-Frame-Options "SAMEORIGIN"
-		>Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' blob: data:; media-src 'self' blob: data:; frame-ancestors 'self'; base-uri 'self'; form-action 'none'; object-src 'none'"
+		>Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' 'unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' blob: data:; media-src 'self' blob: data:; frame-ancestors 'self'; base-uri 'self'; form-action 'none'; object-src 'none'"
 	}
 
 	# 写真を見る：imgproxy へ。署名付きURLなので、期限が切れれば開けない。

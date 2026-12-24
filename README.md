@@ -94,13 +94,16 @@ make demo-down  # 片付ける
 ```bash
 make setup          # .env を作り、秘密鍵を自動生成する
 make up             # 本番構成で起動（HTTPSはCaddyが自動取得）
-make setup-storage  # 写真の保存先（Garage）のバケットと鍵を作る（表示された2行を .env に貼る）
+make setup-storage  # 写真の保存先（Garage）のバケットと鍵を作り、.env に書く
 make init-admin     # 最初のオーナーを作る。あとは画面から家族を招待する
 ```
 
 `.env` の `SITE_ADDRESS` に独自ドメインを書いておくと、Caddyが証明書を自動で取得します。
 メールは本番では `SMTP_*` を設定してください（開発中は Mailpit `http://localhost:8026` に届きます）。
 `make help` で運用コマンドの一覧が出ます。
+
+ルーターを開けずに、家のPCから Cloudflare Tunnel で公開する手順（更新・巻き戻し・バックアップも）は
+[docs/DEPLOY_MK1.md](docs/DEPLOY_MK1.md) にあります。
 
 ## しくみ
 
