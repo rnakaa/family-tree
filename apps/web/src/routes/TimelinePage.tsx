@@ -18,7 +18,7 @@ import { getLocale } from '@/paraglide/runtime.js';
 const ERA_FONT = `https://fonts.googleapis.com/css2?family=Yuji+Syuku&display=swap&text=${encodeURIComponent('江戸明治大正昭和平成令')}`;
 
 /**
- * 一族の年表（要件 6章「年表表示」）。元号ごとの章に分けた、横に長い巻物で読む。
+ * 一族の年表（要件 6章「年表表示」）。章（日本語は元号、ほかは西暦の10年）に分けた、横に長い巻物で読む。
  */
 export function TimelinePage({ me }: { me: SessionUser }) {
   const [settings] = useDisplaySettings();
@@ -108,7 +108,7 @@ export function TimelinePage({ me }: { me: SessionUser }) {
           events={events}
           personById={personById}
           context={context}
-          viewKey={`${context.locale}-${line ?? 'all'}`}
+          viewKey={line ?? 'all'}
         />
       )}
     </main>

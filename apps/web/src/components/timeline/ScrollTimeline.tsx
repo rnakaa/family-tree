@@ -6,6 +6,7 @@ import {
   type PointerEvent,
   type RefObject,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -22,24 +23,32 @@ import type { PersonIndex } from './model';
 import './scroll.css';
 import {
   type Chapter,
-  eraName,
+  chapterName,
+  chapterStyleOf,
   type Knot,
   layoutScroll,
   offsetAt,
+  offsetOfPlace,
+  type Place,
+  placeAt,
   type RulerPart,
   readingAt,
   rulerAt,
+  rulerLabels,
   rulerOf,
+  type ScrollLayout,
   type YearBlock,
 } from './scroll-layout';
 import { sunago } from './sunago';
 import { Tate } from './Tate';
 import { type Reel, useScrollReel } from './useScrollReel';
 
-/** 人のページから戻ったときに、読んでいたところから続ける。 */
+/** 人のページから戻ったときと、言語を替えたときに、読んでいたところから続ける。 */
 const PLACE_KEY = 'family-tree.timeline-place';
 /** scroll.css の寸法（rem）。天と地の縁、糸、出来事の上下のすきま。 */
 const FRAME = 7.9;
+/** 読んでいるところ（見えている端から、幅のこの割合だけ入ったところ）。 */
+const EYE = 0.3;
 
 interface Reading {
   era: string;
@@ -49,7 +58,7 @@ interface Reading {
 
 /**
  * 巻物の年表。日本語は縦書きで、右の端が古く、左へ進むほど新しい。
- * 英語とロシア語は横書きのまま、左から右へ進む。
+ * 英語とロシア語は横書きのまま、左から右へ進み、章は元号ではなく西暦の10年ごとに分ける。
  * 両端の軸は、読み進めたぶんだけ片方が太くなり、もう片方が細くなる。
  */
 export function ScrollTimeline({
@@ -89,12 +98,13 @@ export function ScrollTimeline({
     const preface = Math.round((vertical ? 9 : 17) * box.rem);
     return layoutScroll(events, {
       vertical,
+      chapters: chapterStyleOf(context.locale),
       band: box.height - FRAME * box.rem,
       rem: box.rem,
       preface,
       compact,
     });
-  }, [events, vertical, box, compact]);
+  }, [events, vertical, context.locale, box, compact]);
   const ruler = useMemo(() => (layout ? rulerOf(layout) : { parts: [], knots: [] }), [layout]);
 
   // 読んでいる年が変わっても、描き直すのは下の目盛りだけにする（巻物の本体は動かさない）。
@@ -102,6 +112,9 @@ export function ScrollTimeline({
   const oldRoll = useRef<HTMLSpanElement>(null);
   const newRoll = useRef<HTMLSpanElement>(null);
   const lens = useRef<HTMLSpanElement>(null);
+  const anchor = useRef<Place | null>(null);
+  // 割り付けが変わった直後は、まだ古い位置にいる。置き直すまでは、読んでいる年を上書きしない。
+  const settled = useRef<ScrollLayout | null>(null);
 
   // 動いているあいだは、軸の太さと目盛りの窓だけを直接動かす（描き直しは年が変わったときだけ）。
   const sync = useCallback(() => {
@@ -118,39 +131,73 @@ export function ScrollTimeline({
       roll?.style.setProperty('--turn', `${(at * 0.35).toFixed(1)}px`);
     }
     const from = rulerAt(ruler.knots, at);
-    anchor.current = from;
+    const eye = element.clientWidth * EYE;
+    if (settled.current === layout) anchor.current = at < 1 ? null : placeAt(layout, at + eye);
     const to = rulerAt(ruler.knots, at + element.clientWidth);
     if (lens.current) {
       lens.current.style.transform = `translateX(${(vertical ? -1 : 1) * from * 100}%) scaleX(${Math.max(0.012, to - from)})`;
     }
-    const now = readingAt(layout, at + element.clientWidth * 0.3);
+    const now = readingAt(layout, at + eye);
     if (now)
       report.current({ era: now.chapter.key, year: now.year.year, eraYear: now.year.eraYear });
   }, [layout, ruler, vertical]);
   const reel = useScrollReel(scroller, vertical ? -1 : 1, sync);
 
-  // 絞り込みが変わったら、はじめから。同じ見方のまま大きさが変わったときは、読んでいた年を保つ。
+  // 絞り込みが変わったら、はじめから。同じ見方のまま大きさや言語が変わったときは、読んでいた年を保つ。
   const placed = useRef<string | null>(null);
-  const anchor = useRef(0);
   useLayoutEffect(() => {
     if (!layout) return;
     if (placed.current === viewKey) {
-      reel.jumpTo(offsetAt(ruler.knots, anchor.current));
+      reel.jumpTo(toOffset(layout, anchor.current, scroller.current));
     } else {
-      const first = placed.current === null;
+      const saved = placed.current === null ? takePlace() : null;
       placed.current = viewKey;
-      reel.jumpTo((first && takePlace(viewKey)) || 0);
+      let start = 0;
+      if (saved && saved.locale !== context.locale)
+        start = toOffset(layout, saved.place, scroller.current);
+      else if (saved?.returning && saved.viewKey === viewKey) start = saved.at;
+      reel.jumpTo(start);
     }
+    settled.current = layout;
     sync();
-  }, [layout, ruler, viewKey, reel, sync]);
+  }, [layout, viewKey, context.locale, reel, sync]);
 
+  const save = useCallback(
+    (returning: boolean) => {
+      const saved: SavedPlace = {
+        viewKey,
+        locale: context.locale,
+        at: reel.position(),
+        place: anchor.current,
+        returning,
+      };
+      try {
+        sessionStorage.setItem(PLACE_KEY, JSON.stringify(saved));
+      } catch {
+        // 覚えられなければ、次ははじめから。
+      }
+    },
+    [reel, viewKey, context.locale],
+  );
+  const leaving = useRef(false);
   const remember = useCallback(() => {
-    try {
-      sessionStorage.setItem(PLACE_KEY, JSON.stringify({ viewKey, at: reel.position() }));
-    } catch {
-      // 覚えられなければ、次ははじめから。
-    }
-  }, [reel, viewKey]);
+    leaving.current = true;
+    save(true);
+  }, [save]);
+  // 言語を替えるとページを読み直すので、離れるときに読んでいた年を残しておく。
+  const saveOnLeave = useRef(save);
+  saveOnLeave.current = save;
+  useEffect(() => {
+    leaving.current = false;
+    const leave = () => {
+      if (!leaving.current && placed.current !== null) saveOnLeave.current(false);
+    };
+    window.addEventListener('pagehide', leave);
+    return () => {
+      window.removeEventListener('pagehide', leave);
+      leave();
+    };
+  }, []);
 
   const paper = useMemo(() => ({ '--sunago': sunago() }) as CSSProperties, []);
 
@@ -210,17 +257,32 @@ export function ScrollTimeline({
   );
 }
 
-function takePlace(viewKey: string): number | null {
+interface SavedPlace {
+  viewKey: string;
+  locale: DisplayContext['locale'];
+  /** 巻物の位置（px）。同じ言語に戻ったときは、これでぴったり戻す。 */
+  at: number;
+  place: Place | null;
+  /** 人のページを見に行っただけか（戻ったら続きから読む）。 */
+  returning: boolean;
+}
+
+/** 目の位置にその年が来る、巻物の位置。 */
+function toOffset(layout: ScrollLayout, place: Place | null, box: HTMLElement | null): number {
+  return place ? offsetOfPlace(layout, place) - (box?.clientWidth ?? 0) * EYE : 0;
+}
+
+function takePlace(): SavedPlace | null {
   try {
-    const saved = JSON.parse(sessionStorage.getItem(PLACE_KEY) ?? 'null');
+    const saved = JSON.parse(sessionStorage.getItem(PLACE_KEY) ?? 'null') as SavedPlace | null;
     sessionStorage.removeItem(PLACE_KEY);
-    return saved?.viewKey === viewKey ? Number(saved.at) : null;
+    return saved;
   } catch {
     return null;
   }
 }
 
-/** 1年ぶん。章のはじめの年には、元号の扉が付く。 */
+/** 1年ぶん。章のはじめの年には、章の扉が付く。 */
 const YearSection = memo(function YearSection({
   chapter,
   block,
@@ -262,12 +324,17 @@ const YearSection = memo(function YearSection({
           data-tour="timeline-era"
         >
           <Haze />
-          <h2 className="emaki__era">{eraName(chapter.key, context.locale)}</h2>
+          <h2 className="emaki__era">{chapterName(chapter.key, context.locale)}</h2>
           <p className="emaki__range">
-            <span className="emaki__span year">
-              {chapter.from}–{chapter.to}
-            </span>
-            <span className="emaki__dot">·</span>
+            {/* 西暦の章は、名前がそのまま年の幅を表している。 */}
+            {vertical && (
+              <>
+                <span className="emaki__span year">
+                  {chapter.from}–{chapter.to}
+                </span>
+                <span className="emaki__dot">·</span>
+              </>
+            )}
             <span>
               <Tate>{m.timeline_count({ count: chapter.count })}</Tate>
             </span>
@@ -286,7 +353,7 @@ const YearSection = memo(function YearSection({
           <span className="emaki__ad year">{block.year}</span>
           {vertical && block.eraYear !== null && (
             <span className="emaki__wareki">
-              {eraName(chapter.key, 'ja')}
+              {chapterName(chapter.key, 'ja')}
               <Tate>{`${block.eraYear === 1 ? '元' : block.eraYear}年`}</Tate>
             </span>
           )}
@@ -367,7 +434,10 @@ function Ruler({
     if (smooth) reel.glideTo(target);
     else reel.jumpTo(target);
   };
-  const openChapter = (chapter: Chapter) => reel.glideTo(chapter.offset - 24);
+  const openChapter = (key: string) => {
+    const chapter = chapters.find((item) => item.key === key);
+    if (chapter) reel.glideTo(chapter.offset - 24);
+  };
 
   const onKeyDown = (event: KeyboardEvent) => {
     const step = {
@@ -386,11 +456,27 @@ function Ruler({
     if (bar) reel.glideTo(offsetAt(knots, bar.at) - (scroller.current?.clientWidth ?? 0) * 0.28);
   };
 
-  const eraLabel = reading ? eraName(reading.era, context.locale) : '';
-  const wareki =
-    vertical && reading?.eraYear
-      ? `${eraLabel}${reading.eraYear === 1 ? '元' : reading.eraYear}年`
-      : eraLabel;
+  // 西暦の年に元号を添えるのは、日本語だけ。
+  const eraLabel = vertical && reading ? chapterName(reading.era, 'ja') : '';
+  const wareki = reading?.eraYear
+    ? `${eraLabel}${reading.eraYear === 1 ? '元' : reading.eraYear}年`
+    : eraLabel;
+  const names = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const element = names.current;
+    if (!element) return;
+    const measure = () =>
+      setWidth(element.clientWidth / (Number.parseFloat(getComputedStyle(element).fontSize) || 12));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const labels = useMemo(
+    () => rulerLabels(parts, context.locale, width),
+    [parts, context.locale, width],
+  );
   // 日本語は右が古いので、並びも右から。
   const older = { label: m.timeline_to_start(), run: () => reel.glideTo(0) };
   const newer = { label: m.timeline_to_now(), run: () => reel.glideTo(Number.MAX_SAFE_INTEGER) };
@@ -412,7 +498,7 @@ function Ruler({
           aria-valuemin={years[0]?.year ?? 0}
           aria-valuemax={years.at(-1)?.year ?? 0}
           aria-valuenow={reading?.year ?? years[0]?.year ?? 0}
-          aria-valuetext={`${reading?.year ?? ''} ${wareki}`}
+          aria-valuetext={`${reading?.year ?? ''} ${wareki}`.trim()}
           className="emaki__track"
           onKeyDown={onKeyDown}
           onPointerDown={(event) => {
@@ -427,17 +513,17 @@ function Ruler({
           <Bars years={years} />
           <span ref={lens} className="emaki__lens" aria-hidden />
         </div>
-        <div className="emaki__eras">
-          {parts.map((part, index) => (
+        <div ref={names} className="emaki__eras">
+          {labels.map((label) => (
             <button
-              key={part.key}
+              key={label.key}
               type="button"
-              data-era={part.key}
-              aria-current={reading?.era === part.key ? 'true' : undefined}
-              onClick={() => openChapter(chapters[index]!)}
-              style={{ inlineSize: `${part.span * 100}%` }}
+              data-era={label.key}
+              aria-current={reading && label.keys.includes(reading.era) ? 'true' : undefined}
+              onClick={() => openChapter(label.key)}
+              style={{ inlineSize: `${label.span * 100}%` }}
             >
-              <span dir="ltr">{eraName(part.key, context.locale)}</span>
+              <span dir="ltr">{label.text}</span>
             </button>
           ))}
         </div>
@@ -449,7 +535,7 @@ function Ruler({
       </Hint>
       <p className="emaki__now" aria-hidden>
         <b className="year">{reading?.year}</b>
-        <span>{wareki}</span>
+        {wareki && <span>{wareki}</span>}
       </p>
     </nav>
   );

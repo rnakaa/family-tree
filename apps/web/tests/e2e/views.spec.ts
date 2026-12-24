@@ -115,6 +115,30 @@ test.describe('年表', () => {
     expect(mode).toBe('horizontal-tb');
   });
 
+  test('言語を替えても読んでいた年のまま、章が元号から西暦に変わる', async ({ page }) => {
+    const ruler = page.getByRole('navigation', { name: /年代の目盛り|Years at a glance/ });
+    const slider = ruler.getByRole('slider');
+    await page.locator('[data-timeline="scroll"] article').first().waitFor();
+    await settle(page);
+    await ruler.locator('[data-era="Showa"]').click();
+    await expect(ruler.locator('[data-era="Showa"]')).toHaveAttribute('aria-current', 'true');
+    await page.waitForTimeout(900);
+    const year = await slider.getAttribute('aria-valuenow');
+
+    await page.evaluate(() => localStorage.setItem('PARAGLIDE_LOCALE', 'en'));
+    await page.reload();
+    await page.locator('[data-timeline="scroll"] article').first().waitFor();
+    await expect(slider).toHaveAttribute('aria-valuenow', year!);
+    const names = await page.locator('[data-timeline="scroll"] h2').allInnerTexts();
+    expect(names.length).toBeGreaterThan(3);
+    for (const name of names) expect(name).toMatch(/^\d{3}0s$/);
+    // 目盛りの名前は、どの幅でも途中で切れない。
+    const cut = await ruler
+      .locator('[data-era]')
+      .evaluateAll((items) => items.filter((item) => item.scrollWidth > item.clientWidth).length);
+    expect(cut).toBe(0);
+  });
+
   test('ホイール・キーボード・目盛りで進む', async ({ page, isMobile }) => {
     await page.locator('[data-timeline="scroll"] article').first().waitFor();
     await settle(page);

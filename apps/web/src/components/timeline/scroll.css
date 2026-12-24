@@ -792,13 +792,15 @@
 }
 .emaki__eras {
   display: flex;
+  font-size: 0.75rem;
 }
 .emaki__eras button {
   overflow: hidden;
   min-height: 1.875rem;
   border-inline-start: 1px solid var(--color-line);
   font-family: var(--font-serif);
-  font-size: 0.75rem;
+  font-size: inherit;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   transition: color 150ms;
 }
@@ -825,7 +827,7 @@
   color: var(--color-ink);
 }
 @media (min-width: 768px) {
-  .emaki__eras button {
+  .emaki__eras {
     font-size: 0.8125rem;
   }
   .emaki__edge {

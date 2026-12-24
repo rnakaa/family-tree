@@ -39,7 +39,7 @@ function isoDate({ year, month, day }: AmbiguousDate): string {
 /** 年は見出しにあるので、月日が分かるときは月日だけ。年しか分からなければ出さない。 */
 function dayLabel(date: AmbiguousDate, context: DisplayContext): string {
   const full = formatDate(date, context);
-  if (date.text) return full;
+  if (date.text && full === date.text) return full;
   if (!date.month) return date.qualifier === 'exact' ? '' : vague[date.qualifier]();
   if (date.qualifier !== 'exact') return full;
   if (context.locale === 'ja') return full.replace(/^.*?年/, '');

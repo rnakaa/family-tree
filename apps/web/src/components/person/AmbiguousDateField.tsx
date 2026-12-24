@@ -64,6 +64,7 @@ function toDate(typed: Typed): AmbiguousDate | null {
 function problemOf(typed: Typed, date: AmbiguousDate | null): string | null {
   if (!date) return typed.month || typed.day ? m.date_needs_year() : null;
   if (date.month && date.month > 12) return m.date_not_real();
+  if (typed.day && !date.month) return m.date_needs_month();
   if (date.month && date.day && !isRealDate(date.year, date.month, date.day))
     return m.date_not_real();
   return null;
@@ -140,6 +141,62 @@ export function AmbiguousDateField({
   const filled = !!(typed.year || typed.month || typed.day);
   const cell = 'tabular rounded-none border-0 shadow-none focus:ring-0';
 
+  const yearField = (
+    <Input
+      ref={yearInput}
+      id={id}
+      type="number"
+      inputMode="numeric"
+      min={1}
+      max={typed.era ? 100 : 3000}
+      placeholder={m.date_year()}
+      aria-label={m.date_year()}
+      className={cn(cell, 'min-w-0 flex-[1.5] px-3')}
+      value={typed.year}
+      onChange={(event) => update({ year: event.target.value })}
+    />
+  );
+  const monthField = (
+    <Input
+      type="number"
+      inputMode="numeric"
+      min={1}
+      max={12}
+      placeholder={m.date_month()}
+      aria-label={m.date_month()}
+      className={cn(cell, 'min-w-0 flex-1 px-1 text-center')}
+      disabled={japanese && !typed.year && !typed.month}
+      value={typed.month}
+      onChange={(event) =>
+        update({
+          month: event.target.value,
+          // 日を先に書く言語では、月を打ち直すあいだも日を消さない。
+          ...(japanese && !event.target.value ? { day: '' } : {}),
+        })
+      }
+    />
+  );
+  const dayField = (
+    <Input
+      ref={dayInput}
+      type="number"
+      inputMode="numeric"
+      min={1}
+      max={31}
+      placeholder={m.date_day()}
+      aria-label={m.date_day()}
+      className={cn(cell, 'min-w-0 flex-1 px-1 text-center')}
+      disabled={japanese && !typed.month && !typed.day}
+      value={typed.day}
+      onChange={(event) => update({ day: event.target.value })}
+    />
+  );
+  const slash = (
+    <span className="text-subtle" aria-hidden>
+      /
+    </span>
+  );
+
   return (
     <fieldset className="flex min-w-0 flex-col gap-1.5">
       <legend className="mb-1.5 text-sm font-medium text-muted">{label}</legend>
@@ -165,52 +222,12 @@ export function AmbiguousDateField({
               ))}
             </select>
           )}
-          <Input
-            ref={yearInput}
-            id={id}
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={typed.era ? 100 : 3000}
-            placeholder={m.date_year()}
-            aria-label={m.date_year()}
-            className={cn(cell, 'min-w-0 flex-[1.5] px-3')}
-            value={typed.year}
-            onChange={(event) => update({ year: event.target.value })}
-          />
-          <span className="text-subtle" aria-hidden>
-            /
-          </span>
-          <Input
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={12}
-            placeholder={m.date_month()}
-            aria-label={m.date_month()}
-            className={cn(cell, 'min-w-0 flex-1 px-1 text-center')}
-            disabled={!typed.year && !typed.month}
-            value={typed.month}
-            onChange={(event) =>
-              update({ month: event.target.value, ...(event.target.value ? {} : { day: '' }) })
-            }
-          />
-          <span className="text-subtle" aria-hidden>
-            /
-          </span>
-          <Input
-            ref={dayInput}
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={31}
-            placeholder={m.date_day()}
-            aria-label={m.date_day()}
-            className={cn(cell, 'min-w-0 flex-1 px-1 text-center')}
-            disabled={!typed.month && !typed.day}
-            value={typed.day}
-            onChange={(event) => update({ day: event.target.value })}
-          />
+          {/* 英語とロシア語は、日・月・年の順に書く。 */}
+          {japanese ? yearField : dayField}
+          {slash}
+          {monthField}
+          {slash}
+          {japanese ? dayField : yearField}
         </div>
         {filled && (
           <button

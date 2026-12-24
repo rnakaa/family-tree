@@ -29,6 +29,7 @@ import {
   initialOf,
   lifeSpan,
   nameOf,
+  quoted,
 } from '@/lib/display';
 import { cn, prefersReducedMotion } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
@@ -555,7 +556,9 @@ function Hero({
 
       <div className="relative -mt-12 px-5 pb-4">
         {person.calledBy && (
-          <p className="mb-1 text-sm text-accent-strong dark:text-accent">「{person.calledBy}」</p>
+          <p className="mb-1 text-sm text-accent-strong dark:text-accent">
+            {quoted(person.calledBy, context.locale)}
+          </p>
         )}
         <h1 className="serif text-[1.75rem] leading-tight text-ink">{display}</h1>
         {reading && <p className="mt-1 text-sm text-muted">{reading}</p>}
@@ -588,7 +591,7 @@ function Hero({
                 key={stat.key}
                 type="button"
                 onClick={stat.onClick}
-                className="min-w-0 rounded-[14px] border border-hairline bg-raised px-3 py-2 text-left transition-colors hover:border-accent/40 dark:border-line"
+                className="flex min-w-0 flex-col justify-start rounded-[14px] border border-hairline bg-raised px-3 py-2 text-left transition-colors hover:border-accent/40 dark:border-line"
               >
                 {content}
               </button>

@@ -5,7 +5,7 @@ import { EmptyNote } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/misc';
 import { api } from '@/lib/api';
 import type { DisplayContext } from '@/lib/display';
-import { relativeTime } from '@/lib/display';
+import { listOf, relativeTime } from '@/lib/display';
 import * as m from '@/paraglide/messages.js';
 import { SaveError } from './save-error';
 
@@ -159,7 +159,7 @@ export function HistoryList({
               {link && <p className="text-xs leading-relaxed text-muted">{link}</p>}
               {fields.length > 0 && (
                 <p className="text-xs leading-relaxed text-muted">
-                  {m.history_fields({ fields: fields.join('、') })}
+                  {m.history_fields({ fields: listOf(fields, context.locale) })}
                 </p>
               )}
               <time dateTime={entry.createdAt} className="text-xs text-muted">
