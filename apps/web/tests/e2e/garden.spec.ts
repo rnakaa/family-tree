@@ -140,3 +140,19 @@ test('種をまくと家族が水をやれ、持ち主に知らせが届き、�
     await context.close();
   }
 });
+
+test('まだ何も植わっていないときは、水やりではなく、種まきへ案内する', async ({ page }) => {
+  await page.route('**/api/v1/plaza/garden?*', async (route) => {
+    const response = await route.fetch();
+    const garden = (await response.json()) as { beds: { plant: unknown }[] };
+    await route.fulfill({
+      response,
+      json: { ...garden, beds: garden.beds.map((bed) => ({ ...bed, plant: null })) },
+    });
+  });
+  await openGarden(page, '2190-04-10');
+  const next = page.getByTestId('garden-next-thirsty');
+  await expect(next).toHaveText('種をまいてみましょう');
+  await next.click();
+  await expect(page.getByTestId('garden-card').getByTestId('garden-plant')).toBeVisible();
+});

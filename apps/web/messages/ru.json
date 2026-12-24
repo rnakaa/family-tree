@@ -1228,6 +1228,7 @@
   "garden_page": "{page} / {pages}",
   "garden_next_thirsty": "К клумбе без полива ({count})",
   "garden_all_watered": "Сегодня всё полито",
+  "garden_plant_first": "Посадите первые семена",
   "garden_birthday": "Сегодня день рождения",
   "garden_status": "{flower} ({stage})",
   "garden_planted_by": "Посадил(а): {name}",

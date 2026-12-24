@@ -1228,6 +1228,7 @@
   "garden_page": "{page} / {pages}",
   "garden_next_thirsty": "Next thirsty bed ({count})",
   "garden_all_watered": "All watered for today",
+  "garden_plant_first": "Plant your first seeds",
   "garden_birthday": "Birthday today",
   "garden_status": "{flower} ({stage})",
   "garden_planted_by": "Planted by {name}",

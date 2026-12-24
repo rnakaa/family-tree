@@ -1228,6 +1228,7 @@
   "garden_page": "{page} / {pages}",
   "garden_next_thirsty": "水をまっている花壇へ（{count}）",
   "garden_all_watered": "今日の水やりは、ぜんぶ終わりました",
+  "garden_plant_first": "種をまいてみましょう",
   "garden_birthday": "今日は誕生日",
   "garden_status": "{flower}（{stage}）",
   "garden_planted_by": "{name}さんがまきました",
