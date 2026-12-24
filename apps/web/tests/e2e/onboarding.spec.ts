@@ -65,8 +65,6 @@ test.describe('はじめての案内', () => {
   });
 
   test('初めてログインした人に案内が始まり、最後まで進めるともう出ない', async ({ browser }) => {
-    // 選ぶ画面・家系図・年表・地球儀と、いちばん多くの画面をめぐるので、全体の持ち時間だけ長くする。
-    test.setTimeout(180_000);
     const { page, close } = await newcomer(browser);
 
     await expect(step(page, 'ようこそ')).toBeVisible();
@@ -164,10 +162,10 @@ test.describe('はじめての案内', () => {
     browser,
   }) => {
     const { page, close } = await newcomer(browser);
-    // 家系図の案内は見たことにして、ひろばの案内だけを見る。
+    // 家系図の案内は、どの版も見たことにして、ひろばの案内だけを見る。
     for (const tour of ['welcome', 'first-theme'])
       await page.request.put(`/api/v1/me/onboarding/${tour}`, {
-        data: { version: 1, status: 'completed' },
+        data: { version: 1000, status: 'completed' },
       });
     await page.goto('/plaza');
     // その日に初めて来たので、まずスタンプカードが出る（閉じるまで、ほかのカードも案内も出ない）。
