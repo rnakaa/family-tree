@@ -2,6 +2,7 @@ import {
   addChildSchema,
   childRelationSchema,
   createPersonSchema,
+  displayName,
   relationAnchorSchema,
   reorderChildrenSchema,
   updatePersonSchema,
@@ -10,10 +11,11 @@ import {
 import { and, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { getDb, schema } from '../db/index.js';
+import { type Database, getDb, schema } from '../db/index.js';
 import { badRequest, notFound } from '../errors.js';
 import { parseBody, parseParams } from '../http.js';
 import { errorText } from '../i18n/errors.js';
+import { unnamed } from '../i18n/text.js';
 import type { AppVariables } from '../middleware/context.js';
 import { currentLocale, currentUser, requireRole } from '../middleware/context.js';
 import { doc } from '../openapi.js';
@@ -23,8 +25,10 @@ import {
   addChild,
   createPerson,
   linkRelation,
+  listDeletedPersons,
   loadPerson,
   loadPersonDetail,
+  namesOf,
   restorePerson,
   softDeletePerson,
   updatePerson,
@@ -34,6 +38,25 @@ import { localizePlace } from '../services/places.js';
 const idParams = z.object({ id: uuidSchema });
 
 export const personRoutes = new Hono<{ Variables: AppVariables }>();
+
+doc({
+  method: 'get',
+  path: '/api/v1/persons/deleted',
+  summary: '削除した人物の一覧（元に戻すため）',
+  tags: ['persons'],
+});
+personRoutes.get('/persons/deleted', requireRole('editor'), async (c) => {
+  const locale = currentLocale(c);
+  const rows = await listDeletedPersons(getDb(), 50);
+  return c.json(
+    rows.map((row) => ({
+      id: row.id,
+      display: displayName(namesOf(row), { locale }) || unnamed(locale),
+      birthYear: row.birthDate?.year ?? null,
+      deletedAt: row.deletedAt,
+    })),
+  );
+});
 
 doc({
   method: 'get',
@@ -129,7 +152,7 @@ personRoutes.post('/persons/:id/relations', requireRole('editor'), async (c) => 
   const anchor = await parseBody(c, relationAnchorSchema);
   if (anchor.personId === id) throw badRequest(errorText.samePerson);
   await loadPerson(getDb(), id);
-  await linkRelation(getDb(), user, id, anchor);
+  await getDb().transaction((tx) => linkRelation(tx as unknown as Database, user, id, anchor));
   publishChange({ type: 'tree', entityId: id, actorUserId: user.id });
   return c.json({ ok: true }, 201);
 });
@@ -239,12 +262,12 @@ personRoutes.delete('/unions/:id/children/:childId', requireRole('editor'), asyn
     .where(and(eq(schema.unionChildren.unionId, id), eq(schema.unionChildren.childId, childId)))
     .returning();
   if (deleted.length === 0) throw notFound(errorText.parentLinkNotFound);
-  await recordAudit(db, user, {
+  const auditId = await recordAudit(db, user, {
     action: 'delete',
     entityType: 'union_child',
     entityId: `${id}:${childId}`,
     before: deleted[0],
   });
   publishChange({ type: 'tree', entityId: id, actorUserId: user.id });
-  return c.json({ ok: true });
+  return c.json({ ok: true, auditId });
 });

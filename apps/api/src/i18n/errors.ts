@@ -110,6 +110,11 @@ export const errorText = {
     en: 'That person was not found.',
     ru: 'Этот человек не найден.',
   },
+  alreadyCouple: {
+    ja: 'この2人は、もう夫婦としてつながっています',
+    en: 'These two are already recorded as a couple.',
+    ru: 'Эти двое уже записаны как пара.',
+  },
   samePerson: {
     ja: '同じ人物同士はつなげません',
     en: "You can't connect a person to themselves.",
