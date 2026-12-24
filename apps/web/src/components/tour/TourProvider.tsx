@@ -134,7 +134,10 @@ export function TourProvider({ me, children }: { me: SessionUser; children: Reac
       if (tour.startsOn && !tour.startsOn(path)) continue;
       const record = progress.data.tours[tour.id];
       const seen = record && record.version >= tour.version;
-      if (seen && (record.completedAt || record.dismissedAt)) continue;
+      const done = record && (record.completedAt || record.dismissedAt);
+      if (seen && done) continue;
+      // 前の版を見終えた人には、始まりの画面にいるときだけ出す（お知らせなどから開いた画面から、連れ出さない）。
+      if (done && tour.home && path !== tour.home) continue;
       if (laterTours().includes(tour.id) || closed.current.has(tour.id)) continue;
       if (tour.ready && !tour.ready()) {
         const timer = window.setTimeout(() => setRecheck((value) => value + 1), 1000);

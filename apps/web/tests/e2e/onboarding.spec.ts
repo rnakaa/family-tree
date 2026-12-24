@@ -65,6 +65,8 @@ test.describe('はじめての案内', () => {
   });
 
   test('初めてログインした人に案内が始まり、最後まで進めるともう出ない', async ({ browser }) => {
+    // 選ぶ画面・家系図・年表・地球儀と、いちばん多くの画面をめぐるので、全体の持ち時間だけ長くする。
+    test.setTimeout(180_000);
     const { page, close } = await newcomer(browser);
 
     await expect(step(page, 'ようこそ')).toBeVisible();
