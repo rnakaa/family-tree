@@ -215,8 +215,10 @@ function Backstage({
   world,
   onBuilt,
   onSettled,
+  light,
 }: {
   world: WorldAssets;
+  light: boolean;
   onBuilt: () => void;
   onSettled: () => void;
 }) {
@@ -245,7 +247,12 @@ function Backstage({
     now.frames++;
     now.time += dt;
     // 初めの1こまは、絵を GPU へ送るので長い。そのあとの、ふつうの速さのこまを待つ。
-    if ((now.frames > 4 && dt < 0.08) || (now.frames > 3 && now.time > 1.5)) {
+    // GPU のない端末では、どのこまも長い。絵を送り終えた次のこまで、幕を開ける。
+    if (
+      (light && now.frames > 2) ||
+      (now.frames > 4 && dt < 0.08) ||
+      (now.frames > 3 && now.time > 1.5)
+    ) {
       now.done = true;
       calls.current.onSettled();
     }
@@ -398,7 +405,12 @@ export function PlazaScene({
         <Sharpness pace={pace} limit={quality.dpr} onRatio={setRatio} />
         {curtain.open && assets && <PaceKeeper onVerdict={onVerdict} />}
         {assets && (
-          <Backstage world={assets} onBuilt={curtain.onBuilt} onSettled={curtain.onSettled} />
+          <Backstage
+            world={assets}
+            light={light}
+            onBuilt={curtain.onBuilt}
+            onSettled={curtain.onSettled}
+          />
         )}
         <Light
           air={air}
