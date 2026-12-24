@@ -22,7 +22,13 @@ import type { LngLat } from './geo';
 import { LightsOverlay } from './lights-overlay';
 import { type FamilyGeography, homeRegion, type VisiblePlace } from './model';
 import { NIGHT, paintNight, showMesh } from './night';
-import { countryAt, loadNightWorld, NightGlobe, type NightWorld } from './night-globe';
+import {
+  countryAt,
+  loadNightWorld,
+  NightGlobe,
+  type NightWorld,
+  startingRatio,
+} from './night-globe';
 import { buildStyle, type MapPalette, readPalette, withAlpha } from './style';
 
 export type MapMode = 'globe' | 'flat' | 'relief';
@@ -232,6 +238,7 @@ export const FamilyMap = forwardRef<
   const latest = useRef({ geography, mode, onSelect, look, layers });
   latest.current = { geography, mode, onSelect, look, layers };
   const overlay = useRef<LightsOverlay | null>(null);
+  const nightGlobe = useRef<NightGlobe | null>(null);
   /** 灯りの地球のもとになる絵。読めなかったときは、灯りだけを紙の地図の上に出す。 */
   const [night, setNight] = useState<NightWorld | 'failed' | null>(null);
   /** 演出をはじめから見せる回数。0 なら、初めての端末でだけ長く見せる。 */
@@ -414,6 +421,8 @@ export const FamilyMap = forwardRef<
     const brief = run === 0 && seenLights();
     const globe = night === 'failed' ? null : new NightGlobe(night);
     paintNight(instance, globe);
+    if (globe) instance.setPixelRatio(startingRatio());
+    nightGlobe.current = globe;
     globe?.setHome(centerOf(places));
 
     // 灯りのともった国を、一度明るくしてから残り火にする。
@@ -438,6 +447,7 @@ export const FamilyMap = forwardRef<
       onStep: (clock, step, eye) => {
         if (!globe) return;
         globe.eye = eye;
+        const busy = globe.busy();
         if (still || step === 0) return;
         // 地球の灯りも演出の時計で進める。読み込みで詰まっても、そのぶん待って最初から見せる。
         const front = brief ? clock * 190 - 10 : clock ** 1.35 * 34 - 6;
@@ -451,7 +461,7 @@ export const FamilyMap = forwardRef<
           glows.set(id, next);
           globe.setGlow(id, next);
         }
-        if (spreading || warm) instance.triggerRepaint();
+        if ((spreading || warm) && !busy) instance.triggerRepaint();
       },
       onBegin: (home) => {
         if (!still && untouched())
@@ -484,8 +494,12 @@ export const FamilyMap = forwardRef<
       made.destroy();
       element?.classList.remove('map-lights-intro');
       overlay.current = null;
+      nightGlobe.current = null;
       // 画面を離れるときは、地図が先に片付いている。
-      if (map.current === instance) paintNight(instance, null);
+      if (map.current === instance) {
+        paintNight(instance, null);
+        instance.setPixelRatio(window.devicePixelRatio || 1);
+      }
     };
   }, [look, ready, night, reduced, run]);
 
@@ -557,7 +571,7 @@ export const FamilyMap = forwardRef<
     let gathered = 0;
     let raf = requestAnimationFrame(function turn(now) {
       raf = requestAnimationFrame(turn);
-      if (now - last < 31) return;
+      if (now - last < 31 || nightGlobe.current?.busy()) return;
       const step = Math.min(50, now - last) / 1000;
       last = now;
       if (Date.now() - interacting.current < 4000) return;
