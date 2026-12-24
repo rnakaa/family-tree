@@ -1,4 +1,4 @@
-import { hash, type Shape, sample, TINT } from './lattice';
+import { fieldShape, GRAIN, hash, rough, type Shape, sample, TINT } from './lattice';
 
 /**
  * 最初の演出の、クリスマスツリーとプレゼントの箱。
@@ -31,103 +31,229 @@ export function yardOf(height: number): Yard {
   };
 }
 
-type Ctx = CanvasRenderingContext2D;
-
-const tierCount = 4;
-
-/** 木の、上からの割合 p（0＝こずえ、1＝いちばん下の枝）での、幹からの幅（高さを1とする）。 */
-function reachOf(p: number): number {
-  const step = p * tierCount;
-  const tier = Math.min(tierCount - 1, Math.floor(step));
-  const within = step - tier;
-  // 段ごとに、上の段の裾より少し内側から始まり、裾へ広がる。
-  const foot = 0.13 + 0.086 * tier;
-  const head = tier === 0 ? 0 : foot * 0.5;
-  return head + (foot - head) * within ** 0.85;
-}
-
 const STAR = 0.13;
-const FOOT = 0.85;
+/** いちばん下の枝の裾（高さを1とする）。その下に、幹が少しのぞく。 */
+const FOOT = 0.86;
+/** 木のいちばん暗い所。深い緑の光だけが見える程度で、黒い穴にはしない。 */
+export const DEEP = 0.34;
 
-/** 枝の先（段の裾）の y と、左右の幅。飾りを付ける場所にも使う。 */
-const skirt = (yard: Pick<Yard, 'width' | 'height'>, tier: number) => {
-  const top = yard.height * STAR * 0.75;
-  const long = yard.height * FOOT - top;
-  return { y: top + (long * (tier + 1)) / tierCount, reach: (0.13 + 0.086 * tier) * yard.height };
-};
+/** 枝の段。裾の高さ（こずえから、いちばん下の裾までを1とする）と、左右それぞれの広がり（高さを1とする）。 */
+const TIERS = [
+  { hem: 0.25, left: 0.112, right: 0.128 },
+  { hem: 0.44, left: 0.196, right: 0.182 },
+  { hem: 0.63, left: 0.252, right: 0.268 },
+  { hem: 0.82, left: 0.338, right: 0.322 },
+  { hem: 1, left: 0.392, right: 0.404 },
+];
 
-/** 箱のまわりは、木の点を抜いて、箱の形をはっきり見せる。 */
-function clearGift(ctx: Ctx, { gift }: Yard) {
-  const [middle, half] = [gift.x + gift.width / 2, gift.width * 0.36 + 1];
-  ctx.clearRect(Math.floor(middle - half), gift.y - 1, Math.ceil(half * 2), gift.bow + 1);
-  ctx.clearRect(gift.x - 1, gift.y + gift.bow - 1, gift.width + 2, gift.height);
+/** 玉（まん中からの x・y。高さを1とする）。顔に見えないよう、同じ高さに2つ並べない。 */
+const BAUBLES: [number, number, 'red' | 'white'][] = [
+  [0.035, 0.275, 'red'],
+  [-0.085, 0.37, 'white'],
+  [0.11, 0.425, 'red'],
+  [-0.02, 0.47, 'red'],
+  [-0.175, 0.535, 'red'],
+  [0.185, 0.575, 'white'],
+  [0.045, 0.59, 'white'],
+  [-0.115, 0.645, 'white'],
+  [0.2, 0.715, 'red'],
+  [-0.25, 0.7, 'red'],
+  [-0.2, 0.8, 'white'],
+  [0.3, 0.795, 'white'],
+];
+
+/** 電飾の列（左の端と右の端の高さ、たるみ。高さを1とする）。どれも、ゆるく斜めに渡す。 */
+const STRINGS: [number, number, number][] = [
+  [0.285, 0.365, 0.022],
+  [0.44, 0.54, 0.032],
+  [0.6, 0.72, 0.036],
+];
+
+const inside = ({ width, height }: Yard, x: number, y: number) =>
+  x >= 0 && y >= 0 && x < width && y < height;
+
+/** 開く箱（ふた・リボン・本体）が占める目か。lidShape と boxShape の形に合わせる。 */
+function inGift({ gift }: Yard, x: number, y: number): boolean {
+  const { width, lid, bow } = gift;
+  const [dx, dy] = [x - gift.x, y - gift.y];
+  if (dy < 0 || dx < 0 || dx >= width) return false;
+  // 本体は、ふたより左右に1目ずつ狭い。
+  if (dy > bow + lid) return dx >= 1 && dx < width - 1;
+  if (dy >= bow) return true;
+  // 結び目と、左右の輪（三角）。
+  const across = Math.abs(dx + 0.5 - width / 2);
+  const down = dy + 0.5;
+  if (down > bow - 2 && across < width * 0.07 + 1) return true;
+  const upper = bow * (1 - across / (width * 0.3));
+  const lower = bow * (1 - (0.25 * across) / (width * 0.34));
+  return across < width * 0.34 && down > upper - 0.4 && down < lower + 0.4;
 }
 
-/** 枝に下げる玉（左上の目と、大きさ・色）。段の裾に沿って、赤と金を交互に下げる。 */
-function baublesOf({ width, height, gift }: Yard) {
-  const size = Math.max(2, Math.round(height * 0.04));
-  return Array.from({ length: tierCount }, (_, tier) => {
-    const { y, reach } = skirt({ width, height }, tier);
-    const count = tier + 2;
-    return Array.from({ length: count }, (_, i) => {
-      const along = (i / (count - 1)) * 2 - 1;
-      const sag = (1 - along * along) * height * 0.03;
-      return {
-        x: Math.round(width / 2 + along * (reach - size) * 0.72 - size / 2),
-        y: Math.round(y - size * 1.5 - height * 0.03 + sag),
-        size,
-        tint: (i + tier) % 2 === 0 ? TINT.red : TINT.white,
-      };
-    });
-  })
-    .flat()
-    .filter(
-      // 箱に隠れる所には下げない。
-      ({ x, y }) => y + size < gift.y - 1 || x + size < gift.x - 2 || x > gift.x + gift.width + 1,
-    );
+/** 星のうしろに隠れる目か。 */
+function inStar(yard: Yard, x: number, y: number): boolean {
+  const r = starSize(yard);
+  const [dx, dy] = [x + 0.5 - yard.width / 2, y - r];
+  const turn = (Math.atan2(dx, -dy) / (Math.PI * 2) + 1) * 5;
+  const off = Math.abs(turn - Math.round(turn)) * 2;
+  return Math.hypot(dx, dy) < r * (1 - 0.5 * off) + 0.3;
 }
 
-/** もみの木。4段の枝と、幹。飾りを付けるなら、玉を下げる所をあけておく。 */
-export function firShape(yard: Yard, trimmed = true): Shape {
+interface Dot {
+  x: number;
+  y: number;
+  light: number;
+  tint: number;
+}
+
+/** 枝に下げる玉の点。左上に小さな照りを、右下に影を付けて、丸く見せる。 */
+function baublesOf(yard: Yard): Dot[][] {
   const { width, height } = yard;
+  const size = height >= 58 ? 4 : 3;
+  return BAUBLES.map(([dx, dy, color]) => {
+    const [left, top] = [
+      Math.round(width / 2 + dx * height - size / 2),
+      Math.round(dy * height - size / 2),
+    ];
+    const dots: Dot[] = [];
+    for (let j = 0; j < size; j++)
+      for (let i = 0; i < size; i++) {
+        if (size === 4 && i % 3 === 0 && j % 3 === 0) continue;
+        const shine = i === 1 && j === 1 && size === 4;
+        const light = 1.2 - (i + j) * (0.36 / (size - 1));
+        dots.push({
+          x: left + i,
+          y: top + j,
+          light: shine ? 1.5 : light,
+          tint: shine || color === 'white' ? TINT.gold : TINT.red,
+        });
+      }
+    return dots;
+  }).filter((dots) => dots.every(({ x, y }) => inside(yard, x, y) && !inGift(yard, x, y - 1)));
+}
+
+/** 枝ぶり。段ごとに、上は明るく、裾と右は深い緑に沈む。返すのは明るさ（0 なら木の外）。 */
+function boughs(yard: Yard): Float32Array {
+  const { width, height } = yard;
+  const light = new Float32Array(width * height);
   const middle = width / 2;
-  return sample(
-    width,
-    height,
-    'twinkle',
-    (ctx) => {
-      const top = Math.round(height * STAR * 0.75);
-      const foot = Math.round(height * FOOT);
-      for (let y = top; y < foot; y++) {
-        const half = Math.round(reachOf((y + 0.5 - top) / (foot - top)) * height);
-        ctx.fillRect(middle - half - 0.5, y, half * 2 + 1, 1);
+  // こずえは、星の足のあいだから、細くとがって出る。
+  const tip = starSize(yard) * 1.42;
+  const span = height * FOOT - tip;
+  for (let y = Math.floor(tip); y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const dx = x + 0.5 - middle;
+      const side = dx < 0 ? 0 : 1;
+      for (const [i, tier] of TIERS.entries()) {
+        const above = i === 0 ? 0 : TIERS[i - 1]!.hem;
+        const head = tip + span * (i === 0 ? 0 : above - 0.1);
+        const reach = (side ? tier.right : tier.left) * height;
+        // 裾は、枝先の長さがまちまち。
+        const comb = rough(x * 0.62 + i * 9.1, i * 3.7) * 0.75 + hash(x * 3.1 + i * 17) * 0.25;
+        const hem = tip + span * tier.hem + (comb - 0.55) * height * 0.052;
+        const k = (y + 0.5 - head) / (hem - head);
+        if (k < 0 || k > 1) continue;
+        // 縁は、下向きの枝先が、2〜3目おきに飛び出す。
+        const row = y + side * 1.4 + i;
+        const barb = (row % 3) * 0.5 + (hash(Math.floor(row / 3) * 5.3 + side * 11) - 0.5) * 1.8;
+        const base = i === 0 ? 0.35 : reach * 0.42;
+        const half =
+          base +
+          (reach - base) * k ** (i === 0 ? 1.15 : 0.9) +
+          (k > (i === 0 ? 0.35 : 0.18) ? barb : 0);
+        if (Math.abs(dx) > half) continue;
+        const from = tip + span * above;
+        const fall = Math.max(0, Math.min(1, (y + 0.5 - from) / (hem - from)));
+        // 枝の筋は、幹から外へ、斜め下に流れる。
+        const needle = rough(Math.abs(dx) * 0.34 - y * 0.55 + i * 4, dx * 0.2 + y * 0.3) - 0.5;
+        const lit = 1.12 - fall ** 1.25 * 0.72 - (dx / reach) * 0.24 + needle * 0.5;
+        light[y * width + x] = Math.max(DEEP, Math.min(1.3, lit));
+        break;
       }
-      const trunk = Math.max(2, Math.round(height * 0.035));
-      ctx.fillRect(middle - trunk - 0.5, foot, trunk * 2 + 1, height - foot);
-      // 段と段の境に、暗い筋を入れて、枝の重なりを見せる。
-      ctx.globalCompositeOperation = 'destination-out';
-      ctx.lineWidth = 1.2;
-      for (let tier = 0; tier < tierCount - 1; tier++) {
-        const { y, reach } = skirt(yard, tier);
-        ctx.beginPath();
-        ctx.moveTo(middle - reach * 0.8, y + 0.5);
-        ctx.quadraticCurveTo(middle, y + height * 0.05, middle + reach * 0.8, y + 0.5);
-        ctx.stroke();
-      }
-      ctx.globalCompositeOperation = 'source-over';
-      if (!trimmed) return;
-      // 星のうしろの枝先も、あけておく。
-      ctx.clearRect(0, 0, width, Math.ceil(starSize(yard) * 1.85) + 1);
-      for (const { x, y, size } of baublesOf(yard)) {
-        ctx.clearRect(x - 1, y, size + 2, size);
-        ctx.clearRect(x, y - 1, size, size + 2);
-      }
-      clearGift(ctx, yard);
-    },
-    // 下の枝から、こずえへ灯っていく。
-    (_x, y) => 1 - y,
-    () => TINT.fir,
+    }
+  return light;
+}
+
+/** 電飾の点。枝の上だけを通り、玉と箱のうしろには置かない。 */
+function stringsOf(yard: Yard, light: Float32Array): Dot[] {
+  const { width, height } = yard;
+  const taken = new Set(
+    baublesOf(yard)
+      .flat()
+      .flatMap(({ x, y }) => [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => `${x + i},${y + j}`))),
   );
+  const dots: Dot[] = [];
+  for (const [from, to, sag] of STRINGS)
+    for (let x = 1; x < width; x += 2) {
+      const u = ((x + 0.5 - width / 2) / height) * 1.7;
+      const y = Math.round(
+        ((from + to) / 2 + (u * (to - from)) / 1.1 + sag * (1 - 4 * u * u)) * height,
+      );
+      // 縁の枝先には置かない（宙に浮いて見える）。
+      if ([-2, 0, 2].some((i) => !inside(yard, x + i, y) || light[y * width + x + i] === 0))
+        continue;
+      if (taken.has(`${x},${y}`) || inGift(yard, x, y) || inGift(yard, x, y + 1)) continue;
+      dots.push({ x, y, light: 1.45, tint: TINT.gold });
+    }
+  return dots;
+}
+
+const upward = ({ width, height }: Yard) =>
+  Float32Array.from({ length: width * height }, (_, at) => 1 - Math.floor(at / width) / height);
+
+/** もみの木。5段の枝と、短い幹。飾りを付けるなら、玉と電飾を置く所をあけておく。 */
+export function firShape(yard: Yard, trimmed = true): Shape {
+  const { width, height, gift } = yard;
+  const light = boughs(yard);
+  const tint = new Float32Array(width * height).fill(TINT.fir);
+  // 幹。箱のうしろに立ち、両脇から少しだけのぞく。奥にあるので、根もとは箱の底より少し上。
+  const half = gift.width / 2 + 2;
+  const ground = height - Math.max(2, Math.round(height * 0.035));
+  const foot = Math.floor(height * FOOT) - 2;
+  for (let y = foot; y < ground; y++) {
+    for (let x = 0; x < width; x++) {
+      const dx = x + 0.5 - width / 2;
+      const at = y * width + x;
+      if (Math.abs(dx) > half || light[at]! > 0) continue;
+      light[at] = (dx < 0 ? 0.64 : 0.46) - (hash(x * 7 + (y >> 1)) - 0.5) * 0.12;
+      tint[at] = TINT.gold;
+    }
+  }
+  if (trimmed) {
+    const drop = (x: number, y: number, by: number) => {
+      if (!inside(yard, x, y)) return;
+      const at = y * width + x;
+      if (light[at]! > 0) light[at] = Math.max(DEEP, light[at]! * by);
+    };
+    const balls = baublesOf(yard).flat();
+    // 玉の右下と、箱のまわりの枝は、影に沈めて、手前のものを浮き立たせる。
+    for (const { x, y } of balls)
+      for (const [i, j] of [
+        [1, 0],
+        [0, 1],
+        [1, 1],
+      ] as const)
+        drop(x + i, y + j, 0.72);
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) {
+        const near = Math.min(
+          ...[1, 2, 3].filter((n) =>
+            [
+              [n, 0],
+              [-n, 0],
+              [0, n],
+            ].some(([i, j]) => inGift(yard, x + i!, y + j!)),
+          ),
+          4,
+        );
+        if (near < 4) drop(x, y, 0.4 + near * 0.15);
+        if (inGift(yard, x, y) || inStar(yard, x, y)) light[y * width + x] = 0;
+      }
+    // 飾りと同じ目には、枝の点を置かない。
+    const { grains } = trimShape(yard);
+    for (let i = 0; i < grains.length; i += GRAIN) light[grains[i + 1]! * width + grains[i]!] = 0;
+  }
+  // 下の枝から、こずえへ灯っていく。
+  return fieldShape(width, height, 'twinkle', light, upward(yard), tint);
 }
 
 const starSize = (yard: Yard) => Math.max(4.5, yard.height * STAR * 0.62);
@@ -154,42 +280,37 @@ export function starShape(yard: Yard): Shape {
   );
 }
 
-/** 枝の飾り。赤と金の玉。両脇の小さな箱も、ここに入れる。 */
+/** 枝の飾り。赤と金の玉と、電飾。両脇の小さな箱も、ここに入れる。 */
 export function trimShape(yard: Yard): Shape {
-  const { width, height } = yard;
+  const { width, height, gift } = yard;
   const middle = width / 2;
-  const tint = new Map<string, number>();
-  const put = (ctx: Ctx, x: number, y: number, w: number, h: number, color: number) => {
-    const [left, top] = [Math.round(x), Math.round(y)];
-    ctx.fillRect(left, top, w, h);
-    for (let j = 0; j < h; j++)
-      for (let i = 0; i < w; i++) tint.set(`${left + i},${top + j}`, color);
+  const light = new Float32Array(width * height);
+  const tint = new Float32Array(width * height).fill(TINT.gold);
+  const put = ({ x, y, light: v, tint: color }: Dot) => {
+    if (!inside(yard, x, y)) return;
+    light[y * width + x] = v;
+    tint[y * width + x] = color;
   };
-  return sample(
-    width,
-    height,
-    'twinkle',
-    (ctx) => {
-      for (const { x, y, size, tint: color } of baublesOf(yard)) put(ctx, x, y, size, size, color);
-      clearGift(ctx, yard);
-      // 両脇の小さな箱。
-      const small = Math.max(7, Math.round(height * 0.12));
-      for (const [x, wide, tall, color] of [
-        [middle - yard.gift.width / 2 - small * 1.75, small, Math.round(small * 0.85), TINT.fir],
-        [middle + yard.gift.width / 2 + small * 0.6, small + 2, Math.round(small * 0.68), TINT.red],
-      ] as const) {
-        const left = Math.round(x);
-        const top = height - tall;
-        put(ctx, left, top, wide, tall, TINT.gold);
-        put(ctx, left + (wide >> 1) - 1, top, 2, tall, color);
-        put(ctx, left + (wide >> 1) - 3, top - 2, 2, 1, color);
-        put(ctx, left + (wide >> 1) + 1, top - 2, 2, 1, color);
-        put(ctx, left + (wide >> 1) - 1, top - 1, 2, 1, color);
-      }
-    },
-    (_x, y) => 1 - y,
-    (x, y) => tint.get(`${x},${y}`) ?? TINT.gold,
-  );
+  for (const dot of [...stringsOf(yard, boughs(yard)), ...baublesOf(yard).flat()]) put(dot);
+  const block = (left: number, top: number, w: number, h: number, color: number) => {
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) put({ x: left + i, y: top + j, light: 1, tint: color });
+  };
+  // 両脇の小さな箱。
+  const small = Math.max(7, Math.round(height * 0.12));
+  for (const [x, wide, tall, color] of [
+    [middle - gift.width / 2 - small * 1.75, small, Math.round(small * 0.85), TINT.fir],
+    [middle + gift.width / 2 + small * 0.6, small + 2, Math.round(small * 0.68), TINT.red],
+  ] as const) {
+    const left = Math.round(x);
+    const top = height - tall;
+    block(left, top, wide, tall, TINT.gold);
+    block(left + (wide >> 1) - 1, top, 2, tall, color);
+    block(left + (wide >> 1) - 3, top - 2, 2, 1, color);
+    block(left + (wide >> 1) + 1, top - 2, 2, 1, color);
+    block(left + (wide >> 1) - 1, top - 1, 2, 1, color);
+  }
+  return fieldShape(width, height, 'twinkle', light, upward(yard), tint);
 }
 
 /** 開く箱の本体。赤いリボンが、まん中を縦に通る。 */
@@ -256,7 +377,8 @@ export function sparksOf(count: number): Spark[] {
       born: i / count,
       life: 2 + a * 0.8,
       from: b * 2 - 1,
-      apexX: (c - 0.5) * 4.6,
+      // 左右へ、同じ数ずつ。
+      apexX: (i % 2 === 0 ? -1 : 1) * c * 2.3,
       apexY: -(1.5 + d * 2.6),
       goal: hash(i + 0.05),
       h: a,
@@ -280,12 +402,13 @@ export function sparkAt(
     // 画面の上へ飛び出さない高さまで。
     y: mouth.y + spark.apexY * Math.min(mouth.width, mouth.y / 4.3),
   };
-  // はじめは速く、頂のあたりで遅く、着くまえに、もう一度なめらかに。
-  const e = k < 0.5 ? 0.5 * (1 - (1 - 2 * k) ** 2) : 0.5 + 0.5 * (2 * k - 1) ** 2;
-  const [p, q, r] = [(1 - e) ** 2, 2 * e * (1 - e), e * e];
+  // 頂までは、行き先と関わりなく左右へ均等に吹き上がり、そこから行き先へ向かう。
+  const rise = 1 - (1 - Math.min(1, k / 0.55)) ** 2;
+  const leave = Math.max(0, (k - 0.45) / 0.55);
+  const home = leave * leave * (3 - 2 * leave);
   const sway = Math.sin(k * Math.PI) * Math.sin(k * 7 + spark.h * 6.283) * mouth.width * 0.1;
   return {
-    x: p * start.x + q * apex.x + r * goal.x + sway,
-    y: p * start.y + q * apex.y + r * goal.y,
+    x: start.x + (apex.x - start.x) * rise + (goal.x - apex.x) * home + sway,
+    y: start.y + (apex.y - start.y) * rise + (goal.y - apex.y) * home,
   };
 }

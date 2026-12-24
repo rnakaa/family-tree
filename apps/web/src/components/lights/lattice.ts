@@ -10,7 +10,7 @@
  * 粒の色あい。0（緑）〜0.5（琥珀色）〜1（赤）。white は、琥珀色のまま白くまぶしい点。
  * 粒の並びでは、明るさ（0〜2）に、色あいの32倍を2倍して足して持つ。
  */
-export const TINT = { fir: 0.09, gold: 0.5, red: 1, white: 2 } as const;
+export const TINT = { fir: 0, gold: 0.5, red: 1, white: 2 } as const;
 
 /** 粒ひとつにつき、x・y（目）・明るさと色あい・灯る順・乱数3つ・細い線の点か（1か0）を並べた数。 */
 export const GRAIN = 8;
@@ -333,6 +333,16 @@ export function wordShape(text: string, across: number, down: number): Shape {
   );
 }
 
+/** なめらかなでこぼこ（0〜1）。葉や枝の縁と、濃淡に使う。 */
+export function rough(x: number, y: number): number {
+  const [i, j] = [Math.floor(x), Math.floor(y)];
+  const ease = (f: number) => f * f * (3 - 2 * f);
+  const [u, v] = [ease(x - i), ease(y - j)];
+  const at = (a: number, b: number) => hash(a * 7.13 + b * 31.7 + 0.5);
+  const top = at(i, j) * (1 - u) + at(i + 1, j) * u;
+  return top * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
+}
+
 /** 目ごとの明るさ（0 なら点を置かない）と灯る順から、絵を作る。 */
 export function fieldShape(
   width: number,
@@ -340,12 +350,13 @@ export function fieldShape(
   sweep: Shape['sweep'],
   light: Float32Array,
   order: Float32Array,
+  tint?: Float32Array,
 ): Shape {
   const grains: number[] = [];
   for (let y = 0; y < height; y++)
     for (let x = 0; x < width; x++) {
       const at = y * width + x;
-      if (light[at]! > 0) pushGrain(grains, x, y, light[at]!, order[at]!);
+      if (light[at]! > 0) pushGrain(grains, x, y, light[at]!, order[at]!, tint?.[at]);
     }
   return shapeOf('still', grains, sweep, width, height);
 }
