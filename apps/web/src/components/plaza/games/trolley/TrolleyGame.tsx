@@ -275,7 +275,12 @@ export function TrolleyGame({ room, state: raw, selfId, send }: GameViewProps) {
       if (Math.abs(x - lastSent.current.x) < 0.01 && Math.abs(z - lastSent.current.z) < 0.01)
         return;
       lastSent.current = { x, z };
-      send({ type: 'move', x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100 });
+      send({
+        type: 'move',
+        x: Math.round(x * 100) / 100,
+        z: Math.round(z * 100) / 100,
+        heading: trolley.sideOf(controls.target ?? x),
+      });
     }, 100);
     return () => clearInterval(timer);
   }, [controls, send, canMove]);

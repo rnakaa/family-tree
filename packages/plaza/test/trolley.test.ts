@@ -164,6 +164,24 @@ describe('トロッコの進み方', () => {
     expect(run.view().votes).toEqual({ left: 0, right: 2 });
   });
 
+  it('決めてから歩いて着くまでの途中の位置では、「決めた」を取り消さない。向きを変えたら取り消す', () => {
+    const { run, advance } = setup(['a', 'b']);
+    advance(INTRO_MS);
+    run.move('a', -0.6, 0, 'left');
+    run.ready('a', 'right');
+    const rider = () => run.view().riders.find((entry) => entry.id === 'a')!;
+    // まだ左や真ん中を歩いているが、右へ向かっている。
+    for (const x of [-0.5, -0.05, 0.02]) run.move('a', x, 0, 'right');
+    expect(rider().ready).toBe(true);
+    expect(rider().x).toBeGreaterThan(0);
+    run.move('a', 0.6, 0, 'right');
+    expect(rider()).toMatchObject({ ready: true, x: 0.6 });
+    // 心変わりして左へ向かい、真ん中を過ぎると、取り消す。
+    run.move('a', 0.4, 0, 'left');
+    run.move('a', -0.4, 0, 'left');
+    expect(rider().ready).toBe(false);
+  });
+
   it('決めた人だけが残れば、待たずに走り出す。うんちくも全員が「次へ」で進む', () => {
     const { run, advance } = setup(['a', 'b']);
     advance(INTRO_MS);
