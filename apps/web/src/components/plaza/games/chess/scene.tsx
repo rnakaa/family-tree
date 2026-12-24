@@ -2,8 +2,9 @@ import type { chess } from '@family-tree/plaza';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { toon } from '../../palette';
+import { isLight, type SoftMaterial, soft } from '../../look/surface';
 import { BoardBase, damp, easeOut, FLOOR, squareCenter } from '../board3d';
 import type { DisplayPiece } from './pieces';
 
@@ -12,26 +13,8 @@ type PieceType = chess.PieceType;
 
 /* 盤 ---------------------------------------------------------------------- */
 
-function boardTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
-  const size = 64;
-  for (let row = 0; row < 8; row++) {
-    for (let col = 0; col < 8; col++) {
-      ctx.fillStyle = (row + col) % 2 === 1 ? '#a8744b' : '#e3c89b';
-      ctx.fillRect(col * size, row * size, size, size);
-    }
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
-  return texture;
-}
-
 export function Board() {
-  return <BoardBase texture={boardTexture} />;
+  return <BoardBase pale="#e6c791" deep="#94592f" frame="#5b301a" />;
 }
 
 /** 枠の上の a〜h・1〜8。見る側から読めるように、向こう側から見るときは回す。 */
@@ -73,7 +56,7 @@ export function Coordinates({ side }: { side: 1 | -1 }) {
     [material],
   );
   return (
-    <mesh material={material} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.0015, 0]}>
+    <mesh material={material} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.0022, 0]}>
       <planeGeometry args={[9.1, 9.1]} />
     </mesh>
   );
@@ -81,11 +64,21 @@ export function Coordinates({ side }: { side: 1 | -1 }) {
 
 /* 駒の形 ------------------------------------------------------------------ */
 
+/** ろくろで挽いた形。角を何度か切り落として、なめらかな丸みにする。 */
 function lathe(points: number[][]): THREE.BufferGeometry {
-  return new THREE.LatheGeometry(
-    points.map(([x, y]) => new THREE.Vector2(x!, y!)),
-    28,
-  );
+  let line = points.map(([x, y]) => new THREE.Vector2(x!, y!));
+  for (let round = 0; round < (isLight() ? 1 : 2); round++)
+    line = [
+      line[0]!,
+      ...line
+        .slice(1)
+        .flatMap((point, i) => [
+          line[i]!.clone().lerp(point, 0.2),
+          line[i]!.clone().lerp(point, 0.8),
+        ]),
+      line.at(-1)!,
+    ];
+  return new THREE.LatheGeometry(line, isLight() ? 24 : 36);
 }
 
 const BASE = [
@@ -157,7 +150,7 @@ function pieceGeometry(type: PieceType): THREE.BufferGeometry {
     case 'r': {
       const merlons = [0, 1, 2, 3].map((index) => {
         const angle = (index / 4) * Math.PI * 2 + Math.PI / 4;
-        const box = new THREE.BoxGeometry(0.14, 0.11, 0.14);
+        const box = new RoundedBoxGeometry(0.14, 0.13, 0.14, 2, 0.025);
         box.rotateY(-angle);
         return at(box, Math.cos(angle) * 0.2, 0.79, Math.sin(angle) * 0.2);
       });
@@ -234,16 +227,16 @@ function pieceGeometry(type: PieceType): THREE.BufferGeometry {
           [0.1, 1.0],
           [0, 1.0],
         ]),
-        at(new THREE.BoxGeometry(0.08, 0.26, 0.08), 0, 1.12),
-        at(new THREE.BoxGeometry(0.2, 0.08, 0.08), 0, 1.14),
+        at(new RoundedBoxGeometry(0.08, 0.28, 0.08, 2, 0.025), 0, 1.12),
+        at(new RoundedBoxGeometry(0.2, 0.08, 0.08, 2, 0.025), 0, 1.14),
       ]);
   }
 }
 
 export interface ChessAssets {
   shapes: Record<PieceType, THREE.BufferGeometry>;
-  white: THREE.MeshToonMaterial;
-  black: THREE.MeshToonMaterial;
+  white: SoftMaterial;
+  black: SoftMaterial;
   eyeDark: THREE.MeshBasicMaterial;
   eyeLight: THREE.MeshBasicMaterial;
   eye: THREE.SphereGeometry;
@@ -260,8 +253,8 @@ export function useChessAssets(): ChessAssets {
         q: pieceGeometry('q'),
         k: pieceGeometry('k'),
       },
-      white: toon('#fbf6ec'),
-      black: toon('#36313d'),
+      white: soft('#efd9ae', { roughness: 0.32, bleed: 0.1, grain: true }),
+      black: soft('#4a2a20', { roughness: 0.28, bleed: 0.1, grain: true }),
       eyeDark: new THREE.MeshBasicMaterial({ color: '#2a2230' }),
       eyeLight: new THREE.MeshBasicMaterial({ color: '#fff8ee' }),
       eye: new THREE.SphereGeometry(0.035, 10, 8),
@@ -389,7 +382,13 @@ export function ChessPieceMesh({
     <group ref={group}>
       <group ref={body}>
         <group rotation={[0, facing, 0]}>
-          <mesh ref={mesh} geometry={assets.shapes[piece.type]} material={material} />
+          <mesh
+            ref={mesh}
+            castShadow
+            receiveShadow
+            geometry={assets.shapes[piece.type]}
+            material={material}
+          />
           {piece.type === 'n' &&
             [-1, 1].map((sideZ) => (
               <mesh

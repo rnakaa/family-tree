@@ -2,9 +2,11 @@ import type { AvatarConfig } from '@family-tree/plaza';
 import { useFrame, useThree } from '@react-three/fiber';
 import { type RefObject, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Pose } from '@/lib/plaza/state';
 import { Avatar, type EmoteSignal } from '../avatar/Avatar';
-import { toon } from '../palette';
+import { soft } from '../look/surface';
+import { floorboards, parquet, rail, rug } from './wood';
 
 /**
  * 盤で遊ぶゲーム（チェッカー・チェス）に共通の3Dの部品。
@@ -35,39 +37,81 @@ export function standSpot(home: boolean): { x: number; z: number; r: number } {
   return { x, z, r: Math.atan2(-x, -z) };
 }
 
-/** 床と、木の枠の盤。盤の面の絵（texture）は、ゲームごとに渡す。 */
-export function BoardBase({ texture, size = 8 }: { texture: () => THREE.Texture; size?: number }) {
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 絵は最初の1回だけ作る
-  const assets = useMemo(
-    () => ({
-      top: new THREE.MeshToonMaterial({ map: texture() }),
-      frame: toon('#b98a5e'),
-      edge: toon('#9c7049'),
-      floor: toon('#efe3cf'),
-    }),
+/** 角を丸く落とした板。 */
+function slab(width: number, height: number, bevel: number): THREE.BufferGeometry {
+  return new RoundedBoxGeometry(width, height, width, 3, bevel);
+}
+
+/** 床と敷物、寄せ木の盤。盤の2色は、ゲームごとに渡す。 */
+export function BoardBase({ pale, deep, frame }: { pale: string; deep: string; frame: string }) {
+  const assets = useMemo(() => {
+    const boards = floorboards();
+    boards.repeat.setScalar(6);
+    return {
+      top: soft('#ffffff', { map: parquet(pale, deep), roughness: 0.34, bleed: 0 }),
+      frame: soft('#ffffff', { map: rail(frame), roughness: 0.4, bleed: 0 }),
+      line: soft('#d9ab5c', { roughness: 0.3, metalness: 0.85, bleed: 0 }),
+      rug: soft('#ffffff', { map: rug(), roughness: 1, bleed: 0 }),
+      floor: soft('#ffffff', { map: boards, roughness: 0.55, bleed: 0 }),
+    };
+  }, [pale, deep, frame]);
+  const shapes = useMemo(
+    () => ({ body: slab(9.1, BOARD_HEIGHT - 0.03, 0.07), foot: slab(9.34, 0.1, 0.045) }),
     [],
   );
   useEffect(
     () => () => {
-      assets.top.map?.dispose();
-      for (const material of Object.values(assets)) material.dispose();
+      for (const material of Object.values(assets)) {
+        material.map?.dispose();
+        material.dispose();
+      }
     },
     [assets],
   );
-  const frame = Math.max(9.1, size + 0.6);
+  useEffect(
+    () => () => {
+      for (const shape of Object.values(shapes)) shape.dispose();
+    },
+    [shapes],
+  );
   return (
     <group>
-      <mesh material={assets.floor} rotation={[-Math.PI / 2, 0, 0]} position={[0, FLOOR, 0]}>
+      <mesh
+        receiveShadow
+        material={assets.floor}
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[0, FLOOR - 0.03, 0]}
+      >
         <circleGeometry args={[40, 64]} />
       </mesh>
-      <mesh material={assets.frame} position={[0, -BOARD_HEIGHT / 2 - 0.001, 0]}>
-        <boxGeometry args={[frame, BOARD_HEIGHT, frame]} />
+      <mesh receiveShadow material={assets.rug} position={[0, FLOOR - 0.016, 0]}>
+        <cylinderGeometry args={[8.6, 8.62, 0.03, 96]} />
       </mesh>
-      <mesh material={assets.edge} position={[0, FLOOR + 0.02, 0]}>
-        <boxGeometry args={[frame + 0.2, 0.04, frame + 0.2]} />
+      <mesh
+        castShadow
+        receiveShadow
+        geometry={shapes.body}
+        material={assets.frame}
+        position={[0, -(BOARD_HEIGHT - 0.03) / 2 - 0.001, 0]}
+      />
+      <mesh
+        castShadow
+        receiveShadow
+        geometry={shapes.foot}
+        material={assets.frame}
+        position={[0, FLOOR + 0.05, 0]}
+      />
+      {/* 盤のまわりの、真ちゅうの細い線。 */}
+      <mesh material={assets.line} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.0006, 0]}>
+        <planeGeometry args={[8.1, 8.1]} />
       </mesh>
-      <mesh material={assets.top} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.001, 0]}>
-        <planeGeometry args={[size, size]} />
+      <mesh
+        receiveShadow
+        material={assets.top}
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[0, 0.0015, 0]}
+      >
+        <planeGeometry args={[8, 8]} />
       </mesh>
     </group>
   );

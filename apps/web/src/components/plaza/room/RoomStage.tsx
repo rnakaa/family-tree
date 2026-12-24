@@ -9,7 +9,9 @@ import * as m from '@/paraglide/messages.js';
 import { Avatar, type EmoteSignal, headTop } from '../avatar/Avatar';
 import { DustProvider } from '../avatar/Dust';
 import { damp, dampAngle } from '../avatar/motion';
-import { toon } from '../palette';
+import { floorboards, parquet, rail } from '../games/wood';
+import { RoomLight } from '../look/RoomLight';
+import { soft } from '../look/surface';
 import type { QualitySettings } from '../quality';
 
 const SPACING = 1.35;
@@ -39,22 +41,17 @@ function layout(members: RoomMember[]): Map<string, { x: number; z: number }> {
   return spots;
 }
 
-function checkerTexture(light: string, dark: string, cells: number): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d')!;
-  const size = 256 / cells;
-  for (let y = 0; y < cells; y++) {
-    for (let x = 0; x < cells; x++) {
-      ctx.fillStyle = (x + y) % 2 === 0 ? light : dark;
-      ctx.fillRect(x * size, y * size, size, size);
-    }
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
+/** 台のふち：上の角をまるく落とす。 */
+const RIM = [
+  [5.7, 0.158],
+  [6.0, 0.158],
+  [6.08, 0.14],
+  [6.13, 0.09],
+  [6.15, 0],
+  [6.2, -0.03],
+  [6.3, -0.06],
+  [6.33, -0.15],
+].map(([x, y]) => new THREE.Vector2(x!, y!));
 
 /**
  * ゲームごとの床（ゲームの表の stage、#32）。盤は市松（チェスは木目）、トロッコは岩場と線路、
@@ -65,21 +62,22 @@ function Floor({ game }: { game: GameId }) {
     const stage = gameEntry(game).stage;
     if (stage === 'trolley') {
       return {
-        top: toon('#8d7c6a'),
-        rim: toon('#6c5d4f'),
-        rail: toon('#5b5f68'),
-        wood: toon('#7a4f30'),
+        top: soft('#8d7c6a', { roughness: 0.95 }),
+        rim: soft('#6c5d4f', { roughness: 0.95 }),
+        rail: soft('#7d818a', { roughness: 0.35, metalness: 0.8 }),
+        wood: soft('#7a4f30', { roughness: 0.8 }),
         lava: new THREE.MeshBasicMaterial({ color: '#ff7a2a' }),
       };
     }
-    if (stage === 'plain') {
-      return { top: toon('#d9cfbf'), rim: toon('#b3a792'), rail: null, wood: null, lava: null };
-    }
-    const [light, dark, rim] =
-      game === 'chess' ? ['#f1e3c6', '#9a6b47', '#5c3d29'] : ['#f7f3ea', '#2b2730', '#c9b9a4'];
+    const [map, frame] =
+      stage === 'plain'
+        ? [floorboards(), '#8a5a35']
+        : game === 'chess'
+          ? [parquet('#e6c791', '#94592f'), '#5b301a']
+          : [parquet('#ecd9b0', '#6f8a5e'), '#7c4a2a'];
     return {
-      top: new THREE.MeshToonMaterial({ map: checkerTexture(light!, dark!, 14) }),
-      rim: toon(rim!),
+      top: soft('#ffffff', { map, roughness: 0.4, bleed: 0 }),
+      rim: soft('#ffffff', { map: rail(frame), roughness: 0.45, bleed: 0 }),
       rail: null,
       wood: null,
       lava: null,
@@ -88,7 +86,7 @@ function Floor({ game }: { game: GameId }) {
   useEffect(
     () => () => {
       for (const material of Object.values(assets)) {
-        if (material instanceof THREE.MeshToonMaterial) material.map?.dispose();
+        if (material && 'map' in material) material.map?.dispose();
         material?.dispose();
       }
     },
@@ -96,10 +94,15 @@ function Floor({ game }: { game: GameId }) {
   );
   return (
     <group>
-      <mesh material={assets.rim} position={[0, -0.16, 0]}>
-        <cylinderGeometry args={[6.1, 6.3, 0.3, 64]} />
+      <mesh receiveShadow material={assets.rim} position={[0, -0.16, 0]}>
+        <latheGeometry args={[RIM, 96]} />
       </mesh>
-      <mesh material={assets.top} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.001, 0]}>
+      <mesh
+        receiveShadow
+        material={assets.top}
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[0, 0.001, 0]}
+      >
         <circleGeometry args={[5.9, 64]} />
       </mesh>
       {assets.rail && assets.wood && assets.lava && (
@@ -262,13 +265,13 @@ export function RoomStage({
     <div className="relative size-full" data-testid="room-stage">
       <Canvas
         flat
+        shadows={quality.quality === 'low' ? false : 'percentage'}
         dpr={quality.dpr}
         gl={{ antialias: quality.quality !== 'low', alpha: true }}
         camera={{ fov: FOV, near: 0.1, far: 80, position: [0, 4, 12] }}
         className="plaza-canvas"
       >
-        <hemisphereLight args={['#fff6ee', '#c9d7c0', 1.2]} />
-        <directionalLight position={[3, 6, 5]} intensity={1.3} />
+        <RoomLight from={[4, 9, 6]} trim={0.35} />
         {gameEntry(game).stage === 'trolley' && (
           <pointLight position={[0, 0.5, -5]} color="#ff7a2a" intensity={6} distance={9} />
         )}

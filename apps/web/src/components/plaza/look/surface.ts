@@ -68,14 +68,20 @@ ${parts.vertexEnd ?? ''}`,
     )
     .replace(
       '#include <aomap_fragment>',
-      parts.occlusion
-        ? `float shade = ${parts.occlusion};
+      `#ifdef LAMBERT
+  float skyward = 0.5 + 0.5 * inverseTransformDirection(normal, viewMatrix).y;
+  reflectedLight.indirectDiffuse += mix(uAmbientGround, uAmbientSky, skyward) * diffuseColor.rgb * RECIPROCAL_PI;
+#endif
+${
+  parts.occlusion
+    ? `float shade = ${parts.occlusion};
   reflectedLight.indirectDiffuse *= shade;
   reflectedLight.directDiffuse *= 0.55 + 0.45 * shade;
 #ifdef STANDARD
   reflectedLight.indirectSpecular *= shade * shade;
 #endif`
-        : 'float shade = 1.0;',
+    : 'float shade = 1.0;'
+}`,
     )
     .replace(
       '#include <opaque_fragment>',
@@ -188,9 +194,18 @@ export function soft(
     bleed?: number;
     /** 布の目。 */
     weave?: boolean;
+    /** 挽いた木の年輪と、足元の陰り（盤の駒）。 */
+    grain?: boolean;
   } = {},
 ): THREE.MeshStandardMaterial | THREE.MeshLambertMaterial {
-  const { roughness = 0.72, metalness = 0, bleed = 0.35, weave = false, ...common } = extra;
+  const {
+    roughness = 0.72,
+    metalness = 0,
+    bleed = 0.35,
+    weave = false,
+    grain = false,
+    ...common
+  } = extra;
   const material = isLight()
     ? new THREE.MeshLambertMaterial({ color, ...common })
     : new THREE.MeshStandardMaterial({ color, roughness, metalness, ...common });
@@ -199,12 +214,18 @@ export function soft(
       vertexHead: 'varying vec3 vInner;',
       vertexMove: 'vInner = position;',
       head: `varying vec3 vInner;`,
-      color: weave
+      color: grain
         ? `
+  float ring = length(vInner.xz * vec2(1.0, 0.55) + vec2(0.31 + sin(vInner.y * 5.0) * 0.012, 0.06));
+  float year = sin(ring * 120.0 + sin(vInner.y * 9.0) * 1.2);
+  diffuseColor.rgb *= 1.0 + (year * 0.09 + sin(ring * 47.0) * 0.06) * (1.0 - smoothstep(0.4, 1.4, fwidth(ring * 120.0)));
+  diffuseColor.rgb *= 0.62 + 0.38 * smoothstep(-0.02, 0.2, vInner.y);`
+        : weave
+          ? `
   vec3 thread = vInner * 210.0;
   float fade = 1.0 - smoothstep(0.35, 1.2, fwidth(thread.y));
   diffuseColor.rgb *= 1.0 + (sin(thread.y) * sin(thread.x + thread.z) * 0.13 - 0.03) * fade;`
-        : '',
+          : '',
       finish: `
   vec3 toEye = normalize(vViewPosition);
   float edge = pow(1.0 - max(dot(normal, toEye), 0.0), 3.0);
@@ -217,7 +238,7 @@ export function soft(
   outgoingLight += (0.25 + diffuseColor.rgb) * directionalLights[0].color * edge * (0.5 + 0.5 * side) * 0.055;
 #endif`,
     });
-  material.customProgramCacheKey = () => `plaza-soft-${bleed}-${weave}`;
+  material.customProgramCacheKey = () => `plaza-soft-${bleed}-${weave}-${grain}`;
   return material;
 }
 
