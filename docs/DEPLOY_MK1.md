@@ -82,13 +82,36 @@ PCが再起動しても、停電から戻っても、Docker と一緒に全部�
 - `make backup-check` は、いちばん新しいものを使い捨てのデータベースへ本当に戻し、人数や写真の枚数を比べます。
   月に1回は動かしてください。
 
-> **注意：mk-1 のディスクは1台だけなので、このままではバックアップも同じディスクの中です。**
-> 操作の間違いや、壊れた更新からは戻せますが、ディスクが壊れたら両方なくなります。
-> USB のディスクなど、別の場所へ写してください。
->
-> ```bash
-> make backup-copy to=/media/usb/family-tree
-> ```
+### 家の中の別のPC（mk2）へ、毎日写す
+
+mk-1 のディスクは1台だけなので、`backups/` だけでは、ディスクが壊れたときに両方なくなります。
+毎日 3:30 に、データベースと写真の分を mk2 の `~/family_tree_backup/` へ自動で写します。はじめに一度だけ用意します。
+
+```bash
+make offsite-setup host=rnaka@192.168.11.25 port=6030   # 毎日の予定を入れる（root は要らない）
+make offsite-copy                                       # いますぐ1回写す
+make offsite-check                                      # mk2 から取り戻し、使い捨てのDBに戻して確かめる
+make status                                             # 「mk2 へ最後に写せた日時」が出る
+```
+
+- mk2 に入るのは、専用の鍵（`~/.config/family-tree/mk2_backup_ed25519`）だけです。mk2 の側では、
+  この鍵でできることを `~/family_tree_backup` の中の読み書きだけに絞り、消すことはできないようにします。
+  公開鍵（`.pub` のほう）を、mk2 の `~/.ssh/authorized_keys` に次の形の1行で入れておきます。
+
+  ```text
+  command="/usr/bin/rrsync -no-del /home/rnaka/family_tree_backup",restrict ssh-ed25519 AAAA…
+  ```
+
+- mk2 が止まっていても、公開と毎日のバックアップには影響しません。1時間おきに7回までためし、だめなら次の日にまた写します。
+  写せなかったぶんは、次に写せたときにまとめて入ります。失敗は `make status` に理由といっしょに出ます。
+- mk-1 で消したものも、mk2 には残ります。古いものは自動では消えないので、年に一度ほど mk2 の空きを見てください。
+- **`.env` は写しません**（秘密の値が入っているため）。mk2 の写しだけではデータベースと写真の鍵の設定は戻らないので、
+  1章のとおり `.env` を別に控えておいてください。写しには家族の記録がそのまま入っているので、mk2 も家族だけが触れるPCにしておきます。
+- `make offsite-check` は、mk2 にあるいちばん新しいものと写真を全部取り戻し、アカウント・人物・写真の数を、いま動いている
+  ものと並べて表示します。写真のファイルが1枚でも足りなければ失敗します。月に1回は動かしてください。
+- やめるときは `make offsite-remove`。動いた記録は `journalctl --user -u family-tree-offsite` で見られます。
+
+USB のディスクなどにも写すときは `make backup-copy to=/media/usb/family-tree` を使います。
 
 ### 復元する
 
@@ -96,6 +119,11 @@ PCが再起動しても、停電から戻っても、Docker と一緒に全部�
 ls backups/db/                                   # 戻したい日を選ぶ
 make restore file=backups/db/<選んだファイル>      # いまの中身も念のため取ってから、入れ替える
 ```
+
+`backups/` の中身を失ったときは、先に `make offsite-fetch` で mk2 から取り戻します（こちらにないものだけを足します）。
+
+mk-1 のディスクが壊れたときは、専用の鍵も一緒になくなります。mk2 にふつうにログインして、
+`rsync -a ~/family_tree_backup/ 新しいPC:family-tree-prod/backups/` のように、`backups/` へ直接写してください。
 
 別のPCに移すときは、控えておいた `.env` と `backups/` を新しい置き場所に入れ、`make setup`（`.env` はそのまま使う）→
 `make setup-storage` → `make deploy` → `make restore file=…` の順です。古いほうは先に `make unpublish` します。

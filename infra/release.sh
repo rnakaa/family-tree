@@ -40,7 +40,9 @@ backup() {
   else prod run --rm --no-deps worker node -e "$run"; fi
 }
 
-latest() { find backups/db -name '*.sql.gz' -size +0 -printf '%f\n' 2>/dev/null | sort | tail -1; }
+# mk2 から取り戻したものを確かめるときは、BACKUPS に別のフォルダを渡す（infra/offsite.sh）。
+BACKUPS="${BACKUPS:-backups}"
+latest() { find "$BACKUPS/db" -name '*.sql.gz' -size +0 -printf '%f\n' 2>/dev/null | sort | tail -1; }
 
 case "${1:-}" in
 deploy)
@@ -88,7 +90,7 @@ backup-copy)
   ;;
 backup-check)
   # いちばん新しいバックアップを、使い捨てのデータベースに本当に戻してみて、いまの中身と比べる。
-  file=${2:-backups/db/$(latest)}
+  file=${2:-$BACKUPS/db/$(latest)}
   [ -s "$file" ] || die "バックアップがありません。先に make backup を動かしてください。"
   name=family-tree-backup-check-$$
   trap '$DOCKER rm -f "$name" >/dev/null 2>&1 || true' EXIT
@@ -109,9 +111,10 @@ backup-check)
   # 写真のファイルが、記録の数だけそろっているか。
   missing=0
   while read -r key; do
-    if [ -n "$key" ] && [ ! -s "backups/photos/$key" ]; then missing=$((missing + 1)); fi
+    if [ -n "$key" ] && [ ! -s "$BACKUPS/photos/$key" ]; then missing=$((missing + 1)); fi
   done < <($DOCKER exec "$name" psql -U check -d check -tA -c 'select storage_key from photos where processed and deleted_at is null')
   [ "$missing" = 0 ] || die "写真のファイルが $missing 枚、バックアップにありません。"
+  echo "写真のファイル: 記録の数だけ、そろっています。"
   echo "戻せることを確かめました。"
   ;;
 restore)
@@ -140,6 +143,7 @@ status)
   $COMPOSE --profile prod --profile tunnel ps --format 'table {{.Service}}\t{{.Status}}\t{{.Ports}}'
   echo "最後のバックアップ: $(latest || true)"
   if running worker; then echo "写真のバックアップ: $(find backups/photos -type f | wc -l) 枚"; fi
+  ./infra/offsite.sh status || true
   df -h . | awk 'NR==2 {print "ディスクの空き: " $4 "（" $5 " 使用中）"}'
   if [ -n "$($COMPOSE --profile tunnel ps -q --status running cloudflared 2>/dev/null)" ]; then echo "公開: しています（$(setting APP_URL)）"; else echo "公開: していません"; fi
   ;;

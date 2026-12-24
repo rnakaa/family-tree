@@ -10,7 +10,8 @@ DATE := $(shell date +%Y%m%d-%H%M)
 
 .DEFAULT_GOAL := help
 .PHONY: help setup setup-storage dev demo demo-setup demo-run demo-down first-login up down restart scale migrate \
-        init-admin place-names test lint typecheck e2e build backup backup-check backup-copy restore update \
+        init-admin place-names test lint typecheck e2e build backup backup-check backup-copy offsite-setup \
+        offsite-copy offsite-check offsite-fetch offsite-remove restore update \
         deploy rollback status publish unpublish check-open check-close logs ps clean
 
 help: ## このヘルプを表示する
@@ -138,6 +139,21 @@ backup-check: ## いちばん新しいバックアップを、使い捨てのDB�
 
 backup-copy: ## バックアップを別のディスクへ写す（例: make backup-copy to=/media/usb/family-tree）
 	@$(RELEASE) backup-copy "$(to)"
+
+offsite-setup: ## 毎日のバックアップを別のPCへ自動で写す（例: make offsite-setup host=rnaka@192.168.11.25 port=6030）
+	@./infra/offsite.sh setup "$(host)" "$(port)" "$(key)"
+
+offsite-copy: ## いますぐ、別のPCへ写す
+	@./infra/offsite.sh copy
+
+offsite-check: ## 別のPCから取り戻し、使い捨てのDBに戻して、人数と写真の枚数を確かめる
+	@COMPOSE="$(COMPOSE)" ./infra/offsite.sh check
+
+offsite-fetch: ## 別のPCから、こちらにないバックアップを backups/ に取り戻す
+	@./infra/offsite.sh fetch
+
+offsite-remove: ## 自動で写すのをやめる
+	@./infra/offsite.sh remove
 
 restore: ## バックアップから復元する（例: make restore file=backups/db/xxx.sql.gz）
 	@$(RELEASE) restore "$(file)"
