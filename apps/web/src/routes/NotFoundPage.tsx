@@ -18,7 +18,7 @@ export function NotFoundPage() {
         <h1 className="serif mt-6 text-[1.75rem] leading-snug md:text-[2.25rem]">
           <LedText>{m.not_found_title()}</LedText>
         </h1>
-        <p className="mx-auto mt-3 max-w-sm text-balance text-[0.95rem] leading-relaxed text-muted">
+        <p className="mx-auto mt-3 whitespace-pre-line text-balance [word-break:auto-phrase] text-[0.95rem] leading-relaxed text-muted">
           {m.not_found_lead()}
         </p>
         <div className="mt-7 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
