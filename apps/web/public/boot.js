@@ -16,14 +16,14 @@ try {
     (saved.motion !== 'full' && matchMedia('(prefers-reduced-motion: reduce)').matches)
       ? 'reduce'
       : 'full';
-  // タブの名前も、画面が出る前から、選んだ言語（なければブラウザの言語）にする。
+  // 言語は、選んだもの、なければ端末の言語を先頭から見て、はじめに当たったもの。どれも無ければ英語。
+  // ここで決めて覚えておくので、画面（paraglide）もタブの名前もマニフェストも、同じ言語になる。
   const names = { ja: '家系図', en: 'Family Tree', ru: 'Корни' };
   const locale = [localStorage.getItem('PARAGLIDE_LOCALE'), ...navigator.languages]
     .map((tag) => (tag || '').slice(0, 2).toLowerCase())
     .find((tag) => tag in names);
-  if (locale) {
-    document.title = names[locale];
-    document.documentElement.lang = locale;
-  }
+  document.title = names[locale || 'en'];
+  document.documentElement.lang = locale || 'en';
+  localStorage.setItem('PARAGLIDE_LOCALE', locale || 'en');
   if (saved.textSize === 'large') document.documentElement.dataset.textSize = 'large';
 } catch {}

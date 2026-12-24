@@ -119,3 +119,39 @@ test('PC の低い画面でも、ログインと登録の画面は、スクロ�
         .toBeGreaterThan(0);
     }
 });
+
+test('言語は、端末の言語の先頭から日・英・露を探し、どれも無ければ英語。選んだ言語が優先', async ({
+  browser,
+}) => {
+  test.slow();
+  for (const [languages, heading, title, lang] of [
+    [['fr-FR', 'zh-CN'], 'Welcome', 'Family Tree', 'en'],
+    [['uk-UA', 'ru-RU', 'en-US'], 'Добро пожаловать', 'Корни', 'ru'],
+    [['ja-JP', 'en-US'], 'ようこそ', '家系図', 'ja'],
+  ] as const) {
+    const context = await browser.newContext({
+      storageState: { cookies: [], origins: [] },
+      reducedMotion: 'reduce',
+    });
+    const page = await context.newPage();
+    await page.addInitScript(
+      (value) => Object.defineProperty(navigator, 'languages', { get: () => value }),
+      [...languages],
+    );
+    await page.goto('/login');
+    await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+    await expect(page).toHaveTitle(title);
+    await expect(page.locator('html')).toHaveAttribute('lang', lang);
+    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
+      'href',
+      `/manifest.${lang}.webmanifest`,
+    );
+    if (lang === 'en') {
+      await page.getByRole('radio', { name: 'Русский' }).click();
+      await expect(page).toHaveTitle('Корни');
+      await page.reload();
+      await expect(page.getByRole('heading', { name: 'Добро пожаловать' })).toBeVisible();
+    }
+    await context.close();
+  }
+});
