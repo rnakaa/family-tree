@@ -5,7 +5,7 @@ try {
   // ログイン前の扉と、初めての案内のあいだは、灯りの夜で見せる（lib/display-settings.ts の holdNight）。
   const night =
     localStorage.getItem('family-tree.first-night') === '1' ||
-    /^\/(login|invite|reset-password)/.test(location.pathname);
+    /^\/(login|invite|join|reset-password)/.test(location.pathname);
   if (night) document.documentElement.setAttribute('data-first-night', '');
   const dark =
     saved.theme === 'dark' ||
