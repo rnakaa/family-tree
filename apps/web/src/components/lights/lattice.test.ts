@@ -25,7 +25,14 @@ describe('灯りの粒', () => {
   });
 
   it('いちばん遅い粒も、そろう時刻には形に収まっている', () => {
-    for (const each of [beats, ...Object.values(LOOP), OPENING.crest, OPENING.title])
+    for (const each of [
+      beats,
+      ...Object.values(LOOP),
+      OPENING.fir,
+      OPENING.star,
+      OPENING.gift,
+      OPENING.title,
+    ])
       expect(looseness(1, 1, each.gather, each)).toBeLessThan(0.001);
   });
 
@@ -40,29 +47,36 @@ describe('灯りの粒', () => {
 });
 
 describe('最初の演出の流れ', () => {
-  const { crest, title, credit, finale, reveal } = OPENING;
+  const { fir, trim, star, gift, title, credit, approach, lift, pour, finale, reveal } = OPENING;
 
-  it('題字は粒が集まってでき、2秒以上とどまる', () => {
-    expect(title.gather).toBeGreaterThanOrEqual(1);
-    expect(title.hold).toBeGreaterThanOrEqual(2);
+  it('ツリー、飾り、星の順に灯り、星まで灯ってから3秒以上見せる', () => {
+    expect(settled(trim)).toBeGreaterThan(settled(fir));
+    expect(settled(star)).toBeGreaterThan(settled(trim));
+    expect(leaves(fir) - settled(star)).toBeGreaterThanOrEqual(3);
+    for (const each of [trim, star]) expect(leaves(each)).toBeCloseTo(leaves(fir));
   });
 
-  it('作者の名前は、題字がそろってからそろい、題字と一緒にほどける', () => {
+  it('題字は3秒以上、作者の名前は2.5秒以上、そろったまま見せて、一緒にほどける', () => {
+    expect(title.start).toBeGreaterThan(leaves(fir));
+    expect(title.hold).toBeGreaterThanOrEqual(3);
     expect(settled(credit)).toBeGreaterThan(settled(title));
-    expect(credit.hold).toBeGreaterThanOrEqual(1.5);
+    expect(credit.hold).toBeGreaterThanOrEqual(2.5);
     expect(Math.abs(leaves(credit) - leaves(title))).toBeLessThan(0.3);
   });
 
-  it('前の形が帯になって残っているうちに、次の形が集まりはじめる', () => {
-    expect(title.start).toBeGreaterThan(leaves(crest));
-    expect(title.start).toBeLessThan(crest.start + spanOf(crest));
-    expect(finale).toBeGreaterThan(leaves(title));
-    expect(finale).toBeLessThan(title.start + spanOf(title));
+  it('箱は、寄って、ひと呼吸おいてから開き、光が2秒ほどあふれる。ふたが開くまで消えない', () => {
+    const near = approach.start + approach.lasts;
+    expect(approach.start).toBeGreaterThan(leaves(title));
+    expect(lift.start - near).toBeGreaterThanOrEqual(0.5);
+    expect(pour.start).toBeGreaterThan(lift.start);
+    expect(pour.lasts).toBeGreaterThanOrEqual(2);
+    expect(leaves(gift)).toBeGreaterThan(lift.start + lift.lasts);
   });
 
-  it('ログイン欄は、題字がほどけきってから出る。待たせるのは11秒まで', () => {
-    expect(reveal).toBeGreaterThanOrEqual(title.start + spanOf(title));
-    expect(reveal).toBeLessThan(11);
+  it('ログイン欄は、箱が開いてから出る。全体は22秒まで', () => {
+    expect(finale).toBeGreaterThan(pour.start + 1.5);
+    expect(reveal).toBeGreaterThan(finale);
+    expect(finale + LOOP.globe.gather).toBeLessThan(22);
   });
 });
 

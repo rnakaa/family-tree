@@ -22,7 +22,7 @@
 | --- | --- | --- | --- | --- |
 | Natural Earth 1:110m Land | 最初の演出の地球（`apps/web/src/components/lights/globe.png`。`apps/web/scripts/bake-lattice-globe.ts` で焼いたもの） | Natural Earth | パブリックドメイン | <https://www.naturalearthdata.com/> / <https://github.com/topojson/world-atlas> |
 
-輪違いの紋の灯りの絵と、アプリのアイコン（`apple-touch-icon.png`・`icon-192.png`・
+クリスマスツリーとプレゼントの箱の灯りの絵（`apps/web/src/components/lights/yule.ts`）と、アプリのアイコン（`apple-touch-icon.png`・`icon-192.png`・
 `icon-512.png`・`favicon.svg`）は、このリポジトリのために自作したものです。
 
 ## トロッコのクイズの画像

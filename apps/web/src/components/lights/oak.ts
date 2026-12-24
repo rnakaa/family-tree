@@ -7,6 +7,8 @@ import { fieldShape, hash, type Shape } from './lattice';
  * 形は決まった乱数から作るので、いつも同じになる。左右は、わざとそろえていない。
  */
 const GROUND = 0.7;
+/** 葉のいちばん暗い所。だいだい色の光だけが見える程度で、黒い穴にはしない。 */
+export const DARKEST = 0.36;
 /** 絵の横幅。 */
 const SPAN = 1.3;
 
@@ -22,8 +24,8 @@ interface Limb {
 
 /** 葉のかたまり（まん中と半径）。後ろのものから並べる。下の枝が見えるように、あいだをあける。 */
 const CLUMPS: [number, number, number][] = [
-  [-0.06, 0.1, 0.085],
-  [0.13, 0.095, 0.08],
+  [-0.05, 0.118, 0.085],
+  [0.12, 0.105, 0.075],
   [-0.21, 0.145, 0.09],
   [0.27, 0.15, 0.09],
   [0.04, 0.165, 0.1],
@@ -158,8 +160,8 @@ export function oakShape(across: number, down: number): Shape {
           continue;
         const at = y * width + x;
         // 太い所は、左寄りを明るく、右の縁を暗くして、丸みを出す。
-        const round = r < 1.6 ? 0 : 0.12 - 0.42 * Math.max(0, side + 0.15) ** 1.5;
-        const lit = Math.max(0.6, limb.light + round);
+        const round = r < 1.6 ? 1 : 1.05 - 0.72 * Math.max(0, side + 0.05) ** 1.2;
+        const lit = Math.max(0.5, limb.light * round);
         if (light[at] === 0 || lit > light[at]!) {
           light[at] = lit;
           order[at] = limb.order;
@@ -167,29 +169,50 @@ export function oakShape(across: number, down: number): Shape {
       }
   }
 
-  // 葉。手前のかたまりの右下に、1目の暗いすき間を残して、重なりを見せる。
+  // 葉。光は左上から当たり、かたまりの右下と奥は、濃いだいだい色に沈む。
+  // 小さい画面では点が少ないので、こぼれる葉を減らして、形をはっきりさせる。
+  const stray = size < 60 ? 0.05 : 0.24;
   for (let y = 0; y < height; y++)
     for (let x = 0; x < width; x++) {
       const px = (x + 0.5) * unit - SPAN / 2;
       const py = (y + 0.5) * unit;
       const at = y * width + x;
+      const grain = rough(px * 48 + 9, py * 48) - 0.5;
+      const high = Math.min(1, 0.76 + (0.45 - py) * 0.5);
+      let shade = 0;
+      let near = 9;
       for (let i = CLUMPS.length - 1; i >= 0; i--) {
         const [cx, cy, r] = CLUMPS[i]!;
         const [dx, dy] = [(px - cx) / r, (py - cy) / (r * 0.86)];
         const wave =
           rough(px * 16 + i * 5, py * 16) * 0.44 + rough(px * 42, py * 42 + i) * 0.34 - 0.3;
         const d = Math.hypot(dx, dy) - wave;
+        near = Math.min(near, d);
+        // 縁の葉を、ところどころ抜いて、丸い段々に見えないようにする。
+        if (size >= 60 && d > 0.86 && d <= 1 && hash(y * 97 + x * 13 + i) < 0.3) continue;
         if (d > 1) {
-          // すぐ外側は、後ろの葉を抜く。枝は、そのまま見せる。
-          if (d < 1 + (1.15 * unit) / r && dx * 0.5 + dy * 0.75 > 0.12) break;
+          // 手前のかたまりの右下は、後ろの葉に影を落とす。
+          if (dx * 0.5 + dy * 0.75 > 0.1) shade = Math.max(shade, 1 - (d - 1) / 0.42);
           continue;
         }
-        // 左上からの明かり。右下へ向かって、少し沈む。
         const toward = -dx * 0.5 - dy * 0.75;
-        const grain = rough(px * 48 + 9, py * 48) - 0.5;
-        light[at] = Math.min(1.35, Math.max(0.56, 0.86 + toward * 0.46 + grain * 0.4));
-        order[at] = Math.min(1, 0.76 + (0.45 - py) * 0.5);
+        const depth = (i / CLUMPS.length) * 0.16;
+        const lit = 0.68 + depth + toward * 0.78 + grain * 0.36 - shade * 0.5;
+        // 影の濃い所では、奥の枝がのぞく。
+        if (light[at]! > 0 && (shade > 0.35 || toward < -0.42)) {
+          light[at] = 1;
+          near = 0;
+          break;
+        }
+        light[at] = Math.min(1.4, Math.max(DARKEST, lit));
+        order[at] = high;
         break;
+      }
+      // 縁から、葉が少しだけこぼれる。
+      if (light[at] === 0 && near > 1 && near < 1.4) {
+        if (hash(y * 311 + x * 7 + 0.7) > stray * (1.45 - near) * 2.2) continue;
+        light[at] = 0.6 + grain * 0.4;
+        order[at] = high;
       }
     }
   return fieldShape(width, height, 'up', light, order);
