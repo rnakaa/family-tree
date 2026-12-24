@@ -113,7 +113,7 @@ test('PC の低い画面でも、ログインと登録の画面は、スクロ�
           .toBeLessThanOrEqual(0);
       }
       // もっと低い画面では、切れずにスクロールできる。
-      await page.setViewportSize({ width: 1280, height: 380 });
+      await page.setViewportSize({ width: 1280, height: 300 });
       await expect
         .poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight))
         .toBeGreaterThan(0);

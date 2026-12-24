@@ -92,16 +92,19 @@ function RiderDriver({
     const dt = Math.min(rawDt, 0.1);
     const wanted = targets();
     if (canMove()) {
-      let vx = (controls.right ? 1 : 0) - (controls.left ? 1 : 0);
+      // 描くのが遅い端末でも、同じ速さで歩く（コマが長くても、行き先は通り越さない）。
+      const time = Math.min(rawDt, 1);
+      const vx = (controls.right ? 1 : 0) - (controls.left ? 1 : 0);
       const vz = (controls.back ? 1 : 0) - (controls.forward ? 1 : 0);
       if (vx !== 0) controls.target = null;
+      let step = vx * MOVE_SPEED * time;
       if (controls.target !== null) {
         const gap = controls.target - controls.x;
-        vx = Math.abs(gap) < 0.04 ? 0 : Math.sign(gap);
-        if (vx === 0) controls.target = null;
+        step = Math.sign(gap) * Math.min(Math.abs(gap), MOVE_SPEED * time);
+        if (Math.abs(gap) < 0.04) controls.target = null;
       }
-      controls.x = Math.max(-1, Math.min(1, controls.x + vx * MOVE_SPEED * dt));
-      controls.z = Math.max(-1, Math.min(1, controls.z + vz * DEPTH_SPEED * dt));
+      controls.x = Math.max(-1, Math.min(1, controls.x + step));
+      controls.z = Math.max(-1, Math.min(1, controls.z + vz * DEPTH_SPEED * time));
     }
     const r = facing();
     for (const rider of riders) {
