@@ -1,5 +1,4 @@
-import { BREATH, glowOf, riseAt, swayOf } from './breath';
-import { hash, markThin } from './lattice';
+import { hash } from './lattice';
 
 /** 灯りの文字を描く下絵。粒の集まり方は時刻だけで決まるので、何度でも描き直せる。 */
 export interface LedPlan {
@@ -10,14 +9,14 @@ export interface LedPlan {
   left: number;
   top: number;
   cell: number;
-  /** 粒ひとつにつき、x・y（目）・濃さ・乱数3つ・細い線の点か（1か0）。 */
+  /** 粒ひとつにつき、x・y（目）・明るさ・乱数。 */
   dots: Float32Array;
-  /** 文字のかたちそのもの（粒のあいだを満たす光）と、そのまわりのにじみ。 */
+  /** 文字のかたちそのもの（粒のあいだを満たす、濃いだいだい色の光）と、そのまわりのにじみ。 */
   fill: HTMLCanvasElement;
 }
 
 /** dots の、粒ひとつぶんの数。 */
-const DOT = 7;
+const DOT = 4;
 
 export const LED_GATHER = 1.15;
 
@@ -87,7 +86,8 @@ export function planLed(host: HTMLElement): LedPlan | null {
   }
   ctx.fillStyle = '#fff';
   for (const glyph of glyphs) ctx.fillText(glyph.text, glyph.x, glyph.y);
-  // にじみを2回、その上に濃いだいだい色のかたちを置く。
+  // にじみを2回、その上に濃いだいだい色のかたちを置く。文字は、粒のあいだもこの光で満たして、
+  // 輪郭と明るさを保つ（扉の絵の点は、1つずつ離して見せる。lattice-gl.ts）。
   // 粒が細かくて見分けにくい大きさでは、かたちの光を明るくして読みやすさを守る。
   // にじみは重いので、1文字ずつではなく、書き終えた文字の並びをまとめて1回でぼかす
   // （元の絵は画面の外に置き、ずらした影だけを写す）。
@@ -103,7 +103,7 @@ export function planLed(host: HTMLElement): LedPlan | null {
     paint.drawImage(mask, -width * 2, 0);
   }
   paint.restore();
-  paint.fillStyle = cell >= 3 ? '#c66a18' : '#dd8426';
+  paint.fillStyle = cell >= 3 ? '#c66a18' : '#ec8c2a';
   for (const glyph of glyphs) paint.fillText(glyph.text, glyph.x, glyph.y);
 
   settle(paint);
@@ -117,12 +117,21 @@ export function planLed(host: HTMLElement): LedPlan | null {
       const v = sum / (255 * cell * cell);
       if (v <= 0.34) continue;
       const seed = (y / cell) * 977 + x / cell;
-      found.push(x / cell, y / cell, Math.min(1, 0.25 + v * 0.8));
-      found.push(hash(seed), hash(seed + 0.37), hash(seed + 0.71), 0);
+      found.push(x / cell, y / cell, Math.min(1, 0.4 + v * 0.65), hash(seed));
     }
   const dots = new Float32Array(found);
-  markThin(dots, DOT, 6);
-  return { width, height, ratio, left, top: pad, cell, dots, fill };
+  // 画面の画素の境目に合わせる。半端な位置に置くと、ぼやけて、となりの粒とつながって見える。
+  const align = (at: number) => Math.round(at * ratio) / ratio - at;
+  return {
+    width,
+    height,
+    ratio,
+    left: left - align(box.left),
+    top: pad - align(box.top),
+    cell,
+    dots,
+    fill,
+  };
 }
 
 /** 集まりはじめてから t 秒の絵。LED_GATHER を過ぎると、そろって動かない。 */
@@ -135,7 +144,9 @@ export function drawLed(ctx: CanvasRenderingContext2D, plan: LedPlan, t: number)
   ctx.globalAlpha = settled * settled;
   if (settled > 0) ctx.drawImage(plan.fill, 0, 0);
   const core = Math.max(1, Math.round(cell * 0.66));
-  const inset = (cell - core) / 2;
+  const inset = (cell - core) >> 1;
+  // 1画素の粒は、白に近いと、だいだい色と混ざって黄緑に見える。
+  const lamp = core > 1 ? '#fff0bf' : '#ffd38c';
   const columns = width / cell;
   for (let i = 0; i < dots.length; i += DOT) {
     const x = dots[i]!;
@@ -147,41 +158,8 @@ export function drawLed(ctx: CanvasRenderingContext2D, plan: LedPlan, t: number)
     const wave = Math.sin(x * 0.05 + y * 0.42 + t * 3) * 0.6 + Math.sin(y * 0.9 + t * 2 + 2) * 0.4;
     const moved = x + (wave * 14 + (h - 0.5) * 34 * e) * e;
     ctx.globalAlpha = Math.min(1, dots[i + 2]! * (1 - e) ** 1.3);
-    ctx.fillStyle = e > 0.35 ? '#a88c84' : e > 0.02 ? '#fff0c8' : '#fff0bf';
+    ctx.fillStyle = e > 0.35 ? '#a88c84' : e > 0.02 ? '#fff0c8' : lamp;
     ctx.fillRect(moved * cell + inset, y * cell + inset, core, core);
-  }
-  ctx.globalAlpha = 1;
-}
-
-/**
- * そろって灯ってから since 秒の絵。粒は、点ごとにばらばらに明滅し、左右にわずかに漂う。
- * 文字のかたちの光は動かさない（粒が暗くなっているときも、文字が読めるように）。
- */
-export function drawLedBreath(
-  ctx: CanvasRenderingContext2D,
-  plan: LedPlan,
-  since: number,
-  /** 漂わせるか。動きを減らす設定では、明るさだけを変える。 */
-  drift: boolean,
-) {
-  const { cell, dots, width, height } = plan;
-  const full = riseAt(since);
-  const sway = drift ? BREATH.textSway * full : 0;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, width, height);
-  ctx.globalAlpha = 1 - full * (1 - BREATH.textBase);
-  ctx.drawImage(plan.fill, 0, 0);
-  const core = Math.max(1, Math.round(cell * 0.66));
-  const inset = (cell - core) / 2;
-  ctx.fillStyle = '#fff0bf';
-  for (let i = 0; i < dots.length; i += DOT) {
-    const y = dots[i + 1]!;
-    const [a, b, c] = [dots[i + 3]!, dots[i + 4]!, dots[i + 5]!];
-    const thin = dots[i + 6] === 1;
-    const glow = glowOf(a, b, c, thin, since);
-    const x = dots[i]! + swayOf(a, b, c, thin, since) * sway;
-    ctx.globalAlpha = Math.min(1, dots[i + 2]! * (1 + full * (glow - 1)));
-    ctx.fillRect(x * cell + inset, y * cell + inset, core, core);
   }
   ctx.globalAlpha = 1;
 }

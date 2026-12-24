@@ -2,15 +2,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { ArrowRight, KeyRound } from 'lucide-react';
 import { type MouseEvent, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Field, Input } from '@/components/ui/field';
-import { Spinner } from '@/components/ui/misc';
+import { Input } from '@/components/ui/field';
 import { api } from '@/lib/api';
 import { signIn } from '@/lib/auth-client';
 import { useDraft } from '@/lib/drafts';
 import { rememberSide, usedBefore } from '@/lib/side';
 import * as m from '@/paraglide/messages.js';
 import { AuthShell } from './AuthShell';
+import { AuthButton, AuthField } from './auth-form';
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -65,7 +64,7 @@ export function LoginPage() {
           <a
             {...join}
             data-testid="join-entrance"
-            className="group -m-2 flex items-center gap-3.5 rounded-[18px] bg-accent p-4 text-on-accent shadow-float transition-[filter,transform] duration-200 hover:brightness-[1.06] active:scale-[0.98]"
+            className="group -m-2 flex items-center gap-3.5 rounded-[18px] bg-accent p-4 tight:py-[clamp(0.55rem,1.6dvh,1rem)] text-on-accent shadow-float transition-[filter,transform] duration-200 hover:brightness-[1.06] active:scale-[0.98]"
           >
             <KeyRound className="size-6 shrink-0" aria-hidden />
             <span className="min-w-0 flex-1">
@@ -77,13 +76,13 @@ export function LoginPage() {
               aria-hidden
             />
           </a>
-          <p className="mb-5 mt-7 flex items-center gap-3 text-sm text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
+          <p className="mb-5 mt-7 tight:mt-[clamp(0.95rem,2.6dvh,1.75rem)] tight:mb-[clamp(0.3rem,1.6dvh,1.25rem)] flex items-center gap-3 text-sm text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
             {m.join_already()}
           </p>
         </>
       )}
       <form className="flex flex-col gap-4" onSubmit={onSubmit}>
-        <Field label={m.email()}>
+        <AuthField label={m.email()}>
           {(id) => (
             <Input
               id={id}
@@ -95,9 +94,9 @@ export function LoginPage() {
               onChange={(event) => setEmail(event.target.value)}
             />
           )}
-        </Field>
+        </AuthField>
 
-        <Field label={m.password()} error={error}>
+        <AuthField label={m.password()} error={error}>
           {(id) => (
             <Input
               id={id}
@@ -109,7 +108,7 @@ export function LoginPage() {
               onChange={(event) => setPassword(event.target.value)}
             />
           )}
-        </Field>
+        </AuthField>
 
         <label className="flex items-center gap-2.5 text-sm text-muted">
           <input
@@ -121,15 +120,9 @@ export function LoginPage() {
           {m.keep_signed_in()}
         </label>
 
-        <Button
-          type="submit"
-          variant={newcomer ? 'outline' : 'primary'}
-          size="lg"
-          block
-          disabled={busy}
-        >
-          {busy ? <Spinner className="size-5" /> : m.sign_in()}
-        </Button>
+        <AuthButton variant={newcomer ? 'outline' : 'primary'} busy={busy} disabled={busy}>
+          {m.sign_in()}
+        </AuthButton>
 
         <Link
           to="/reset-password"

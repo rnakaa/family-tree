@@ -127,7 +127,7 @@ function sample(
             sum += data[((y * over + j) * canvas.width + x * over + i) * 4 + 3]!;
         const v = sum / (255 * over * over);
         if (v < 0.3) continue;
-        pushGrain(grains, x, y, Math.min(1, 0.35 + v * 0.75), order(x / width, y / height));
+        pushGrain(grains, x, y, Math.min(1, 0.7 + v * 0.4), order(x / width, y / height));
       }
     }
   }
