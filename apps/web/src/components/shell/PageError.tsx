@@ -1,7 +1,7 @@
 import { RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { isMissingPart, recover } from '@/lib/app-update';
+import { isMissingPart, recover, updateNow } from '@/lib/app-update';
 import * as m from '@/paraglide/messages.js';
 import { PageFallback } from './PageShell';
 
@@ -27,12 +27,7 @@ export function PageError({ error }: { error: unknown }) {
         <p className="mx-auto mt-3 text-balance text-[0.95rem] leading-relaxed text-muted [word-break:auto-phrase]">
           {m.page_error_lead()}
         </p>
-        <Button
-          variant="primary"
-          size="lg"
-          className="mt-7"
-          onClick={() => window.location.reload()}
-        >
+        <Button variant="primary" size="lg" className="mt-7" onClick={updateNow}>
           <RefreshCw aria-hidden />
           {m.tree_reload()}
         </Button>

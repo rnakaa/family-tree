@@ -205,11 +205,19 @@ async function look(): Promise<boolean> {
 
 let returnedAt = 0;
 
-/** 1つの版につき、ひとりでに読み込み直すのは1回だけ。変わらなくても、くり返さない。 */
-function reloadOnce(): boolean {
-  if (!target || remembered(TRIED_KEY) === target || !remember(TRIED_KEY, target)) return false;
+/** 読み込み直しを始めたか。始めてから画面が消えるまでのあいだも、ほかの道はまだ動いている。 */
+let leaving = false;
+
+/** ひとりでに読み込み直すのも、押して読み込み直すのも、ここだけを通す。 */
+function reload(): void {
+  leaving = true;
   window.location.reload();
-  return true;
+}
+
+/** 1つの版につき、ひとりでに読み込み直すのは1回だけ。変わらなくても、くり返さない。 */
+function reloadOnce(): void {
+  if (leaving || !target || remembered(TRIED_KEY) === target) return;
+  if (remember(TRIED_KEY, target)) reload();
 }
 
 function changeQuietly(): void {
@@ -217,19 +225,38 @@ function changeQuietly(): void {
   if (playing === 0 && !inTheMiddle()) reloadOnce();
 }
 
+/** 押したとき。ひとりでに始めた分が進まないこともあるので、何度でも効く。 */
 export function updateNow(): void {
-  window.location.reload();
+  reload();
 }
+
+let recovering: Promise<boolean> | null = null;
 
 /**
  * 部品が読めずに画面が出せないとき、一度だけ読み込み直す。
  * 読み込み直さない（少し前に直したばかり・つながらない）なら false。
  */
-export async function recover(): Promise<boolean> {
+export function recover(): Promise<boolean> {
+  // 同じ失敗で、画面が続けて2回出ることがある。2つ目も、1つ目の答えを待つ。
+  recovering ??= recoverOnce().finally(() => {
+    recovering = null;
+  });
+  return recovering;
+}
+
+async function recoverOnce(): Promise<boolean> {
+  if (leaving) return true;
   const last = Number(remembered(RECOVERED_KEY) ?? 0);
   if (Date.now() - last < RECOVER_AGAIN_MS) return false;
-  if (!(await check()) || !remember(RECOVERED_KEY, String(Date.now()))) return false;
-  window.location.reload();
+  const asked = await check();
+  // 聞いているあいだに、新しい版へ静かに変わり始めた。
+  if (leaving) return true;
+  // この版へは、もう読み込み直している。くり返しても変わらない。
+  if (!asked || (target && remembered(TRIED_KEY) === target)) return false;
+  if (!remember(RECOVERED_KEY, String(Date.now()))) return false;
+  // 新しい版へ変えたことにもなるので、あとで静かに変える分は要らない。
+  if (target) remember(TRIED_KEY, target);
+  reload();
   return true;
 }
 

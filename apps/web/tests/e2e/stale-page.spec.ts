@@ -146,3 +146,42 @@ test('読み込み直しても部品が無ければ、くり返さず、真っ�
   expect(loads()).toBe(2);
   await expect(page.getByRole('button', { name: '読み込み直す' })).toBeVisible();
 });
+
+test('版を聞いているあいだに同じ失敗がもう一度出ても、読み込み直しは一度だけ', async ({ page }) => {
+  await page.route(/\/assets\/SettingsPage-.*\.js$/, (route) => route.fulfill({ status: 404 }));
+  await page.goto('/people');
+  await expect(people(page)).toBeVisible();
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route(/\/\?fresh=/, async (route) => {
+    await held;
+    await route.continue().catch(() => undefined);
+  });
+  const loads = countLoads(page);
+  const go = (name: string) => page.getByRole('link', { name }).filter({ visible: true }).click();
+  const asked = page.waitForRequest(/\/\?fresh=/);
+  await go('設定');
+  await asked;
+  await expect(people(page)).toHaveCount(0);
+  await go('人物');
+  await expect(people(page)).toBeVisible();
+  await go('設定');
+  await expect(people(page)).toHaveCount(0);
+  await page.waitForTimeout(500);
+  answer();
+  await expect(page.getByTestId('page-error')).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(1000);
+  expect(loads()).toBe(1);
+});
+
+test('版が変わった直後に部品も無いときも、読み込み直しは一度だけ', async ({ page }) => {
+  await release(page);
+  await page.route(/\/assets\/SettingsPage-.*\.js$/, (route) => route.fulfill({ status: 404 }));
+  const loads = countLoads(page);
+  await page.goto('/settings', { waitUntil: 'commit' });
+  await expect(page.getByTestId('page-error')).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  expect(loads()).toBe(2);
+});
