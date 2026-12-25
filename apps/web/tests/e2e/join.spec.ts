@@ -98,13 +98,20 @@ test('ログイン画面から合言葉で登録し、家系図が開く', async
   expect(me).toMatchObject({ email, role: 'editor', personId: null });
   // はじめから書ける。設定に、メンバーの管理は出ない。
   await expect(guest.getByRole('button', { name: '人を追加', exact: true })).toBeVisible();
-  const settings = await context.newPage();
-  await settings.goto('/settings');
-  await expect(settings.getByText('編集者', { exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect(settings.getByRole('button', { name: '招待リンクを作る' })).toHaveCount(0);
-  await expect(settings.getByTestId('join-passphrase')).toHaveCount(0);
+  // 案内が続いているあいだは、どの画面を開いても案内の画面へ戻るので、先にやめる。
+  const stopped = guest.waitForResponse((response) =>
+    Boolean(
+      response.url().includes('/me/onboarding/welcome') &&
+        response.request().postData()?.includes('dismissed'),
+    ),
+  );
+  await guest.getByRole('button', { name: /^案内をやめる/ }).click();
+  expect((await stopped).ok()).toBe(true);
+  await guest.goto('/settings');
+  await expect(guest.getByText('編集者', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(guest.getByRole('button', { name: '招待リンクを作る' })).toHaveCount(0);
+  await expect(guest.getByTestId('join-passphrase')).toHaveCount(0);
   expect((await guest.request.get('/api/v1/admin/users')).status()).toBe(403);
-  await settings.close();
 
   // オーナーには知らせが届き、メンバーの一覧で権限や人物を変えられる。
   const inbox = await (await page.request.get('/api/v1/plaza/notices')).json();
