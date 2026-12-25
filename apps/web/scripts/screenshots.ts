@@ -27,8 +27,8 @@ const accounts = {
 
 /** 問題文 → 正しい答え（トロッコで、2人とも正しい側へ寄るため）。 */
 const answers = new Map(
-  ['ja', 'en', 'ru'].flatMap((locale) =>
-    questionBank(locale).map((question) => [question.text, question.correct] as const),
+  (['ja', 'en', 'ru'] as const).flatMap((locale) =>
+    questionBank.map((question) => [question.text[locale], question.correct[locale]] as const),
   ),
 );
 
@@ -129,8 +129,8 @@ async function correctSide(page: Page, round: number): Promise<'left' | 'right'>
     .locator(`[data-testid="trolley"][data-phase="question"][data-round="${round}"]`)
     .waitFor({ timeout: 20_000 });
   const text = await page.getByTestId('question-text').innerText();
-  // 答え（ボタンの最後の行）を丸ごと比べる（「0度」と「100度」のような部分一致を避ける）。
-  const left = (await page.getByTestId('side-left').innerText()).trim().split('\n').at(-1)!.trim();
+  // 答えを丸ごと比べる（「0度」と「100度」のような部分一致を避ける）。
+  const left = await page.getByTestId('side-left').locator('.trolley-plate__text').innerText();
   return left === answers.get(text) ? 'left' : 'right';
 }
 
@@ -214,7 +214,7 @@ async function main(): Promise<void> {
   await shot(page, 'tree');
 
   await page.goto(`${base}/timeline`);
-  await page.locator('[data-timeline="vertical"] article').first().waitFor();
+  await page.locator('[data-timeline="scroll"] article').first().waitFor();
   await page.waitForTimeout(1500);
   await shot(page, 'timeline');
 
@@ -298,7 +298,9 @@ async function main(): Promise<void> {
   const side = await correctSide(host.page, 0);
   await host.page.getByTestId(`side-${side}`).click();
   await guest.page.getByTestId(`side-${side}`).click();
-  // 締め切りの少し前から、分かれ道を正しい方へ進んで喜ぶところまで。
+  await guest.page.getByTestId('lock-in').click();
+  await host.page.getByTestId('lock-in').click();
+  // 走り出すところから、分かれ道を正しい方へ進んで喜ぶところまで。
   await host.page
     .locator('[data-testid="trolley"][data-outcome="correct"]')
     .waitFor({ timeout: 15_000 });

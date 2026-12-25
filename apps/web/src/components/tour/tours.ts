@@ -61,17 +61,19 @@ const nav = (name: string) => () => `[data-tour="nav-${name}"]`;
 
 /**
  * 初めてログインした人への案内（rnakaa/family-tree#18）。
- * 「ここへ行きましょう」「次はここを押しましょう」と、家系図 → 人物 → 年表 → 地図 → ひろば → 設定の順にめぐる。
+ * 「ここへ行きましょう」「次はここを押しましょう」と、家系図 → 人物 → 年表 → 地図 → ゲームへの移り方 → 設定の順にめぐる。
  */
 export const welcomeTour: Tour = {
   id: 'welcome',
-  version: 1,
+  // 2：家系図とゲームの2つに分かれた画面に合わせた。
+  version: 2,
   // ゲームの部屋やアバター作りの最中には始めない（遊んでいるところから引き離さない）。
   startsOn: (path) => !/^\/plaza\/.+/.test(path),
   home: '/',
   steps: [
     {
       id: 'welcome',
+      path: '/',
       title: m.tour_welcome_title,
       body: () => m.tour_welcome_body(),
       advance: 'next',
@@ -148,13 +150,13 @@ export const welcomeTour: Tour = {
       clear: true,
     },
     {
-      // ひろばの中は3Dの画面や、アバター作りへの誘いと重なるので、入口だけを指す。
+      // ひろばの中は3Dの画面や、アバター作りへの誘いと重なるので、移るボタンだけを指す。
       // ひろばの遊び方は、中に入ったときに別の案内（plaza）でする。
-      id: 'plaza',
-      target: nav('plaza'),
+      id: 'switch',
+      target: nav('switch'),
       closePerson: true,
-      title: m.tour_plaza_title,
-      body: () => m.tour_plaza_body(),
+      title: m.tour_switch_title,
+      body: () => m.tour_switch_body(),
       advance: 'next',
     },
     {

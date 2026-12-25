@@ -11,7 +11,7 @@ import { currentUser, requireRole } from '../middleware/context.js';
 import { doc } from '../openapi.js';
 import { recordAudit } from '../services/audit.js';
 import { publishChange } from '../services/events.js';
-import { createUnionRow } from '../services/persons.js';
+import { createUnionRow, deleteUnionRow } from '../services/persons.js';
 
 const idParams = z.object({ id: uuidSchema });
 
@@ -93,10 +93,13 @@ unionRoutes.delete('/unions/:id', requireRole('editor'), async (c) => {
   const user = currentUser(c);
   const { id } = parseParams(c, idParams);
   const db = getDb();
-  const [before] = await db.select().from(schema.unions).where(eq(schema.unions.id, id)).limit(1);
-  if (!before) throw notFound();
-  await db.update(schema.unions).set({ deletedAt: new Date() }).where(eq(schema.unions.id, id));
-  await recordAudit(db, user, { action: 'delete', entityType: 'union', entityId: id, before });
+  const [before] = await db
+    .select()
+    .from(schema.unions)
+    .where(and(eq(schema.unions.id, id), isNull(schema.unions.deletedAt)))
+    .limit(1);
+  if (!before) throw notFound(errorText.unionNotFound);
+  const auditId = await deleteUnionRow(db, user, before);
   publishChange({ type: 'tree', entityId: id, actorUserId: user.id });
-  return c.json({ ok: true });
+  return c.json({ ok: true, auditId });
 });

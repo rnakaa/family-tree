@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { ageLabel, formatDate, initialOf, lifeSpan, nameOf } from './display';
+import {
+  ageLabel,
+  formatDate,
+  initialOf,
+  lifeSpan,
+  listOf,
+  nameOf,
+  quoted,
+  withNote,
+} from './display';
 
 const ja = { locale: 'ja' as const, calendar: 'gregorian' as const };
 const en = { locale: 'en' as const, calendar: 'gregorian' as const };
@@ -35,10 +44,43 @@ describe('表示の組み立て', () => {
     expect(formatDate(date, en)).toBe('2 Mar 1932');
   });
 
+  it('ロシア語の月は、日が付くかどうかで形が変わる', () => {
+    const ru = { locale: 'ru' as const, calendar: 'gregorian' as const };
+    const may = {
+      year: 1999,
+      month: 5,
+      qualifier: 'exact' as const,
+      calendar: 'gregorian' as const,
+    };
+    expect(formatDate(may, ru)).toBe('май 1999');
+    expect(formatDate({ ...may, day: 12 }, ru)).toBe('12 мая 1999');
+  });
+
   it('曖昧な日付は「頃」を付ける', () => {
     const date = { year: 1932, qualifier: 'about' as const, calendar: 'gregorian' as const };
     expect(formatDate(date, ja)).toBe('1932年頃');
     expect(formatDate(date, en)).toBe('about 1932');
+  });
+
+  it('日本語で書いた日付の原文は、日本語の画面でだけそのまま見せる', () => {
+    const date = {
+      year: 1932,
+      qualifier: 'about' as const,
+      calendar: 'wareki' as const,
+      text: '昭和七年ごろ',
+    };
+    expect(formatDate(date, ja)).toBe('昭和七年ごろ');
+    expect(formatDate(date, en)).toBe('about 1932');
+    expect(formatDate({ ...date, text: 'BET 1930 AND 1934' }, en)).toBe('BET 1930 AND 1934');
+  });
+
+  it('読点・かぎ括弧・全角の括弧は、日本語だけ', () => {
+    expect(listOf(['a', 'b'], 'ja')).toBe('a、b');
+    expect(listOf(['a', 'b'], 'en')).toBe('a, b');
+    expect(quoted('きよばあ', 'ja')).toBe('「きよばあ」');
+    expect(quoted('Kiyo', 'en')).toBe('“Kiyo”');
+    expect(quoted('Киё', 'ru')).toBe('«Киё»');
+    expect(withNote('a', 'b', 'ru')).toBe('a (b)');
   });
 
   it('生没年は存命かどうかで変わる', () => {

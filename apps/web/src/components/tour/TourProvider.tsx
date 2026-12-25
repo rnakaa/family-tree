@@ -35,6 +35,11 @@ const TourContext = createContext<TourApi>({
   closePerson: false,
 });
 
+/** その画面（か、その中の画面）に着いたか。「/」は、家系図の画面だけ。 */
+function arrived(path: string, to: string): boolean {
+  return path === to || (to !== '/' && path.startsWith(`${to}/`));
+}
+
 export function useTour(): TourApi {
   return useContext(TourContext);
 }
@@ -110,6 +115,12 @@ export function TourProvider({ me, children }: { me: SessionUser; children: Reac
   useEffect(() => {
     if (chosen) answerTheme('light');
   }, [chosen]);
+  // 地図はいつも夜なので、そこで聞くと、選んでも何も変わらないように見える。家系図へ戻ってから聞く。
+  const askTheme = question === 'theme' && !chosen;
+  const onMap = arrived(path, '/map');
+  useEffect(() => {
+    if (askTheme && onMap) void navigate({ to: '/', search: { person: undefined } });
+  }, [askTheme, onMap, navigate]);
 
   // この人に見せる手順だけ（役割や、家系図につながっているかで変わる）。
   const steps = useMemo(
@@ -129,7 +140,10 @@ export function TourProvider({ me, children }: { me: SessionUser; children: Reac
       if (tour.startsOn && !tour.startsOn(path)) continue;
       const record = progress.data.tours[tour.id];
       const seen = record && record.version >= tour.version;
-      if (seen && (record.completedAt || record.dismissedAt)) continue;
+      const done = record && (record.completedAt || record.dismissedAt);
+      if (seen && done) continue;
+      // 前の版を見終えた人には、始まりの画面にいるときだけ出す（お知らせなどから開いた画面から、連れ出さない）。
+      if (done && tour.home && path !== tour.home) continue;
       if (laterTours().includes(tour.id) || closed.current.has(tour.id)) continue;
       if (tour.ready && !tour.ready()) {
         const timer = window.setTimeout(() => setRecheck((value) => value + 1), 1000);
@@ -195,7 +209,7 @@ export function TourProvider({ me, children }: { me: SessionUser; children: Reac
 
   // 「◯◯へ行きましょう」は、その画面へ移ったら進む。
   useEffect(() => {
-    if (step?.advance === 'route' && step.to && path.startsWith(step.to)) next();
+    if (step?.advance === 'route' && step.to && arrived(path, step.to)) next();
   }, [step, path, next]);
 
   const restart = useCallback(
@@ -267,7 +281,7 @@ export function TourProvider({ me, children }: { me: SessionUser; children: Reac
           }}
         />
       )}
-      {question === 'theme' && !chosen && <ThemeQuestion onAnswer={answerTheme} />}
+      {askTheme && !onMap && <ThemeQuestion onAnswer={answerTheme} />}
     </TourContext.Provider>
   );
 }

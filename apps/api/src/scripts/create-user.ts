@@ -3,6 +3,7 @@ import { type Locale, locales, type Role, roles } from '@family-tree/shared';
 import { and, asc, desc, eq, isNotNull, isNull, ne, notInArray, sql } from 'drizzle-orm';
 import { auth } from '../auth.js';
 import { closeDb, getDb, schema } from '../db/index.js';
+import { isProduction } from '../env.js';
 import { logger } from '../logger.js';
 import { grantFullGear } from '../services/deep-line.js';
 import { grantItem } from '../services/inventory.js';
@@ -121,6 +122,8 @@ async function grantAllItems(userId: string): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  if (isProduction())
+    fail('本番では使えません。家族は、画面の「招待リンクを作る」から招いてください。');
   const email = process.env.USER_EMAIL?.trim().toLowerCase();
   const password = process.env.USER_PASSWORD ?? '';
   const role = (process.env.USER_ROLE ?? 'viewer') as Role;

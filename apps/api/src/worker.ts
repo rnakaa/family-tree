@@ -24,7 +24,11 @@ async function main(): Promise<void> {
 
   await boss.work(queues['photo.process'], async ([job]) => {
     if (!job) return;
-    await processPhoto((job.data as { photoId: string }).photoId);
+    const { photoId } = job.data as { photoId: string };
+    await processPhoto(photoId).catch((error: unknown) => {
+      logger.error({ err: error, photoId }, '写真を処理できませんでした');
+      throw error;
+    });
   });
 
   await boss.work(queues['anniversary.notify'], async () => {

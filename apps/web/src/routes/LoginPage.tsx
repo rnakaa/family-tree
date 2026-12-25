@@ -1,22 +1,36 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate } from '@tanstack/react-router';
-import { useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Field, Input } from '@/components/ui/field';
-import { Spinner } from '@/components/ui/misc';
+import { Link, useNavigate, useRouter, useSearch } from '@tanstack/react-router';
+import { ArrowRight, KeyRound } from 'lucide-react';
+import { type MouseEvent, useState } from 'react';
+import { Input } from '@/components/ui/field';
 import { api } from '@/lib/api';
 import { signIn } from '@/lib/auth-client';
+import { useDraft } from '@/lib/drafts';
+import { rememberSide, usedBefore } from '@/lib/side';
 import * as m from '@/paraglide/messages.js';
 import { AuthShell } from './AuthShell';
+import { AuthButton, AuthField } from './auth-form';
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const router = useRouter();
+  const { to } = useSearch({ from: '/login' });
   const queryClient = useQueryClient();
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useDraft('email');
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // だれもログインしたことのない端末では、「はじめての方」の入口を先に、大きく出す。
+  const [newcomer] = useState(() => !usedBefore() && !to);
+  const join = {
+    href: '/join',
+    onClick: (event: MouseEvent) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+      event.preventDefault();
+      router.history.push('/join');
+    },
+  };
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -33,13 +47,42 @@ export function LoginPage() {
     await queryClient
       .fetchQuery({ queryKey: ['onboarding'], queryFn: api.onboarding, staleTime: 0 })
       .catch(() => undefined);
-    await navigate({ to: '/', search: { person: undefined } });
+    // メールの案内などから来た人は開こうとしていた画面へ、ほかの人は家系図へ。
+    // 前にこの端末でゲームの側を使っていても、ログインのあとは家系図から始める。
+    rememberSide('family');
+    if (to) router.history.push(to);
+    else await navigate({ to: '/', search: { person: undefined } });
   }
 
   return (
-    <AuthShell title={m.sign_in_title()} lead={m.sign_in_lead()}>
+    <AuthShell
+      title={newcomer ? m.join_welcome() : m.sign_in_title()}
+      lead={newcomer ? m.join_welcome_lead() : m.sign_in_lead()}
+    >
+      {newcomer && (
+        <>
+          <a
+            {...join}
+            data-testid="join-entrance"
+            className="group -m-2 flex items-center gap-3.5 rounded-[18px] bg-accent p-4 tight:py-[clamp(0.55rem,1.6dvh,1rem)] text-on-accent shadow-float transition-[filter,transform] duration-200 hover:brightness-[1.06] active:scale-[0.98]"
+          >
+            <KeyRound className="size-6 shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[1.0625rem] font-semibold">{m.join_first_time()}</span>
+              <span className="mt-0.5 block text-sm opacity-85">{m.join_with_word()}</span>
+            </span>
+            <ArrowRight
+              className="size-5 shrink-0 transition-transform duration-300 group-hover:translate-x-1"
+              aria-hidden
+            />
+          </a>
+          <p className="mb-5 mt-7 tight:mt-[clamp(0.95rem,2.6dvh,1.75rem)] tight:mb-[clamp(0.3rem,1.6dvh,1.25rem)] flex items-center gap-3 text-sm text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
+            {m.join_already()}
+          </p>
+        </>
+      )}
       <form className="flex flex-col gap-4" onSubmit={onSubmit}>
-        <Field label={m.email()}>
+        <AuthField label={m.email()}>
           {(id) => (
             <Input
               id={id}
@@ -51,9 +94,9 @@ export function LoginPage() {
               onChange={(event) => setEmail(event.target.value)}
             />
           )}
-        </Field>
+        </AuthField>
 
-        <Field label={m.password()} error={error}>
+        <AuthField label={m.password()} error={error}>
           {(id) => (
             <Input
               id={id}
@@ -65,7 +108,7 @@ export function LoginPage() {
               onChange={(event) => setPassword(event.target.value)}
             />
           )}
-        </Field>
+        </AuthField>
 
         <label className="flex items-center gap-2.5 text-sm text-muted">
           <input
@@ -77,9 +120,9 @@ export function LoginPage() {
           {m.keep_signed_in()}
         </label>
 
-        <Button type="submit" variant="primary" size="lg" block disabled={busy}>
-          {busy ? <Spinner className="size-5" /> : m.sign_in()}
-        </Button>
+        <AuthButton variant={newcomer ? 'outline' : 'primary'} busy={busy} disabled={busy}>
+          {m.sign_in()}
+        </AuthButton>
 
         <Link
           to="/reset-password"
@@ -88,6 +131,15 @@ export function LoginPage() {
         >
           {m.forgot_password()}
         </Link>
+        {!newcomer && (
+          <a
+            {...join}
+            data-testid="join-entrance"
+            className="text-center text-sm text-muted hover:text-accent"
+          >
+            {m.join_here()}
+          </a>
+        )}
       </form>
     </AuthShell>
   );

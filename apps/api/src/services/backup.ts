@@ -1,14 +1,15 @@
 import { spawn } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
-import { mkdir, readdir, stat, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { createGzip } from 'node:zlib';
-import { GetObjectCommand, ListObjectsV2Command, S3Client } from '@aws-sdk/client-s3';
-import { eq } from 'drizzle-orm';
+import { GetObjectCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
+import { eq, lt } from 'drizzle-orm';
 import { getDb, schema } from '../db/index.js';
 import { env } from '../env.js';
 import { logger } from '../logger.js';
+import { s3 } from './storage.js';
 
 const BACKUP_DIR = process.env.BACKUP_DIR ?? '/backups';
 
@@ -44,6 +45,7 @@ export async function runBackup(): Promise<BackupResult> {
     });
 
   await applyRetention(join(BACKUP_DIR, 'db'));
+  await pruneAttempts();
   logger.info({ file, bytes: size, photos }, 'バックアップを取りました');
   return { file, bytes: size, photos };
 }
@@ -61,14 +63,26 @@ function dumpDatabase(target: string): Promise<void> {
     child.stderr.on('data', (chunk) => {
       stderr += String(chunk);
     });
-    const out = createWriteStream(target);
-    pipeline(child.stdout, createGzip({ level: 6 }), out)
-      .then(() => {
-        child.on('close', (code) =>
-          code === 0 ? resolve() : reject(new Error(`pg_dump failed: ${stderr}`)),
-        );
+    // 終わりの知らせは、流し終わるより先に来ることもあるので、先に待ち始める。
+    const exited = new Promise<number | null>((done, fail) => {
+      child.on('error', fail);
+      child.on('close', done);
+    });
+    // 途中で止まったものを、できあがったバックアップと間違えないよう、最後に名前を付ける。
+    const partial = `${target}.partial`;
+    Promise.all([
+      exited,
+      pipeline(child.stdout, createGzip({ level: 6 }), createWriteStream(partial, { mode: 0o600 })),
+    ])
+      .then(async ([code]) => {
+        if (code !== 0) throw new Error(`pg_dump failed: ${stderr}`);
+        await rename(partial, target);
+        resolve();
       })
-      .catch(reject);
+      .catch(async (error) => {
+        await unlink(partial).catch(() => {});
+        reject(error);
+      });
   });
 }
 
@@ -76,15 +90,7 @@ function dumpDatabase(target: string): Promise<void> {
 async function backupPhotos(target: string): Promise<number> {
   const config = env();
   if (!config.S3_ACCESS_KEY_ID) return 0;
-  const client = new S3Client({
-    endpoint: config.S3_ENDPOINT,
-    region: config.S3_REGION,
-    forcePathStyle: config.S3_FORCE_PATH_STYLE,
-    credentials: {
-      accessKeyId: config.S3_ACCESS_KEY_ID,
-      secretAccessKey: config.S3_SECRET_ACCESS_KEY,
-    },
-  });
+  const client = s3();
   let token: string | undefined;
   let copied = 0;
   do {
@@ -101,12 +107,23 @@ async function backupPhotos(target: string): Promise<number> {
         new GetObjectCommand({ Bucket: config.S3_BUCKET, Key: object.Key }),
       );
       if (!body.Body) continue;
-      await pipeline(body.Body as NodeJS.ReadableStream, createWriteStream(destination));
+      await pipeline(
+        body.Body as NodeJS.ReadableStream,
+        createWriteStream(`${destination}.partial`, { mode: 0o600 }),
+      );
+      await rename(`${destination}.partial`, destination);
       copied++;
     }
     token = page.IsTruncated ? page.NextContinuationToken : undefined;
   } while (token);
   return copied;
+}
+
+/** ログインの試行と使い終わったコードは、30日で消す（メールアドレスと接続元を、ため込まない）。 */
+async function pruneAttempts(): Promise<void> {
+  const before = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  await getDb().delete(schema.loginAttempt).where(lt(schema.loginAttempt.createdAt, before));
+  await getDb().delete(schema.resetCodes).where(lt(schema.resetCodes.createdAt, before));
 }
 
 /** 直近7日・毎週4週・毎月12か月を残す（要件 11章）。 */

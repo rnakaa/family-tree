@@ -33,14 +33,23 @@ function read(): DisplaySettings {
   }
 }
 
-/** 実際にHTMLへ反映する。index.html の先読みスクリプトと同じ属性を使う。 */
+/** 設定と端末から決まる明暗。地図のように、画面のほうで夜にしているぶんは含めない。 */
+export function prefersNight(settings: DisplaySettings): boolean {
+  return (
+    settings.theme === 'dark' ||
+    (settings.theme !== 'light' &&
+      (document.documentElement.hasAttribute('data-first-night') ||
+        matchMedia('(prefers-color-scheme: dark)').matches))
+  );
+}
+
+/** 実際にHTMLへ反映する。先読みのスクリプト（public/boot.js）と同じ属性を使う。 */
 export function applyDisplaySettings(settings: DisplaySettings): void {
   const root = document.documentElement;
   const dark =
-    settings.theme === 'dark' ||
-    (settings.theme !== 'light' &&
-      (root.hasAttribute('data-first-night') ||
-        matchMedia('(prefers-color-scheme: dark)').matches));
+    root.hasAttribute('data-playing') ||
+    root.hasAttribute('data-map-night') ||
+    prefersNight(settings);
   root.dataset.theme = dark ? 'dark' : 'light';
   const reduce =
     settings.motion === 'reduce' ||
@@ -64,6 +73,26 @@ export function holdNight(on: boolean): void {
   } catch {
     // 覚えられなくても、この画面の色は変わる。
   }
+  applyDisplaySettings(getDisplaySettings());
+}
+
+/** 演出を流しているあいだだけは、「明るい」を選んだ人にも夜で見せる（設定は変えない）。 */
+export function playNight(on: boolean): void {
+  document.documentElement.toggleAttribute('data-playing', on);
+  applyDisplaySettings(getDisplaySettings());
+}
+
+/**
+ * 地図を開いているあいだは、どのテーマの人にも夜で見せる（設定は変えない）。
+ * 地図を直接開いたときは、画面が出る前に boot.js が同じ印を付けている。
+ */
+export function mapNight(on: boolean): void {
+  // スマホのブラウザの上の帯も、地図のあいだだけ夜の色にする。
+  const bar = document.querySelector<HTMLMetaElement>('meta[name="theme-color"][media*="light"]');
+  if (bar) bar.content = on ? '#080607' : '#FFFFFF';
+  const root = document.documentElement;
+  if (root.hasAttribute('data-map-night') === on) return;
+  root.toggleAttribute('data-map-night', on);
   applyDisplaySettings(getDisplaySettings());
 }
 

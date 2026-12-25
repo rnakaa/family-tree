@@ -28,7 +28,9 @@ export function formatDate(
   context: DisplayContext,
 ): string {
   if (!date) return '';
-  if (date.text && date.qualifier !== 'exact' && !date.month) return date.text;
+  // 「昭和七年ごろ」のような日本語の原文は、日本語の画面でだけそのまま見せる。
+  const readable = context.locale === 'ja' || !/[\u3040-\u30ff\u4e00-\u9fff]/.test(date.text ?? '');
+  if (date.text && readable && date.qualifier !== 'exact' && !date.month) return date.text;
 
   const useWareki = context.calendar === 'wareki' && context.locale === 'ja';
   const wareki = useWareki ? toWareki(date) : null;
@@ -40,7 +42,9 @@ export function formatDate(
 
   const parts: string[] = [year];
   if (date.month !== undefined) {
-    parts.push(context.locale === 'ja' ? `${date.month}月` : monthName(date.month, context.locale));
+    parts.push(
+      context.locale === 'ja' ? `${date.month}月` : monthName(date.month, context.locale, date.day),
+    );
   }
   if (date.day !== undefined)
     parts.push(context.locale === 'ja' ? `${date.day}日` : String(date.day));
@@ -58,6 +62,24 @@ export function formatDate(
       return body;
   }
 }
+
+/** いくつかの言葉を並べる。読点は日本語だけ。 */
+export const listOf = (items: string[], locale: Locale): string =>
+  items.join(locale === 'ja' ? '、' : ', ');
+
+/** 呼び名などを、その言語の引用符でくくる。 */
+export function quoted(text: string, locale: Locale): string {
+  if (locale === 'ja') return `「${text}」`;
+  return locale === 'ru' ? `«${text}»` : `“${text}”`;
+}
+
+/** 言葉に補足を付ける。全角の括弧は日本語だけ。 */
+export const withNote = (text: string, note: string, locale: Locale): string =>
+  locale === 'ja' ? `${text}（${note}）` : `${text} (${note})`;
+
+/** 入力欄の名前。「ふりがな（姓）」「Family name · Kana reading」。 */
+export const partLabel = (text: string, part: string, locale: Locale): string =>
+  locale === 'ja' ? `${text}（${part}）` : `${part} · ${text}`;
 
 /** 「頃」「以前」「以降」の言い回し。言語ごとに語順も前後も変わる。 */
 const qualifierWording: Record<
@@ -81,10 +103,14 @@ const qualifierWording: Record<
   },
 };
 
-function monthName(month: number, locale: Locale): string {
-  return new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(
-    new Date(Date.UTC(2000, month - 1, 1)),
-  );
+/** ロシア語は、日が付くと月の形が変わる（「май 1999」と「12 мая 1999」）。 */
+function monthName(month: number, locale: Locale, day?: number): string {
+  const parts = new Intl.DateTimeFormat(locale, {
+    month: 'short',
+    day: day === undefined ? undefined : 'numeric',
+    timeZone: 'UTC',
+  }).formatToParts(new Date(Date.UTC(2000, month - 1, day ?? 1)));
+  return parts.find((part) => part.type === 'month')?.value ?? String(month);
 }
 
 /** 英語・ロシア語は「日 月 年」の順。 */
@@ -188,8 +214,8 @@ export function initialOf(names: Partial<PersonNames>, locale: Locale): string {
   return first.toUpperCase();
 }
 
-// 生成りの紙になじむ、彩度の低い土の色だけを使う。
-const avatarHues = [18, 48, 82, 145, 185, 225, 268, 328];
+// 生成りの紙になじむ、彩度の低い草木染めの色だけを使う（茜・柿・黄土・若草・松・浅葱・藍・藤）。
+const avatarHues = [28, 55, 85, 122, 160, 205, 255, 320];
 
 /**
  * 写真がない人のアイコンの色。
@@ -200,16 +226,18 @@ const avatarHues = [18, 48, 82, 145, 185, 225, 268, 328];
 export function avatarTone(
   id: string,
   size: 'icon' | 'panel' = 'icon',
-): { background: string; color: string } {
+): { background: string; color: string; dot: string } {
   let hash = 0;
   for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
   const hue = avatarHues[hash % avatarHues.length]!;
   return {
     background:
       size === 'panel'
-        ? `light-dark(oklch(0.955 0.02 ${hue}), oklch(0.26 0.03 ${hue}))`
-        : `light-dark(oklch(0.915 0.04 ${hue}), oklch(0.34 0.045 ${hue}))`,
-    color: `light-dark(oklch(0.43 0.09 ${hue}), oklch(0.86 0.06 ${hue}))`,
+        ? `light-dark(oklch(0.955 0.016 ${hue}), oklch(0.25 0.022 ${hue}))`
+        : `light-dark(oklch(0.905 0.032 ${hue}), oklch(0.33 0.036 ${hue}))`,
+    color: `light-dark(oklch(0.4 0.062 ${hue}), oklch(0.88 0.05 ${hue}))`,
+    // 家系図を遠くから見たときの点。明るい画面は染めの色、暗い画面は窓の灯りの色。
+    dot: `light-dark(oklch(0.6 0.075 ${hue}), oklch(0.84 0.11 ${58 + (hash % 5) * 8}))`,
   };
 }
 

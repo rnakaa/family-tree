@@ -7,10 +7,14 @@ import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { SegmentedControl, Spinner, Toggle } from '@/components/ui/misc';
 import { TagInput, withPending } from '@/components/ui/tag-input';
 import { ApiError, api, type PersonDetail } from '@/lib/api';
+import { partLabel } from '@/lib/display';
 import * as m from '@/paraglide/messages.js';
+import { getLocale } from '@/paraglide/runtime.js';
 import { AmbiguousDateField } from './AmbiguousDateField';
 import { scriptOptions } from './labels';
 import { type PlaceOption, PlacePicker } from './PlacePicker';
+import { SaveError } from './save-error';
+import { useUnsaved } from './unsaved';
 
 type Person = PersonDetail['person'];
 type ListKey = 'formerFamilyNames' | 'aliases' | 'hobbies' | 'skills' | 'languages';
@@ -74,6 +78,45 @@ function toDraft(person: Person): Draft {
   };
 }
 
+/** 保存するときに送る形。 */
+function toPayload(draft: Draft, hometown: PlaceOption | null): Record<string, unknown> {
+  const list = (key: ListKey) => withPending(draft.lists[key], draft.pending[key]);
+  return {
+    family: blankToNull(draft.familyName),
+    given: blankToNull(draft.givenName),
+    familyKana: blankToNull(draft.familyKana),
+    givenKana: blankToNull(draft.givenKana),
+    familyRomaji: blankToNull(draft.familyRomaji),
+    givenRomaji: blankToNull(draft.givenRomaji),
+    calledBy: blankToNull(draft.calledBy),
+    formerFamilyNames: list('formerFamilyNames'),
+    aliases: list('aliases'),
+    posthumousName: blankToNull(draft.posthumousName),
+    variants: draft.variants
+      .map((variant) => ({
+        script: variant.script,
+        family: variant.family?.trim() || undefined,
+        given: variant.given?.trim() || undefined,
+      }))
+      .filter((variant) => variant.family || variant.given),
+    gender: blankToNull(draft.gender),
+    bloodType: blankToNull(draft.bloodType),
+    heightCm: draft.heightCm ? Number(draft.heightCm) : null,
+    handedness: blankToNull(draft.handedness),
+    birthOrder: draft.birthOrder ? Number(draft.birthOrder) : null,
+    birthDate: draft.birthDate,
+    birthTime: blankToNull(draft.birthTime),
+    birthPlaceId: hometown?.id ?? null,
+    deathDate: draft.isLiving ? null : draft.deathDate,
+    isLiving: draft.isLiving,
+    hobbies: list('hobbies'),
+    skills: list('skills'),
+    dialect: blankToNull(draft.dialect),
+    languages: list('languages'),
+    note: blankToNull(draft.note),
+  };
+}
+
 /** 空文字は「未入力」として null にする。空文字で残すと項目が消えない。 */
 function blankToNull(value: string): string | null {
   const trimmed = value.trim();
@@ -103,6 +146,16 @@ export function FormSection({
   );
 }
 
+const familyFirst = [
+  ['familyName', () => m.field_family_name()],
+  ['givenName', () => m.field_given_name()],
+  ['familyKana', () => partLabel(m.field_kana(), m.field_family_name(), getLocale())],
+  ['givenKana', () => partLabel(m.field_kana(), m.field_given_name(), getLocale())],
+  ['familyRomaji', () => partLabel(m.field_romaji(), m.field_family_name(), getLocale())],
+  ['givenRomaji', () => partLabel(m.field_romaji(), m.field_given_name(), getLocale())],
+] as const;
+const givenFirst = [1, 0, 3, 2, 5, 4].map((index) => familyFirst[index]!);
+
 /**
  * プロフィールの編集（要件 6章・7章）。
  * 人物そのものの項目はここでまとめて保存し、家族・経歴・連絡先・墓所・質問は
@@ -121,7 +174,6 @@ export function PersonEditForm({
   const person = data.person;
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<Draft>(() => toDraft(person));
-  const [error, setError] = useState<string | null>(null);
   const [hometown, setHometown] = useState<PlaceOption | null>(() =>
     person.birthPlaceId
       ? (data.places.find((place) => place.id === person.birthPlaceId) ?? null)
@@ -134,47 +186,26 @@ export function PersonEditForm({
     setDraft((previous) => ({ ...previous, lists: { ...previous.lists, [key]: values } }));
   const setPending = (key: ListKey, value: string) =>
     setDraft((previous) => ({ ...previous, pending: { ...previous.pending, [key]: value } }));
-  const list = (key: ListKey) => withPending(draft.lists[key], draft.pending[key]);
+
+  // 開いたとき（または前に保存したとき）から変えた項目だけを送る。
+  // そうすれば、写真を変えたり、ほかの人が別の項目を直したりしても、ぶつからない。
+  const current = toPayload(draft, hometown);
+  const [base, setBase] = useState(current);
+  const changes = Object.fromEntries(
+    Object.entries(current).filter(
+      ([key, value]) => JSON.stringify(value) !== JSON.stringify(base[key]),
+    ),
+  );
+  const dirty = Object.keys(changes).length > 0;
+  const tracker = useUnsaved('profile', dirty);
+  const [saved, setSaved] = useState(false);
 
   const save = useMutation({
-    mutationFn: () =>
-      api.updatePerson(person.id, {
-        version: person.version,
-        family: blankToNull(draft.familyName),
-        given: blankToNull(draft.givenName),
-        familyKana: blankToNull(draft.familyKana),
-        givenKana: blankToNull(draft.givenKana),
-        familyRomaji: blankToNull(draft.familyRomaji),
-        givenRomaji: blankToNull(draft.givenRomaji),
-        calledBy: blankToNull(draft.calledBy),
-        formerFamilyNames: list('formerFamilyNames'),
-        aliases: list('aliases'),
-        posthumousName: blankToNull(draft.posthumousName),
-        variants: draft.variants
-          .map((variant) => ({
-            script: variant.script,
-            family: variant.family?.trim() || undefined,
-            given: variant.given?.trim() || undefined,
-          }))
-          .filter((variant) => variant.family || variant.given),
-        gender: blankToNull(draft.gender),
-        bloodType: blankToNull(draft.bloodType),
-        heightCm: draft.heightCm ? Number(draft.heightCm) : null,
-        handedness: blankToNull(draft.handedness),
-        birthOrder: draft.birthOrder ? Number(draft.birthOrder) : null,
-        birthDate: draft.birthDate,
-        birthTime: blankToNull(draft.birthTime),
-        birthPlaceId: hometown?.id ?? null,
-        deathDate: draft.isLiving ? null : draft.deathDate,
-        isLiving: draft.isLiving,
-        hobbies: list('hobbies'),
-        skills: list('skills'),
-        dialect: blankToNull(draft.dialect),
-        languages: list('languages'),
-        note: blankToNull(draft.note),
-      } as never),
+    mutationFn: async () => {
+      if (dirty) await api.updatePerson(person.id, { version: person.version, ...changes });
+    },
     onSuccess: async () => {
-      setError(null);
+      setBase(current);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['person', person.id] }),
         queryClient.invalidateQueries({ queryKey: ['audit', person.id] }),
@@ -182,17 +213,21 @@ export function PersonEditForm({
         queryClient.invalidateQueries({ queryKey: ['timeline'] }),
         queryClient.invalidateQueries({ queryKey: ['place-map'] }),
       ]);
-      onDone();
+      // ほかの欄に書きかけがあれば、編集を続けられるように閉じない。
+      if (tracker?.any('profile')) {
+        setSaved(true);
+        window.setTimeout(() => setSaved(false), 2500);
+      } else onDone();
     },
     onError: (cause) => {
-      if (cause instanceof ApiError && cause.status === 409) setError(m.error_conflict());
-      else if (cause instanceof ApiError) setError(cause.message);
-      else setError(m.error_generic());
+      // ほかの人が先に直していたら、新しい内容を取り寄せておく。もう一度押せば保存できる。
+      if (cause instanceof ApiError && cause.status === 409)
+        void queryClient.invalidateQueries({ queryKey: ['person', person.id] });
     },
   });
 
   const text = (key: keyof Draft, label: string, hint?: string, placeholder?: string) => (
-    <Field label={label} hint={hint}>
+    <Field key={key} label={label} hint={hint}>
       {(id) => (
         <Input
           id={id}
@@ -230,12 +265,10 @@ export function PersonEditForm({
     >
       <FormSection id="edit-names" title={m.edit_section_names()}>
         <div className="grid gap-4 sm:grid-cols-2">
-          {text('familyName', m.field_family_name())}
-          {text('givenName', m.field_given_name())}
-          {text('familyKana', `${m.field_kana()}（${m.field_family_name()}）`)}
-          {text('givenKana', `${m.field_kana()}（${m.field_given_name()}）`)}
-          {text('familyRomaji', `${m.field_romaji()}（${m.field_family_name()}）`)}
-          {text('givenRomaji', `${m.field_romaji()}（${m.field_given_name()}）`)}
+          {/* 英語では、名を先に書く。 */}
+          {(getLocale() === 'en' ? givenFirst : familyFirst).map(([key, label]) =>
+            text(key, label()),
+          )}
         </div>
         {text('calledBy', m.field_called_by(), undefined, m.field_called_by_placeholder())}
         {tags('formerFamilyNames', m.field_former_family())}
@@ -356,10 +389,8 @@ export function PersonEditForm({
           <Toggle
             label={m.field_is_living()}
             checked={draft.isLiving}
-            onCheckedChange={(checked) => {
-              set('isLiving', checked);
-              if (checked) set('deathDate', null);
-            }}
+            // 命日は、押しまちがえて戻したときのために持っておく（存命なら送らない）。
+            onCheckedChange={(checked) => set('isLiving', checked)}
           />
         </div>
 
@@ -377,7 +408,7 @@ export function PersonEditForm({
         {tags('skills', m.field_skills())}
         {text('dialect', m.field_dialect())}
         {tags('languages', m.field_languages())}
-        <Field label={m.field_note()} error={error}>
+        <Field label={m.field_note()}>
           {(id) => (
             <Textarea
               id={id}
@@ -388,15 +419,20 @@ export function PersonEditForm({
         </Field>
       </FormSection>
 
-      <div className="sticky bottom-0 z-10 -mx-5 flex items-center justify-between gap-2 border-t border-line bg-surface/90 px-5 py-3 backdrop-blur">
-        <p className="text-xs text-subtle">{m.edit_save_note()}</p>
-        <div className="flex gap-2">
-          <Button type="button" variant="ghost" onClick={onCancel}>
-            {m.cancel()}
-          </Button>
-          <Button type="submit" variant="primary" disabled={save.isPending}>
-            {save.isPending ? <Spinner className="size-4" /> : m.save()}
-          </Button>
+      <div className="sticky bottom-0 z-10 -mx-5 flex flex-col gap-2 border-t border-line bg-surface/95 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+        <SaveError cause={save.error} />
+        <div className="flex items-center justify-between gap-2">
+          <p role="status" className="text-xs leading-snug text-muted">
+            {saved ? m.edit_saved_quietly() : dirty ? m.edit_unsaved_mark() : m.edit_save_note()}
+          </p>
+          <div className="flex shrink-0 gap-2">
+            <Button type="button" variant="ghost" onClick={onCancel}>
+              {m.cancel()}
+            </Button>
+            <Button type="submit" variant="primary" disabled={save.isPending}>
+              {save.isPending ? <Spinner className="size-4" /> : m.save()}
+            </Button>
+          </div>
         </div>
       </div>
     </form>
@@ -456,7 +492,7 @@ function VariantsEditor({
           <Button
             type="button"
             variant="quiet"
-            size="icon-sm"
+            size="icon"
             aria-label={m.delete()}
             onClick={() => onChange(variants.filter((_, i) => i !== index))}
             className="max-sm:col-start-2 max-sm:row-start-1"

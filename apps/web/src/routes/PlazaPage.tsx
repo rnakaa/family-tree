@@ -70,6 +70,7 @@ import { usePlaza } from '@/components/plaza/PlazaProvider';
 import { PlazaScene } from '@/components/plaza/PlazaScene';
 import {
   eveningPalette,
+  morningPalette,
   overcastPalette,
   plazaPalette,
   seasonalPalette,
@@ -241,13 +242,19 @@ export function PlazaPage({ me, dateOverride }: { me: SessionUser; dateOverride?
   // 花火の夜は、街灯のともる夜の空にする（夕方の空では、花火が目立たないため）。
   const fireworksNight = show.occasion !== null;
 
+  // 朝（日本時間の4〜8時台の前半）は、低い日ざしと、うすいもや。
+  const hour = decorQuery.data
+    ? new Date(Date.parse(decorQuery.data.now) + 9 * 3_600_000).getUTCHours()
+    : 12;
+  const morning = hour >= 4 && hour < 8;
+
   const palette = useMemo(() => {
     const base = plazaPalette(dark || fireworksNight);
     if (!season) return base;
     const seasonal = seasonalPalette(base, season);
-    const lit = evening ? eveningPalette(seasonal) : seasonal;
+    const lit = evening ? eveningPalette(seasonal) : morning ? morningPalette(seasonal) : seasonal;
     return overcast ? overcastPalette(lit) : lit;
-  }, [dark, fireworksNight, season, evening, overcast]);
+  }, [dark, fireworksNight, season, evening, morning, overcast]);
   const names = birthdayNames(decor);
   const crowned = useMemo(
     () => new Set(decor?.birthdays.flatMap((person) => (person.userId ? [person.userId] : []))),

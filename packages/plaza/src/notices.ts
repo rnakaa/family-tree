@@ -33,16 +33,19 @@ export interface NoticePayloads {
     winner: { id: string; name: string } | null;
   };
   /**
-   * みんなの花壇（#45）：自分の花壇に水をもらった（watered）・花が咲いた（bloomed。持ち主と植えた人へ）。
+   * みんなの花壇（#45）：自分の花壇に水をもらった（watered）・花が咲いた（bloomed。持ち主と植えた人へ）・
+   * 花束が届いた（bouquet。花束の最初の花が flower）。
    * by は水をやった人、person は花壇の人（家系図の人）。own は、受け取る人の花壇か。
    */
   garden: {
-    event: 'watered' | 'bloomed';
+    event: 'watered' | 'bloomed' | 'bouquet';
     by: { id: string; name: string };
     person: { id: string; name: string };
     flower: FlowerId;
     own: boolean;
   };
+  /** 家族の合言葉（/join）で、新しい人が登録した（オーナーへ）。 */
+  joined: { member: { id: string; name: string } };
 }
 
 export type NoticeKind = keyof NoticePayloads;
@@ -75,6 +78,7 @@ export const noticeRules: Record<NoticeKind, NoticeRule> = {
   duel: { keep: false, everywhere: true, ms: 60_000 },
   tournament: { keep: true, everywhere: true, ms: 12_000 },
   garden: { keep: true, everywhere: false, ms: 9_000 },
+  joined: { keep: true, everywhere: true, ms: 15_000 },
 };
 
 export const noticeKinds = Object.keys(noticeRules) as NoticeKind[];

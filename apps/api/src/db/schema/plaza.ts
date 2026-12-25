@@ -424,7 +424,80 @@ export const plazaGardenBeds = pgTable('plaza_garden_beds', {
   flower: text('flower').notNull(),
   plantedBy: text('planted_by').references(() => user.id, { onDelete: 'set null' }),
   plantedAt: timestamp('planted_at', { withTimezone: true }).notNull().defaultNow(),
+  /** 花の色（packages/plaza の varieties）。はじめて咲いた日に決まる。かけ合わせた種は、植えたときに決まっている。 */
+  variety: text('variety'),
+  /** はじめて咲いた時刻（まだなら null。この列ができる前に咲いた花も null）。 */
+  bloomedAt: timestamp('bloomed_at', { withTimezone: true }),
+  /** 最後に摘んだときの、水をもらった日の数（摘んでいなければ null）。 */
+  cutDays: integer('cut_days'),
+  /** かけ合わせた種からの花。 */
+  hybrid: boolean('hybrid').notNull().default(false),
 });
+
+/** 摘んだ花のかご。花束にして贈ると減る。 */
+export const plazaGardenStems = pgTable(
+  'plaza_garden_stems',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    flower: text('flower').notNull(),
+    variety: text('variety').notNull(),
+    count: integer('count').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.flower, table.variety] }),
+    check('plaza_garden_stems_count_check', sql`${table.count} >= 0`),
+  ],
+);
+
+/** 花壇に飾ってある花束。person_id の人へ、from_user から。 */
+export const plazaGardenBouquets = pgTable(
+  'plaza_garden_bouquets',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    personId: uuid('person_id')
+      .notNull()
+      .references(() => persons.id, { onDelete: 'cascade' }),
+    fromUser: text('from_user').references(() => user.id, { onDelete: 'cascade' }),
+    stems: jsonb('stems').$type<{ flower: string; variety: string }[]>().notNull(),
+    message: text('message').notNull().default(''),
+    day: date('day', { mode: 'string' }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('plaza_garden_bouquets_day_idx').on(table.day),
+    index('plaza_garden_bouquets_from_idx').on(table.fromUser, table.day),
+  ],
+);
+
+/** かけ合わせた種。1人1日1つ。何色かは、咲くまで画面に出さない。 */
+export const plazaGardenHybrids = pgTable(
+  'plaza_garden_hybrids',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    day: date('day', { mode: 'string' }).notNull(),
+    flower: text('flower').notNull(),
+    variety: text('variety').notNull(),
+    /** まいた時刻（まだ持っていれば null）。 */
+    plantedAt: timestamp('planted_at', { withTimezone: true }),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.day] })],
+);
+
+/** 家族の花図鑑。見つけた花の色（kind = flower）と、会った生き物（visitor）。 */
+export const plazaGardenFinds = pgTable(
+  'plaza_garden_finds',
+  {
+    kind: text('kind').notNull(),
+    key: text('key').notNull(),
+    foundBy: text('found_by').references(() => user.id, { onDelete: 'set null' }),
+    day: date('day', { mode: 'string' }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.kind, table.key] })],
+);
 
 /** 花壇への水やり（#45）。1人が1つの花壇に、1日（日本時間）1回。 */
 export const plazaGardenWaterings = pgTable(

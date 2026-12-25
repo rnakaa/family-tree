@@ -4,7 +4,12 @@ import type { TreePayload } from '@family-tree/shared/pure';
  * 選んだ人の祖先と子孫を集める（要件 6章「他は薄く」）。
  * 配偶者も一緒に明るくしておかないと、夫婦の片方だけが浮いて見える。
  */
-export function bloodline(payload: TreePayload, personId: string): Set<string> {
+export function bloodline(
+  payload: TreePayload,
+  personId: string,
+  /** ancestors なら、本人と祖先だけ（配偶者も足さない）。 */
+  scope: 'all' | 'ancestors' = 'all',
+): Set<string> {
   const parentsOf = new Map<string, string[]>();
   const childrenOf = new Map<string, string[]>();
   const spousesOf = new Map<string, string[]>();
@@ -37,6 +42,7 @@ export function bloodline(payload: TreePayload, personId: string): Set<string> {
     }
   };
   walk(parentsOf);
+  if (scope === 'ancestors') return result;
   walk(childrenOf);
 
   for (const id of [...result]) {

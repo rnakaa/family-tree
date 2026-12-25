@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
 import type { GiftBox, PlazaState } from '@/lib/plaza/state';
-import { toon } from '../palette';
+import { soft } from '../look/surface';
 
 const PAPERS = ['#ff8fb8', '#8ec5ff', '#ffd66e', '#9ddb7a', '#c9a6ff'];
 const CONFETTI = ['#ff6b8f', '#ffd43b', '#69db7c', '#4dabf7', '#9775fa', '#ffa94d'];
@@ -88,15 +88,15 @@ function GiftBoxMesh({ box }: { box: GiftBox }) {
   const materials = useMemo(
     () => ({
       // 包み紙を選んで贈られた箱は、その色（#26）。無料のプレゼントは、いつもの色。
-      paper: toon(wrap?.box ?? paperOf(box.gift.id)),
-      ribbon: toon(wrap?.ribbon ?? '#fff6e0'),
+      paper: soft(wrap?.box ?? paperOf(box.gift.id)),
+      ribbon: soft(wrap?.ribbon ?? '#fff6e0'),
       glow: new THREE.MeshBasicMaterial({ color: '#fff3b0', transparent: true, depthWrite: false }),
     }),
     [box.gift.id, wrap],
   );
   const orbMaterials = useMemo(
     () => ({
-      main: toon(item?.color ?? '#ffffff', {
+      main: soft(item?.color ?? '#ffffff', {
         emissive: new THREE.Color(item?.color ?? '#ffffff'),
         emissiveIntensity: 0.25,
       }),

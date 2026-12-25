@@ -1,0 +1,26 @@
+# イメージに入れないもの。秘密の値（.env）や、手元の node_modules・写真・バックアップを送らない。
+.git
+.github
+**/node_modules
+**/dist
+**/dev-dist
+**/.vite
+**/.media
+**/.env
+**/.env.*
+backups
+data
+uploads
+docs
+infra
+家系図*
+**/playwright-report
+**/test-results
+apps/web/tests
+apps/api/test
+apps/web/public/games/deep-line
+apps/web/src/paraglide
+games/deep-line/.godot
+games/deep-line/build
+games/deep-line/art
+games/deep-line/tools

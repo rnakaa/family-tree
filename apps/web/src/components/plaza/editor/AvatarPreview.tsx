@@ -6,7 +6,7 @@ import type { Pose } from '@/lib/plaza/state';
 import { Avatar, type EmoteSignal } from '../avatar/Avatar';
 import { DustProvider } from '../avatar/Dust';
 import { damp } from '../avatar/motion';
-import { toon } from '../palette';
+import { soft } from '../look/surface';
 
 export type PreviewFocus = 'face' | 'body';
 
@@ -32,8 +32,8 @@ function CameraFocus({ focus }: { focus: PreviewFocus }) {
 
 /** 足元の小さな花の台。 */
 function Pedestal() {
-  const stone = useMemo(() => toon('#f4ede1'), []);
-  const grass = useMemo(() => toon('#9ddb7a'), []);
+  const stone = useMemo(() => soft('#f4ede1'), []);
+  const grass = useMemo(() => soft('#9ddb7a'), []);
   const petals = useMemo(() => ['#ff9ec4', '#ffd66e', '#c7a6ff', '#ffffff', '#8fdcf2'], []);
   const flowers = useMemo(
     () =>
@@ -59,7 +59,7 @@ function Pedestal() {
       {flowers.map((flower) => (
         <mesh key={`${flower.x}-${flower.z}`} position={[flower.x, 0.06, flower.z]}>
           <sphereGeometry args={[0.055, 10, 8]} />
-          <meshToonMaterial color={flower.color} />
+          <meshStandardMaterial color={flower.color} roughness={0.7} />
         </mesh>
       ))}
     </group>

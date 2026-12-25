@@ -25,8 +25,9 @@ export const secondStateFile = 'tests/e2e/.auth/state-2.json';
  */
 export const PLAZA_OPEN_MS = 60_000;
 
-/** 保存したセッションで家系図を開く。 */
+/** 保存したセッションで家系図を開く（前にゲームの側にいても、家系図から始める）。 */
 export async function openTree(page: Page): Promise<void> {
+  await page.addInitScript(() => localStorage.setItem('family-tree.side', 'family'));
   await page.goto('/');
   await page.locator('.react-flow__node').first().waitFor({ state: 'visible' });
 }

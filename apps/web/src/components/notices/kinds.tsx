@@ -5,7 +5,7 @@ import {
   type NoticeKind,
   noticeRules,
 } from '@family-tree/plaza';
-import { Gift, Mail, Sprout, Swords, Trophy } from 'lucide-react';
+import { Gift, Mail, Sprout, Swords, Trophy, UserPlus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { AchievementBadgeIcon, tierLabel } from '@/components/plaza/achievements/AchievementIcon';
 import { textOf } from '@/components/plaza/ui/ItemIcon';
@@ -18,6 +18,7 @@ export type NoticeTarget =
   | { to: '/plaza' }
   | { to: '/plaza/achievements' }
   | { to: '/plaza/garden' }
+  | { to: '/settings'; hash: string }
   | { to: '/plaza/$game/$roomId'; params: { game: string; roomId: string } };
 
 type NoticeOf<K extends NoticeKind> = Extract<Notice, { kind: K }>;
@@ -147,12 +148,25 @@ export const noticeViews: { [K in NoticeKind]: NoticeView<K> } = {
       const { event, by, person, flower, own } = notice.payload;
       const name = textOf(flowers[flower].name);
       if (event === 'watered') return m.garden_notice_watered({ name: by.name });
+      if (event === 'bouquet') return m.garden_notice_bouquet({ name: by.name });
       return own
         ? m.garden_notice_bloomed_own({ flower: name })
         : m.garden_notice_bloomed({ person: person.name, flower: name });
     },
     target: () => ({ to: '/plaza/garden' }),
     action: m.garden_notice_go,
+  },
+  joined: {
+    testId: 'joined-notice',
+    icon: () => (
+      <span className={`${round} bg-accent-soft text-accent`}>
+        <UserPlus className="size-5" aria-hidden />
+      </span>
+    ),
+    caption: () => m.join_notice_caption(),
+    text: (notice) => m.join_notice({ name: notice.payload.member.name }),
+    target: () => ({ to: '/settings', hash: 'members' }),
+    action: m.join_notice_go,
   },
   achievement: {
     testId: 'achievement-notice',

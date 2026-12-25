@@ -10,33 +10,18 @@ DATE := $(shell date +%Y%m%d-%H%M)
 
 .DEFAULT_GOAL := help
 .PHONY: help setup setup-storage dev demo demo-setup demo-run demo-down first-login up down restart scale migrate \
-        init-admin seed place-names test lint typecheck e2e build backup restore update logs ps clean
+        init-admin place-names test lint typecheck e2e build backup backup-check backup-copy offsite-setup \
+        offsite-copy offsite-check offsite-fetch offsite-remove restore update \
+        deploy rollback status publish unpublish check-open check-close logs ps clean
 
 help: ## このヘルプを表示する
 	@grep -hE '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) \
 	  | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
 
-setup: ## .env の雛形をコピーし、秘密鍵を自動生成する
-	@if [ -f .env ]; then echo ".env はすでにあります。作り直すときは先に消してください。"; exit 0; fi
-	@cp .env.example .env
-	@AUTH=$$(openssl rand -base64 48 | tr -d '\n/+=' | head -c 48); \
-	 PGPW=$$(openssl rand -base64 32 | tr -d '\n/+=' | head -c 32); \
-	 IMGKEY=$$(openssl rand -hex 32); \
-	 IMGSALT=$$(openssl rand -hex 32); \
-	 sed -i.bak \
-	   -e "s|^AUTH_SECRET=.*|AUTH_SECRET=$$AUTH|" \
-	   -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$$PGPW|" \
-	   -e "s|^IMGPROXY_KEY=.*|IMGPROXY_KEY=$$IMGKEY|" \
-	   -e "s|^IMGPROXY_SALT=.*|IMGPROXY_SALT=$$IMGSALT|" .env && rm -f .env.bak
-	@RPC=$$(openssl rand -hex 32); \
-	 ADMIN=$$(openssl rand -hex 32); \
-	 sed -e "s|__RPC_SECRET__|$$RPC|" -e "s|__ADMIN_TOKEN__|$$ADMIN|" \
-	   infra/garage/garage.toml.example > infra/garage/garage.toml
-	@mkdir -p backups
-	@echo "できました。.env の SITE_ADDRESS と MAIL_* を確認してから make up してください。"
-	@echo "写真の保存先（Garage）は make setup-storage で鍵を発行します。"
+setup: ## .env を作り、秘密鍵を自動生成する（Tunnel で公開するなら SITE=ドメイン を付ける）
+	@SITE="$(SITE)" ./infra/setup.sh
 
-setup-storage: ## Garageのバケットと鍵を用意する（発行された鍵を .env に貼る）
+setup-storage: ## 写真の保存先（Garage）のバケットと鍵を用意し、.env に書く
 	@$(COMPOSE) up -d garage
 	@COMPOSE="$(COMPOSE)" ./infra/garage/init.sh
 
@@ -105,7 +90,7 @@ up: ## 本番環境を起動する
 	@echo "起動しました: $$(grep -E '^APP_URL=' .env | cut -d= -f2-)"
 
 down: ## 停止する
-	$(COMPOSE) --profile dev --profile prod down
+	$(COMPOSE) --profile dev --profile prod --profile tunnel down
 
 restart: ## 再起動する
 	$(PROD) restart api worker caddy
@@ -118,9 +103,6 @@ migrate: ## DBマイグレーションを流す
 
 init-admin: ## 最初の管理者（オーナー）を作る
 	$(PROD) run --rm -it api node dist/scripts/init-admin.js
-
-seed: ## デモ用の架空の家系図（約200人）を入れる
-	$(PROD) run --rm api node dist/scripts/seed.js
 
 place-names: ## 登録済みの場所に、言語ごとの名前を入れる（OpenStreetMapに1か所ずつ問い合わせる）
 	$(PROD) run --rm api node dist/scripts/backfill-place-names.js
@@ -140,42 +122,67 @@ e2e: ## 画面の自動テスト（Playwright）
 build: ## すべてビルドする
 	$(PNPM) build
 
-backup: ## DBのダンプと写真をまとめて保存する
-	@mkdir -p backups/db
-	$(PROD) exec -T postgres pg_dump -U $$(grep -E '^POSTGRES_USER=' .env | cut -d= -f2-) \
-	  --no-owner --no-privileges $$(grep -E '^POSTGRES_DB=' .env | cut -d= -f2-) \
-	  | gzip > backups/db/family-tree-$(DATE).sql.gz
-	$(PROD) run --rm worker node -e "import('./dist/services/backup.js').then(m=>m.runBackup()).then(r=>console.log(r))"
-	@echo "backups/db/family-tree-$(DATE).sql.gz に保存しました"
+# --- 公開しているサーバーの世話（docs/DEPLOY_MK1.md） -----------------------
+RELEASE = COMPOSE="$(COMPOSE)" ./infra/release.sh
+
+deploy: ## このPCでビルドして、新しい版を動かす（先にバックアップを取る）
+	@$(RELEASE) deploy
+
+rollback: ## 1つ前の版に戻す（データはそのまま）
+	@$(RELEASE) rollback
+
+backup: ## DBのダンプと写真をまとめて保存する（毎日3時にも自動で動く）
+	@$(RELEASE) backup
+
+backup-check: ## いちばん新しいバックアップを、使い捨てのDBに戻して確かめる
+	@$(RELEASE) backup-check $(file)
+
+backup-copy: ## バックアップを別のディスクへ写す（例: make backup-copy to=/media/usb/family-tree）
+	@$(RELEASE) backup-copy "$(to)"
+
+offsite-setup: ## 毎日のバックアップを別のPCへ自動で写す（例: make offsite-setup host=rnaka@192.168.11.25 port=6030）
+	@./infra/offsite.sh setup "$(host)" "$(port)" "$(key)"
+
+offsite-copy: ## いますぐ、別のPCへ写す
+	@./infra/offsite.sh copy
+
+offsite-check: ## 別のPCから取り戻し、使い捨てのDBに戻して、人数と写真の枚数を確かめる
+	@COMPOSE="$(COMPOSE)" ./infra/offsite.sh check
+
+offsite-fetch: ## 別のPCから、こちらにないバックアップを backups/ に取り戻す
+	@./infra/offsite.sh fetch
+
+offsite-remove: ## 自動で写すのをやめる
+	@./infra/offsite.sh remove
 
 restore: ## バックアップから復元する（例: make restore file=backups/db/xxx.sql.gz）
-	@test -n "$(file)" || (echo "file=バックアップのパス を指定してください"; exit 1)
-	@echo "$(file) から復元します。今のデータは消えます。"
-	@read -p "続けますか？ [y/N] " ok; [ "$$ok" = "y" ] || exit 1
-	$(COMPOSE) up -d postgres
-	@sleep 3
-	@# バックアップは表を作るところから入っているので、今の表（とマイグレーションの記録）を先に消す。
-	@# 消さないと「もうある」で止まり、復元できない。
-	$(COMPOSE) exec -T postgres psql -U $$(grep -E '^POSTGRES_USER=' .env | cut -d= -f2-) \
-	  -d $$(grep -E '^POSTGRES_DB=' .env | cut -d= -f2-) -v ON_ERROR_STOP=1 \
-	  -c 'drop schema if exists drizzle cascade' -c 'drop schema public cascade' -c 'create schema public'
-	gunzip -c $(file) | $(COMPOSE) exec -T postgres psql -U $$(grep -E '^POSTGRES_USER=' .env | cut -d= -f2-) \
-	  -d $$(grep -E '^POSTGRES_DB=' .env | cut -d= -f2-) -v ON_ERROR_STOP=1
-	@echo "復元しました。make up で起動してください。"
+	@$(RELEASE) restore "$(file)"
 
-update: ## 新しいイメージを取得して、バックアップ → マイグレーション → 再起動
-	$(MAKE) backup
-	$(PROD) pull
-	$(PROD) run --rm migrate
-	$(PROD) up -d
-	@echo "更新しました。"
+update: ## 新しいソースを取ってきて、ビルドして動かす（先にバックアップを取る）
+	git pull --ff-only
+	@$(MAKE) deploy
+
+status: ## いまの版・動き・最後のバックアップ・公開しているかを表示する
+	@$(RELEASE) status
+
+publish: ## 外に公開する（Cloudflare Tunnel につなぐ）
+	$(COMPOSE) --profile prod --profile tunnel up -d --no-build cloudflared
+
+unpublish: ## 外からの入口を閉じる（中は動いたまま）
+	$(COMPOSE) --profile tunnel rm -sf cloudflared
+
+check-open: ## 公開せずに、このPCのブラウザ（http://127.0.0.1:8088）で確かめる
+	$(COMPOSE) -f docker-compose.yml -f infra/tunnel/docker-compose.yml -f infra/tunnel/local-check.yml --profile prod up -d --no-build caddy
+
+check-close: ## check-open で開けた口を閉じる
+	$(PROD) up -d --no-build caddy
 
 logs: ## ログを表示する
-	$(COMPOSE) --profile dev --profile prod logs -f --tail=200
+	$(COMPOSE) --profile dev --profile prod --profile tunnel logs -f --tail=200
 
 ps: ## 起動しているサービスを表示する
-	$(COMPOSE) --profile dev --profile prod ps
+	$(COMPOSE) --profile dev --profile prod --profile tunnel ps
 
 clean: ## 停止してボリュームも消す（データが消えます）
 	@read -p "データベースと写真がすべて消えます。続けますか？ [y/N] " ok; [ "$$ok" = "y" ] || exit 1
-	$(COMPOSE) --profile dev --profile prod down -v
+	$(COMPOSE) --profile dev --profile prod --profile tunnel down -v

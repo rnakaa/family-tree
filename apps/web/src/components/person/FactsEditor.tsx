@@ -4,6 +4,7 @@ import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { EmptyNote } from '@/components/ui/card';
+import { useConfirm } from '@/components/ui/confirm';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { Spinner } from '@/components/ui/misc';
 import { api, type PersonDetail } from '@/lib/api';
@@ -11,6 +12,8 @@ import { type DisplayContext, formatDate } from '@/lib/display';
 import * as m from '@/paraglide/messages.js';
 import { AmbiguousDateField } from './AmbiguousDateField';
 import { factKindLabel } from './labels';
+import { SaveError } from './save-error';
+import { useUnsaved } from './unsaved';
 
 const kindOrder: FactKind[] = [
   'education',
@@ -67,7 +70,10 @@ export function FactsEditor({
   context: DisplayContext;
 }) {
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraftState] = useState<Draft | null>(null);
+  const [opened, setOpened] = useState('');
+  const [confirm, confirmDialog] = useConfirm();
+  useUnsaved('facts', draft !== null && JSON.stringify(draft) !== opened);
 
   const refresh = () =>
     Promise.all([
@@ -100,6 +106,24 @@ export function FactsEditor({
     onSuccess: refresh,
   });
 
+  const setDraft = (next: Draft | null) => setDraftState(next);
+  /** 新しい書きかけを開く。いま書いているものがあれば、消してよいかたずねる。 */
+  const open = async (next: Draft) => {
+    if (draft && JSON.stringify(draft) !== opened) {
+      const ok = await confirm({
+        title: m.edit_unsaved_title(),
+        body: m.edit_unsaved_body(),
+        confirmLabel: m.edit_unsaved_discard(),
+        cancelLabel: m.edit_unsaved_back(),
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    save.reset();
+    setOpened(JSON.stringify(next));
+    setDraft(next);
+  };
+
   const period = (fact: Fact) =>
     [
       fact.fromDate ? formatDate(fact.fromDate as AmbiguousDate, context) : null,
@@ -126,8 +150,8 @@ export function FactsEditor({
                 >
                   <button
                     type="button"
-                    onClick={() => setDraft(toDraft(fact))}
-                    className="min-w-0 flex-1 text-left"
+                    onClick={() => open(toDraft(fact))}
+                    className="tap flex min-w-0 flex-1 flex-col justify-center text-left"
                   >
                     <span className="block text-[0.95rem] text-ink">{fact.title}</span>
                     {(period(fact) || fact.detail) && (
@@ -140,9 +164,16 @@ export function FactsEditor({
                   <Button
                     type="button"
                     variant="quiet"
-                    size="icon-sm"
+                    size="icon"
                     aria-label={m.delete()}
-                    onClick={() => remove.mutate(fact.id)}
+                    onClick={async () => {
+                      const ok = await confirm({
+                        title: m.fact_delete_confirm({ title: fact.title }),
+                        confirmLabel: m.delete(),
+                        danger: true,
+                      });
+                      if (ok) remove.mutate(fact.id);
+                    }}
                     disabled={remove.isPending}
                     className="hover:text-danger"
                   >
@@ -217,14 +248,14 @@ export function FactsEditor({
             compact
           />
 
+          <SaveError cause={save.error} />
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(null)}>
+            <Button type="button" variant="ghost" onClick={() => setDraft(null)}>
               {m.cancel()}
             </Button>
             <Button
               type="submit"
               variant="primary"
-              size="sm"
               disabled={!draft.title.trim() || save.isPending}
             >
               {save.isPending ? <Spinner className="size-4" /> : m.save()}
@@ -232,16 +263,13 @@ export function FactsEditor({
           </div>
         </form>
       ) : (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => setDraft(blank('milestone'))}
-        >
+        <Button type="button" variant="outline" onClick={() => open(blank('milestone'))}>
           <Plus className="size-4" aria-hidden />
           {m.fact_add()}
         </Button>
       )}
+      <SaveError cause={remove.error} />
+      {confirmDialog}
     </div>
   );
 }

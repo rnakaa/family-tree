@@ -10,7 +10,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { createGameSession, type RewardClaim } from '../src/realtime/games';
 import { type Peer, PlazaHub, type PlazaUser } from '../src/realtime/hub';
-import { pickQuestions, questionBank } from '../src/realtime/trolley-questions';
+import { questionBank } from '../src/realtime/trolley-questions';
 
 class FakePeer implements Peer {
   inbox: ServerMessage[] = [];
@@ -237,34 +237,71 @@ describe('トロッコ（サーバー）', () => {
     return { send, view, advance, claims };
   }
 
-  it('問題はホストの言語で出て、動いた位置は10分の1秒ごとにまとめて配る', () => {
+  /** いま出ている問題の正しい側（配られる状態には答えがないので、問題集から調べる）。 */
+  const rightSide = (state: trolley.TrolleyState): trolley.Side => {
+    const entry = questionBank.find((question) => question.text.ja === state.question!.text.ja)!;
+    return state.question!.left.ja === entry.correct.ja ? 'left' : 'right';
+  };
+
+  it('問題は3つの言語で届き、動いた位置は10分の1秒ごとにまとめて配る', () => {
     const { send, view, advance } = board('en');
     advance(trolley.INTRO_MS);
-    const english = questionBank('en').map((question) => question.text);
-    expect(english).toContain(view().question!.text);
+    expect(questionBank.map((question) => question.text)).toContainEqual(view().question!.text);
     send('alice', { t: 'game', action: { type: 'move', x: -0.7, z: 0 } });
     expect(view().riders.find((rider) => rider.id === 'alice')!.x).not.toBe(-0.7);
     advance(100);
     expect(view().riders.find((rider) => rider.id === 'alice')!.x).toBe(-0.7);
   });
 
-  it('5問とも正しい側へ寄ればゴールし、全員に正解の数ぶんの報酬と宝箱を頼む', async () => {
+  it('締め切るまで、届くものに答え・うんちく・出典・問題の名前が入っていない', () => {
+    const { send, view, advance } = board();
+    advance(trolley.INTRO_MS);
+    const entry = questionBank.find((question) => question.text.ja === view().question!.text.ja)!;
+    const side = rightSide(view());
+    const leaked = () => {
+      const text = JSON.stringify(view());
+      return [entry.id, entry.source, entry.fact.ja, entry.fact.en].filter((it) =>
+        text.includes(it),
+      );
+    };
+    expect(view().answer).toBeNull();
+    expect(leaked()).toEqual([]);
+    send('alice', { t: 'game', action: { type: 'ready', side } });
+    send('bob', { t: 'game', action: { type: 'ready', side } });
+    advance(100);
+    expect(view().launched).toBe(true);
+    expect(view().answer).toBeNull();
+    expect(leaked()).toEqual([]);
+    advance(trolley.LAUNCH_MS);
+    expect(view().answer).toBe(side);
+  });
+
+  it('最後まで正しい側へ寄ればゴールし、全員に正解の数ぶんの報酬と宝箱を頼む', async () => {
     const { send, view, advance, claims } = board();
     advance(trolley.INTRO_MS);
     for (let round = 0; round < trolley.ROUNDS; round++) {
-      const x = view().answer === 'left' ? -0.8 : 0.8;
-      send('alice', { t: 'game', action: { type: 'move', x, z: 0 } });
-      send('bob', { t: 'game', action: { type: 'move', x, z: 0 } });
-      advance(trolley.ANSWER_MS);
+      const side = rightSide(view());
+      send('alice', { t: 'game', action: { type: 'ready', side } });
+      send('bob', { t: 'game', action: { type: 'ready', side } });
+      advance(trolley.LAUNCH_MS);
       expect(view().outcome).toBe('correct');
       advance(trolley.RESOLVE_MS);
+      expect(view().phase).toBe('fact');
+      send('alice', { t: 'game', action: { type: 'ready' } });
+      send('bob', { t: 'game', action: { type: 'ready' } });
+      advance(100);
     }
     expect(view().result).toBe('goal');
     await Promise.resolve();
     await Promise.resolve();
     advance(100);
     expect(claims.map((claim) => claim.userId).sort()).toEqual(['alice', 'bob']);
-    expect(claims[0]).toMatchObject({ kind: 'trolley', correct: 5, rounds: 5, goal: true });
+    expect(claims[0]).toMatchObject({
+      kind: 'trolley',
+      correct: trolley.ROUNDS,
+      rounds: trolley.ROUNDS,
+      goal: true,
+    });
     // 部屋とゲームの回ごとに鍵がちがう（同じ報酬を二度払わない）。
     expect(new Set(claims.map((claim) => claim.key)).size).toBe(2);
     expect(view().rewards.alice).toEqual({
@@ -272,36 +309,6 @@ describe('トロッコ（サーバー）', () => {
       capped: false,
       chest: { item: 'crown-gold', coins: 0, duplicate: false },
     });
-  });
-});
-
-describe('トロッコの問題', () => {
-  it('どの言語にも、分野のそろった問題が20問以上ある', () => {
-    for (const locale of ['ja', 'en', 'ru']) {
-      const bank = questionBank(locale);
-      expect(bank.length, locale).toBeGreaterThanOrEqual(20);
-      expect(new Set(bank.map((question) => question.text)).size).toBe(bank.length);
-      for (const question of bank) expect(question.correct).not.toBe(question.wrong);
-    }
-    expect(new Set(questionBank('ja').map((question) => question.category))).toEqual(
-      new Set(['words', 'kanji', 'english', 'trivia']),
-    );
-  });
-
-  it('1回に5問、同じ問題は出さず、同じ分野は続けない', () => {
-    let seed = 1;
-    const random = () => {
-      seed = (seed * 16807) % 2147483647;
-      return seed / 2147483647;
-    };
-    for (let i = 0; i < 20; i++) {
-      const picked = pickQuestions('ja', 5, random);
-      expect(picked).toHaveLength(5);
-      expect(new Set(picked.map((question) => question.text)).size).toBe(5);
-      for (let j = 1; j < picked.length; j++) {
-        expect(picked[j]!.category).not.toBe(picked[j - 1]!.category);
-      }
-    }
   });
 });
 

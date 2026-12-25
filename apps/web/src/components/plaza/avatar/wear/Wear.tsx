@@ -2,7 +2,7 @@ import type { WearItem } from '@family-tree/plaza';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { toon } from '../../palette';
+import { soft } from '../../look/surface';
 
 /**
  * 着られる帽子・飾り・スカート（rnakaa/family-tree#8）。
@@ -26,7 +26,7 @@ function useMaterials<T extends Record<string, THREE.Material>>(make: () => T, k
 
 function Cap({ item }: { item: WearItem }) {
   const m = useMaterials(
-    () => ({ main: toon(item.color), accent: toon(item.accent ?? '#ffffff') }),
+    () => ({ main: soft(item.color), accent: soft(item.accent ?? '#ffffff') }),
     item.id,
   );
   return (
@@ -51,7 +51,7 @@ function Cap({ item }: { item: WearItem }) {
 
 function Beanie({ item }: { item: WearItem }) {
   const m = useMaterials(
-    () => ({ main: toon(item.color), accent: toon(item.accent ?? '#ffffff') }),
+    () => ({ main: soft(item.color), accent: soft(item.accent ?? '#ffffff') }),
     item.id,
   );
   return (
@@ -71,7 +71,7 @@ function Beanie({ item }: { item: WearItem }) {
 
 function Straw({ item }: { item: WearItem }) {
   const m = useMaterials(
-    () => ({ main: toon(item.color), band: toon(item.accent ?? '#d9534a') }),
+    () => ({ main: soft(item.color), band: soft(item.accent ?? '#d9534a') }),
     item.id,
   );
   return (
@@ -90,7 +90,7 @@ function Straw({ item }: { item: WearItem }) {
 }
 
 function Beret({ item }: { item: WearItem }) {
-  const m = useMaterials(() => ({ main: toon(item.color) }), item.id);
+  const m = useMaterials(() => ({ main: soft(item.color) }), item.id);
   return (
     <group position={[0.04, 0.34, -0.02]} rotation={[0, 0, -0.28]}>
       <mesh material={m.main} scale={[1, 0.34, 1]}>
@@ -104,7 +104,7 @@ function Beret({ item }: { item: WearItem }) {
 }
 
 function Ribbon({ item }: { item: WearItem }) {
-  const m = useMaterials(() => ({ main: toon(item.color) }), item.id);
+  const m = useMaterials(() => ({ main: soft(item.color) }), item.id);
   return (
     <group position={[0.2, 0.4, 0.04]} rotation={[0, 0, -0.35]}>
       {[-1, 1].map((side) => (
@@ -128,10 +128,10 @@ function Ribbon({ item }: { item: WearItem }) {
 function FlowerCrown({ item }: { item: WearItem }) {
   const m = useMaterials(
     () => ({
-      leaf: toon(item.color),
-      pink: toon(item.accent ?? '#ffd1e3'),
-      yellow: toon('#ffe066'),
-      white: toon('#ffffff'),
+      leaf: soft(item.color),
+      pink: soft(item.accent ?? '#ffd1e3'),
+      yellow: soft('#ffe066'),
+      white: soft('#ffffff'),
     }),
     item.id,
   );
@@ -157,7 +157,7 @@ function FlowerCrown({ item }: { item: WearItem }) {
 
 function PartyHat({ item }: { item: WearItem }) {
   const m = useMaterials(
-    () => ({ main: toon(item.color), accent: toon(item.accent ?? '#ffe066') }),
+    () => ({ main: soft(item.color), accent: soft(item.accent ?? '#ffe066') }),
     item.id,
   );
   return (
@@ -177,7 +177,10 @@ function PartyHat({ item }: { item: WearItem }) {
 
 function Crown({ item }: { item: WearItem }) {
   const m = useMaterials(
-    () => ({ gold: toon(item.color), gem: toon(item.accent ?? '#e0584a') }),
+    () => ({
+      gold: soft(item.color, { roughness: 0.3, metalness: 0.35 }),
+      gem: soft(item.accent ?? '#e0584a'),
+    }),
     item.id,
   );
   const spikes = Array.from({ length: 5 }, (_, index) => (index / 5) * Math.PI * 2);
@@ -202,7 +205,7 @@ function Crown({ item }: { item: WearItem }) {
 
 function WitchHat({ item }: { item: WearItem }) {
   const m = useMaterials(
-    () => ({ main: toon(item.color), band: toon(item.accent ?? '#f3c24f') }),
+    () => ({ main: soft(item.color), band: soft(item.accent ?? '#f3c24f') }),
     item.id,
   );
   return (
@@ -225,7 +228,7 @@ function WitchHat({ item }: { item: WearItem }) {
 
 function BunnyEars({ item }: { item: WearItem }) {
   const m = useMaterials(
-    () => ({ main: toon(item.color), inner: toon(item.accent ?? '#ffb3c8') }),
+    () => ({ main: soft(item.color), inner: soft(item.accent ?? '#ffb3c8') }),
     item.id,
   );
   const ears = useRef<THREE.Group>(null);
@@ -299,8 +302,8 @@ export function HatModel({ item, scale }: { item: WearItem; scale: [number, numb
 export function SkirtModel({ item }: { item: WearItem }) {
   const m = useMaterials(
     () => ({
-      main: toon(item.color, { side: THREE.DoubleSide }),
-      layer: toon(item.accent ?? '#ffffff', {
+      main: soft(item.color, { side: THREE.DoubleSide }),
+      layer: soft(item.accent ?? '#ffffff', {
         side: THREE.DoubleSide,
         transparent: true,
         opacity: 0.85,
@@ -334,7 +337,7 @@ export function SkirtModel({ item }: { item: WearItem }) {
 /* 飾り -------------------------------------------------------------------- */
 
 function Wings({ item }: { item: WearItem }) {
-  const m = useMaterials(() => ({ main: toon(item.color) }), item.id);
+  const m = useMaterials(() => ({ main: soft(item.color) }), item.id);
   const left = useRef<THREE.Group>(null);
   const right = useRef<THREE.Group>(null);
   useFrame(({ clock }) => {
@@ -375,8 +378,8 @@ function Wings({ item }: { item: WearItem }) {
 function Cape({ item }: { item: WearItem }) {
   const m = useMaterials(
     () => ({
-      main: toon(item.color, { side: THREE.DoubleSide }),
-      gold: toon(item.accent ?? '#f3c24f'),
+      main: soft(item.color, { side: THREE.DoubleSide }),
+      gold: soft(item.accent ?? '#f3c24f', { roughness: 0.3, metalness: 0.35 }),
     }),
     item.id,
   );
@@ -398,7 +401,7 @@ function Cape({ item }: { item: WearItem }) {
 
 function Balloon({ item }: { item: WearItem }) {
   const m = useMaterials(
-    () => ({ main: toon(item.color), string: new THREE.MeshBasicMaterial({ color: '#8a8a8a' }) }),
+    () => ({ main: soft(item.color), string: new THREE.MeshBasicMaterial({ color: '#8a8a8a' }) }),
     item.id,
   );
   const balloon = useRef<THREE.Group>(null);
@@ -429,7 +432,7 @@ function Balloon({ item }: { item: WearItem }) {
 
 function Neckwear({ item }: { item: WearItem }) {
   const m = useMaterials(
-    () => ({ main: toon(item.color), accent: toon(item.accent ?? '#f3c24f') }),
+    () => ({ main: soft(item.color), accent: soft(item.accent ?? '#f3c24f') }),
     item.id,
   );
   switch (item.style) {

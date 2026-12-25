@@ -9,11 +9,14 @@ export interface LedPlan {
   left: number;
   top: number;
   cell: number;
-  /** 粒ひとつにつき、x・y（目）・濃さ。 */
+  /** 粒ひとつにつき、x・y（目）・明るさ・乱数。 */
   dots: Float32Array;
-  /** 文字のかたちそのもの（粒のあいだを満たす光）と、そのまわりのにじみ。 */
+  /** 文字のかたちそのもの（粒のあいだを満たす、濃いだいだい色の光）と、そのまわりのにじみ。 */
   fill: HTMLCanvasElement;
 }
+
+/** dots の、粒ひとつぶんの数。 */
+const DOT = 4;
 
 export const LED_GATHER = 1.15;
 
@@ -39,7 +42,8 @@ export function planLed(host: HTMLElement): LedPlan | null {
   // 出てくる動きの途中で測っても、文字の大きさがずれないようにする。
   const scale = box.width / host.offsetWidth || 1;
   const ratio = Math.min(window.devicePixelRatio || 1, 3);
-  const cell = Math.max(2, Math.round((size * ratio) / 13));
+  // 見出しの大きさの文字は、画素の粗い画面でも、粒が見えるだけの目にする。
+  const cell = Math.max(size >= 24 ? 3 : 2, Math.round((size * ratio) / 13));
   // 粒が横から流れてくる余白。画面の外へははみ出さない（横に動く画面にしないため）。
   const reach = size * 1.6;
   const snap = (value: number) => Math.max(0, Math.ceil((value * ratio) / cell)) * (cell / ratio);
@@ -56,7 +60,8 @@ export function planLed(host: HTMLElement): LedPlan | null {
   const fill = document.createElement('canvas');
   fill.width = width;
   fill.height = height;
-  const paint = fill.getContext('2d');
+  // にじみは、GPU に頼むと最初の1回の用意が長い（0.4秒、GPU のない端末では10秒）。計算で描くと一瞬で済む。
+  const paint = fill.getContext('2d', { willReadFrequently: true });
   if (!ctx || !paint) return null;
   for (const target of [ctx, paint]) {
     target.setTransform(ratio, 0, 0, ratio, left * ratio, pad * ratio);
@@ -82,18 +87,25 @@ export function planLed(host: HTMLElement): LedPlan | null {
   }
   ctx.fillStyle = '#fff';
   for (const glyph of glyphs) ctx.fillText(glyph.text, glyph.x, glyph.y);
-  // にじみを2回、その上に濃いだいだい色のかたちを置く。
+  // にじみを2回、その上に濃いだいだい色のかたちを置く。文字は、粒のあいだもこの光で満たして、
+  // 輪郭と明るさを保つ（扉の絵の点は、1つずつ離して見せる。lattice-gl.ts）。
   // 粒が細かくて見分けにくい大きさでは、かたちの光を明るくして読みやすさを守る。
-  paint.fillStyle = cell >= 3 ? '#c66a18' : '#dd8426';
+  // にじみは重いので、1文字ずつではなく、書き終えた文字の並びをまとめて1回でぼかす
+  // （元の絵は画面の外に置き、ずらした影だけを写す）。
+  paint.save();
+  paint.setTransform(1, 0, 0, 1, 0, 0);
+  paint.shadowOffsetX = width * 2;
   for (const [blur, color] of [
-    [size * 0.5, 'rgba(255,96,10,0.5)'],
+    [size * 0.5, 'rgba(255,96,10,0.62)'],
     [size * 0.12, 'rgba(255,110,20,0.55)'],
-    [0, 'transparent'],
   ] as const) {
     paint.shadowBlur = blur * ratio;
     paint.shadowColor = color;
-    for (const glyph of glyphs) paint.fillText(glyph.text, glyph.x, glyph.y);
+    paint.drawImage(mask, -width * 2, 0);
   }
+  paint.restore();
+  paint.fillStyle = cell >= 3 ? '#c66a18' : '#dd8426';
+  for (const glyph of glyphs) paint.fillText(glyph.text, glyph.x, glyph.y);
 
   settle(paint);
   const { data } = ctx.getImageData(0, 0, width, height);
@@ -104,9 +116,21 @@ export function planLed(host: HTMLElement): LedPlan | null {
       for (let j = 0; j < cell; j++)
         for (let i = 0; i < cell; i++) sum += data[((y + j) * width + x + i) * 4 + 3]!;
       const v = sum / (255 * cell * cell);
-      if (v > 0.34) found.push(x / cell, y / cell, Math.min(1, 0.25 + v * 0.8));
+      if (v <= 0.34) continue;
+      const seed = (y / cell) * 977 + x / cell;
+      found.push(x / cell, y / cell, Math.min(1, 0.25 + v * 0.8), hash(seed));
     }
-  return { width, height, ratio, left, top: pad, cell, dots: new Float32Array(found), fill };
+  const dots = new Float32Array(found);
+  return {
+    width,
+    height,
+    ratio,
+    left,
+    top: pad,
+    cell,
+    dots,
+    fill,
+  };
 }
 
 /** 集まりはじめてから t 秒の絵。LED_GATHER を過ぎると、そろって動かない。 */
@@ -119,19 +143,22 @@ export function drawLed(ctx: CanvasRenderingContext2D, plan: LedPlan, t: number)
   ctx.globalAlpha = settled * settled;
   if (settled > 0) ctx.drawImage(plan.fill, 0, 0);
   const core = Math.max(1, Math.round(cell * 0.66));
-  const inset = (cell - core) / 2;
+  // 粒は目のまん中に置く。半画素にかかって縁がぼけるのが、灯りらしい柔らかさになる。
+  // 1画素の粒だけは、まん中に置くと目いっぱいに広がって粒に見えなくなるので、少し寄せる。
+  const inset = core > 1 ? (cell - core) / 2 : 0.2;
+  const lamp = core > 1 ? '#fff0bf' : '#ffe9b4';
   const columns = width / cell;
-  for (let i = 0; i < dots.length; i += 3) {
+  for (let i = 0; i < dots.length; i += DOT) {
     const x = dots[i]!;
     const y = dots[i + 1]!;
-    const h = hash(y * 977 + x);
+    const h = dots[i + 3]!;
     const delay = (x / columns) * 0.28 + h * 0.12;
     const e = (1 - clamp01((t - delay) / (LED_GATHER - 0.4))) ** 2;
     if (e >= 1) continue;
     const wave = Math.sin(x * 0.05 + y * 0.42 + t * 3) * 0.6 + Math.sin(y * 0.9 + t * 2 + 2) * 0.4;
     const moved = x + (wave * 14 + (h - 0.5) * 34 * e) * e;
     ctx.globalAlpha = Math.min(1, dots[i + 2]! * (1 - e) ** 1.3);
-    ctx.fillStyle = e > 0.35 ? '#a88c84' : e > 0.02 ? '#fff0c8' : '#fff0bf';
+    ctx.fillStyle = e > 0.35 ? '#a88c84' : e > 0.02 ? '#fff0c8' : lamp;
     ctx.fillRect(moved * cell + inset, y * cell + inset, core, core);
   }
   ctx.globalAlpha = 1;
@@ -149,7 +176,8 @@ export function ledSprite(text: string, size: number, ratio: number, warm: boole
   const image = document.createElement('canvas');
   const cell = Math.max(3, Math.round((size * ratio) / 7));
   const font = `700 ${size}px "Noto Sans JP", "Noto Sans CJK JP", "Inter", system-ui, sans-serif`;
-  const measure = image.getContext('2d');
+  // GPU に頼むと、地球儀を描いている最中は順番待ちで画面が止まる。小さな絵なので、計算で描く。
+  const measure = image.getContext('2d', { willReadFrequently: true });
   if (!measure) return { image, width: 0, ratio };
   measure.font = font;
   measure.letterSpacing = '0.06em';
@@ -160,9 +188,9 @@ export function ledSprite(text: string, size: number, ratio: number, warm: boole
   const mask = document.createElement('canvas');
   mask.width = image.width;
   mask.height = image.height;
-  const ctx = mask.getContext('2d');
-  const paint = image.getContext('2d');
-  if (!ctx || !paint) return { image, width, ratio };
+  const ctx = mask.getContext('2d', { willReadFrequently: true });
+  const paint = measure;
+  if (!ctx) return { image, width, ratio };
   for (const target of [ctx, paint]) {
     target.setTransform(ratio, 0, 0, ratio, 0, 0);
     target.font = font;

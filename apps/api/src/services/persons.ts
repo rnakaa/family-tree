@@ -10,7 +10,7 @@ import {
   type UpdatePersonInput,
   type Visibility,
 } from '@family-tree/shared';
-import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import type { AuthUser } from '../auth.js';
 import { type Database, schema } from '../db/index.js';
@@ -27,7 +27,7 @@ function sortValue(date: AmbiguousDate | null | undefined): number | null {
   return Number.isFinite(key) ? key : null;
 }
 
-function namesOf(row: Partial<PersonRow>): Partial<PersonNames> {
+export function namesOf(row: Partial<PersonRow>): Partial<PersonNames> {
   return {
     family: row.familyName,
     given: row.givenName,
@@ -92,7 +92,7 @@ function toColumns(input: Partial<CreatePersonInput & UpdatePersonInput>): Parti
   return columns;
 }
 
-function searchTextFor(row: Partial<PersonRow>): string {
+export function searchTextFor(row: Partial<PersonRow>): string {
   return searchKeys(namesOf(row)).join(' ');
 }
 
@@ -104,17 +104,23 @@ export async function createPerson(
   const columns = toColumns(input);
   const id = uuidv7();
   const values = { ...columns, id, searchText: searchTextFor(columns) };
-  const [person] = await db.insert(schema.persons).values(values).returning();
-  if (!person) throw badRequest(errorText.personCreateFailed);
-  await recordAudit(db, user, {
-    action: 'create',
-    entityType: 'person',
-    entityId: person.id,
-    after: person,
+  // つなげなかったときに、誰ともつながらない人だけが残らないよう、まとめて行う。
+  return db.transaction(async (tx) => {
+    const inner = tx as unknown as Database;
+    const [person] = await inner.insert(schema.persons).values(values).returning();
+    if (!person) throw badRequest(errorText.personCreateFailed);
+    await recordAudit(inner, user, {
+      action: 'create',
+      entityType: 'person',
+      entityId: person.id,
+      after: person,
+    });
+    if (input.anchor) await linkRelation(inner, user, person.id, input.anchor);
+    return person;
   });
-  if (input.anchor) await linkRelation(db, user, person.id, input.anchor);
-  return person;
 }
+
+type UnionRow = typeof schema.unions.$inferSelect;
 
 /** 「親を追加」「子を追加」「配偶者を追加」「兄弟姉妹を追加」を作る（要件 6章）。 */
 export async function linkRelation(
@@ -126,6 +132,24 @@ export async function linkRelation(
   const target = await loadPerson(db, anchor.personId);
   switch (anchor.kind) {
     case 'spouse': {
+      const couple = await findCoupleUnion(db, target.id, personId);
+      if (couple && !couple.endReason) throw badRequest(errorText.alreadyCouple);
+      if (anchor.unionId) {
+        // 先に子だけを登録してあった組に、相手として入る（子から見れば、もう1人の親になる）。
+        const [union] = await partnerUnions(db, target.id, anchor.unionId);
+        if (!union) throw notFound(errorText.unionNotFound);
+        const slot = await emptySlot(db, union);
+        if (!slot) throw conflict();
+        const children = await db
+          .select({ id: schema.unionChildren.childId })
+          .from(schema.unionChildren)
+          .where(eq(schema.unionChildren.unionId, union.id));
+        for (const child of children)
+          if ((await descendantsOf(db, child.id)).has(personId))
+            throw badRequest(errorText.lineageCycle);
+        await updateUnionRow(db, user, union, { [slot]: personId, type: anchor.unionType });
+        return;
+      }
       await createUnionRow(db, user, {
         partnerAId: target.id,
         partnerBId: personId,
@@ -134,23 +158,56 @@ export async function linkRelation(
       return;
     }
     case 'parent': {
-      // 相手が空のUnionがあればそこに入り、なければ新しく作る（片親のUnion）。
       const existing = await findParentUnion(db, target.id);
-      if (existing && (!existing.partnerAId || !existing.partnerBId)) {
-        const patch = existing.partnerAId ? { partnerBId: personId } : { partnerAId: personId };
-        await db.update(schema.unions).set(patch).where(eq(schema.unions.id, existing.id));
+      // 夫婦ごとつないだあとに、もう片方の親も選んだときなど。すでに親なら、そのままでよい。
+      if (existing && [existing.partnerAId, existing.partnerBId].includes(personId)) return;
+      const slot = existing ? await emptySlot(db, existing) : null;
+      if (slot && (await descendantsOf(db, target.id)).has(personId))
+        throw badRequest(errorText.lineageCycle);
+      if (existing && slot) {
+        const other = slot === 'partnerAId' ? existing.partnerBId : existing.partnerAId;
+        // 2人がもう夫婦として登録してあれば、その2人の子にする（同じ夫婦を二重に作らない）。
+        const couple = other ? await findCoupleUnion(db, other, personId) : null;
+        if (couple) {
+          const children = await db
+            .select()
+            .from(schema.unionChildren)
+            .where(eq(schema.unionChildren.unionId, existing.id))
+            .orderBy(asc(schema.unionChildren.position));
+          for (const child of children)
+            await addChild(db, user, couple.id, child.childId, child.relation);
+          await deleteUnionRow(db, user, existing);
+          return;
+        }
+        await updateUnionRow(db, user, existing, { [slot]: personId });
         return;
       }
-      const union = await createUnionRow(db, user, {
-        partnerAId: personId,
-        partnerBId: null,
-        type: 'unknown',
-      });
-      await addChild(db, user, union.id, target.id, anchor.relation);
+      // 親になる人に夫婦の記録が1つだけあれば、その2人の子にする。
+      const unions = existing ? [] : await partnerUnions(db, personId);
+      const unionId =
+        unions.length === 1
+          ? unions[0]!.id
+          : (
+              await createUnionRow(db, user, {
+                partnerAId: personId,
+                partnerBId: null,
+                type: 'unknown',
+              })
+            ).id;
+      await addChild(db, user, unionId, target.id, anchor.relation);
       return;
     }
     case 'child': {
-      const unionId = anchor.unionId ?? (await ensurePartnerUnion(db, user, target.id));
+      let unionId: string;
+      if (anchor.unionId) {
+        const [union] = await partnerUnions(db, target.id, anchor.unionId);
+        if (!union) throw notFound(errorText.unionNotFound);
+        unionId = union.id;
+      } else if (anchor.unionId === null) {
+        unionId = await ensureSingleUnion(db, user, target.id);
+      } else {
+        unionId = await ensurePartnerUnion(db, user, target.id);
+      }
       await addChild(db, user, unionId, personId, anchor.relation);
       return;
     }
@@ -167,6 +224,107 @@ export async function linkRelation(
   }
 }
 
+/** その人が配偶者として属する組。`unionId` を渡すと、その組だけを確かめる。 */
+async function partnerUnions(
+  db: Database,
+  personId: string,
+  unionId?: string,
+): Promise<UnionRow[]> {
+  return db
+    .select()
+    .from(schema.unions)
+    .where(
+      and(
+        or(eq(schema.unions.partnerAId, personId), eq(schema.unions.partnerBId, personId)),
+        isNull(schema.unions.deletedAt),
+        unionId ? eq(schema.unions.id, unionId) : undefined,
+      ),
+    )
+    .orderBy(asc(schema.unions.id));
+}
+
+/** 2人の組。続いているものがあれば、それを先に返す。 */
+async function findCoupleUnion(db: Database, a: string, b: string): Promise<UnionRow | null> {
+  const unions = (await partnerUnions(db, a)).filter(
+    (union) => union.partnerAId === b || union.partnerBId === b,
+  );
+  return unions.find((union) => !union.endReason) ?? unions[0] ?? null;
+}
+
+/** 空いている側。まちがえて足して消した人の側も、空いているとみなす。 */
+async function emptySlot(
+  db: Database,
+  union: UnionRow,
+): Promise<'partnerAId' | 'partnerBId' | null> {
+  if (!union.partnerAId) return 'partnerAId';
+  if (!union.partnerBId) return 'partnerBId';
+  const removed = await db
+    .select({ id: schema.persons.id })
+    .from(schema.persons)
+    .where(
+      and(
+        inArray(schema.persons.id, [union.partnerAId, union.partnerBId]),
+        isNotNull(schema.persons.deletedAt),
+      ),
+    );
+  const ids = new Set(removed.map((row) => row.id));
+  if (ids.has(union.partnerAId)) return 'partnerAId';
+  if (ids.has(union.partnerBId)) return 'partnerBId';
+  return null;
+}
+
+async function updateUnionRow(
+  db: Database,
+  user: AuthUser,
+  before: UnionRow,
+  patch: Partial<typeof schema.unions.$inferInsert>,
+): Promise<void> {
+  const [after] = await db
+    .update(schema.unions)
+    .set({ ...patch, version: before.version + 1 })
+    .where(eq(schema.unions.id, before.id))
+    .returning();
+  await recordAudit(db, user, {
+    action: 'update',
+    entityType: 'union',
+    entityId: before.id,
+    before,
+    after,
+  });
+}
+
+/** 夫婦の記録を消す（論理削除）。返す履歴のIDで元に戻せる。 */
+export async function deleteUnionRow(
+  db: Database,
+  user: AuthUser,
+  before: UnionRow,
+): Promise<string> {
+  await db
+    .update(schema.unions)
+    .set({ deletedAt: new Date() })
+    .where(eq(schema.unions.id, before.id));
+  return recordAudit(db, user, {
+    action: 'delete',
+    entityType: 'union',
+    entityId: before.id,
+    before,
+  });
+}
+
+/** 相手を書かない子のための組（片親）。なければ作る。 */
+async function ensureSingleUnion(db: Database, user: AuthUser, personId: string): Promise<string> {
+  const single = (await partnerUnions(db, personId)).find(
+    (union) => !union.partnerAId || !union.partnerBId,
+  );
+  if (single) return single.id;
+  const union = await createUnionRow(db, user, {
+    partnerAId: personId,
+    partnerBId: null,
+    type: 'unknown',
+  });
+  return union.id;
+}
+
 async function findParentUnion(db: Database, personId: string) {
   const [row] = await db
     .select({ union: schema.unions })
@@ -180,17 +338,7 @@ async function findParentUnion(db: Database, personId: string) {
 
 /** その人が配偶者として属するUnion。なければ片親のUnionを作る。 */
 async function ensurePartnerUnion(db: Database, user: AuthUser, personId: string): Promise<string> {
-  const [existing] = await db
-    .select({ id: schema.unions.id })
-    .from(schema.unions)
-    .where(
-      and(
-        or(eq(schema.unions.partnerAId, personId), eq(schema.unions.partnerBId, personId)),
-        isNull(schema.unions.deletedAt),
-      ),
-    )
-    .orderBy(asc(schema.unions.id))
-    .limit(1);
+  const [existing] = await partnerUnions(db, personId);
   if (existing) return existing.id;
   const union = await createUnionRow(db, user, {
     partnerAId: personId,
@@ -265,19 +413,24 @@ async function isDescendantOrSelf(
   const parents = [union.a, union.b].filter((x): x is string => !!x);
   if (parents.length === 0) return false;
   if (parents.includes(personId)) return true;
+  const descendants = await descendantsOf(db, personId);
+  return parents.some((parent) => descendants.has(parent));
+}
+
+/** 自分を含む、すべての子孫。 */
+async function descendantsOf(db: Database, personId: string): Promise<Set<string>> {
   const rows = await db.execute<{ id: string }>(sql`
     with recursive descendants(id) as (
       select ${personId}::uuid
       union
       select uc.child_id
       from union_children uc
-      join unions u on u.id = uc.union_id
+      join unions u on u.id = uc.union_id and u.deleted_at is null
       join descendants d on d.id = u.partner_a_id or d.id = u.partner_b_id
     )
     select id from descendants
   `);
-  const set = new Set(rows.map((r) => r.id));
-  return parents.some((p) => set.has(p));
+  return new Set(rows.map((r) => r.id));
 }
 
 export async function loadPerson(db: Database, id: string): Promise<PersonRow> {
@@ -521,6 +674,16 @@ export async function loadPersonDetail(
     children: childRows,
     answerCount: answerRows[0]?.count ?? 0,
   };
+}
+
+/** 消した人の一覧（新しい順）。まちがえて消した人を、あとから戻せるように。 */
+export async function listDeletedPersons(db: Database, limit: number) {
+  return db
+    .select()
+    .from(schema.persons)
+    .where(isNotNull(schema.persons.deletedAt))
+    .orderBy(desc(schema.persons.deletedAt))
+    .limit(limit);
 }
 
 export async function listRecentPersons(db: Database, limit: number) {

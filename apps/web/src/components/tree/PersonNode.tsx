@@ -1,6 +1,6 @@
 import type { TreePerson } from '@family-tree/shared/pure';
 import { defaultLayoutOptions } from '@family-tree/tree-layout';
-import { Handle, Position, useStore } from '@xyflow/react';
+import { Handle, Position, type ReactFlowState, useStore } from '@xyflow/react';
 import { Plus } from 'lucide-react';
 import { memo } from 'react';
 import { avatarTone, type DisplayContext, initialOf, lifeSpan, nameOf } from '@/lib/display';
@@ -26,21 +26,33 @@ const NODE_WIDTH = defaultLayoutOptions.nodeWidth;
 const hidden = '!pointer-events-none !opacity-0';
 
 /**
+ * 拡大率に応じた細かさ。近いときは全部、少し離れると写真と名前、遠くでは点。
+ * 点は、縮めても見えなくならないよう、画面での大きさを保つ（隣とくっつかないところまで）。
+ * 段が変わったときだけ描き直すので、拡大縮小のあいだも軽い。
+ */
+function detailOf({ transform }: ReactFlowState): string {
+  const zoom = transform[2];
+  if (zoom >= 0.45) return 'full';
+  if (zoom >= 0.2) return 'compact';
+  const level = 2 ** (Math.floor(Math.log2(zoom) * 3) / 3);
+  return `dot ${Math.min(96, Math.max(30, 6 / level)).toFixed(0)}`;
+}
+
+/**
  * 家系図のアイコン（要件 9章）。
- * 直径64pxの丸写真に白い縁と、ごく薄い影。下に明朝体の名前と小さな生没年。
- * 触れると少し浮き、選ぶとアクセント色の輪がふわっと現れる。
- * 拡大率に応じて表示の細かさを変える（100%前後は全部、40%以下は写真と名前、15%以下は点）。
+ * 丸い写真と、その下に明朝体の名前と生没年。存命の人と故人は、縁と影（暗い画面では灯り）で
+ * 見分けられる。触れると少し浮き、選ぶとアクセント色の輪がふわっと現れる。
  */
 export const PersonNode = memo(function PersonNode({ data }: { data: PersonNodeData }) {
-  const zoom = useStore((state) => state.transform[2]);
+  const detail = useStore(detailOf);
   const { person, context, isGhost, hasHiddenParents, selected, dimmed, isSelf } = data;
 
-  const detail = zoom >= 0.4 ? 'full' : zoom >= 0.15 ? 'compact' : 'dot';
   const name = nameOf(person, context) || m.unnamed();
   const years = lifeSpan(person.birthYear, person.deathYear, person.isLiving);
   const tone = avatarTone(person.id);
 
-  if (detail === 'dot') {
+  if (detail.startsWith('dot')) {
+    const size = Number(detail.slice(4)) * (isSelf || selected ? 1.35 : 1);
     return (
       <div
         className="flex items-center justify-center transition-opacity duration-200"
@@ -53,13 +65,20 @@ export const PersonNode = memo(function PersonNode({ data }: { data: PersonNodeD
         <Handle type="target" position={Position.Top} className={hidden} isConnectable={false} />
         <span
           className={cn(
-            'block rounded-full transition-transform',
-            selected && 'scale-125 ring-4 ring-accent',
+            'tree-far block shrink-0 rounded-full',
+            selected && 'ring-[12px] ring-accent/40',
           )}
+          data-living={person.isLiving || undefined}
           style={{
-            width: 26,
-            height: 26,
-            background: person.isLiving ? tone.color : 'var(--color-branch)',
+            width: size,
+            height: size,
+            fontSize: size,
+            background:
+              isSelf || selected
+                ? 'var(--color-accent)'
+                : person.isLiving
+                  ? tone.dot
+                  : 'var(--tree-line)',
           }}
         />
         <Handle type="source" position={Position.Bottom} className={hidden} isConnectable={false} />
@@ -69,7 +88,7 @@ export const PersonNode = memo(function PersonNode({ data }: { data: PersonNodeD
 
   return (
     <div
-      className="group relative flex flex-col items-center transition-opacity duration-300"
+      className="tree-node group relative flex flex-col items-center transition-opacity duration-300"
       style={{ width: NODE_WIDTH, opacity: dimmed ? 0.22 : 1 }}
       data-person-id={person.id}
       data-ghost={isGhost ? 'true' : undefined}
@@ -86,42 +105,29 @@ export const PersonNode = memo(function PersonNode({ data }: { data: PersonNodeD
             event.stopPropagation();
             data.onExpandParents(person.id);
           }}
-          // 指で触る端末にはホバーがないので、いつも見せておく。
-          className="absolute -top-4 z-10 flex h-6 items-center gap-0.5 rounded-full border border-line bg-surface px-1.5 text-muted opacity-0 shadow-soft transition-[opacity,transform,color] duration-200 hover:-translate-y-0.5 hover:text-accent focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+          className="absolute -top-7 z-10 flex h-7 items-center gap-0.5 rounded-full border border-line bg-surface px-2 text-muted shadow-soft transition-[transform,color] duration-200 before:absolute before:-inset-2 hover:-translate-y-0.5 hover:text-accent"
         >
           <Plus className="size-3.5" aria-hidden />
-          <span className="text-[0.625rem] leading-none">{m.tree_parents_short()}</span>
+          <span className="text-[0.6875rem] leading-none">{m.tree_parents_short()}</span>
         </button>
       )}
 
-      <div
-        className={cn(
-          'relative rounded-full transition-transform duration-300 ease-[var(--ease-spring)] group-hover:-translate-y-1',
-          selected && '-translate-y-0.5',
-        )}
-        style={{ width: ICON, height: ICON }}
-      >
+      <div className="tree-node__lift relative rounded-full" style={{ width: ICON, height: ICON }}>
         {selected && (
           <span
-            className="pointer-events-none absolute -inset-[6px] animate-pop-in rounded-full ring-[2.5px] ring-accent"
+            className="pointer-events-none absolute -inset-[7px] animate-pop-in rounded-full ring-[3px] ring-accent"
             style={{
-              boxShadow: '0 0 0 6px color-mix(in oklab, var(--color-accent) 14%, transparent)',
+              boxShadow: '0 0 0 9px color-mix(in oklab, var(--color-accent) 16%, transparent)',
             }}
             aria-hidden
           />
         )}
         <div
           className={cn(
-            'relative grid size-full place-items-center overflow-hidden rounded-full bg-surface',
-            'shadow-[0_0_0_3px_var(--color-surface),0_0_0_4px_var(--color-hairline),0_6px_16px_-6px_rgb(16_18_22/0.28)] transition-shadow duration-300',
-            'group-hover:shadow-[0_0_0_3px_var(--color-surface),0_0_0_4px_var(--color-hairline),0_14px_28px_-10px_rgb(16_18_22/0.38)]',
-            isGhost &&
-              'opacity-80 shadow-none outline-2 outline-offset-2 outline-branch outline-dashed',
+            'tree-disc relative grid size-full place-items-center overflow-hidden rounded-full bg-surface',
+            !person.isLiving && 'tree-disc--past',
+            isGhost && 'tree-disc--ghost',
           )}
-          style={{
-            // 選んだアイコンだけに名前を付け、詳細パネルの写真へつなげる（要件 9章）。
-            viewTransitionName: selected ? `person-photo-${person.id}` : undefined,
-          }}
         >
           {person.avatarUrl ? (
             <img
@@ -135,25 +141,26 @@ export const PersonNode = memo(function PersonNode({ data }: { data: PersonNodeD
             />
           ) : (
             <span
-              className="serif grid size-full select-none place-items-center text-[1.55rem] leading-none"
+              className="serif grid size-full select-none place-items-center text-[1.75rem] leading-none"
               style={{ background: tone.background, color: tone.color }}
               aria-hidden
+              translate="no"
             >
               {initialOf(person, context.locale)}
             </span>
           )}
         </div>
         {isSelf && (
-          <span
-            className="absolute -bottom-0.5 -right-0.5 size-4 rounded-full border-[3px] border-surface bg-accent"
-            aria-hidden
-          />
+          <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-accent px-2 py-[3px] text-[0.625rem] font-semibold leading-none text-on-accent ring-2 ring-[var(--disc-edge)]">
+            {m.tree_you()}
+          </span>
         )}
       </div>
 
       <p
         className={cn(
-          'serif mt-2.5 w-full px-1 text-center text-[0.8125rem] leading-tight text-ink transition-colors',
+          'tree-name serif mt-3 w-full text-center leading-[1.25] text-ink',
+          detail === 'full' ? 'text-[0.9375rem]' : 'text-[1.25rem]',
           selected && 'font-semibold',
         )}
         style={{ overflowWrap: 'anywhere' }}
@@ -161,7 +168,9 @@ export const PersonNode = memo(function PersonNode({ data }: { data: PersonNodeD
         {name}
       </p>
       {detail === 'full' && years && (
-        <p className="year mt-1 text-[0.6875rem] leading-none tracking-wide text-subtle">{years}</p>
+        <p className="tree-name year mt-1 text-[0.75rem] leading-none tracking-wide text-muted">
+          {years}
+        </p>
       )}
 
       <Handle type="source" position={Position.Bottom} className={hidden} isConnectable={false} />

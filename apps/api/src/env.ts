@@ -53,6 +53,8 @@ const schema = z.object({
 
   /** imgproxy の署名鍵。写真URLの署名に使う。 */
   IMGPROXY_URL: z.string().default('http://imgproxy:8080'),
+  /** サーバーの中から imgproxy を呼ぶときの宛先（IMGPROXY_URL は画面から見た道）。 */
+  IMGPROXY_INTERNAL_URL: z.string().default('http://imgproxy:8080'),
   IMGPROXY_KEY: z.string().default(''),
   IMGPROXY_SALT: z.string().default(''),
   /** 画像URLの有効期間（秒）。要件 5章「数時間で失効」。 */

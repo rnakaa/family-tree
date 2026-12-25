@@ -1,0 +1,11 @@
+# Cloudflare Tunnel の設定。外から届くのは、この1つの名前だけ。
+# 名前を変えるときは、.env の SITE_ADDRESS と APP_URL も同じにする。
+# どの tunnel を使うか（TUNNEL_ID）と鍵のファイルは docker-compose.yml から渡す。ここには書かない。
+credentials-file: /etc/cloudflared/credentials.json
+no-autoupdate: true
+# メトリクスは、コンテナの中（ヘルスチェック）だけ。
+metrics: 127.0.0.1:2000
+ingress:
+  - hostname: family-tree.ren-net.jp
+    service: http://caddy:8080
+  - service: http_status:404

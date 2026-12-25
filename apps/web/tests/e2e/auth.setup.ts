@@ -13,9 +13,13 @@ async function logIn(page: Page, email: string, password: string): Promise<boole
       .waitFor()
       .then(() => 'refused' as const),
   ]);
-  if (outcome !== 'in') return false;
+  return outcome === 'in';
+}
+
+/** 案内を見たことにしたあとの家系図を、出し直して待つ。 */
+async function showTree(page: Page): Promise<void> {
+  await page.reload();
   await page.locator('.react-flow__node').first().waitFor({ state: 'visible' });
-  return true;
 }
 
 /**
@@ -38,10 +42,13 @@ async function skipTours(page: Page): Promise<void> {
  * 試行回数の制限（要件 5章）を本物のまま残しておくため。
  */
 setup('ログインしてセッションを保存する', async ({ page, browser }) => {
+  // 2人ぶんのログインと、家系図の描画がある（GPU のない CI では、1画面に数秒かかる）。
+  setup.setTimeout(150_000);
   if (!(await logIn(page, account.email, account.password))) {
     throw new Error(`${account.email} でログインできません`);
   }
   await skipTours(page);
+  await showTree(page);
   await page.context().storageState({ path: stateFile });
 
   // 2人目（ひろば用）。まだいなければ、1人目が招待して作る。
@@ -61,6 +68,7 @@ setup('ログインしてセッションを保存する', async ({ page, browser
     }
   }
   await skipTours(second);
+  await showTree(second);
   await context.storageState({ path: secondStateFile });
   await context.close();
 });

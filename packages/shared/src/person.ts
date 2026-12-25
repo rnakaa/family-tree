@@ -95,12 +95,15 @@ export const relationAnchorSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('child'),
     personId: uuidSchema,
-    unionId: uuidSchema.optional(),
+    /** どの相手との子か。null は「相手は書かない」。省略すると、登録済みの組に入れる。 */
+    unionId: uuidSchema.nullish(),
     relation: childRelationSchema.default('biological'),
   }),
   z.object({
     kind: z.literal('spouse'),
     personId: uuidSchema,
+    /** 片親だけで登録してある子の、もう1人の親としても入れるとき、その組のID。 */
+    unionId: uuidSchema.optional(),
     unionType: unionTypeSchema.default('marriage'),
   }),
   z.object({

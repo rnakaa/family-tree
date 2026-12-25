@@ -1,7 +1,9 @@
-import { and, desc, eq, lt } from 'drizzle-orm';
+import { type Role, roleAtLeast, type Visibility } from '@family-tree/shared';
+import { and, desc, eq, like, lt, or, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import type { AuthUser } from '../auth.js';
 import { type Database, schema } from '../db/index.js';
+import { canSee } from './persons.js';
 
 export interface AuditInput {
   action: 'create' | 'update' | 'delete' | 'restore' | 'revert';
@@ -38,6 +40,25 @@ export async function listAudit(
   const conditions = [];
   if (options.entityType) conditions.push(eq(schema.auditLog.entityType, options.entityType));
   if (options.entityId) conditions.push(eq(schema.auditLog.entityId, options.entityId));
+  // 人物の履歴には、その人の夫婦と親子のつながりの変更も並べる（つながりも元に戻せるように）。
+  if (options.entityType === 'person' && options.entityId) {
+    const id = options.entityId;
+    conditions.length = 0;
+    conditions.push(
+      or(
+        and(eq(schema.auditLog.entityType, 'person'), eq(schema.auditLog.entityId, id)),
+        and(
+          eq(schema.auditLog.entityType, 'union_child'),
+          like(schema.auditLog.entityId, `%:${id}`),
+        ),
+        and(
+          eq(schema.auditLog.entityType, 'union'),
+          sql`coalesce(${schema.auditLog.after}, ${schema.auditLog.before}) ->> 'partnerAId' = ${id}
+            or coalesce(${schema.auditLog.after}, ${schema.auditLog.before}) ->> 'partnerBId' = ${id}`,
+        ),
+      ),
+    );
+  }
   if (options.before) conditions.push(lt(schema.auditLog.createdAt, options.before));
   return db
     .select()
@@ -45,6 +66,32 @@ export async function listAudit(
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(schema.auditLog.createdAt))
     .limit(options.limit);
+}
+
+/** 中身を管理者だけに見せる記録（招待先のメールアドレスや、アカウントの権限）。 */
+const adminOnly = new Set(['invitation', 'user', 'user_reset_link', 'settings', 'join_passphrase']);
+
+/**
+ * 履歴から、その人の画面では見えないものを伏せる。
+ * 連絡先は項目ごとに公開範囲があり、変更の記録にも中身が残っているため。
+ */
+export function redactAudit<T extends { entityType: string; before: unknown; after: unknown }>(
+  rows: T[],
+  viewer: { role: Role; personId: string | null },
+): T[] {
+  if (roleAtLeast(viewer.role, 'admin')) return rows;
+  return rows.map((row) => {
+    const hidden =
+      adminOnly.has(row.entityType) ||
+      (row.entityType === 'contact' &&
+        [row.before, row.after].some((side) => {
+          const contact = side as { visibility?: Visibility; personId?: string } | null;
+          return (
+            !!contact && !canSee(contact.visibility ?? 'private', viewer, contact.personId ?? '')
+          );
+        }));
+    return hidden ? { ...row, before: null, after: null } : row;
+  });
 }
 
 /** 変更前と変更後の差分だけを抜き出す。監査ログを読みやすくするため。 */

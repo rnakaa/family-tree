@@ -26,7 +26,7 @@ export const questionRoutes = new Hono<{ Variables: AppVariables }>();
 
 const todayQuery = z.object({
   /** 直前に出た質問を避けて別の質問をもらう。 */
-  skip: z.coerce.boolean().default(false),
+  skip: z.stringbool().default(false),
 });
 
 doc({

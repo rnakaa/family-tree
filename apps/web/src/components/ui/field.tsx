@@ -1,7 +1,7 @@
 import * as Label from '@radix-ui/react-label';
 import { ChevronDown } from 'lucide-react';
 import type {
-  InputHTMLAttributes,
+  ComponentProps,
   ReactNode,
   SelectHTMLAttributes,
   TextareaHTMLAttributes,
@@ -13,7 +13,7 @@ const control =
   'w-full rounded-button border border-line bg-surface px-3.5 py-3 text-[1rem] text-ink shadow-xs placeholder:text-subtle transition-[border-color,box-shadow] duration-150 hover:border-[color-mix(in_oklab,var(--color-ink)_20%,transparent)] focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent/15 disabled:opacity-50';
 
 export interface FieldProps {
-  label: string;
+  label: ReactNode;
   hint?: ReactNode;
   error?: string | null;
   children: (id: string) => ReactNode;
@@ -38,7 +38,7 @@ export function Field({ label, hint, error, children, className }: FieldProps) {
   );
 }
 
-export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
+export function Input({ className, ...props }: ComponentProps<'input'>) {
   return <input className={cn(control, className)} {...props} />;
 }
 

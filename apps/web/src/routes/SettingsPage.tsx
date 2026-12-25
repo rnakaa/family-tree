@@ -13,6 +13,7 @@ import {
   Monitor,
   Moon,
   Palette,
+  Play,
   Share2,
   Smartphone,
   Sun,
@@ -20,10 +21,11 @@ import {
   UserRound,
   Users,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { PersonPicker } from '@/components/PersonPicker';
 import { EconomySection } from '@/components/settings/EconomySection';
+import { JoinPassphrase } from '@/components/settings/JoinPassphrase';
 import { Row, Section } from '@/components/settings/SettingsParts';
 import { PageShell } from '@/components/shell/PageShell';
 import { useTour } from '@/components/tour/TourProvider';
@@ -37,6 +39,12 @@ import { applyAccentColor, useDisplaySettings } from '@/lib/display-settings';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
+
+const OpeningReplay = lazy(() =>
+  import('@/components/lights/OpeningReplay').then((module) => ({
+    default: module.OpeningReplay,
+  })),
+);
 
 type Role = AdminUser['role'];
 
@@ -91,6 +99,7 @@ export function SettingsPage({ me }: { me: SessionUser }) {
   const queryClient = useQueryClient();
   const [settings, update] = useDisplaySettings();
   const locale = getLocale();
+  const [replay, setReplay] = useState(false);
   const tour = useTour();
   const isAdmin = roleAtLeast(me.role, 'admin');
   const isOwner = me.role === 'owner';
@@ -201,6 +210,17 @@ export function SettingsPage({ me }: { me: SessionUser }) {
                   {m.settings_tour_plaza_again()}
                 </Button>
               </div>
+            </Row>
+            <Row label={m.opening_settings()} description={m.opening_settings_hint()}>
+              <Button size="sm" onClick={() => setReplay(true)}>
+                <Play className="size-4" aria-hidden />
+                {m.motion_replay()}
+              </Button>
+              {replay && (
+                <Suspense>
+                  <OpeningReplay onDone={() => setReplay(false)} />
+                </Suspense>
+              )}
             </Row>
             <div className="px-5 py-3">
               <Toggle
@@ -542,6 +562,7 @@ function MembersSection({ me }: { me: SessionUser }) {
 
   return (
     <Section id="members" title={m.settings_members()} icon={<Users />} lead={m.invite_link_note()}>
+      {me.role === 'owner' && <JoinPassphrase />}
       <div className="flex flex-col gap-4 px-5 py-4">
         <p className="text-sm font-medium text-ink">{m.invite_create()}</p>
         <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
@@ -676,7 +697,8 @@ function MembersSection({ me }: { me: SessionUser }) {
                     onChange={(personId) => updateUser.mutate({ id: user.id, patch: { personId } })}
                   />
                 </div>
-                {!isSelf && (
+                {/* オーナーのアカウントに触れるのはオーナーだけ。 */}
+                {!isSelf && !(user.role === 'owner' && me.role !== 'owner') && (
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Button
                       size="xs"
@@ -687,18 +709,16 @@ function MembersSection({ me }: { me: SessionUser }) {
                       <KeyRound className="size-3.5" aria-hidden />
                       {m.members_reset_link()}
                     </Button>
-                    {!(user.role === 'owner' && me.role !== 'owner') && (
-                      <Button
-                        size="xs"
-                        variant={user.disabledAt ? 'outline' : 'danger'}
-                        disabled={updateUser.isPending}
-                        onClick={() =>
-                          updateUser.mutate({ id: user.id, patch: { disabled: !user.disabledAt } })
-                        }
-                      >
-                        {user.disabledAt ? m.members_enable() : m.members_disable()}
-                      </Button>
-                    )}
+                    <Button
+                      size="xs"
+                      variant={user.disabledAt ? 'outline' : 'danger'}
+                      disabled={updateUser.isPending}
+                      onClick={() =>
+                        updateUser.mutate({ id: user.id, patch: { disabled: !user.disabledAt } })
+                      }
+                    >
+                      {user.disabledAt ? m.members_enable() : m.members_disable()}
+                    </Button>
                   </div>
                 )}
               </li>

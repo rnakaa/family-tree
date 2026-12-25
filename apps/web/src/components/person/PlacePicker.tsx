@@ -7,6 +7,7 @@ import { Spinner } from '@/components/ui/misc';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
+import { SaveError } from './save-error';
 
 export interface PlaceOption {
   id: string;
@@ -61,7 +62,8 @@ export function PlacePicker({
 
   const create = useMutation({ mutationFn: api.createPlace });
 
-  const choose = async (place: PlaceOption) => {
+  const choose = (place: PlaceOption) => {
+    create.reset();
     onChange(place);
     setOpen(false);
     setQuery('');
@@ -74,14 +76,18 @@ export function PlacePicker({
     lat: number;
     lng: number;
   }) => {
-    const created = await create.mutateAsync({
-      name: result.name,
-      names: result.names,
-      address: result.address,
-      lat: result.lat,
-      lng: result.lng,
-    });
-    await choose({
+    // 失敗したときは、下の知らせに理由を出す。
+    const created = await create
+      .mutateAsync({
+        name: result.name,
+        names: result.names,
+        address: result.address,
+        lat: result.lat,
+        lng: result.lng,
+      })
+      .catch(() => null);
+    if (!created) return;
+    choose({
       id: created.id,
       name: result.name,
       address: result.address,
@@ -92,8 +98,9 @@ export function PlacePicker({
 
   const chooseManual = async () => {
     if (!query.trim()) return;
-    const created = await create.mutateAsync({ name: query.trim() });
-    await choose({ id: created.id, name: query.trim(), address: null, lat: null, lng: null });
+    const created = await create.mutateAsync({ name: query.trim() }).catch(() => null);
+    if (!created) return;
+    choose({ id: created.id, name: query.trim(), address: null, lat: null, lng: null });
   };
 
   const suggestions = [...known, ...(saved.data ?? [])].filter(
@@ -124,7 +131,7 @@ export function PlacePicker({
             type="button"
             aria-label={m.place_clear()}
             onClick={() => onChange(null)}
-            className="-m-1 p-1 text-muted hover:text-ink"
+            className="-my-2 -mr-2 grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-sunken hover:text-ink"
           >
             <X className="size-4" aria-hidden />
           </button>
@@ -150,6 +157,10 @@ export function PlacePicker({
         <div className="animate-pop-in rounded-card border border-line bg-raised p-3 shadow-soft">
           <Input
             autoFocus
+            onKeyDown={(event) => {
+              // この欄の Enter で、外側のプロフィールまで保存されないようにする。
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault();
+            }}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={m.place_search()}
@@ -214,6 +225,9 @@ export function PlacePicker({
             </>
           )}
 
+          <div className="mt-3 empty:hidden">
+            <SaveError cause={create.error ?? found.error} />
+          </div>
           <div className="mt-3 flex justify-between gap-2">
             <Button type="button" variant="quiet" size="sm" onClick={() => setOpen(false)}>
               {m.cancel()}

@@ -1,52 +1,12 @@
+# ふつうの公開（このサーバーで HTTPS を受け、証明書も取る）。
+# 家のPCから Cloudflare Tunnel で公開するときは ../tunnel/Caddyfile を使う（docs/DEPLOY_MK1.md）。
 {
 	email {$ACME_EMAIL:admin@example.com}
 	admin off
 }
 
+import site.caddy
+
 {$SITE_ADDRESS:localhost:8443} {
-	encode zstd gzip
-
-	# セキュリティヘッダーはここで付ける（要件 5章）。
-	header {
-		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
-		X-Content-Type-Options "nosniff"
-		X-Frame-Options "DENY"
-		Referrer-Policy "strict-origin-when-cross-origin"
-		Permissions-Policy "camera=(), microphone=(), geolocation=(self)"
-		Cross-Origin-Opener-Policy "same-origin"
-		Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: {$MAP_TILE_ORIGIN:https://tile.openstreetmap.org}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; script-src 'self'; worker-src 'self' blob:; connect-src 'self' {$MAP_TILE_ORIGIN:https://tile.openstreetmap.org}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
-		-Server
-	}
-
-	# 画像はimgproxyへ。署名付きURLなので期限が切れれば開けない。
-	handle_path /img/* {
-		reverse_proxy imgproxy:8080
-	}
-
-	# ひろば（WebSocket）は1台の realtime サービスが受け持つ。
-	handle /api/v1/plaza/ws {
-		reverse_proxy realtime:3000
-	}
-
-	# APIは台数を増やせるよう、サービス名で名前解決して振り分ける。
-	handle /api/* {
-		reverse_proxy api:3000 {
-			lb_policy least_conn
-			health_uri /healthz
-			health_interval 10s
-			transport http {
-				dial_timeout 3s
-			}
-		}
-	}
-
-	# それ以外はSPA。存在しないパスは index.html に戻す。
-	handle {
-		root * /srv
-		@static path *.js *.css *.woff2 *.png *.jpg *.svg *.webp *.avif *.ico
-		header @static Cache-Control "public, max-age=31536000, immutable"
-		header /index.html Cache-Control "no-cache"
-		try_files {path} /index.html
-		file_server
-	}
+	import site
 }

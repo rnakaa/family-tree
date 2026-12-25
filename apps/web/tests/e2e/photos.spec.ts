@@ -12,7 +12,7 @@ async function addTestPerson(page: Page, given: string): Promise<string> {
       response.url().endsWith('/api/v1/persons') && response.request().method() === 'POST',
   );
   await page.getByRole('button', { name: '人を追加' }).click();
-  await page.getByLabel('姓').fill('テスト');
+  await page.getByLabel('姓', { exact: true }).fill('テスト');
   await page.getByLabel('名', { exact: true }).fill(given);
   await page.getByRole('button', { name: '追加', exact: true }).click();
   const { id } = (await (await created).json()) as { id: string };
@@ -64,9 +64,7 @@ test('パネル上部の写真も差し替えられる', async ({ page }) => {
     await dialog.getByRole('button', { name: 'これでよい' }).click();
 
     // 上部が写真に置き換わる（頭文字の代わりに img が出る。背景のぼかしは飾りなので除く）。
-    await expect(
-      page.locator('[style*="view-transition-name"] img:not([aria-hidden="true"])'),
-    ).toBeVisible();
+    await expect(page.locator('[data-person-hero] img:not([aria-hidden="true"])')).toBeVisible();
   } finally {
     await page.request.delete(`/api/v1/persons/${id}`);
   }

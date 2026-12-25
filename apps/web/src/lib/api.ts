@@ -3,6 +3,7 @@ import type {
   AchievementTier,
   AvatarConfig,
   EconomyConfig,
+  FlowerId,
   FortuneResult,
   GardenBed,
   GardenView,
@@ -12,6 +13,7 @@ import type {
   Notice,
   PlazaDecor,
   Season,
+  Stem,
   TournamentInput,
   TournamentView,
   VersusRecord,
@@ -30,11 +32,12 @@ import type {
 } from '@family-tree/shared';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
+import { returnTarget } from './side';
 
 const base = '/api/v1';
 
 /** ログイン前でも開けるページ。ここでは追い出さない。 */
-const openPaths = ['/login', '/invite/', '/reset-password'];
+const openPaths = ['/login', '/invite/', '/join', '/reset-password'];
 let redirecting = false;
 
 /**
@@ -46,7 +49,15 @@ function handleSignedOut(): void {
   const path = window.location.pathname;
   if (openPaths.some((open) => path.startsWith(open))) return;
   redirecting = true;
-  window.location.assign('/login');
+  const to = returnTarget(path + window.location.search);
+  window.location.assign(to ? `/login?to=${encodeURIComponent(to)}` : '/login');
+}
+
+/** 合言葉での登録を受け付けているか（合言葉そのものは返らない）。 */
+export interface JoinPassphraseStatus {
+  active: boolean;
+  updatedAt: string | null;
+  updatedBy: string | null;
 }
 
 export class ApiError extends Error {
@@ -101,6 +112,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 const json = (value: unknown) => JSON.stringify(value);
+
+/** 花壇（#45）の道。date は開発用（その日の庭を見る）。 */
+const gardenPath = (path: string, date?: string) =>
+  `/plaza/garden/${path}${date ? `?date=${encodeURIComponent(date)}` : ''}`;
 
 export interface PersonDetail {
   person: Record<string, unknown> & {
@@ -358,6 +373,11 @@ export const api = {
       body: json(input),
     }),
   deletePerson: (id: string) => request<{ ok: true }>(`/persons/${id}`, { method: 'DELETE' }),
+  /** 消した人の一覧（新しい順）。元に戻すときに選ぶ。 */
+  deletedPersons: () =>
+    request<{ id: string; display: string; birthYear: number | null; deletedAt: string }[]>(
+      '/persons/deleted',
+    ),
   restorePerson: (id: string) =>
     request<{ ok: true }>(`/persons/${id}/restore`, { method: 'POST' }),
 
@@ -365,8 +385,9 @@ export const api = {
   linkRelation: (
     personId: string,
     anchor:
-      | { kind: 'parent' | 'child' | 'sibling'; personId: string; relation?: string }
-      | { kind: 'spouse'; personId: string; unionType?: string },
+      | { kind: 'parent' | 'sibling'; personId: string; relation?: string }
+      | { kind: 'child'; personId: string; relation?: string; unionId?: string | null }
+      | { kind: 'spouse'; personId: string; unionType?: string; unionId?: string },
   ) =>
     request<{ ok: true }>(`/persons/${personId}/relations`, {
       method: 'POST',
@@ -386,14 +407,17 @@ export const api = {
       method: 'PATCH',
       body: json(input),
     }),
-  deleteUnion: (id: string) => request<{ ok: true }>(`/unions/${id}`, { method: 'DELETE' }),
+  deleteUnion: (id: string) =>
+    request<{ ok: true; auditId: string }>(`/unions/${id}`, { method: 'DELETE' }),
   updateChildRelation: (unionId: string, childId: string, relation: string) =>
     request<{ ok: true }>(`/unions/${unionId}/children/${childId}`, {
       method: 'PATCH',
       body: json({ relation }),
     }),
   removeChild: (unionId: string, childId: string) =>
-    request<{ ok: true }>(`/unions/${unionId}/children/${childId}`, { method: 'DELETE' }),
+    request<{ ok: true; auditId: string }>(`/unions/${unionId}/children/${childId}`, {
+      method: 'DELETE',
+    }),
   reorderChildren: (unionId: string, childIds: string[]) =>
     request<{ ok: true }>(`/unions/${unionId}/children`, {
       method: 'PATCH',
@@ -450,6 +474,19 @@ export const api = {
     }>(`/invitations/lookup?token=${encodeURIComponent(token)}`),
   acceptInvitation: (input: { token: string; email: string; password: string; name: string }) =>
     request<{ ok: true }>('/invitations/accept', { method: 'POST', body: json(input) }),
+
+  checkJoin: (passphrase: string) =>
+    request<{ ok: true }>('/join/check', { method: 'POST', body: json({ passphrase }) }),
+  join: (input: { passphrase: string; name: string; email: string; password: string }) =>
+    request<{ ok: true }>('/join', { method: 'POST', body: json(input) }),
+  joinPassphrase: () => request<JoinPassphraseStatus>('/admin/join-passphrase'),
+  setJoinPassphrase: (passphrase: string) =>
+    request<JoinPassphraseStatus>('/admin/join-passphrase', {
+      method: 'PUT',
+      body: json({ passphrase }),
+    }),
+  stopJoinPassphrase: () =>
+    request<JoinPassphraseStatus>('/admin/join-passphrase', { method: 'DELETE' }),
 
   passwordCheck: (password: string) =>
     request<{ breached: boolean; checked: boolean }>('/auth-help/password-check', {
@@ -656,16 +693,38 @@ export const api = {
     request<GardenView>(date ? `/plaza/garden?date=${encodeURIComponent(date)}` : '/plaza/garden'),
   /** 花壇に水をやる（1つの花壇に1日1回、#45）。 */
   waterBed: (personId: string, date?: string) =>
-    request<{ bed: GardenBed; bloomed: boolean; woke: boolean }>(
-      `/plaza/garden/${personId}/water${date ? `?date=${encodeURIComponent(date)}` : ''}`,
-      { method: 'POST' },
-    ),
-  /** 花壇に種をまく（植えかえも、#45）。 */
-  plantSeed: (personId: string, flower: string, date?: string) =>
-    request<{ bed: GardenBed }>(
-      `/plaza/garden/${personId}/plant${date ? `?date=${encodeURIComponent(date)}` : ''}`,
-      { method: 'POST', body: json({ flower }) },
-    ),
+    request<{
+      bed: GardenBed;
+      bloomed: boolean;
+      woke: boolean;
+      reveal: { flower: FlowerId; variety: string; isNew: boolean } | null;
+    }>(gardenPath(`${personId}/water`, date), { method: 'POST' }),
+  /** 花壇に種をまく（植えかえも、#45）。hybrid なら、自分がかけ合わせた種。 */
+  plantSeed: (personId: string, flower: string, hybrid: boolean, date?: string) =>
+    request<{ bed: GardenBed }>(gardenPath(`${personId}/plant`, date), {
+      method: 'POST',
+      body: json({ flower, hybrid }),
+    }),
+  /** 咲いている花を摘んで、かごに入れる（#45）。 */
+  cutBed: (personId: string, date?: string) =>
+    request<{ bed: GardenBed; stem: Stem; count: number }>(gardenPath(`${personId}/cut`, date), {
+      method: 'POST',
+    }),
+  /** 咲いている2つの花壇をかけ合わせて、種をもらう（#45）。 */
+  crossBeds: (personId: string, withId: string, date?: string) =>
+    request<{ flower: FlowerId }>(gardenPath(`${personId}/cross`, date), {
+      method: 'POST',
+      body: json({ with: withId }),
+    }),
+  /** 花束をつくって、その人の花壇に飾る（#45）。 */
+  giveBouquet: (personId: string, input: { stems: Stem[]; message: string }, date?: string) =>
+    request<{ bed: GardenBed }>(gardenPath(`${personId}/bouquet`, date), {
+      method: 'POST',
+      body: json(input),
+    }),
+  /** いま庭に来ている生き物に会う（#45）。 */
+  meetVisitor: (id: string, date?: string) =>
+    request<{ isNew: boolean }>(gardenPath(`visitors/${id}`, date), { method: 'POST' }),
   /** ディープライン（#61）の自分の設定（道具を全部持つか。デモ用）。 */
   deepLine: () => request<{ fullGear: boolean }>('/plaza/deep-line'),
   /** 今日のおみくじ（まだなら null）と、1回の値段（#43）。 */

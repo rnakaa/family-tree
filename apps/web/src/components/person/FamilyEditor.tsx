@@ -7,18 +7,21 @@ import type {
 } from '@family-tree/shared/pure';
 import { childRelations, unionEndReasons, unionTypes } from '@family-tree/shared/pure';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, Link2Off } from 'lucide-react';
+import { ArrowDown, ArrowUp, Link2Off, Undo2 } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 import { PersonAvatar } from '@/components/PersonAvatar';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm';
 import { Field, Select } from '@/components/ui/field';
 import { Spinner } from '@/components/ui/misc';
-import { ApiError, api, type PersonDetail } from '@/lib/api';
-import { type DisplayContext, nameOf } from '@/lib/display';
+import { api, type PersonDetail } from '@/lib/api';
+import { type DisplayContext, nameOf, withNote } from '@/lib/display';
 import * as m from '@/paraglide/messages.js';
 import { AmbiguousDateField } from './AmbiguousDateField';
+import { AddRelativeButtons, type RelativeKind } from './FamilyView';
 import { childRelationLabel, endReasonLabel, parentRelationLabel, unionTypeLabel } from './labels';
+import { SaveError } from './save-error';
+import { useUnsaved } from './unsaved';
 
 type Spouse = PersonDetail['spouses'][number];
 
@@ -30,14 +33,19 @@ export function FamilyEditor({
   data,
   payload,
   context,
+  onAddRelative,
 }: {
   data: PersonDetail;
   payload: TreePayload;
   context: DisplayContext;
+  onAddRelative: (kind: RelativeKind) => void;
 }) {
   const queryClient = useQueryClient();
   const [confirm, confirmDialog] = useConfirm();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  /** 外したばかりのつながり。すぐに戻せるように覚えておく。 */
+  const [undo, setUndo] = useState<string | null>(null);
+  const [savedUnion, setSavedUnion] = useState<string | null>(null);
   const personId = data.person.id;
 
   const personById = useMemo(
@@ -61,14 +69,11 @@ export function FamilyEditor({
         .map((id) => queryClient.invalidateQueries({ queryKey: ['person', id] })),
     ]);
   };
-  const onError = (cause: unknown) =>
-    setError(
-      cause instanceof ApiError && cause.status === 409
-        ? m.error_conflict()
-        : cause instanceof ApiError
-          ? cause.message
-          : m.error_generic(),
-    );
+  const onError = (cause: unknown) => {
+    setError(cause);
+    // ほかの人が先に直していたら、新しい内容にしておく。
+    void queryClient.invalidateQueries({ queryKey: ['person', personId] });
+  };
 
   const relation = useMutation({
     mutationFn: (input: { unionId: string; childId: string; relation: ChildRelation }) =>
@@ -80,7 +85,20 @@ export function FamilyEditor({
   const unlink = useMutation({
     mutationFn: (input: { unionId: string; childId: string }) =>
       api.removeChild(input.unionId, input.childId),
-    onSuccess: (_, input) => refresh([input.childId]),
+    onSuccess: async (result, input) => {
+      await refresh([input.childId]);
+      setUndo(result.auditId);
+    },
+    onError,
+  });
+
+  const restore = useMutation({
+    mutationFn: (auditId: string) => api.revertAudit(auditId),
+    onSuccess: async () => {
+      setUndo(null);
+      await refresh();
+      await queryClient.invalidateQueries({ queryKey: ['person'] });
+    },
     onError,
   });
 
@@ -93,7 +111,10 @@ export function FamilyEditor({
 
   const removeUnion = useMutation({
     mutationFn: (spouse: Spouse) => api.deleteUnion(spouse.unionId),
-    onSuccess: (_, spouse) => refresh([spouse.personId]),
+    onSuccess: async (result, spouse) => {
+      await refresh([spouse.personId]);
+      setUndo(result.auditId);
+    },
     onError,
   });
 
@@ -125,16 +146,15 @@ export function FamilyEditor({
 
   const spouseOf = (unionId: string) => data.spouses.find((spouse) => spouse.unionId === unionId);
 
-  const busy = relation.isPending || unlink.isPending || reorder.isPending || removeUnion.isPending;
+  const busy =
+    relation.isPending ||
+    unlink.isPending ||
+    reorder.isPending ||
+    removeUnion.isPending ||
+    restore.isPending;
 
   return (
     <div className="flex flex-col gap-6">
-      {error && (
-        <p role="alert" className="rounded-[12px] bg-danger/10 px-3 py-2 text-sm text-danger">
-          {error}
-        </p>
-      )}
-
       <Group title={m.profile_parents()} empty={parentUnions.length === 0}>
         {parentUnions.map((union) => (
           <li key={union.unionId} className="rounded-[16px] border border-line bg-surface p-3">
@@ -148,7 +168,7 @@ export function FamilyEditor({
                 })}
               </div>
               <p className="serif min-w-0 flex-1 truncate text-[0.95rem] text-ink">
-                {union.parentIds.map(nameFor).join(' ・ ')}
+                {union.parentIds.map(nameFor).join(context.locale === 'ja' ? ' ・ ' : ' & ')}
               </p>
               <UnlinkButton
                 label={m.family_unlink_parent()}
@@ -181,7 +201,11 @@ export function FamilyEditor({
                   >
                     {childRelations.map((value) => (
                       <option key={value} value={value}>
-                        {childRelationLabel[value]()}（{parentRelationLabel[value]()}）
+                        {withNote(
+                          childRelationLabel[value](),
+                          parentRelationLabel[value](),
+                          context.locale,
+                        )}
                       </option>
                     ))}
                   </Select>
@@ -201,7 +225,12 @@ export function FamilyEditor({
             partnerName={nameFor(spouse.personId)}
             context={context}
             hasChildren={(childrenByUnion.get(spouse.unionId)?.length ?? 0) > 0}
-            onSaved={() => refresh([spouse.personId])}
+            justSaved={savedUnion === spouse.unionId}
+            onSaved={async () => {
+              await refresh([spouse.personId]);
+              setSavedUnion(spouse.unionId);
+              window.setTimeout(() => setSavedUnion(null), 2500);
+            }}
             onError={onError}
             onRemove={async () => {
               const ok = await confirm({
@@ -240,68 +269,76 @@ export function FamilyEditor({
                   return (
                     <li
                       key={child.personId}
-                      className="flex flex-wrap items-center gap-2 border-b border-hairline px-2 py-2 last:border-0 dark:border-line"
+                      className="border-b border-hairline px-2 py-2.5 last:border-0 dark:border-line"
                     >
-                      <span className="year w-5 text-center text-xs text-subtle">{index + 1}</span>
-                      {person && <PersonAvatar person={person} locale={context.locale} size={32} />}
-                      <span className="serif min-w-0 flex-1 truncate text-[0.95rem] text-ink">
-                        {nameFor(child.personId)}
-                      </span>
-                      <select
-                        aria-label={m.family_child_relation({ name: nameFor(child.personId) })}
-                        value={child.relation}
-                        disabled={busy}
-                        onChange={(event) =>
-                          relation.mutate({
-                            unionId,
-                            childId: child.personId,
-                            relation: event.target.value as ChildRelation,
-                          })
-                        }
-                        className="min-h-9 rounded-[10px] border border-line bg-surface px-2 text-sm text-ink"
-                      >
-                        {childRelations.map((value) => (
-                          <option key={value} value={value}>
-                            {childRelationLabel[value]()}
-                          </option>
-                        ))}
-                      </select>
-                      <div className="flex">
-                        <Button
-                          type="button"
-                          variant="quiet"
-                          size="icon-sm"
-                          aria-label={m.family_move_up()}
-                          disabled={busy || index === 0}
-                          onClick={() => move(-1)}
-                        >
-                          <ArrowUp className="size-4" aria-hidden />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="quiet"
-                          size="icon-sm"
-                          aria-label={m.family_move_down()}
-                          disabled={busy || index === children.length - 1}
-                          onClick={() => move(1)}
-                        >
-                          <ArrowDown className="size-4" aria-hidden />
-                        </Button>
-                        <UnlinkButton
-                          label={m.family_unlink_child()}
+                      <div className="flex items-center gap-2">
+                        <span className="year w-5 text-center text-xs text-subtle">
+                          {index + 1}
+                        </span>
+                        {person && (
+                          <PersonAvatar person={person} locale={context.locale} size={32} />
+                        )}
+                        <span className="serif min-w-0 flex-1 truncate text-[0.95rem] text-ink">
+                          {nameFor(child.personId)}
+                        </span>
+                      </div>
+                      <div className="mt-2 flex items-center justify-between gap-2 pl-7">
+                        <select
+                          aria-label={m.family_child_relation({ name: nameFor(child.personId) })}
+                          value={child.relation}
                           disabled={busy}
-                          onClick={async () => {
-                            const ok = await confirm({
-                              title: m.family_unlink_child_confirm({
-                                name: nameFor(child.personId),
-                              }),
-                              body: m.family_unlink_note(),
-                              confirmLabel: m.family_unlink(),
-                              danger: true,
-                            });
-                            if (ok) unlink.mutate({ unionId, childId: child.personId });
-                          }}
-                        />
+                          onChange={(event) =>
+                            relation.mutate({
+                              unionId,
+                              childId: child.personId,
+                              relation: event.target.value as ChildRelation,
+                            })
+                          }
+                          className="min-h-11 min-w-0 rounded-[12px] border border-line bg-surface px-2.5 text-sm text-ink"
+                        >
+                          {childRelations.map((value) => (
+                            <option key={value} value={value}>
+                              {childRelationLabel[value]()}
+                            </option>
+                          ))}
+                        </select>
+                        <div className="flex">
+                          <Button
+                            type="button"
+                            variant="quiet"
+                            size="icon"
+                            aria-label={m.family_move_up()}
+                            disabled={busy || index === 0}
+                            onClick={() => move(-1)}
+                          >
+                            <ArrowUp className="size-4" aria-hidden />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="quiet"
+                            size="icon"
+                            aria-label={m.family_move_down()}
+                            disabled={busy || index === children.length - 1}
+                            onClick={() => move(1)}
+                          >
+                            <ArrowDown className="size-4" aria-hidden />
+                          </Button>
+                          <UnlinkButton
+                            label={m.family_unlink_child()}
+                            disabled={busy}
+                            onClick={async () => {
+                              const ok = await confirm({
+                                title: m.family_unlink_child_confirm({
+                                  name: nameFor(child.personId),
+                                }),
+                                body: m.family_unlink_note(),
+                                confirmLabel: m.family_unlink(),
+                                danger: true,
+                              });
+                              if (ok) unlink.mutate({ unionId, childId: child.personId });
+                            }}
+                          />
+                        </div>
                       </div>
                     </li>
                   );
@@ -312,7 +349,38 @@ export function FamilyEditor({
         })}
       </Group>
 
-      {busy && <Spinner className="size-4 self-center" />}
+      <section>
+        <h4 className="mb-2 text-sm font-medium text-ink">{m.family_add_title()}</h4>
+        <AddRelativeButtons onAddRelative={onAddRelative} />
+      </section>
+
+      {(undo || !!error || busy) && (
+        <div className="sticky bottom-3 z-10 flex flex-col gap-2">
+          {busy && <Spinner className="size-4 self-center" />}
+          {!!error && (
+            <div className="rounded-[14px] bg-surface shadow-float">
+              <SaveError cause={error} />
+            </div>
+          )}
+          {undo && (
+            <div
+              role="status"
+              className="flex animate-pop-in items-center justify-between gap-3 rounded-[14px] border border-line bg-surface py-1.5 pl-4 pr-1.5 text-sm text-ink shadow-float"
+            >
+              {m.family_unlinked()}
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => restore.mutate(undo)}
+              >
+                <Undo2 className="size-4" aria-hidden />
+                {m.person_restore()}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
       {confirmDialog}
     </div>
   );
@@ -344,7 +412,7 @@ function UnlinkButton({
     <Button
       type="button"
       variant="quiet"
-      size="icon-sm"
+      size="icon"
       aria-label={label}
       title={label}
       disabled={disabled}
@@ -363,6 +431,7 @@ function SpouseEditor({
   partnerName,
   context,
   hasChildren,
+  justSaved,
   onSaved,
   onError,
   onRemove,
@@ -372,6 +441,7 @@ function SpouseEditor({
   partnerName: string;
   context: DisplayContext;
   hasChildren: boolean;
+  justSaved: boolean;
   onSaved: () => Promise<void>;
   onError: (cause: unknown) => void;
   onRemove: () => void;
@@ -386,7 +456,10 @@ function SpouseEditor({
   const [end, setEnd] = useState<AmbiguousDate | null>(
     (spouse.endDate as AmbiguousDate | null) ?? null,
   );
-  const [saved, setSaved] = useState(false);
+  const values = JSON.stringify([type, start, endReason, endReason ? end : null]);
+  const [opened] = useState(values);
+  const dirty = values !== opened;
+  useUnsaved(`union-${spouse.unionId}`, dirty);
 
   const save = useMutation({
     mutationFn: () =>
@@ -397,11 +470,7 @@ function SpouseEditor({
         endReason: endReason || null,
         endDate: endReason ? end : null,
       }),
-    onSuccess: async () => {
-      setSaved(true);
-      window.setTimeout(() => setSaved(false), 1800);
-      await onSaved();
-    },
+    onSuccess: onSaved,
     onError,
   });
 
@@ -418,11 +487,7 @@ function SpouseEditor({
         <div className="flex items-center gap-2">
           {partner && <PersonAvatar person={partner} locale={context.locale} size={32} />}
           <p className="serif min-w-0 flex-1 truncate text-[0.95rem] text-ink">{partnerName}</p>
-          <UnlinkButton
-            label={hasChildren ? m.family_unlink_spouse_blocked() : m.family_unlink_spouse()}
-            disabled={hasChildren}
-            onClick={onRemove}
-          />
+          {!hasChildren && <UnlinkButton label={m.family_unlink_spouse()} onClick={onRemove} />}
         </div>
 
         <Field label={m.family_union_type()}>
@@ -475,11 +540,20 @@ function SpouseEditor({
         )}
 
         <div className="flex items-center justify-end gap-3">
-          {saved && <span className="text-xs text-muted">{m.edit_saved_quietly()}</span>}
-          <Button type="submit" variant="outline" size="sm" disabled={save.isPending}>
+          <span role="status" className="text-sm text-accent-strong dark:text-accent">
+            {dirty ? m.edit_unsaved_mark() : justSaved ? m.edit_saved_quietly() : ''}
+          </span>
+          <Button
+            type="submit"
+            variant={dirty ? 'primary' : 'outline'}
+            disabled={!dirty || save.isPending}
+          >
             {save.isPending ? <Spinner className="size-4" /> : m.save()}
           </Button>
         </div>
+        {hasChildren && (
+          <p className="text-xs leading-relaxed text-subtle">{m.family_unlink_spouse_blocked()}</p>
+        )}
       </form>
     </li>
   );

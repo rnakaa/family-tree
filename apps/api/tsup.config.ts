@@ -12,7 +12,9 @@ export default defineConfig({
     realtime: 'src/realtime.ts',
     'scripts/migrate': 'src/scripts/migrate.ts',
     'scripts/init-admin': 'src/scripts/init-admin.ts',
-    'scripts/seed': 'src/scripts/seed.ts',
+    // make backup と make restore が、外から呼ぶ。
+    'services/backup': 'src/services/backup.ts',
+    'scripts/restore-photos': 'src/scripts/restore-photos.ts',
     'scripts/backfill-place-names': 'src/scripts/backfill-place-names.ts',
   },
   format: ['esm'],

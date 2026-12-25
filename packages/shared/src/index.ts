@@ -4,5 +4,6 @@ export * from './enums.js';
 export * from './family-name.js';
 export * from './ids.js';
 export * from './name.js';
+export * from './passphrase.js';
 export * from './person.js';
 export * from './tree.js';

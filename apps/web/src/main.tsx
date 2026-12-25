@@ -7,6 +7,7 @@ import { applyDisplaySettings, getDisplaySettings } from '@/lib/display-settings
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 import { buildRouter } from '@/router';
+import './fonts.css';
 import './styles.css';
 
 const queryClient = new QueryClient({
@@ -28,6 +29,10 @@ applyDisplaySettings(getDisplaySettings());
 // 読み上げや翻訳の判断に使われるので、ページの言語とタブの題名を、選んだ言語にそろえる。
 document.documentElement.lang = getLocale();
 document.title = m.app_name();
+// ホーム画面に追加したときの名前も、選んだ言語にする（vite.config.ts で言語ごとに作る）。
+document
+  .querySelector('link[rel="manifest"]')
+  ?.setAttribute('href', `/manifest.${getLocale()}.webmanifest`);
 
 const router = buildRouter(queryClient);
 const container = document.getElementById('root');

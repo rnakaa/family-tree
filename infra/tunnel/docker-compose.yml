@@ -1,0 +1,132 @@
+# 家のPCから Cloudflare Tunnel で公開する構成（docs/DEPLOY_MK1.md）。
+# ../../docker-compose.yml に重ねて使う。`.env` に次を書くと、ふつうの docker compose で両方が読まれる：
+#   COMPOSE_FILE=docker-compose.yml:infra/tunnel/docker-compose.yml
+#
+# このPCで待ち受けるポートは、1つも作らない。外から届くのは cloudflared → caddy だけ。
+
+x-hardened: &hardened
+  restart: unless-stopped
+  security_opt: ['no-new-privileges:true']
+  # ログでディスクを埋めない。
+  logging: &logging
+    driver: json-file
+    options: { max-size: 10m, max-file: '5' }
+
+x-api: &api
+  <<: *hardened
+  cap_drop: [ALL]
+  # GHCR からは取らない。このPCでビルドしたものだけを使う（make deploy）。
+  pull_policy: never
+
+x-api-env: &api-env
+  NODE_ENV: production
+  # メールの設定がなければ、メールなしで動く（招待と再設定は、リンクを手で渡す）。
+  SMTP_HOST: ${SMTP_HOST:-}
+  APP_URL: ${APP_URL:?APP_URL を .env に設定してください}
+  # 写真は同じドメインの /s3/ から送る（別のホスト名も、CORS も要らない）。
+  S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-${APP_URL}/s3}
+  IMGPROXY_KEY: ${IMGPROXY_KEY:?IMGPROXY_KEY を .env に設定してください（make setup）}
+  IMGPROXY_SALT: ${IMGPROXY_SALT:?IMGPROXY_SALT を .env に設定してください（make setup）}
+
+services:
+  postgres:
+    <<: *hardened
+    ports: !reset []
+    networks: [back]
+    mem_limit: 1g
+
+  garage:
+    <<: *hardened
+    ports: !reset []
+    networks: [front, back]
+    mem_limit: 512m
+
+  imgproxy:
+    <<: *hardened
+    cap_drop: [ALL]
+    networks: [front, back]
+    mem_limit: 1g
+    environment:
+      IMGPROXY_KEY: ${IMGPROXY_KEY:?IMGPROXY_KEY を .env に設定してください（make setup）}
+      IMGPROXY_SALT: ${IMGPROXY_SALT:?IMGPROXY_SALT を .env に設定してください（make setup）}
+      # 署名があっても、この家族の写真のほかは読みに行かない。
+      IMGPROXY_ALLOWED_SOURCES: s3://${S3_BUCKET:-family-photos}/
+
+  migrate:
+    <<: *api
+    restart: 'no'
+    environment: *api-env
+    networks: [back]
+
+  api:
+    <<: *api
+    environment: *api-env
+    networks: [front, back, egress]
+    mem_limit: 1g
+
+  realtime:
+    <<: *api
+    environment: *api-env
+    networks: [front, back]
+    mem_limit: 512m
+
+  worker:
+    <<: *api
+    environment: *api-env
+    # ./backups に書けるように、このPCの持ち主として動かす。
+    user: ${HOST_UID:-1000}:${HOST_GID:-1000}
+    networks: [back, egress]
+    mem_limit: 1536m
+
+  web:
+    pull_policy: never
+    network_mode: none
+
+  caddy:
+    <<: *hardened
+    image: caddy:2.11-alpine
+    ports: !reset []
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?SITE_ADDRESS を .env に設定してください}
+      S3_BUCKET: ${S3_BUCKET:-family-photos}
+    volumes:
+      - ./infra/tunnel/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./infra/caddy/site.caddy:/etc/caddy/site.caddy:ro
+    networks: [edge, front]
+    mem_limit: 256m
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', '--header', 'Host: ${SITE_ADDRESS}', 'http://127.0.0.1:8080/robots.txt']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # 外への入口。`make publish` ではじめて動く（それまでは、だれも外から入れない）。
+  cloudflared:
+    <<: *hardened
+    profiles: ['tunnel']
+    image: cloudflare/cloudflared:2026.12.2
+    cap_drop: [ALL]
+    read_only: true
+    # 鍵のファイルは持ち主だけが読めるので、持ち主として動かす。
+    user: ${HOST_UID:-1000}:${HOST_GID:-1000}
+    command: ['tunnel', '--config', '/etc/cloudflared/config.yml', 'run', '${TUNNEL_ID:-tunnel-id-is-not-set}']
+    volumes:
+      - ./infra/tunnel/cloudflared.yml:/etc/cloudflared/config.yml:ro
+      - ${TUNNEL_CREDENTIALS_FILE:-/dev/null}:/etc/cloudflared/credentials.json:ro
+    networks: [edge]
+    mem_limit: 256m
+    depends_on:
+      caddy:
+        condition: service_healthy
+
+networks:
+  # cloudflared ↔ caddy。cloudflared は、ここから外（Cloudflare）へつなぎに行く。
+  edge:
+  # caddy ↔ API・ひろば・写真。外へは出られない。
+  front:
+    internal: true
+  # API・Worker ↔ データベース・写真の保存先。外へは出られない。
+  back:
+    internal: true
+  # API と Worker が外に聞きに行く分（地名の検索・漏れたパスワードの確認・メール）。
+  egress:

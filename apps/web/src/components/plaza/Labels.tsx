@@ -31,7 +31,10 @@ function titleText(key: string | null | undefined): string | null {
 export function LabelLayer({ state, registry }: { state: PlazaState; registry: LabelRegistry }) {
   useSyncExternalStore(state.subscribe, state.getVersion);
   return (
-    <div className="pointer-events-none absolute inset-0 z-[5] overflow-hidden" aria-hidden>
+    <div
+      className="plaza-labels pointer-events-none absolute inset-0 z-[5] overflow-hidden"
+      aria-hidden
+    >
       {state.list().map((player) => (
         <div
           key={player.id}

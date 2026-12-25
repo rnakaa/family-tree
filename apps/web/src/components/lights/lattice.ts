@@ -1,235 +1,254 @@
 /**
- * 灯りの粒の動き。
+ * 灯りの粒の並びと、出番の時刻。
  *
- * そろっているあいだ、粒は正方形の格子にぴったり並ぶ。ほどけるときは、段を守ったまま
- * 横へ流れて、うすい帯になって消える。どの時刻の絵も時刻だけから計算できる（途中の状態を持たない）。
+ * 電球は正方形の格子に固定されていて、動くのは明るさだけ。粒は段（横の並び）を守ったまま
+ * 横へ流れ、同じ電球に重なったところほど明るくなる。動きの計算は GPU（lattice-gl.ts）でするので、
+ * ここでは、絵を格子の目に写し取ることと、いつ集まって、いつほどけるかだけを決める。
  */
 
-/** 形を作っている粒ひとつ。座標は格子の目。 */
-export interface Grain {
-  x: number;
-  y: number;
-  /** 明るさ（0〜1）。 */
-  v: number;
-  /** 集まりはじめる順（0が最初、1が最後）。 */
-  order: number;
-  h1: number;
-  h2: number;
-  h3: number;
-}
+/**
+ * 粒の色あい。0（緑）〜0.5（琥珀色）〜1（赤）。white は、琥珀色のまま白くまぶしい点。
+ * 粒の並びでは、明るさ（0〜2）に、色あいの32倍を2倍して足して持つ。
+ */
+export const TINT = { fir: 0, gold: 0.5, red: 1, white: 2 } as const;
+
+/** 粒ひとつにつき、x・y（目）・明るさと色あい・灯る順・乱数3つ・細い線の点か（1か0）を並べた数。 */
+export const GRAIN = 8;
 
 export interface Shape {
-  grains: Grain[];
+  /** still は決まった粒の並び、globe は回る地球（粒は円の中の全部の目）。 */
+  kind: 'still' | 'globe';
+  grains: Float32Array;
+  count: number;
   /** そろっているあいだに光の波が走る向き。 */
-  sweep: 'down' | 'across' | 'twinkle';
-  x0: number;
-  y0: number;
-  width: number;
-  height: number;
-  /** ほどけきるまでに、まとまって動く先（目の数）。題字の帯を、次の形のほうへ流す。 */
-  drift?: { x: number; y: number };
-}
-
-export interface Stage {
-  x: number;
-  y: number;
+  sweep: 'down' | 'across' | 'twinkle' | 'up';
+  /** 絵の大きさ（目）。粒の座標は、この枠の左上から数える。 */
   width: number;
   height: number;
 }
 
-export const GATHER = 2.4;
-export const HOLD = 4;
-export const SCATTER = 2.6;
-/** 前の形がうすい帯になって残っているうちに、次の形が集まりはじめる。 */
-export const OVERLAP = 1.1;
-export const CYCLE = GATHER + HOLD + SCATTER - OVERLAP;
-/** 扉を開いた最初に、題字がそろったまま灯っている秒数。 */
-export const INTRO_HOLD = 1.6;
+/** 集まる・とどまる・ほどける、それぞれの秒数。 */
+export interface Beats {
+  gather: number;
+  hold: number;
+  scatter: number;
+}
+
+/** 出番。start は、始まりから数えた秒。 */
+export interface Cue extends Beats {
+  start: number;
+}
+
+/**
+ * 扉を初めて開いたときの流れ（秒）。長さや間を変えたいときは、ここの数だけを変える。
+ *
+ * ツリーが下から灯り、飾り、最後に星 → ツリーがほどけて題字に（足元の箱は残る）→ 作者の名前 →
+ * 題字の光が箱へ吸い込まれ、箱に寄る → ひと呼吸おいて、ふたが開く → 光があふれ、最初の形（地球）と
+ * 題名・見出しへ飛んでいく → ログイン欄。
+ *
+ * gather（集まる速さ）は変えずに、hold（そろって見せる長さ）で、ゆったりさを決めている。
+ */
+export const OPENING = {
+  fir: { start: 0, gather: 1.8, hold: 4.4, scatter: 1.5 },
+  trim: { start: 0.9, gather: 1.4, hold: 3.9, scatter: 1.5 },
+  star: { start: 1.9, gather: 0.9, hold: 3.4, scatter: 1.5 },
+  gift: { start: 0.5, gather: 1.6, hold: 15.7, scatter: 1.4 },
+  title: { start: 6.9, gather: 2.1, hold: 3.6, scatter: 1.5 },
+  credit: { start: 8.8, gather: 1, hold: 2.8, scatter: 1.1 },
+  /** 箱に寄る。 */
+  approach: { start: 13.1, lasts: 1.7 },
+  /** ふたが持ち上がる。その少し前に、小さく揺れる。 */
+  lift: { start: 15.5, lasts: 1.1, shiver: 0.6 },
+  /** 光があふれ出る。 */
+  pour: { start: 15.8, lasts: 2.2 },
+  /** 最初の形が集まりはじめる時刻。 */
+  finale: 17.9,
+  /** ログイン欄が静かに出はじめる時刻。 */
+  reveal: 18.9,
+} as const;
+
+/** 扉で、かわるがわる灯る形の時間。ゆらぎ（breath.ts）が見えるだけ、長くとどめる。 */
+export const LOOP = {
+  globe: { gather: 1.9, hold: 9, scatter: 1.6 },
+  tree: { gather: 1.8, hold: 14, scatter: 1.6 },
+  oak: { gather: 1.8, hold: 10, scatter: 1.6 },
+} as const satisfies Record<string, Beats>;
+
+/** 次の形が、前の形の終わりより、これだけ早く集まりはじめる（秒）。 */
+export const OVERLAP = 0.8;
+
+export const spanOf = (beats: Beats) => beats.gather + beats.hold + beats.scatter;
 
 const clamp01 = (value: number) => (value < 0 ? 0 : value > 1 ? 1 : value);
-const smooth = (from: number, to: number, value: number) => {
-  const t = clamp01((value - from) / (to - from));
-  return t * t * (3 - 2 * t);
-};
 
 export function hash(n: number): number {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return s - Math.floor(s);
 }
 
-/** なめらかなゆらぎ（-1〜1）。近くの粒は同じ向きに流れ、段が離れると向きが変わる。 */
-function flow(x: number, y: number, t: number): number {
-  return (
-    Math.sin(x * 0.045 + y * 0.21 + t * 1.1) * 0.52 +
-    Math.sin(x * 0.03 - y * 0.37 + t * 0.7 + 1.7) * 0.3 +
-    Math.sin(x * 0.11 + y * 0.71 + t * 1.5 + 4.1) * 0.18
-  );
-}
-
-/** 集まりはじめてからの秒数で、そろい具合（0＝そろっている、1＝ほどけきった）を返す。 */
-export function looseness(
-  grain: Pick<Grain, 'order' | 'h1'>,
-  t: number,
-  hold: number = HOLD,
-): number {
-  if (t < GATHER) {
-    const delay = grain.order * 0.45 + grain.h1 * 0.3;
-    return (1 - clamp01((t - delay) / (GATHER - 0.75))) ** 1.9;
-  }
-  const s = t - GATHER - hold;
-  if (s <= 0) return 0;
-  return clamp01((s - grain.h1 * 0.25) / (SCATTER - 0.25)) ** 1.35;
-}
-
-/** 描く粒ひとつにつき、横の位置・段・明るさの3つを並べた表。 */
-export interface Sparks {
-  data: Float32Array;
-  count: number;
-}
-
-export function pushSpark(sparks: Sparks, x: number, y: number, v: number) {
-  const at = sparks.count * 3;
-  if (at + 3 > sparks.data.length) return;
-  sparks.data[at] = x;
-  sparks.data[at + 1] = y;
-  sparks.data[at + 2] = v;
-  sparks.count++;
-}
-
 /**
- * ある時刻の形を描く。粒は sparks に、粒のまわりを満たす光は明るさの格子 light に足し込む。
- *
- * ほどけるとき、粒は段（横の並び）に乗ったまま横へ流れる。まず波のようにゆがみ、
- * 形がわからなくなると、横に長いうすい帯へつぶれていく。集まるときは、その逆をたどる。
+ * 出番が始まってからの秒数で、そろい具合（0＝そろっている、1＝ほどけきった）を返す。
+ * lattice-gl.ts の loose() と同じ式。GPU の中は確かめにくいので、こちらを単体テストで見張る。
  */
-export function splat(
-  shape: Shape,
-  t: number,
-  light: Float32Array,
-  cols: number,
-  rows: number,
-  sparks: Sparks,
-  hold: number = HOLD,
-) {
-  if (t < 0 || t > GATHER + hold + SCATTER) return;
-  const held = t - GATHER;
-  const cx = shape.x0 + shape.width / 2;
-  const cy = shape.y0 + shape.height / 2;
-  const reach = Math.min(shape.width, 130);
-  for (let i = 0; i < shape.grains.length; i++) {
-    const grain = shape.grains[i]!;
-    const e = looseness(grain, t, hold);
-    if (e >= 1) continue;
-
-    let x = grain.x;
-    let row = grain.y;
-    // 多くの粒は先に消え、一部だけが帯になって残る。
-    let v = grain.v * (1 - e) ** (grain.h3 < 0.34 ? 0.8 : 1.7 + grain.h2 * 1.8);
-    if (e > 0) {
-      const flat = smooth(0.3, 0.92, e);
-      const moved = smooth(0, 0.7, e);
-      x +=
-        (grain.x - cx) * e * e * 0.8 +
-        flow(grain.x, grain.y, t) * e * reach * 0.3 +
-        (grain.h2 - 0.5) * e * e * reach * 0.55 +
-        (shape.drift?.x ?? 0) * moved;
-      const band = cy + (grain.h1 - 0.5) * shape.height * 0.2;
-      row = Math.round(
-        grain.y +
-          (band - grain.y) * flat * 0.86 +
-          flow(grain.y * 1.7, grain.x * 0.6, t + 9) * e * 4 +
-          (shape.drift?.y ?? 0) * moved,
-      );
-      // そろう直前（とほどけはじめ）に、粒が重なって一瞬だけ白く光る。
-      const d = (e - 0.05) / 0.045;
-      v *= 1 + 0.8 * Math.exp(-d * d);
-    }
-
-    // そろっているあいだも、電球らしくわずかに明滅する。
-    v *= 0.88 + 0.1 * Math.sin(t * (1.1 + grain.h1 * 1.6) + grain.h2 * 6.283);
-    if (e === 0 && held > 0) {
-      if (shape.sweep === 'twinkle') {
-        const beat = Math.sin(t * (0.5 + grain.h2) + grain.order * 40);
-        v *= 0.86 + 0.3 * Math.max(0, beat) ** 6;
-      } else {
-        const along =
-          shape.sweep === 'down'
-            ? (grain.y - shape.y0) / shape.height
-            : (grain.x - shape.x0) / shape.width;
-        const front = (held / hold) * 1.7 - 0.3;
-        const d = (along - front) / 0.13;
-        v *= 1 + 0.45 * Math.exp(-d * d);
-      }
-    }
-    if (v < 0.01 || row < 0 || row >= rows) continue;
-    pushSpark(sparks, x, row, v);
-
-    // まわりの光は、左右の目に分けて足す（横へなめらかに流れて見える）。
-    const left = Math.floor(x);
-    if (left < 0 || left + 1 >= cols) continue;
-    const share = x - left;
-    const at = row * cols + left;
-    light[at] = light[at]! + v * (1 - share);
-    light[at + 1] = light[at + 1]! + v * share;
+export function looseness(order: number, h: number, t: number, beats: Beats): number {
+  if (t < beats.gather) {
+    const wait = beats.gather * (order * 0.12 + h * 0.1);
+    return (1 - clamp01((t - wait) / (beats.gather * 0.78))) ** 1.45;
   }
+  const s = t - beats.gather - beats.hold;
+  if (s <= 0) return 0;
+  return clamp01((s / beats.scatter - h * 0.08) / 0.92) ** 1.25;
+}
+
+/** かわるがわる灯る形のうち、時刻 t に見えているもの（重なるあいだは2つ）。 */
+export function onStage(t: number, order: Beats[]): { index: number; t: number }[] {
+  if (t < 0 || order.length === 0) return [];
+  const steps = order.map((beats) => spanOf(beats) - OVERLAP);
+  const round = steps.reduce((sum, step) => sum + step, 0);
+  const lap = Math.floor(t / round);
+  let from = t - lap * round;
+  let index = 0;
+  while (from >= steps[index]!) from -= steps[index++]!;
+  const now = [{ index, t: from }];
+  const before = (index + order.length - 1) % order.length;
+  const late = from + steps[before]!;
+  if ((index > 0 || lap > 0) && late < spanOf(order[before]!)) now.push({ index: before, t: late });
+  return now;
 }
 
 type Paint = (ctx: CanvasRenderingContext2D, width: number, height: number) => void;
 
 /** 絵を格子の目の細かさで写し取り、光っている目を粒にする。 */
-function sample(
-  stage: Stage,
+export function sample(
+  width: number,
+  height: number,
   sweep: Shape['sweep'],
   paint: Paint,
   order: (x: number, y: number) => number,
+  tint: (x: number, y: number) => number = () => TINT.gold,
 ): Shape {
   const over = 4;
   const canvas = document.createElement('canvas');
-  canvas.width = stage.width * over;
-  canvas.height = stage.height * over;
+  canvas.width = width * over;
+  canvas.height = height * over;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  const grains: Grain[] = [];
+  const grains: number[] = [];
   if (ctx) {
     ctx.scale(over, over);
     ctx.fillStyle = '#fff';
     ctx.strokeStyle = '#fff';
-    paint(ctx, stage.width, stage.height);
+    paint(ctx, width, height);
     const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    for (let y = 0; y < stage.height; y++) {
-      for (let x = 0; x < stage.width; x++) {
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
         let sum = 0;
         for (let j = 0; j < over; j++)
           for (let i = 0; i < over; i++)
             sum += data[((y * over + j) * canvas.width + x * over + i) * 4 + 3]!;
         const v = sum / (255 * over * over);
         if (v < 0.3) continue;
-        const seed = y * stage.width + x;
-        grains.push({
-          x: stage.x + x,
-          y: stage.y + y,
-          v: Math.min(1, 0.35 + v * 0.75),
-          order: clamp01(order(x / stage.width, y / stage.height)),
-          h1: hash(seed),
-          h2: hash(seed + 0.37),
-          h3: hash(seed + 0.71),
-        });
+        pushGrain(
+          grains,
+          x,
+          y,
+          Math.min(1, 0.5 + v * 0.6),
+          order(x / width, y / height),
+          tint(x, y),
+        );
       }
     }
   }
-  return {
-    grains,
-    sweep,
-    x0: stage.x,
-    y0: stage.y,
-    width: stage.width,
-    height: stage.height,
-  };
+  return shapeOf('still', grains, sweep, width, height);
+}
+
+function pushGrain(
+  grains: number[],
+  x: number,
+  y: number,
+  light: number,
+  order: number,
+  tint: number = TINT.gold,
+) {
+  const white = tint === TINT.white;
+  const v = (white ? 1.5 : light) + Math.round((white ? TINT.gold : tint) * 32) * 2;
+  const seed = y * 512 + x;
+  grains.push(x, y, v, clamp01(order), hash(seed), hash(seed + 0.37), hash(seed + 0.71), 0);
+}
+
+/**
+ * 細い線（左右か上下の、どちらのとなりにも点がない所）の点に、印を付ける。
+ * list は、点ひとつにつき stride 個の数で、はじめの2つが x・y（整数の目）。印は mark 番目に書く。
+ */
+export function markThin(list: Float32Array, stride: number, mark: number): void {
+  const key = (x: number, y: number) => y * 8192 + x;
+  const lit = new Set<number>();
+  for (let i = 0; i < list.length; i += stride) lit.add(key(list[i]!, list[i + 1]!));
+  for (let i = 0; i < list.length; i += stride) {
+    const [x, y] = [list[i]!, list[i + 1]!];
+    const alone = (dx: number, dy: number) =>
+      !lit.has(key(x - dx, y - dy)) && !lit.has(key(x + dx, y + dy));
+    list[i + mark] = alone(1, 0) || alone(0, 1) ? 1 : 0;
+  }
+}
+
+function shapeOf(
+  kind: Shape['kind'],
+  grains: number[],
+  sweep: Shape['sweep'],
+  width: number,
+  height: number,
+): Shape {
+  const data = new Float32Array(grains);
+  if (kind === 'still') markThin(data, GRAIN, 7);
+  return { kind, grains: data, count: data.length / GRAIN, sweep, width, height };
+}
+
+/** 5×7の点で描く小さな文字（「made by rnaka」に要る字だけ）。1段が1文字。 */
+const TINY: Record<string, string[]> = {
+  a: ['.....', '.....', '.###.', '....#', '.####', '#...#', '.####'],
+  b: ['#....', '#....', '####.', '#...#', '#...#', '#...#', '####.'],
+  d: ['....#', '....#', '.####', '#...#', '#...#', '#...#', '.####'],
+  e: ['.....', '.....', '.###.', '#...#', '#####', '#....', '.###.'],
+  k: ['#...', '#...', '#..#', '#.#.', '##..', '#.#.', '#..#'],
+  m: ['.....', '.....', '##.#.', '#.#.#', '#.#.#', '#.#.#', '#.#.#'],
+  n: ['....', '....', '###.', '#..#', '#..#', '#..#', '#..#'],
+  r: ['....', '....', '#.##', '##..', '#...', '#...', '#...'],
+  y: ['.....', '.....', '#...#', '#...#', '.####', '....#', '.###.'],
+};
+
+/** 小さな文字の1行。題字の下に、作者の名前を添える。 */
+export function tinyShape(text: string): Shape {
+  const grains: number[] = [];
+  let at = 0;
+  for (const letter of text) {
+    const rows = TINY[letter];
+    if (!rows) {
+      at += 4;
+      continue;
+    }
+    for (const [y, row] of rows.entries())
+      for (const [x, dot] of [...row].entries())
+        if (dot === '#') pushGrain(grains, at + x, y, 1, 0.5);
+    at += rows[0]!.length + 1;
+  }
+  return shapeOf('still', grains, 'across', at - 1, 7);
+}
+
+/** 回る地球。粒は円の中の全部の目で、どこが光るかは GPU が、いまの向きから決める。 */
+export function globeShape(size: number): Shape {
+  const grains: number[] = [];
+  const c = (size - 1) / 2;
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++)
+      if (Math.hypot(x - c, y - c) <= size / 2) pushGrain(grains, x, y, 1, x / size);
+  return shapeOf('globe', grains, 'twinkle', size, size);
 }
 
 /** 3世代の家系図。夫婦を結ぶ線と、子へ下りる線。上の世代から灯る。 */
-export function treeShape(stage: Stage): Shape {
+export function treeShape(across: number, down: number): Shape {
   return sample(
-    stage,
+    across,
+    down,
     'down',
     (ctx, width, height) => {
       const s = Math.min(width / 540, height / 360);
@@ -282,69 +301,62 @@ export function treeShape(stage: Stage): Shape {
   );
 }
 
-/** アプリの名前。画面の言語に合わせ、長い名前は2行に分ける。 */
-export function wordShape(stage: Stage, text: string): Shape {
+export const TITLE_FONT = '"Noto Sans JP", "Noto Sans CJK JP", "Inter", system-ui, sans-serif';
+
+/** アプリの名前。画面の言語に合わせ、長い名前は2行に分ける。大きさは文字に合わせて決まる。 */
+export function wordShape(text: string, across: number, down: number): Shape {
+  const lines = text.includes(' ') ? text.split(' ') : [text];
+  const probe = document.createElement('canvas').getContext('2d');
+  let widest = 100;
+  if (probe) {
+    probe.font = `700 100px ${TITLE_FONT}`;
+    widest = Math.max(...lines.map((line) => probe.measureText(line).width));
+  }
+  const leading = 1.08;
+  const size = Math.min(((across - 2) * 100) / widest, (down - 2) / (lines.length * leading));
   return sample(
-    stage,
+    Math.ceil((widest * size) / 100) + 2,
+    Math.ceil(size * leading * lines.length) + 2,
     'across',
     (ctx, width, height) => {
-      const lines = text.includes(' ') ? text.split(' ') : [text];
-      const font = (size: number) =>
-        `700 ${size}px "Noto Sans JP", "Noto Sans CJK JP", "Inter", system-ui, sans-serif`;
-      ctx.font = font(100);
-      const widest = Math.max(...lines.map((line) => ctx.measureText(line).width));
-      const size = Math.min((width * 0.94 * 100) / widest, (height * 0.86) / (lines.length * 1.05));
-      ctx.font = font(size);
+      ctx.font = `700 ${size}px ${TITLE_FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       for (const [index, line] of lines.entries())
-        ctx.fillText(line, width / 2, height / 2 + (index - (lines.length - 1) / 2) * size * 1.05);
+        ctx.fillText(
+          line,
+          width / 2,
+          height / 2 + (index - (lines.length - 1) / 2) * size * leading,
+        );
     },
-    (x) => x * 0.6,
+    (x) => x,
   );
 }
 
-/** 夜の家並み。屋根の輪郭と、灯りのついた窓。 */
-export function townShape(stage: Stage): Shape {
-  return sample(
-    stage,
-    'twinkle',
-    (ctx, width, height) => {
-      const u = Math.min(width / 100, height / 56);
-      const ox = (width - 100 * u) / 2;
-      const ground = Math.floor((height + 46 * u) / 2);
-      const px = (x: number) => Math.floor(ox + x * u);
-      const cell = Math.max(1, Math.round(2 * u));
-      // 左端・幅・壁の高さ・屋根の高さ・窓の列と段
-      const houses: [number, number, number, number, number, number][] = [
-        [1, 17, 14, 9, 2, 1],
-        [20, 14, 25, 7, 2, 3],
-        [37, 26, 18, 14, 3, 2],
-        [66, 13, 28, 6, 2, 3],
-        [81, 18, 15, 9, 2, 1],
-      ];
-      ctx.lineWidth = 1;
-      for (const [x, w, wall, roof, across, up] of houses) {
-        const left = px(x) + 0.5;
-        const right = px(x + w) + 0.5;
-        const eaves = Math.floor(ground - wall * u) + 0.5;
-        const top = Math.floor(eaves - roof * u) + 0.5;
-        ctx.beginPath();
-        ctx.moveTo(left, ground);
-        ctx.lineTo(left, eaves);
-        ctx.lineTo((left + right) / 2, top);
-        ctx.lineTo(right, eaves);
-        ctx.lineTo(right, ground);
-        ctx.stroke();
-        for (let i = 0; i < across; i++)
-          for (let j = 0; j < up; j++) {
-            const wx = Math.round(left + ((i + 1) * (right - left)) / (across + 1) - cell / 2);
-            const wy = Math.round(eaves + ((j + 0.6) * (ground - eaves)) / (up + 0.3) - cell / 2);
-            ctx.fillRect(wx, wy, cell, cell);
-          }
-      }
-      ctx.fillRect(px(0), ground, Math.floor(100 * u), 1);
-    },
-    (x, y) => (1 - y) * 0.5 + hash(Math.floor(x * 6)) * 0.5,
-  );
+/** なめらかなでこぼこ（0〜1）。葉や枝の縁と、濃淡に使う。 */
+export function rough(x: number, y: number): number {
+  const [i, j] = [Math.floor(x), Math.floor(y)];
+  const ease = (f: number) => f * f * (3 - 2 * f);
+  const [u, v] = [ease(x - i), ease(y - j)];
+  const at = (a: number, b: number) => hash(a * 7.13 + b * 31.7 + 0.5);
+  const top = at(i, j) * (1 - u) + at(i + 1, j) * u;
+  return top * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
+}
+
+/** 目ごとの明るさ（0 なら点を置かない）と灯る順から、絵を作る。 */
+export function fieldShape(
+  width: number,
+  height: number,
+  sweep: Shape['sweep'],
+  light: Float32Array,
+  order: Float32Array,
+  tint?: Float32Array,
+): Shape {
+  const grains: number[] = [];
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const at = y * width + x;
+      if (light[at]! > 0) pushGrain(grains, x, y, light[at]!, order[at]!, tint?.[at]);
+    }
+  return shapeOf('still', grains, sweep, width, height);
 }

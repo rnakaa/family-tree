@@ -5,8 +5,9 @@ import { EmptyNote } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/misc';
 import { api } from '@/lib/api';
 import type { DisplayContext } from '@/lib/display';
-import { relativeTime } from '@/lib/display';
+import { listOf, relativeTime } from '@/lib/display';
 import * as m from '@/paraglide/messages.js';
+import { SaveError } from './save-error';
 
 /** 変更のあった項目を、画面の言葉で並べる。 */
 const fieldLabels: Record<string, () => string> = {
@@ -17,11 +18,35 @@ const fieldLabels: Record<string, () => string> = {
   familyRomaji: m.field_romaji,
   givenRomaji: m.field_romaji,
   calledBy: m.field_called_by,
+  formerFamilyNames: m.field_former_family,
+  aliases: m.field_aliases,
+  posthumousName: m.field_posthumous,
+  nameVariants: m.field_variants,
   gender: m.field_gender,
+  bloodType: m.field_blood_type,
+  heightCm: m.field_height,
+  handedness: m.field_handedness,
+  birthOrder: m.field_birth_order,
   birthDate: m.field_birth,
+  birthTime: m.field_birth_time,
+  birthPlaceId: m.field_hometown,
   deathDate: m.field_death,
   isLiving: m.field_is_living,
+  hobbies: m.field_hobbies,
+  skills: m.field_skills,
+  dialect: m.field_dialect,
+  languages: m.field_languages,
   note: m.field_note,
+  avatarPhotoId: m.profile_photos,
+  // 夫婦の記録
+  partnerAId: m.profile_spouse,
+  partnerBId: m.profile_spouse,
+  type: m.family_union_type,
+  startDate: m.family_union_start,
+  endReason: m.family_union_end,
+  endDate: m.family_union_end_date,
+  // 親子のつながり
+  relation: m.family_relation_to_parents,
 };
 
 const ignored = new Set([
@@ -31,6 +56,10 @@ const ignored = new Set([
   'searchText',
   'birthSort',
   'deathSort',
+  'startSort',
+  'endSort',
+  'deletedAt',
+  'position',
 ]);
 
 function changedFields(before: unknown, after: unknown): string[] {
@@ -41,7 +70,8 @@ function changedFields(before: unknown, after: unknown): string[] {
   for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
     if (ignored.has(key)) continue;
     if (JSON.stringify(a[key]) === JSON.stringify(b[key])) continue;
-    labels.add(fieldLabels[key]?.() ?? key);
+    const label = fieldLabels[key];
+    if (label) labels.add(label());
   }
   return [...labels];
 }
@@ -83,11 +113,12 @@ export function HistoryList({
   const revert = useMutation({
     mutationFn: (id: string) => api.revertAudit(id),
     onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['audit', personId] }),
-        queryClient.invalidateQueries({ queryKey: ['person', personId] }),
-        queryClient.invalidateQueries({ queryKey: ['tree'] }),
-      ]);
+      // つながりを戻すと相手の画面も変わるので、開いたことのある人はみな読み直す。
+      await Promise.all(
+        ['audit', 'person', 'tree', 'timeline', 'place-map'].map((key) =>
+          queryClient.invalidateQueries({ queryKey: [key] }),
+        ),
+      );
     },
   });
 
@@ -97,8 +128,19 @@ export function HistoryList({
 
   return (
     <ul className="flex flex-col gap-3">
+      {revert.isError && (
+        <li>
+          <SaveError cause={revert.error} />
+        </li>
+      )}
       {history.data.map((entry) => {
         const fields = changedFields(entry.before, entry.after);
+        const link =
+          entry.entityType === 'union'
+            ? m.history_link_couple()
+            : entry.entityType === 'union_child'
+              ? m.history_link_parent()
+              : null;
         const who = entry.userName ?? m.history_unknown_user();
         return (
           <li
@@ -114,9 +156,10 @@ export function HistoryList({
                   </span>
                 )}
               </p>
+              {link && <p className="text-xs leading-relaxed text-muted">{link}</p>}
               {fields.length > 0 && (
                 <p className="text-xs leading-relaxed text-muted">
-                  {m.history_fields({ fields: fields.join('、') })}
+                  {m.history_fields({ fields: listOf(fields, context.locale) })}
                 </p>
               )}
               <time dateTime={entry.createdAt} className="text-xs text-muted">
@@ -124,12 +167,12 @@ export function HistoryList({
               </time>
             </div>
             {canRevert &&
-              entry.action === 'update' &&
+              (entry.action === 'update' || (entry.action === 'delete' && link)) &&
               !entry.revertedAt &&
               entry.before != null && (
                 <Button
                   variant="quiet"
-                  size="sm"
+                  className="-my-2 shrink-0"
                   disabled={revert.isPending}
                   onClick={() => revert.mutate(entry.id)}
                 >

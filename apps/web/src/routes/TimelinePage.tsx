@@ -2,15 +2,9 @@ import type { SessionUser } from '@family-tree/shared';
 import { useQuery } from '@tanstack/react-query';
 import { GitFork, UsersRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { PageShell } from '@/components/shell/PageShell';
-import {
-  decadeRange,
-  erasBetween,
-  filterByLine,
-  inLine,
-  type LineFilter,
-} from '@/components/timeline/model';
-import { VerticalTimeline } from '@/components/timeline/VerticalTimeline';
+import { LedText } from '@/components/lights/LedText';
+import { filterByLine, inLine, type LineFilter } from '@/components/timeline/model';
+import { ScrollTimeline } from '@/components/timeline/ScrollTimeline';
 import { bloodline } from '@/components/tree/kin';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/card';
@@ -22,7 +16,7 @@ import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 
 /**
- * 一族の年表（要件 6章「年表表示」）。元号ごとの章に分けて、縦に読む。
+ * 一族の年表（要件 6章「年表表示」）。章（日本語は元号、ほかは西暦の10年）に分けた、横に長い巻物で読む。
  */
 export function TimelinePage({ me }: { me: SessionUser }) {
   const [settings] = useDisplaySettings();
@@ -58,68 +52,61 @@ export function TimelinePage({ me }: { me: SessionUser }) {
   );
   const total = timeline.data?.events.length ?? 0;
 
-  const range = useMemo(
-    () => decadeRange(timeline.data?.events ?? [], tree.data?.persons ?? []),
-    [timeline.data, tree.data],
-  );
-  const eras = useMemo(
-    () => erasBetween(range[0], range[1], context.locale),
-    [range, context.locale],
-  );
-
   // 押している方をもう一度押すと外れて、全部に戻る。
   const choose = (next: LineFilter) => setLine((current) => (current === next ? null : next));
 
   const loading = timeline.isLoading || tree.isLoading;
 
+  const header = (
+    <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2.5">
+      <div className="min-w-0 animate-rise-in">
+        <p className="eyebrow mb-1 min-h-4">
+          {!loading && !timeline.isError && m.timeline_count({ count: events.length })}
+        </p>
+        <h1 className="serif text-[1.625rem] leading-tight text-ink md:text-[2.125rem]">
+          <LedText>{m.timeline_title()}</LedText>
+        </h1>
+      </div>
+      {lineage && !loading && (
+        <div className="flex flex-wrap gap-1.5">
+          <FilterChip active={line === 'mine'} onClick={() => choose('mine')} count={mineCount}>
+            <GitFork className="size-3.5" aria-hidden />
+            {m.timeline_mine()}
+          </FilterChip>
+          <FilterChip
+            active={line === 'others'}
+            onClick={() => choose('others')}
+            count={total - mineCount}
+          >
+            <UsersRound className="size-3.5" aria-hidden />
+            {m.timeline_others()}
+          </FilterChip>
+        </div>
+      )}
+    </header>
+  );
+
+  // 巻物が画面の高さいっぱいに広がるので、このページは縦には流れない。
   return (
-    <PageShell
-      title={m.timeline_title()}
-      eyebrow={loading ? undefined : m.timeline_count({ count: events.length })}
-      lead={m.timeline_lead()}
-      width="wide"
-    >
+    <main className="flex h-dvh min-h-[34rem] flex-col gap-3 bg-paper px-3 pb-[calc(6.25rem+env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] sm:px-5 md:gap-4 md:px-8 md:pb-5 md:pt-[5.75rem]">
+      {header}
       {timeline.isError ? (
         <EmptyState
           title={m.error_offline()}
           action={<Button onClick={() => timeline.refetch()}>{m.retry()}</Button>}
         />
       ) : loading ? (
-        <div className="flex flex-col gap-3">
-          <Skeleton className="h-8 w-80" />
-          <Skeleton className="h-[26rem]" />
-        </div>
+        <Skeleton className="min-h-0 flex-1" />
+      ) : events.length === 0 ? (
+        <EmptyState title={m.timeline_empty()} />
       ) : (
-        <>
-          {lineage && (
-            <div className="mb-5 flex flex-wrap gap-1.5">
-              <FilterChip active={line === 'mine'} onClick={() => choose('mine')} count={mineCount}>
-                <GitFork className="size-3.5" aria-hidden />
-                {m.timeline_mine()}
-              </FilterChip>
-              <FilterChip
-                active={line === 'others'}
-                onClick={() => choose('others')}
-                count={total - mineCount}
-              >
-                <UsersRound className="size-3.5" aria-hidden />
-                {m.timeline_others()}
-              </FilterChip>
-            </div>
-          )}
-
-          {events.length === 0 ? (
-            <EmptyState title={m.timeline_empty()} />
-          ) : (
-            <VerticalTimeline
-              events={events}
-              personById={personById}
-              context={context}
-              eras={eras}
-            />
-          )}
-        </>
+        <ScrollTimeline
+          events={events}
+          personById={personById}
+          context={context}
+          viewKey={line ?? 'all'}
+        />
       )}
-    </PageShell>
+    </main>
   );
 }

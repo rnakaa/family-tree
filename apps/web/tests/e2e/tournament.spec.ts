@@ -34,9 +34,12 @@ async function clearMine(page: Page): Promise<void> {
   }
 }
 
-/** datetime-local に入れる値（この端末の時刻）。 */
+/**
+ * datetime-local に入れる値。画面の時刻は、いつも日本時間（playwright.config.ts の timezoneId）。
+ * テストを動かす側の時計で作ると、UTC で動く CI では9時間前の時刻になってしまう。
+ */
 function localInput(date: Date): string {
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  return new Date(date.getTime() + 9 * 60 * 60_000).toISOString().slice(0, 16);
 }
 
 test('掲示板で参加者が集まると開催が決まり、試合の部屋で決勝をして優勝が決まる（#42）', async ({
@@ -52,8 +55,11 @@ test('掲示板で参加者が集まると開催が決まり、試合の部屋�
     await clearMine(page);
     await clearMine(other);
 
-    // 1人目が「チェスのトーナメント（2人）」を貼り出す。始まるのは少しあと。
+    // 掲示板まで歩くあいだに始まる時刻が来ないよう、2人とも着いてから貼り出す。
     await openBoard(page);
+    await openBoard(other);
+
+    // 1人目が「チェスのトーナメント（2人）」を貼り出す。始まるのは少しあと。
     await page.getByTestId('board-create').click();
     await page.getByTestId('board-game-chess').click();
     await page.getByTestId('board-size').selectOption('2');
@@ -69,7 +75,6 @@ test('掲示板で参加者が集まると開催が決まり、試合の部屋�
     await expect(page.getByTestId('board-create')).toBeDisabled();
 
     // 2人目が「参加したい」を押すと、人数がそろって開催が決まり、知らせが届く。
-    await openBoard(other);
     const card = other.locator(`[data-testid="tournament-card"][data-tournament="${id}"]`);
     await card.getByTestId('tournament-join').click();
     await expect(card).toHaveAttribute('data-state', 'decided', { timeout: 20_000 });

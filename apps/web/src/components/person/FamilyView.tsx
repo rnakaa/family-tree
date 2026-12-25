@@ -11,6 +11,7 @@ import { PersonAvatar } from '@/components/PersonAvatar';
 import { Badge } from '@/components/ui/misc';
 import type { PersonDetail } from '@/lib/api';
 import { type DisplayContext, formatDate, lifeSpan, nameOf } from '@/lib/display';
+import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { childRelationLabel, endReasonLabel, parentRelationLabel, unionTypeLabel } from './labels';
 
@@ -34,6 +35,35 @@ export function unionSummary(
   return parts.join(' — ');
 }
 
+/** 親・配偶者・子・兄弟姉妹を足すボタン。 */
+export function AddRelativeButtons({
+  onAddRelative,
+}: {
+  onAddRelative: (kind: RelativeKind) => void;
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      {(
+        [
+          ['parent', m.add_parent()],
+          ['spouse', m.add_spouse()],
+          ['child', m.add_child()],
+          ['sibling', m.add_sibling()],
+        ] as const
+      ).map(([kind, label]) => (
+        <button
+          key={kind}
+          type="button"
+          onClick={() => onAddRelative(kind)}
+          className="flex min-h-12 items-center justify-center gap-2 rounded-[14px] border border-dashed border-line px-2 text-sm text-ink transition-colors hover:border-accent hover:bg-accent-soft"
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** 家族タブ。顔を並べ、たたくとその人へ移る。 */
 export function FamilyView({
   data,
@@ -42,6 +72,7 @@ export function FamilyView({
   canEdit,
   onSelectPerson,
   onAddRelative,
+  justAddedId,
 }: {
   data: PersonDetail;
   payload: TreePayload;
@@ -49,6 +80,8 @@ export function FamilyView({
   canEdit: boolean;
   onSelectPerson: (personId: string) => void;
   onAddRelative: (kind: RelativeKind) => void;
+  /** いま足した人。どこに入ったか分かるよう、少しのあいだ印を付ける。 */
+  justAddedId?: string | null;
 }) {
   const personById = useMemo(
     () => new Map(payload.persons.map((person) => [person.id, person])),
@@ -76,7 +109,10 @@ export function FamilyView({
         <button
           type="button"
           onClick={() => onSelectPerson(personId)}
-          className="tap group flex w-full items-center gap-3 rounded-[14px] px-2 py-1.5 text-left transition-colors hover:bg-sunken/70"
+          className={cn(
+            'tap group flex w-full items-center gap-3 rounded-[14px] px-2 py-1.5 text-left transition-colors duration-500 hover:bg-sunken/70',
+            personId === justAddedId && 'bg-accent-soft',
+          )}
         >
           {person ? (
             <PersonAvatar person={person} locale={context.locale} size={40} />
@@ -92,6 +128,11 @@ export function FamilyView({
                 (person ? lifeSpan(person.birthYear, person.deathYear, person.isLiving) : '')}
             </span>
           </span>
+          {personId === justAddedId && (
+            <span role="status" className="text-xs text-accent-strong dark:text-accent">
+              {m.history_created()}
+            </span>
+          )}
           {badge}
           <ChevronRight
             className="size-4 shrink-0 text-subtle transition-transform group-hover:translate-x-0.5"
@@ -163,25 +204,7 @@ export function FamilyView({
             <UserPlus className="size-3.5" aria-hidden />
             {m.family_add_title()}
           </h3>
-          <div className="grid grid-cols-2 gap-2">
-            {(
-              [
-                ['parent', m.add_parent()],
-                ['spouse', m.add_spouse()],
-                ['child', m.add_child()],
-                ['sibling', m.add_sibling()],
-              ] as const
-            ).map(([kind, label]) => (
-              <button
-                key={kind}
-                type="button"
-                onClick={() => onAddRelative(kind)}
-                className="flex min-h-11 items-center justify-center gap-2 rounded-[14px] border border-dashed border-line text-sm text-ink transition-colors hover:border-accent hover:bg-accent-soft"
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <AddRelativeButtons onAddRelative={onAddRelative} />
         </section>
       )}
     </div>

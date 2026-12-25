@@ -26,6 +26,10 @@ export interface PlazaPalette {
   treeLeaves: string[];
   trunk: string;
   lampGlow: number;
+  /** ひろばの光と空気（look/atmosphere.ts）を決める、時刻・季節・天気。 */
+  mood?: 'morning' | 'day' | 'evening' | 'night';
+  season?: Season;
+  overcast?: boolean;
 }
 
 export function plazaPalette(night: boolean): PlazaPalette {
@@ -98,7 +102,8 @@ export function toon(color: string, extra: THREE.MeshToonMaterialParameters = {}
 /**
  * 季節の色（rnakaa/family-tree#10）。春は桜、夏は濃い緑、秋はもみじとイチョウ、冬は雪。
  */
-export function seasonalPalette(base: PlazaPalette, season: Season): PlazaPalette {
+export function seasonalPalette(plain: PlazaPalette, season: Season): PlazaPalette {
+  const base = { ...plain, season };
   const night = base.night;
   switch (season) {
     case 'spring':
@@ -147,6 +152,7 @@ export function eveningPalette(base: PlazaPalette): PlazaPalette {
   if (base.night) return base;
   return {
     ...base,
+    mood: 'evening',
     skyTop: '#5d6fbf',
     skyHorizon: '#ffc09a',
     sun: '#ffd0a8',
@@ -161,6 +167,11 @@ export function eveningPalette(base: PlazaPalette): PlazaPalette {
   };
 }
 
+/** 朝（日本時間の4時から8時まで）。低い日ざしと、うすいもや。暗いテーマは、夜のまま。 */
+export function morningPalette(base: PlazaPalette): PlazaPalette {
+  return base.night ? base : { ...base, mood: 'morning' };
+}
+
 /**
  * 雨や雪の日（お天気玉、#28）。空を灰色がかった色にして、日ざしを弱め、霧を近くする。
  * 夜（暗いテーマ・夕方）は、もともと暗いので、空の色はそのままにする。
@@ -169,6 +180,7 @@ export function overcastPalette(base: PlazaPalette): PlazaPalette {
   const dark = base.night || base.lampGlow > 0.5;
   return {
     ...base,
+    overcast: true,
     skyTop: dark ? base.skyTop : '#8f9bac',
     skyHorizon: dark ? base.skyHorizon : '#cdd3da',
     sun: dark ? base.sun : '#e6e9ee',

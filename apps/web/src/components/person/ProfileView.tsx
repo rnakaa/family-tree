@@ -18,7 +18,7 @@ import { Fragment, type ReactNode } from 'react';
 import { EmptyState } from '@/components/ui/card';
 import { Badge } from '@/components/ui/misc';
 import type { PersonDetail } from '@/lib/api';
-import { ageLabel, type DisplayContext, formatDate } from '@/lib/display';
+import { ageLabel, type DisplayContext, formatDate, listOf } from '@/lib/display';
 import * as m from '@/paraglide/messages.js';
 import {
   contactHref,
@@ -194,8 +194,8 @@ export function ProfileView({
               ] as [string, string],
           ),
           [m.field_called_by(), person.calledBy],
-          [m.field_former_family(), person.formerFamilyNames.join('、')],
-          [m.field_aliases(), person.aliases.join('、')],
+          [m.field_former_family(), listOf(person.formerFamilyNames, context.locale)],
+          [m.field_aliases(), listOf(person.aliases, context.locale)],
           [m.field_posthumous(), person.posthumousName],
         ]}
       />

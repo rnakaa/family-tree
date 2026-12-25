@@ -1,0 +1,876 @@
+/*
+ * 巻物の年表。
+ * 明るい画面は、金の砂子を散らした鳥の子紙。暗い画面は、漆の夜に金泥で書いた一巻。
+ * 寸法（rem）は scroll-layout.ts の計算と合わせてある。変えるときは両方を直す。
+ */
+.emaki {
+  --washi: #fbf5e7;
+  --washi-deep: #f1e6cd;
+  --card: #fffdf7;
+  --sumi: #2b211a;
+  --sumi-soft: #6d5d4d;
+  --kin: #a8802f;
+  --kin-ink: #8a6418;
+  --ito: #b4412e;
+  --mount: color-mix(in oklab, var(--color-accent) 72%, #1b1a16);
+  --mount-pattern: rgb(255 236 190 / 0.26);
+  --wood: #6b3f24;
+  --wood-light: #b27a4d;
+  --flakes: 0.55;
+  --mount-size: 0.9rem;
+  /* 糸の高さ（紙の上の端から）。年の数字はこの上、出来事は下。 */
+  --thread: 4.2rem;
+  --roll-size: 1.25rem;
+  --strip-max: 19rem;
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+@media (min-width: 768px) {
+  .emaki {
+    --roll-size: 2.4rem;
+  }
+}
+:root[data-theme="dark"] .emaki {
+  --washi: #15100d;
+  --washi-deep: #0e0a08;
+  --card: #211814;
+  --sumi: #f6e9d5;
+  --sumi-soft: #b9a68f;
+  --kin: #d9a653;
+  --kin-ink: #f0c57c;
+  --ito: #d9773f;
+  --mount: #35170f;
+  --mount-pattern: rgb(240 190 110 / 0.28);
+  --wood: #1c0d08;
+  --wood-light: #7a4526;
+  --flakes: 0.62;
+}
+
+.emaki__stage {
+  position: relative;
+  flex: 1;
+  min-height: 19rem;
+  container-type: size;
+}
+.emaki__window {
+  position: absolute;
+  inset: 0.5rem calc(var(--roll-size) * 0.5);
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
+  scrollbar-width: none;
+  cursor: grab;
+  background: var(--washi);
+  box-shadow: 0 18px 40px -22px rgb(60 38 14 / 0.5);
+}
+.emaki__window::-webkit-scrollbar {
+  display: none;
+}
+.emaki__window[data-grabbing] {
+  cursor: grabbing;
+  user-select: none;
+}
+.emaki__window[data-grabbing] a {
+  pointer-events: none;
+}
+.emaki--tate .emaki__window {
+  writing-mode: vertical-rl;
+  /* 縦書きでは字を詰めない（かなの間が不ぞろいになるため）。 */
+  font-feature-settings: "vert";
+}
+
+/* 紙。天地に織物の縁、まん中に墨と金。 */
+.emaki__paper {
+  position: relative;
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+  height: 100%;
+  color: var(--sumi);
+  background:
+    linear-gradient(var(--kin), var(--kin)) 0 var(--mount-size) / 100% 1px no-repeat,
+    linear-gradient(var(--kin), var(--kin)) 0 calc(100% - var(--mount-size)) / 100% 1px no-repeat,
+    linear-gradient(
+      to bottom,
+      var(--washi-deep),
+      var(--washi) 24%,
+      var(--washi) 74%,
+      var(--washi-deep)
+    );
+}
+.emaki__paper::before,
+.emaki__paper::after {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  content: "";
+}
+/* 砂子と、天地の縁の七宝つなぎ。 */
+.emaki__paper::before {
+  inset-block: 0;
+  background: var(--sunago) 0 0 / auto 100%;
+  opacity: var(--flakes);
+}
+.emaki__paper::after {
+  background:
+    radial-gradient(
+      circle at 50% 0,
+      transparent 0.36rem,
+      var(--mount-pattern) 0.37rem 0.42rem,
+      transparent 0.43rem
+    )
+    0 0 / 0.9rem var(--mount-size) repeat-x,
+    radial-gradient(
+      circle at 50% 100%,
+      transparent 0.36rem,
+      var(--mount-pattern) 0.37rem 0.42rem,
+      transparent 0.43rem
+    )
+    0.45rem 0 / 0.9rem var(--mount-size) repeat-x,
+    linear-gradient(var(--mount), var(--mount)) 0 0 / 100% var(--mount-size) no-repeat,
+    radial-gradient(
+      circle at 50% 0,
+      transparent 0.36rem,
+      var(--mount-pattern) 0.37rem 0.42rem,
+      transparent 0.43rem
+    )
+    0 100% / 0.9rem var(--mount-size) repeat-x,
+    radial-gradient(
+      circle at 50% 100%,
+      transparent 0.36rem,
+      var(--mount-pattern) 0.37rem 0.42rem,
+      transparent 0.43rem
+    )
+    0.45rem 100% / 0.9rem var(--mount-size) repeat-x,
+    linear-gradient(var(--mount), var(--mount)) 0 100% / 100% var(--mount-size) no-repeat,
+    linear-gradient(var(--ito), var(--ito)) 0 var(--thread) / 100% 1.5px no-repeat;
+}
+
+/* 右から左へ（縦書き）、または左から右へ、同じ順で並べる。 */
+.emaki__paper,
+.emaki__list,
+.emaki__year,
+.emaki__body,
+.emaki__gap {
+  display: flex;
+  flex: none;
+  flex-direction: row;
+}
+.emaki--tate :is(.emaki__paper, .emaki__list, .emaki__year, .emaki__body, .emaki__gap) {
+  flex-direction: column;
+}
+.emaki__list {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+}
+.emaki__year {
+  width: var(--size);
+  height: 100%;
+  /* 見えていない年は描かない。幅は計算済みなので、位置はずれない。 */
+  contain: strict;
+  content-visibility: auto;
+}
+.emaki__preface,
+.emaki__end {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  flex: none;
+  box-sizing: border-box;
+  height: 100%;
+  margin: 0;
+  padding-top: calc(var(--thread) + 1rem);
+  padding-bottom: 2rem;
+  color: var(--sumi-soft);
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  line-height: 2;
+  align-content: center;
+}
+.emaki__preface {
+  width: 17rem;
+  padding-inline: 2.75rem 1.5rem;
+}
+.emaki__end {
+  width: 22rem;
+  padding-inline: 3rem;
+  color: var(--kin-ink);
+}
+.emaki--tate :is(.emaki__preface, .emaki__end) {
+  display: block;
+  padding-inline: calc(var(--thread) + 1rem) 2rem;
+  padding-block: 2.25rem 0;
+  letter-spacing: 0.08em;
+}
+.emaki--tate .emaki__preface {
+  width: 9rem;
+}
+.emaki--tate .emaki__end {
+  width: 13rem;
+  padding-block: 4rem;
+}
+
+/* 元号の扉。 */
+.emaki__chapter {
+  position: relative;
+  box-sizing: border-box;
+  flex: none;
+  width: var(--size);
+  height: 100%;
+  padding-top: calc(var(--thread) + 1rem);
+  padding-bottom: 2.5rem;
+  display: flex;
+  align-items: flex-start;
+}
+.emaki--yoko .emaki__chapter {
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.75rem;
+  padding-inline: 2.5rem 1rem;
+}
+.emaki--tate .emaki__chapter {
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.5rem;
+}
+.emaki__era {
+  position: relative;
+  color: var(--sumi);
+  font-family: "Yuji Syuku", var(--font-serif);
+  font-size: 4rem;
+  font-weight: 400;
+  line-height: 1;
+}
+.emaki--yoko .emaki__era {
+  font-family: var(--font-serif);
+  white-space: nowrap;
+}
+.emaki--tate .emaki__era {
+  font-size: clamp(3.75rem, 17cqh, 7.25rem);
+  letter-spacing: 0.06em;
+}
+:root[data-theme="dark"] .emaki__era {
+  color: transparent;
+  background: linear-gradient(170deg, #ffe9b8, #e2a84c 55%, #b9762b);
+  background-clip: text;
+  filter: drop-shadow(0 0 18px rgb(255 170 70 / 0.32));
+}
+.emaki__range {
+  position: relative;
+  color: var(--sumi-soft);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.emaki--tate .emaki__range {
+  position: static;
+  font-size: 0.875rem;
+}
+/* 縦書きでは、元号の年の幅を、年の数字と同じ糸の上に横書きで置く。 */
+.emaki--tate .emaki__span {
+  position: absolute;
+  top: 1.75rem;
+  right: 50%;
+  color: var(--kin-ink);
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  transform: translateX(50%);
+  writing-mode: horizontal-tb;
+}
+.emaki--tate .emaki__dot {
+  display: none;
+}
+.emaki__dot {
+  margin-inline: 0.4em;
+}
+.emaki__haze {
+  position: absolute;
+  inset: calc(var(--thread) + 0.4rem) 0 1.6rem;
+  width: 100%;
+  height: calc(100% - var(--thread) - 2rem);
+  fill: var(--era-tint);
+  opacity: 0.42;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 34% 66%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 34% 66%, transparent);
+}
+:root[data-theme="dark"] .emaki__haze {
+  opacity: 0.3;
+}
+/* 元号ごとの霞の色（藍・葡萄・鶯・浅葱・紅梅）。 */
+[data-era="Edo"] {
+  --era-tint: #a88a5a;
+}
+[data-era="Meiji"] {
+  --era-tint: #5d7fa6;
+}
+[data-era="Taisho"] {
+  --era-tint: #a2627e;
+}
+[data-era="Showa"] {
+  --era-tint: #8e9a4f;
+}
+[data-era="Heisei"] {
+  --era-tint: #4d9a9c;
+}
+[data-era="Reiwa"] {
+  --era-tint: #d58496;
+}
+/* 西暦の10年ごとの章は、同じ5色を順にめぐる。 */
+.emaki--yoko :is([data-era$="00"], [data-era$="50"]) {
+  --era-tint: #4d9a9c;
+}
+.emaki--yoko :is([data-era$="10"], [data-era$="60"]) {
+  --era-tint: #d58496;
+}
+.emaki--yoko :is([data-era$="20"], [data-era$="70"]) {
+  --era-tint: #5d7fa6;
+}
+.emaki--yoko :is([data-era$="30"], [data-era$="80"]) {
+  --era-tint: #a2627e;
+}
+.emaki--yoko :is([data-era$="40"], [data-era$="90"]) {
+  --era-tint: #8e9a4f;
+}
+
+/* 何もなかった年。糸の上に、1年ごとに小さな玉をひとつ。 */
+.emaki__gap {
+  width: var(--size);
+  justify-content: space-evenly;
+}
+.emaki__gap i {
+  width: 4px;
+  height: 4px;
+  margin-top: calc(var(--thread) - 1px);
+  border-radius: 9999px;
+  background: var(--ito);
+  opacity: 0.55;
+}
+
+/* 1年ぶん。 */
+.emaki__body {
+  position: relative;
+  box-sizing: border-box;
+  width: var(--size);
+  height: 100%;
+  padding-top: calc(var(--thread) + 0.9rem);
+  padding-bottom: 1.8rem;
+  gap: 0.75rem;
+}
+.emaki--tate .emaki__body {
+  gap: 0;
+}
+.emaki__when {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-weight: 500;
+}
+.emaki__ad {
+  position: absolute;
+  top: 1.45rem;
+  left: 0;
+  font-size: 1.75rem;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  writing-mode: horizontal-tb;
+}
+.emaki--tate .emaki__ad {
+  right: 0;
+  left: auto;
+}
+/* 糸に通した、その年の玉。 */
+.emaki__ad::after {
+  position: absolute;
+  top: calc(var(--thread) - 1.45rem - 4px);
+  left: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 35% 30%, #f6d9a4, var(--ito) 65%);
+  box-shadow: 0 0 0 3px var(--washi);
+  content: "";
+}
+.emaki--tate .emaki__ad::after {
+  right: 0.65rem;
+  left: auto;
+}
+.emaki__wareki {
+  display: block;
+  width: 3.1rem;
+  color: var(--kin-ink);
+  font-size: 1.3125rem;
+  line-height: 3.1rem;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+}
+.emaki__column {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 14.5rem;
+}
+.emaki--tate .emaki__column {
+  display: grid;
+  width: auto;
+  height: 100%;
+  margin-right: 0.75rem;
+  gap: 0.75rem;
+}
+
+/* 1件だけの年は、置く高さを年ごとに少しずつ変えて、紙の余白にリズムを付ける。 */
+.emaki--tate .emaki__column[data-alone="1"] {
+  padding-top: clamp(0rem, 100cqh - 33rem, 5rem);
+}
+.emaki--tate .emaki__column[data-alone="2"] {
+  padding-top: clamp(0rem, 100cqh - 36rem, 1.75rem);
+}
+.emaki--tate .emaki__column[data-alone="3"] {
+  padding-top: clamp(0rem, 100cqh - 31rem, 7.5rem);
+}
+
+.tcy {
+  text-combine-upright: all;
+  letter-spacing: 0;
+}
+.tate-digits {
+  text-orientation: upright;
+  letter-spacing: -0.08em;
+}
+
+/* 出来事。 */
+.strip {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0.35rem 0.75rem;
+}
+.emaki--tate .strip {
+  max-height: var(--strip-max);
+  padding: 0.9rem 0.35rem 0.75rem;
+}
+.strip--card {
+  padding-block: 0.65rem;
+  border-radius: 3px;
+  background:
+    linear-gradient(to bottom, color-mix(in oklab, var(--kind) 9%, transparent), transparent 45%),
+    var(--card);
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--kin) 30%, transparent),
+    0 1px 2px rgb(70 45 15 / 0.1),
+    0 10px 18px -12px rgb(70 45 15 / 0.45);
+  transition:
+    transform 260ms var(--ease-out-expo),
+    box-shadow 260ms;
+}
+.emaki--tate .strip--card {
+  padding: 0.9rem 0.65rem 0.75rem;
+}
+:root[data-theme="dark"] .strip--card {
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--kin) 26%, transparent),
+    0 12px 22px -12px rgb(0 0 0 / 0.8);
+}
+.strip--card[data-kind="death"] {
+  background: linear-gradient(
+    to bottom,
+    color-mix(in oklab, var(--kind) 14%, transparent),
+    transparent
+  );
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--kind) 34%, transparent);
+}
+@media (hover: hover) {
+  .strip--card:hover {
+    transform: translateY(-3px);
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--kin) 55%, transparent),
+      0 18px 26px -14px rgb(70 45 15 / 0.55);
+  }
+}
+.strip__meta {
+  display: flex;
+  align-items: center;
+  height: 1.45rem;
+  gap: 0.45rem;
+  margin: 0;
+  color: var(--sumi-soft);
+  font-size: 0.75rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.emaki--tate .strip__meta {
+  width: 1.6rem;
+  height: auto;
+}
+.strip__meta time {
+  letter-spacing: 0.04em;
+}
+.strip__kind {
+  color: color-mix(in oklab, var(--kind) 72%, var(--sumi));
+  font-weight: 500;
+}
+/* 判子。朱肉のかわりに、出来事の色で押す。 */
+.strip__seal {
+  display: grid;
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  place-items: center;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--kind) 82%, #2a1206);
+  color: #fffaf0;
+  font-family: var(--font-serif);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1;
+}
+.emaki--yoko .strip__seal {
+  border-radius: 9999px;
+}
+.strip:not(.strip--card) .strip__seal {
+  background: none;
+  color: color-mix(in oklab, var(--kind) 78%, var(--sumi));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--kind) 60%, transparent);
+}
+:root[data-theme="dark"] .strip--card .strip__seal {
+  background: color-mix(in oklab, var(--kind) 88%, #2a1206);
+  color: #1d0f05;
+}
+.strip__person {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 2rem;
+  gap: 0.5rem;
+  color: var(--sumi);
+  transition: color 150ms;
+}
+.emaki--tate .strip__person {
+  width: 2.1rem;
+  height: auto;
+  min-height: 0;
+}
+.strip__person:hover {
+  color: var(--ito);
+}
+.strip__name {
+  overflow: hidden;
+  min-width: 0;
+  min-height: 0;
+  font-family: var(--font-serif);
+  font-size: calc(1.1875rem * var(--fit, 1));
+  line-height: 1.6;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.emaki--yoko .strip__name {
+  font-size: calc(1.0625rem * var(--fit, 1));
+  letter-spacing: 0;
+}
+.strip:not(.strip--card) .strip__name {
+  font-size: calc(1.0625rem * var(--fit, 1));
+}
+.strip__detail {
+  overflow: hidden;
+  height: 1.25rem;
+  margin: 0;
+  color: var(--sumi-soft);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.emaki--tate .strip__detail {
+  width: 1.35rem;
+  height: auto;
+  line-height: 1.35rem;
+  letter-spacing: 0.06em;
+}
+.strip__mizuhiki {
+  position: absolute;
+  top: -0.45rem;
+  left: 50%;
+  width: 3.6rem;
+  transform: translateX(-50%);
+  fill: none;
+  stroke: #c8402f;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.strip__mizuhiki .is-white {
+  stroke: #fff4e2;
+}
+.emaki--yoko .strip__mizuhiki {
+  top: 0.35rem;
+  right: 0.35rem;
+  left: auto;
+  width: 3rem;
+  transform: none;
+}
+.strip__blossom {
+  position: absolute;
+  bottom: 0.5rem;
+  left: 0.45rem;
+  width: 1.15rem;
+  fill: color-mix(in oklab, #e59aa6 75%, var(--card));
+}
+.strip__blossom .is-core {
+  fill: var(--kin);
+}
+.emaki--yoko .strip__blossom {
+  right: 0.65rem;
+  bottom: auto;
+  left: auto;
+  top: 0.65rem;
+}
+
+/* 両端の軸。読んだぶんは片方に巻き取られて太くなる。 */
+.emaki__roll {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  bottom: 0;
+  width: var(--roll-size);
+  pointer-events: none;
+}
+.emaki__roll::before,
+.emaki__roll::after {
+  position: absolute;
+  inset-inline: 0;
+  content: "";
+}
+/* 軸先（木）。 */
+.emaki__roll::before {
+  inset-block: 0;
+  inset-inline: 28%;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--wood), var(--wood-light) 38%, var(--wood) 85%);
+}
+/* 巻かれた紙。 */
+.emaki__roll::after {
+  inset-block: 0.35rem;
+  border-radius: 3px;
+  background:
+    linear-gradient(
+      to right,
+      rgb(50 28 8 / 0.42),
+      rgb(50 28 8 / 0.04) 32%,
+      rgb(255 255 255 / 0.2) 46%,
+      rgb(50 28 8 / 0.08) 66%,
+      rgb(50 28 8 / 0.5)
+    ),
+    repeating-linear-gradient(
+      to right,
+      transparent 0 7px,
+      color-mix(in oklab, var(--kin) 26%, transparent) 7px 8px
+    )
+    var(--turn, 0) 0,
+    linear-gradient(
+      to bottom,
+      var(--mount) calc(var(--mount-size) + 0.15rem),
+      var(--washi) 0 calc(100% - var(--mount-size) - 0.15rem),
+      var(--mount) 0
+    );
+  box-shadow: 0 6px 18px -4px rgb(50 28 8 / 0.5);
+  transform: scaleX(var(--roll, 0.5));
+}
+.emaki--tate .emaki__roll--old,
+.emaki--yoko .emaki__roll--new {
+  right: 0;
+}
+.emaki--tate .emaki__roll--new,
+.emaki--yoko .emaki__roll--old {
+  left: 0;
+}
+
+:root[data-theme="dark"] .emaki__roll::after {
+  background:
+    linear-gradient(
+      to right,
+      rgb(0 0 0 / 0.72),
+      rgb(0 0 0 / 0.2) 28%,
+      rgb(255 190 110 / 0.2) 44%,
+      rgb(0 0 0 / 0.25) 66%,
+      rgb(0 0 0 / 0.78)
+    ),
+    repeating-linear-gradient(
+      to right,
+      transparent 0 7px,
+      color-mix(in oklab, var(--kin) 22%, transparent) 7px 8px
+    )
+    var(--turn, 0) 0,
+    linear-gradient(
+      to bottom,
+      var(--mount) calc(var(--mount-size) + 0.15rem),
+      #33231a 0 calc(100% - var(--mount-size) - 0.15rem),
+      var(--mount) 0
+    );
+}
+/* 夜は、手元の灯りがまん中を照らす（紙が動いても、灯りは動かない）。 */
+:root[data-theme="dark"] .emaki__stage::after {
+  position: absolute;
+  z-index: 2;
+  inset: 1.4rem var(--roll-size);
+  background: radial-gradient(
+    ellipse 60% 75% at 50% 42%,
+    rgb(255 176 88 / 0.13),
+    rgb(255 150 60 / 0.05) 55%,
+    transparent 80%
+  );
+  pointer-events: none;
+  content: "";
+}
+
+/* 開いたときに、するすると広がる。 */
+.emaki--tate .emaki__window {
+  animation: emaki-open-left 1.15s var(--ease-out-expo) both;
+}
+.emaki--yoko .emaki__window {
+  animation: emaki-open-right 1.15s var(--ease-out-expo) both;
+}
+.emaki--tate .emaki__roll--new {
+  animation: emaki-roll-left 1.15s var(--ease-out-expo) both;
+}
+.emaki--yoko .emaki__roll--new {
+  animation: emaki-roll-right 1.15s var(--ease-out-expo) both;
+}
+@keyframes emaki-open-left {
+  from {
+    clip-path: inset(-3rem 0 -3rem 100%);
+  }
+  to {
+    clip-path: inset(-3rem 0);
+  }
+}
+@keyframes emaki-open-right {
+  from {
+    clip-path: inset(-3rem 100% -3rem 0);
+  }
+  to {
+    clip-path: inset(-3rem 0);
+  }
+}
+@keyframes emaki-roll-left {
+  from {
+    transform: translateX(calc(100cqw - 200%));
+  }
+}
+@keyframes emaki-roll-right {
+  from {
+    transform: translateX(calc(-100cqw + 200%));
+  }
+}
+
+/* 下の目盛り。 */
+.emaki__ruler {
+  display: flex;
+  align-items: stretch;
+  gap: 0.25rem;
+  color: var(--color-muted);
+}
+.emaki__scale {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.emaki__track {
+  position: relative;
+  height: 2rem;
+  border-bottom: 1px solid var(--color-line);
+  cursor: pointer;
+  touch-action: none;
+}
+.emaki__bar {
+  position: absolute;
+  bottom: 0;
+  width: max(2px, 0.35%);
+  margin-inline-start: -1px;
+  border-radius: 2px 2px 0 0;
+  background: color-mix(in oklab, var(--kin) 62%, transparent);
+  pointer-events: none;
+}
+.emaki__lens {
+  position: absolute;
+  inset: -2px 0 0;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--ito) 22%, transparent);
+  transform-origin: 0 0;
+  will-change: transform;
+  pointer-events: none;
+}
+.emaki--tate .emaki__lens {
+  transform-origin: 100% 0;
+}
+.emaki__eras {
+  display: flex;
+  font-size: 0.75rem;
+}
+.emaki__eras button {
+  overflow: hidden;
+  min-height: 1.875rem;
+  border-inline-start: 1px solid var(--color-line);
+  font-family: var(--font-serif);
+  font-size: inherit;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: color 150ms;
+}
+.emaki__eras button:hover {
+  color: var(--color-ink);
+}
+.emaki__eras button[aria-current] {
+  color: var(--ito);
+  font-weight: 600;
+}
+.emaki__edge {
+  display: grid;
+  flex: none;
+  width: 2.25rem;
+  min-height: 2.75rem;
+  place-items: center;
+  border-radius: 12px;
+  transition:
+    background-color 150ms,
+    color 150ms;
+}
+.emaki__edge:hover {
+  background: var(--color-sunken);
+  color: var(--color-ink);
+}
+@media (min-width: 768px) {
+  .emaki__eras {
+    font-size: 0.8125rem;
+  }
+  .emaki__edge {
+    width: 2.75rem;
+  }
+}
+.emaki__edge svg {
+  width: 1.2rem;
+}
+.emaki__now {
+  display: none;
+}
+@media (min-width: 768px) {
+  .emaki__now {
+    display: grid;
+    width: 6.5rem;
+    align-content: center;
+    padding-inline-start: 0.75rem;
+    color: var(--color-muted);
+    font-family: var(--font-serif);
+    font-size: 0.8125rem;
+    line-height: 1.25;
+  }
+  .emaki__now b {
+    color: var(--color-ink);
+    font-size: 1.5rem;
+    font-weight: 500;
+  }
+}

@@ -3,7 +3,7 @@ import { type AmbiguousDate, dateSortKey, searchKeys } from '@family-tree/shared
 import sharp from 'sharp';
 import { uuidv7 } from 'uuidv7';
 import { closeDb, getDb, schema } from '../db/index.js';
-import { env } from '../env.js';
+import { env, isProduction } from '../env.js';
 import { logger } from '../logger.js';
 import { storageKeyFor } from '../services/storage.js';
 
@@ -610,6 +610,11 @@ async function uploadAvatars(
 }
 
 async function main(): Promise<void> {
+  // 本番に架空の家族を混ぜない。SEED_FORCE でも通さない。
+  if (isProduction()) {
+    console.error('本番（NODE_ENV=production）には、デモ用のデータを入れられません。');
+    process.exit(1);
+  }
   const db = getDb();
   const existing = await db.select({ id: schema.persons.id }).from(schema.persons).limit(1);
   if (existing.length > 0 && process.env.SEED_FORCE !== '1') {

@@ -84,7 +84,9 @@ test.describe('はじめての案内', () => {
     await expect(step(page, '地球儀で、一族の広がりを見られます')).toBeVisible();
     await page.getByRole('button', { name: '次へ', exact: true }).click();
 
-    await expect(step(page, '「ひろば」では、家族と集まれます')).toBeVisible();
+    // ゲームへの移り方は、反対の側へ移るボタンを指して教える。
+    await expect(step(page, '「ゲーム」へは、ここから')).toBeVisible();
+    await expect(page.locator('[data-tour="nav-switch"]:visible')).toHaveCount(1);
     await page.getByRole('button', { name: '次へ', exact: true }).click();
     await expect(step(page, '設定')).toBeVisible();
     await page.getByRole('button', { name: '次へ', exact: true }).click();
@@ -92,9 +94,11 @@ test.describe('はじめての案内', () => {
     await page.getByRole('button', { name: 'おわる' }).click();
 
     // 端末が明るい設定でも、ここまでは灯りの夜で通し、最後にライトモードにするかを聞く。
+    // 地図はいつも暗いので、選んだ結果が見えるよう、家系図へ戻ってから聞く。
     await expect(step(page, 'つづけて、アバターを作りませんか？')).toBeVisible();
     await page.getByRole('button', { name: 'また今度' }).click();
     await expect(step(page, 'ライトモードに切り替えますか？')).toBeVisible();
+    await expect(page).toHaveURL(/\/$/);
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.getByRole('button', { name: /^切り替える/ }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -150,12 +154,14 @@ test.describe('はじめての案内', () => {
     browser,
   }) => {
     const { page, close } = await newcomer(browser);
-    // 家系図の案内は見たことにして、ひろばの案内だけを見る。
-    for (const tour of ['welcome', 'first-theme'])
-      await page.request.put(`/api/v1/me/onboarding/${tour}`, {
-        data: { version: 1, status: 'completed' },
-      });
-    await page.goto('/plaza');
+    // ログインすると家系図が開く。家系図の案内はやめて、メニューの「ゲーム」から、ひろばへ行く。
+    await page.waitForURL('/');
+    await expect(step(page, 'ようこそ')).toBeVisible();
+    await page.getByRole('button', { name: /^案内をやめる/ }).click();
+    await page.getByRole('button', { name: /^このまま灯りで/ }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.locator('[data-tour="nav-switch"]:visible').click();
+    await page.waitForURL('/plaza');
     // その日に初めて来たので、まずスタンプカードが出る（閉じるまで、ほかのカードも案内も出ない）。
     await expect(page.getByTestId('stamp-card')).toBeVisible({ timeout: 30_000 });
     await expect(step(page, 'ひろばへようこそ')).toHaveCount(0);

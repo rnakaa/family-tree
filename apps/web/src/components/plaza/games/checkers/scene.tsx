@@ -2,7 +2,7 @@ import type { checkers } from '@family-tree/plaza';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { toon } from '../../palette';
+import { type SoftMaterial, soft } from '../../look/surface';
 import { BoardBase, damp, easeOut, FLOOR, squareCenter } from '../board3d';
 import type { DisplayPiece } from './pieces';
 
@@ -20,59 +20,46 @@ function pileBase(captured: Color): THREE.Vector3 {
 
 /* 見た目の部品 ------------------------------------------------------------ */
 
-function boardTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
-  const size = 64;
-  for (let row = 0; row < 8; row++) {
-    for (let col = 0; col < 8; col++) {
-      ctx.fillStyle = (row + col) % 2 === 1 ? '#7e9f6c' : '#f5ead3';
-      ctx.fillRect(col * size, row * size, size, size);
-      // マスのふちに、ほんのり影。
-      ctx.strokeStyle = 'rgba(40, 50, 30, 0.08)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(col * size + 1, row * size + 1, size - 2, size - 2);
-    }
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
-  return texture;
-}
-
 /** 丸みとみぞのある、チェッカーのコマの形。 */
 function pieceGeometry(): THREE.LatheGeometry {
+  // 角は、すべて小さく丸める。上の面には、指のかかる皿と、輪の飾り。
   const points = [
     [0, 0],
-    [0.36, 0],
-    [0.4, 0.035],
-    [0.4, 0.145],
+    [0.35, 0],
+    [0.385, 0.012],
+    [0.4, 0.04],
+    [0.392, 0.06],
+    [0.4, 0.08],
+    [0.392, 0.1],
+    [0.4, 0.13],
+    [0.39, 0.162],
     [0.365, PIECE_HEIGHT],
-    [0.3, PIECE_HEIGHT],
-    [0.28, 0.165],
-    [0.23, 0.165],
-    [0.21, PIECE_HEIGHT],
-    [0, PIECE_HEIGHT],
+    [0.32, PIECE_HEIGHT],
+    [0.302, 0.172],
+    [0.29, 0.158],
+    [0.255, 0.156],
+    [0.24, 0.168],
+    [0.215, 0.17],
+    [0.2, 0.156],
+    [0, 0.15],
   ].map(([x, y]) => new THREE.Vector2(x!, y!));
-  return new THREE.LatheGeometry(points, 32);
+  return new THREE.LatheGeometry(points, 48);
 }
 
 export interface SceneAssets {
   piece: THREE.LatheGeometry;
-  black: THREE.MeshToonMaterial;
-  white: THREE.MeshToonMaterial;
-  gold: THREE.MeshToonMaterial;
+  black: SoftMaterial;
+  white: SoftMaterial;
+  gold: SoftMaterial;
 }
 
 export function useAssets(): SceneAssets {
   const assets = useMemo(
     () => ({
       piece: pieceGeometry(),
-      black: toon('#2e2a35'),
-      white: toon('#fbf6ec'),
-      gold: toon('#f3c24f'),
+      black: soft('#5a2a1c', { roughness: 0.3, bleed: 0.1, grain: true }),
+      white: soft('#e2c795', { roughness: 0.34, bleed: 0.1, grain: true }),
+      gold: soft('#f0bd55', { roughness: 0.24, metalness: 0.9, bleed: 0 }),
     }),
     [],
   );
@@ -89,7 +76,7 @@ export function useAssets(): SceneAssets {
 }
 
 export function Board() {
-  return <BoardBase texture={boardTexture} />;
+  return <BoardBase pale="#ecd9b0" deep="#5d7050" frame="#7c4a2a" />;
 }
 
 /** 王の冠。なったときは上からふってきて、はずむ。 */
@@ -211,6 +198,8 @@ export function PieceMesh({
     <group ref={group}>
       <group ref={body}>
         <mesh
+          castShadow
+          receiveShadow
           geometry={assets.piece}
           material={piece.color === 'black' ? assets.black : assets.white}
         />

@@ -37,6 +37,11 @@ describe('コインの決めごと（#21）', () => {
     expect(trolleyReward(4, 5)).toBe(12);
     expect(trolleyReward(5, 5)).toBe(25);
     expect(trolleyReward(9, 5)).toBe(25);
+    // 10問の回でも、いちばん多くて25のまま（問題が増えたぶん、1問の重みが半分になる）。
+    expect(trolleyReward(10, 10)).toBe(25);
+    expect(trolleyReward(9, 10)).toBe(13);
+    expect(trolleyReward(1, 10)).toBe(1);
+    expect(trolleyReward(0, 10)).toBe(0);
   });
 
   it('スタンプは7個目ごとに、おまけが付く', () => {

@@ -1,6 +1,6 @@
 import type { Question } from '@family-tree/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check } from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/field';
@@ -9,6 +9,8 @@ import { api } from '@/lib/api';
 import type { DisplayContext } from '@/lib/display';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
+import { SaveError } from './save-error';
+import { useUnsaved } from './unsaved';
 
 /**
  * 質問に答える（要件 7章）。
@@ -26,6 +28,7 @@ export function QuestionsEditor({
   const [onlyUnanswered, setOnlyUnanswered] = useState(true);
   const [open, setOpen] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const me = useQuery({ queryKey: ['me'], queryFn: api.me, staleTime: 60_000 });
 
   const questions = useQuery({
     queryKey: ['questions'],
@@ -40,10 +43,17 @@ export function QuestionsEditor({
   const answerByQuestion = useMemo(() => {
     const map = new Map<string, { id: string; body: string }>();
     for (const answer of answers.data ?? []) {
-      if (answer.questionId) map.set(answer.questionId, { id: answer.id, body: answer.body });
+      // 直せるのは自分が書いた答えだけ。ほかの家族の答えには上書きせず、並べて残す。
+      if (answer.questionId && answer.authorUserId === me.data?.id)
+        map.set(answer.questionId, { id: answer.id, body: answer.body });
     }
     return map;
-  }, [answers.data]);
+  }, [answers.data, me.data?.id]);
+
+  useUnsaved(
+    'questions',
+    open !== null && draft.trim() !== (answerByQuestion.get(open)?.body ?? ''),
+  );
 
   const save = useMutation({
     mutationFn: async (question: Question) => {
@@ -99,10 +109,18 @@ export function QuestionsEditor({
         {onlyUnanswered ? m.questions_show_all() : m.questions_show_unanswered()}
       </Button>
 
-      {byCategory.map(([category, items]) => (
-        <section key={category}>
-          <h4 className="mb-1.5 text-sm text-muted">{category}</h4>
-          <ul className="flex flex-col gap-1">
+      {byCategory.map(([category, items], index) => (
+        // 質問は多いので、まとまりごとにたたんでおく。最初の1つだけ開けて、中身を見せる。
+        <details key={category} open={index === 0} className="group/questions">
+          <summary className="tap flex cursor-pointer list-none items-center gap-2 rounded-button text-sm text-ink hover:text-accent [&::-webkit-details-marker]:hidden">
+            <ChevronRight
+              className="size-4 text-muted transition-transform group-open/questions:rotate-90"
+              aria-hidden
+            />
+            {category}
+            <span className="year text-xs text-muted">{items.length}</span>
+          </summary>
+          <ul className="flex flex-col gap-1.5 pb-2">
             {items.map((question) => {
               const existing = answerByQuestion.get(question.id);
               const text = question.text[context.locale] ?? question.text.ja ?? '';
@@ -111,11 +129,13 @@ export function QuestionsEditor({
                 <li key={question.id} className="rounded-button border border-line">
                   <button
                     type="button"
+                    aria-expanded={isOpen}
                     onClick={() => {
+                      save.reset();
                       setOpen(isOpen ? null : question.id);
                       setDraft(existing?.body ?? '');
                     }}
-                    className="flex w-full items-start gap-2 px-3 py-2.5 text-left"
+                    className="tap flex w-full items-center gap-2 px-3 py-2.5 text-left"
                   >
                     <span className="serif min-w-0 flex-1 text-[0.95rem] text-ink">{text}</span>
                     {existing && (
@@ -145,19 +165,14 @@ export function QuestionsEditor({
                         aria-label={text}
                         placeholder={m.memory_placeholder()}
                       />
+                      <SaveError cause={save.error} />
                       <div className="flex justify-end gap-2">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setOpen(null)}
-                        >
+                        <Button type="button" variant="ghost" onClick={() => setOpen(null)}>
                           {m.cancel()}
                         </Button>
                         <Button
                           type="submit"
                           variant="primary"
-                          size="sm"
                           disabled={!draft.trim() || save.isPending}
                         >
                           {save.isPending ? <Spinner className="size-4" /> : m.save()}
@@ -169,7 +184,7 @@ export function QuestionsEditor({
               );
             })}
           </ul>
-        </section>
+        </details>
       ))}
     </div>
   );

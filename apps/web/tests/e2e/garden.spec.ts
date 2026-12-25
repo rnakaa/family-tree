@@ -4,6 +4,7 @@ import { closeStampCard, PLAZA_OPEN_MS, secondStateFile } from './helpers';
 /**
  * みんなの花壇（rnakaa/family-tree#45）：ひろばの西のアーチから花壇へ入れる。種をまくと、
  * 家族が水をやれ、持ち主に知らせが届き、水をもらった日の数で咲く。
+ * 咲いた花は摘んで花束にし、家族の花壇に飾れる。
  * 日付は開発用の ?date= で進める（遠い未来の日にして、ほかのテストと重ならないようにする）。
  */
 
@@ -108,8 +109,54 @@ test('種をまくと家族が水をやれ、持ち主に知らせが届き、�
     await expect(
       owner.getByTestId('garden-notice').filter({ hasText: 'あなたの花壇に、野の花が咲きました' }),
     ).toBeVisible({ timeout: 20_000 });
+
+    // 何色だったかがわかり、家族の花図鑑に載る。摘めるのは、持ち主と植えた人だけ。
+    const reveal = page.getByTestId('garden-reveal');
+    await expect(reveal).toBeVisible();
+    const variety = await reveal.getAttribute('data-variety');
+    await expect(page.getByTestId('garden-cut')).toHaveCount(0);
+    await reveal.click();
+    await page.getByTestId('garden-dex-open').click();
+    await expect(
+      page.locator(`[data-testid="garden-dex-flower"][data-key="wild:${variety}"]`),
+    ).toHaveAttribute('data-found', 'true');
+
+    // 持ち主が摘むと、株はつぼみに戻る。摘んだ花で花束をつくり、家族の花壇に飾る。
+    await openGarden(owner, day(2));
+    await chooseBed(owner, bed);
+    await owner.getByTestId('garden-cut').click();
+    await expect(owner.getByTestId('garden-toast')).toContainText('野の花を3本、かごに入れました');
+    await expect(ownerTag).toHaveAttribute('data-stage', 'bud');
+    const friend = beds.find((entry) => entry.personId !== bed.personId && !entry.ownerId)!;
+    await chooseBed(owner, friend);
+    await owner.getByTestId('garden-bouquet').click();
+    for (let count = 0; count < 3; count++) await owner.getByTestId('garden-stem').first().click();
+    await owner.getByTestId('garden-bouquet-message').fill('いつもありがとう');
+    await owner.getByTestId('garden-bouquet-send').click();
+    await expect(owner.getByTestId('garden-toast')).toContainText('花束を飾りました');
+    await expect(owner.getByTestId('garden-bouquets')).toContainText('いつもありがとう');
   } finally {
     await page.request.patch(`/api/v1/admin/users/${other.id}`, { data: { personId: null } });
     await context.close();
   }
+});
+
+test('まだ何も植わっていないときは、水やりではなく、種まきへ案内する', async ({ page }) => {
+  await page.route('**/api/v1/plaza/garden?*', async (route) => {
+    const response = await route.fetch();
+    const garden = (await response.json()) as { beds: { plant: unknown }[] };
+    await route.fulfill({
+      response,
+      // 空いている花壇には、だれでも種をまける（サーバーの決まりと同じにそろえる）。
+      json: {
+        ...garden,
+        beds: garden.beds.map((bed) => ({ ...bed, plant: null, canPlant: true })),
+      },
+    });
+  });
+  await openGarden(page, '2190-04-10');
+  const next = page.getByTestId('garden-next-thirsty');
+  await expect(next).toHaveText('種をまいてみましょう');
+  await next.click();
+  await expect(page.getByTestId('garden-card').getByTestId('garden-plant')).toBeVisible();
 });

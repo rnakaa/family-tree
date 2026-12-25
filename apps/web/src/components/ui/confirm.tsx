@@ -8,6 +8,7 @@ interface ConfirmOptions {
   title: string;
   body?: ReactNode;
   confirmLabel?: string;
+  cancelLabel?: string;
   danger?: boolean;
 }
 
@@ -42,13 +43,13 @@ export function useConfirm(): [(options: ConfirmOptions) => Promise<boolean>, Re
           </Dialog.Description>
         )}
         <div className="mt-6 flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => settle(false)}>
-            {m.cancel()}
+          <Button variant="ghost" onClick={() => settle(false)} autoFocus={options?.danger}>
+            {options?.cancelLabel ?? m.cancel()}
           </Button>
           <Button
             variant={options?.danger ? 'danger' : 'primary'}
             onClick={() => settle(true)}
-            autoFocus
+            autoFocus={!options?.danger}
           >
             {options?.confirmLabel ?? m.ok()}
           </Button>

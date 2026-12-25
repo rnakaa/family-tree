@@ -44,6 +44,28 @@ test.describe('家系図', () => {
   });
 });
 
+test('人を選んでも、見えていない人まで描き直さない', async ({ page }) => {
+  await openTree(page);
+  // 全員を一度に描くと、人数の多い家系図では画面が固まる。
+  await page.evaluate(() => {
+    const canvas = document.querySelector('.react-flow__nodes')!;
+    const most = { value: 0 };
+    Object.assign(window, { mostNodes: most });
+    new MutationObserver(() => {
+      most.value = Math.max(most.value, canvas.childElementCount);
+    }).observe(canvas, { childList: true });
+  });
+  await page.locator('.react-flow__node').first().click();
+  await page.getByRole('tab', { name: '家族' }).click();
+  await page.getByRole('tabpanel', { name: '家族' }).getByRole('button').first().click();
+  await expect(page.getByRole('tab', { name: '基本' })).toHaveAttribute('data-state', 'active');
+  await page.waitForTimeout(1500);
+  const most = await page.evaluate(
+    () => (window as unknown as { mostNodes: { value: number } }).mostNodes.value,
+  );
+  expect(most).toBeLessThan(100);
+});
+
 test.describe('見た目', () => {
   test.beforeEach(async ({ page }) => {
     await openTree(page);
@@ -59,9 +81,22 @@ test.describe('見た目', () => {
   });
 
   test('詳細パネル', async ({ page }) => {
+    // 見えている顔ぶれや年齢で画像が変わらないよう、亡くなっている人を1人決めて、直接開く。
+    const tree = (await (await page.request.get('/api/v1/tree')).json()) as {
+      persons: { id: string; family: string; given: string; birthYear: number }[];
+    };
+    const kiyoshi = tree.persons.find(
+      (person) => person.family === '山田' && person.given === '清' && person.birthYear === 1890,
+    )!;
+    await page.goto(`/?person=${kiyoshi.id}`);
+    await freeze(page);
     await page.addStyleTag({ content: '[data-question-card] { visibility: hidden !important; }' });
-    await page.locator('.react-flow__node').first().click();
     await page.getByRole('tab', { name: '基本' }).waitFor();
+    await expect(page.getByRole('heading', { name: '山田 清' })).toBeVisible();
+    // 続柄は、ログインしている人が家系図のだれかで変わるので、比べない。
+    await page.getByText(/^あなたから見て/).evaluateAll((badges) => {
+      for (const badge of badges) badge.remove();
+    });
     // スマホの下から出るシートは動きながら出てくるので、パネルそのものを比べる。
     // 画面全体で比べると、止まる位置のわずかな差で落ちてしまう。
     await expect(page.getByRole('dialog')).toHaveScreenshot('person-panel.png');

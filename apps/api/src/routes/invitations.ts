@@ -20,6 +20,7 @@ import { doc } from '../openapi.js';
 import { recordAudit } from '../services/audit.js';
 import { mailTemplates } from '../services/mail.js';
 import { enqueue } from '../services/queue.js';
+import { limitByIp } from '../services/rate-limit.js';
 import { siteFamilyName } from '../services/site.js';
 
 export const invitationRoutes = new Hono<{ Variables: AppVariables }>();
@@ -42,6 +43,10 @@ invitationRoutes.post('/invitations', requireRole('editor'), async (c) => {
   // 編集者は閲覧者しか招待できない。権限の引き上げは管理者だけ。
   if (user.role === 'editor' && input.role !== 'viewer') {
     throw badRequest(errorText.editorInvitesViewers);
+  }
+  // オーナーを増やせるのはオーナーだけ（管理者が招待で自分をオーナーにできないように）。
+  if (input.role === 'owner' && user.role !== 'owner') {
+    throw badRequest(errorText.ownerOnlyAddsOwner);
   }
   const token = newToken();
   const expiresAt = new Date(Date.now() + INVITE_DAYS * 24 * 60 * 60 * 1000);
@@ -75,7 +80,8 @@ invitationRoutes.post('/invitations', requireRole('editor'), async (c) => {
     after: { email: input.email, role: input.role, personId: input.personId },
   });
   // URLはこの応答でしか返らない。DBにはハッシュしか残らない。
-  return c.json({ ...created, url }, 201);
+  const { tokenHash: _tokenHash, ...invitation } = created!;
+  return c.json({ ...invitation, url }, 201);
 });
 
 doc({
@@ -91,7 +97,7 @@ invitationRoutes.get('/invitations', requireRole('admin'), async (c) => {
     .from(schema.invitations)
     .where(and(isNull(schema.invitations.acceptedAt), isNull(schema.invitations.revokedAt)))
     .orderBy(desc(schema.invitations.createdAt));
-  return c.json(rows);
+  return c.json(rows.map(({ tokenHash: _tokenHash, ...row }) => row));
 });
 
 doc({
@@ -123,6 +129,7 @@ doc({
   query: lookupQuery,
 });
 invitationRoutes.get('/invitations/lookup', async (c) => {
+  await limitByIp(c, 'invitation', 30);
   const { token } = parseQuery(c, lookupQuery);
   const invitation = await findValidInvitation(token);
   if (!invitation) throw notFound(errorText.inviteInvalid);
@@ -146,6 +153,7 @@ doc({
   status: 201,
 });
 invitationRoutes.post('/invitations/accept', async (c) => {
+  await limitByIp(c, 'invitation', 30);
   const input = await parseBody(c, acceptInvitationSchema);
   const invitation = await findValidInvitation(input.token);
   if (!invitation) throw badRequest(errorText.inviteInvalid);
@@ -157,18 +165,38 @@ invitationRoutes.post('/invitations/accept', async (c) => {
   // 本人がいま読んでいる言語を優先する）。
   const locale = currentLocale(c);
   // HTTPの /sign-up は塞いであるので、招待を確認したこのサーバー側の経路だけがユーザーを作れる。
-  const result = await auth.api.signUpEmail({
-    body: {
-      email: input.email,
-      password: input.password,
-      name: input.name,
-      locale,
-    },
-  });
+  // 先に招待を「使った」にしてから作る。同じリンクを同時に2回送っても、作れるのは1人だけ。
+  const [claimed] = await getDb()
+    .update(schema.invitations)
+    .set({ acceptedAt: new Date() })
+    .where(
+      and(
+        eq(schema.invitations.id, invitation.id),
+        isNull(schema.invitations.acceptedAt),
+        isNull(schema.invitations.revokedAt),
+      ),
+    )
+    .returning({ id: schema.invitations.id });
+  if (!claimed) throw badRequest(errorText.inviteInvalid);
+
+  const result = await auth.api
+    .signUpEmail({
+      body: { email: input.email, password: input.password, name: input.name, locale },
+    })
+    .catch(async (error: unknown) => {
+      // 作れなかったら、招待はまだ使えるままにする。
+      await getDb()
+        .update(schema.invitations)
+        .set({ acceptedAt: null })
+        .where(eq(schema.invitations.id, invitation.id));
+      const code = (error as { body?: { code?: string } }).body?.code ?? '';
+      if (code.startsWith('USER_ALREADY_EXISTS')) throw badRequest(errorText.inviteEmailTaken);
+      throw error;
+    });
 
   await getDb()
     .update(schema.invitations)
-    .set({ acceptedAt: new Date(), acceptedByUserId: result.user.id })
+    .set({ acceptedByUserId: result.user.id })
     .where(eq(schema.invitations.id, invitation.id));
   await getDb()
     .update(schema.user)

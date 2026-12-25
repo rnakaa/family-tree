@@ -2,16 +2,17 @@ import { defaultEconomyConfig, economyConfigLimits, WALLET_MAX } from '@family-t
 import { auditEntrySchema, localeSchema, roleSchema, uuidSchema } from '@family-tree/shared';
 import { desc, eq, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
+import { uuidv7 } from 'uuidv7';
 import { z } from 'zod';
 import { createResetLink } from '../auth.js';
-import { getDb, schema } from '../db/index.js';
-import { badRequest, notFound } from '../errors.js';
+import { type Database, getDb, schema } from '../db/index.js';
+import { badRequest, forbidden, notFound } from '../errors.js';
 import { parseBody, parseParams, parseQuery } from '../http.js';
 import { errorText } from '../i18n/errors.js';
 import type { AppVariables } from '../middleware/context.js';
 import { currentUser, requireRole } from '../middleware/context.js';
 import { doc } from '../openapi.js';
-import { listAudit, recordAudit } from '../services/audit.js';
+import { listAudit, recordAudit, redactAudit } from '../services/audit.js';
 import { adjustCoins } from '../services/coins.js';
 import {
   economyConfig,
@@ -19,11 +20,20 @@ import {
   saveEconomyConfig,
 } from '../services/economy-config.js';
 import { economyReport } from '../services/economy-report.js';
+import { publishChange } from '../services/events.js';
 import { adjustItems } from '../services/inventory.js';
+import { searchTextFor } from '../services/persons.js';
 import { enqueue } from '../services/queue.js';
 import { refundGiftsTo } from '../services/wardrobe.js';
 
 export const adminRoutes = new Hono<{ Variables: AppVariables }>();
+
+/** オーナーのアカウントに触れるのはオーナーだけ（管理者が再設定リンクで乗っ取れないように）。 */
+function assertMayManage(actor: { role: string }, target: { role: string }): void {
+  if (target.role === 'owner' && actor.role !== 'owner') {
+    throw forbidden(errorText.ownerProtected);
+  }
+}
 
 doc({
   method: 'get',
@@ -113,6 +123,14 @@ adminRoutes.patch('/admin/users/:id', requireRole('admin'), async (c) => {
   if (id === actor.id && input.role && input.role !== actor.role) {
     throw badRequest(errorText.ownRole);
   }
+  if (id === actor.id && input.disabled) throw badRequest(errorText.ownRole);
+  const [target] = await getDb()
+    .select({ role: schema.user.role })
+    .from(schema.user)
+    .where(eq(schema.user.id, id))
+    .limit(1);
+  if (!target) throw notFound();
+  assertMayManage(actor, target);
   const patch: Record<string, unknown> = {};
   if (input.role) patch.role = input.role;
   if (input.personId !== undefined) patch.personId = input.personId;
@@ -149,6 +167,7 @@ adminRoutes.post('/admin/users/:id/reset-link', requireRole('admin'), async (c) 
   const { id } = parseParams(c, z.object({ id: z.string().min(1) }));
   const [target] = await getDb().select().from(schema.user).where(eq(schema.user.id, id)).limit(1);
   if (!target) throw notFound();
+  assertMayManage(actor, target);
   const url = await createResetLink(target.email);
   if (!url) throw badRequest(errorText.resetLinkFailed);
   await recordAudit(getDb(), actor, {
@@ -259,8 +278,63 @@ doc({
 });
 adminRoutes.get('/audit', requireRole('editor'), async (c) => {
   const query = parseQuery(c, auditQuery);
-  return c.json(await listAudit(getDb(), query));
+  return c.json(redactAudit(await listAudit(getDb(), query), currentUser(c)));
 });
+
+/** 書き戻さない列。版や時刻は、戻した時点のものにする。 */
+const notRestored = new Set(['id', 'version', 'createdAt', 'updatedAt', 'deletedAt', 'searchText']);
+
+/**
+ * 1件の変更を書き戻す。その変更で変わった項目だけを戻すので、
+ * あとから直した別の項目は消えない。
+ */
+async function revertEntry(
+  db: Database,
+  entry: typeof schema.auditLog.$inferSelect,
+  before: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  if (entry.entityType === 'union_child') {
+    const link = before as typeof schema.unionChildren.$inferSelect;
+    const values = {
+      unionId: link.unionId,
+      childId: link.childId,
+      relation: link.relation,
+      position: link.position,
+    };
+    await db
+      .insert(schema.unionChildren)
+      .values({ id: uuidv7(), ...values })
+      .onConflictDoUpdate({
+        target: [schema.unionChildren.unionId, schema.unionChildren.childId],
+        set: { relation: link.relation },
+      });
+    return values;
+  }
+  if (entry.entityType !== 'person' && entry.entityType !== 'union')
+    throw badRequest(errorText.notRevertible);
+
+  const after = (entry.after ?? {}) as Record<string, unknown>;
+  const values: Record<string, unknown> = {};
+  if (entry.action === 'delete') values.deletedAt = null;
+  else
+    for (const [key, value] of Object.entries(before))
+      if (!notRestored.has(key) && JSON.stringify(value) !== JSON.stringify(after[key]))
+        values[key] = value;
+
+  const table = entry.entityType === 'person' ? schema.persons : schema.unions;
+  const [row] = await db
+    .update(table)
+    .set({ ...values, version: sql`${table.version} + 1` } as never)
+    .where(eq(table.id, entry.entityId))
+    .returning();
+  // 名前を戻したら、検索に使う読みも合わせ直す。
+  if (row && entry.entityType === 'person')
+    await db
+      .update(schema.persons)
+      .set({ searchText: searchTextFor(row as typeof schema.persons.$inferSelect) })
+      .where(eq(schema.persons.id, entry.entityId));
+  return values;
+}
 
 doc({
   method: 'post',
@@ -280,34 +354,23 @@ adminRoutes.post('/audit/:id/revert', requireRole('editor'), async (c) => {
     .limit(1);
   if (!entry) throw notFound(errorText.historyNotFound);
   if (entry.revertedAt) throw badRequest(errorText.alreadyReverted);
-  if (entry.entityType !== 'person' && entry.entityType !== 'union') {
-    throw badRequest(errorText.notRevertible);
-  }
   const before = entry.before as Record<string, unknown> | null;
   if (!before) throw badRequest(errorText.revertMissing);
-
-  const table = entry.entityType === 'person' ? schema.persons : schema.unions;
-  const {
-    id: _id,
-    version: _version,
-    createdAt: _createdAt,
-    updatedAt: _updatedAt,
-    ...rest
-  } = before as Record<string, unknown> & { id?: string };
-  await db
-    .update(table)
-    .set({ ...rest, version: sql`${table.version} + 1` } as never)
-    .where(eq(table.id, entry.entityId));
-  await db
-    .update(schema.auditLog)
-    .set({ revertedAt: new Date(), revertedByUserId: user.id })
-    .where(eq(schema.auditLog.id, id));
-  await recordAudit(db, user, {
-    action: 'revert',
-    entityType: entry.entityType,
-    entityId: entry.entityId,
-    after: rest,
+  await db.transaction(async (tx) => {
+    const inner = tx as unknown as Database;
+    const values = await revertEntry(inner, entry, before);
+    await inner
+      .update(schema.auditLog)
+      .set({ revertedAt: new Date(), revertedByUserId: user.id })
+      .where(eq(schema.auditLog.id, id));
+    await recordAudit(inner, user, {
+      action: 'revert',
+      entityType: entry.entityType,
+      entityId: entry.entityId,
+      after: values,
+    });
   });
+  publishChange({ type: 'tree', entityId: entry.entityId, actorUserId: user.id });
   return c.json({ ok: true });
 });
 

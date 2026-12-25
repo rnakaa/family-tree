@@ -31,6 +31,34 @@ function toSchema(schema: z.ZodType | undefined, io: 'input' | 'output') {
   }
 }
 
+const escapeHtml = (text: string) =>
+  text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+
+/** API の一覧のページ。外のスクリプトは読まない（CSP で止まるうえ、ログイン中の画面で動かしたくない）。 */
+export function renderApiIndex(): string {
+  const rows = [...routes]
+    .sort((a, b) => a.path.localeCompare(b.path) || a.method.localeCompare(b.method))
+    .map(
+      (r) =>
+        `<tr><td>${r.method.toUpperCase()}</td><td><code>${escapeHtml(r.path)}</code></td><td>${escapeHtml(r.summary)}</td></tr>`,
+    )
+    .join('\n');
+  return `<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>家系図API</title>
+  </head>
+  <body>
+    <h1>家系図API</h1>
+    <p><a href="/api/v1/openapi.json">openapi.json</a></p>
+    <table>${rows}</table>
+  </body>
+</html>`;
+}
+
 export function buildOpenApiDocument(baseUrl: string) {
   const paths: Record<string, Record<string, unknown>> = {};
   for (const route of routes) {
