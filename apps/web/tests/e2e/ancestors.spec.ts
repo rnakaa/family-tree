@@ -19,6 +19,9 @@ test.afterEach(async ({ page }) => {
 const LOAD_MS = 40_000;
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+/** 詳細の「家族」の欄のボタン。 */
+const inFamily = (page: Page, name: string) =>
+  page.getByRole('tabpanel', { name: '家族' }).getByRole('button', { name });
 const icon = (page: Page, name: string) =>
   page.locator(`.react-flow__node [data-person-id="${created.get(name)}"]:not([data-ghost])`);
 
@@ -40,7 +43,7 @@ async function addParent(page: Page, child: string, parent: string): Promise<voi
   const family = page.getByRole('tab', { name: '家族' });
   if (!(await page.getByRole('heading', { name: child, exact: true }).isVisible())) {
     await family.click();
-    await page.getByRole('tabpanel', { name: '家族' }).getByRole('button', { name: child }).click();
+    await inFamily(page, child).click();
     await expect(page.getByRole('heading', { name: child, exact: true })).toBeVisible();
   }
   await family.click();
@@ -62,7 +65,7 @@ test('両家の祖父と曽祖父を足すと図に出て、読み込み直し�
   // 本人へ戻って、母の側も上へたどる。
   for (const name of ['先祖父', '先祖本人']) {
     await page.getByRole('tab', { name: '家族' }).click();
-    await page.getByRole('tabpanel', { name: '家族' }).getByRole('button', { name }).click();
+    await inFamily(page, name).click();
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
   }
   await addParent(page, '先祖母', '母方の祖父');
@@ -97,17 +100,18 @@ test('親側は畳めて、開き直せる。畳んだ側に足した人も、�
   await add(page, '畳む本人');
   await addParent(page, '畳む本人', '畳む父');
 
-  const own = icon(page, '畳む本人');
-  await own.getByRole('button', { name: '両親の側を畳む' }).dispatchEvent('click');
+  // スマホでは詳細が図に重なるので、「家族」の欄から畳む。
+  await inFamily(page, '両親の側を畳む').click();
   await expect(icon(page, '畳む父')).toHaveCount(0);
-  await own.getByRole('button', { name: '両親を表示' }).dispatchEvent('click');
+  await inFamily(page, '両親を表示').click();
   await expect(icon(page, '畳む父')).toBeVisible();
 
   // 畳んだことは、この端末では覚えている。
-  await own.getByRole('button', { name: '両親の側を畳む' }).dispatchEvent('click');
+  await inFamily(page, '両親の側を畳む').click();
   await expect(icon(page, '畳む父')).toHaveCount(0);
   await page.goto(`/?person=${created.get('畳む本人')}`);
-  await expect(own.getByRole('button', { name: '両親を表示' })).toBeVisible({ timeout: LOAD_MS });
+  await page.getByRole('tab', { name: '家族' }).click({ timeout: LOAD_MS });
+  await expect(inFamily(page, '両親を表示')).toBeVisible();
   await expect(icon(page, '畳む父')).toHaveCount(0);
 
   await addParent(page, '畳む本人', '畳む母');

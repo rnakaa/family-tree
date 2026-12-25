@@ -15,7 +15,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DisplayContext } from '@/lib/display';
 import { prefersReducedMotion } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
-import { closeFamily, frameFamily, type Pane, reveal } from './framing';
+import { closeFamily, elders, frameFamily, type Pane, reveal } from './framing';
 import { bloodline } from './kin';
 import { PersonNode, type PersonNodeData } from './PersonNode';
 import './tree.css';
@@ -241,6 +241,7 @@ export function TreeCanvas({
       initialFocusPersonId &&
       frameFamily(layout, initialFocusPersonId, closeFamily(payload, initialFocusPersonId), pane, {
         min: window.innerWidth < 768 ? 0.6 : 0.74,
+        above: elders(payload, initialFocusPersonId),
       });
     if (view) void instance.setViewport(view);
     // 上の棒や操作の下に、いちばん上の先祖が隠れないようにする。

@@ -5,7 +5,7 @@ import type {
   UnionEndReason,
   UnionType,
 } from '@family-tree/shared/pure';
-import { Baby, ChevronRight, HeartHandshake, UserPlus, Users } from 'lucide-react';
+import { Baby, ChevronRight, HeartHandshake, Minus, Plus, UserPlus, Users } from 'lucide-react';
 import { type ReactNode, useMemo } from 'react';
 import { PersonAvatar } from '@/components/PersonAvatar';
 import { Badge } from '@/components/ui/misc';
@@ -73,6 +73,8 @@ export function FamilyView({
   onSelectPerson,
   onAddRelative,
   justAddedId,
+  parentsSide,
+  onToggleParents,
 }: {
   data: PersonDetail;
   payload: TreePayload;
@@ -82,6 +84,9 @@ export function FamilyView({
   onAddRelative: (kind: RelativeKind) => void;
   /** いま足した人。どこに入ったか分かるよう、少しのあいだ印を付ける。 */
   justAddedId?: string | null;
+  /** 家系図で、この人の親側が開いているか、畳んであるか。どちらでもなければ（畳めないなど）null。 */
+  parentsSide?: 'open' | 'folded' | null;
+  onToggleParents?: () => void;
 }) {
   const personById = useMemo(
     () => new Map(payload.persons.map((person) => [person.id, person])),
@@ -175,6 +180,20 @@ export function FamilyView({
         data.parents.map((parent) =>
           row(parent.personId, relationBadge(parent.relation, parentRelationLabel)),
         ),
+      )}
+      {parentsSide && onToggleParents && (
+        <button
+          type="button"
+          onClick={onToggleParents}
+          className="-mt-3 ml-2 flex min-h-9 items-center gap-1.5 self-start rounded-full border border-line px-3 text-xs text-muted transition-colors hover:border-accent/50 hover:text-ink"
+        >
+          {parentsSide === 'open' ? (
+            <Minus className="size-3.5" aria-hidden />
+          ) : (
+            <Plus className="size-3.5" aria-hidden />
+          )}
+          {parentsSide === 'open' ? m.tree_hide_parents() : m.tree_show_parents()}
+        </button>
       )}
       {group(
         m.profile_spouse(),

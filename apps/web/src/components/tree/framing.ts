@@ -35,12 +35,26 @@ export function closeFamily(payload: TreePayload, personId: string): Set<string>
   return new Set([personId, ...parents, ...own, ...siblings]);
 }
 
+/** 祖父母・曽祖父母を、近い世代から順に。最初の画面に、入るところまで見せる。 */
+export function elders(payload: TreePayload, personId: string): string[][] {
+  const parentsOf = (ids: string[]) => [
+    ...new Set(
+      payload.unions
+        .filter((union) => union.children.some((child) => ids.includes(child.personId)))
+        .flatMap((union) => [union.partnerAId, union.partnerBId])
+        .filter((id): id is string => !!id),
+    ),
+  ];
+  const grandparents = parentsOf(parentsOf([personId]));
+  return [grandparents, parentsOf(grandparents)].filter((row) => row.length > 0);
+}
+
 const HALF_WIDTH = 60;
 const ABOVE = 48;
 const BELOW = 100;
 
 /**
- * 近い家族がなるべく入り、しかも名前が読める大きさで、本人を中心に近いところへ置く。
+ * 近い家族と、できれば祖父母・曽祖父母（above）まで入り、しかも名前が読める大きさで、本人を中心に近いところへ置く。
  * 大家族で全部は入らないときは、字の大きさを優先して、遠い人から画面の外へ出す。
  */
 export function frameFamily(
@@ -48,24 +62,36 @@ export function frameFamily(
   personId: string,
   family: ReadonlySet<string>,
   pane: Pane,
-  { min = 0.72, max = 1.05 } = {},
+  { min = 0.72, max = 1.05, above = [] as string[][] } = {},
 ): View | null {
   const self = layout.nodes.find((node) => node.id === layout.primaryNodeByPerson[personId]);
   if (!self) return null;
   const width = pane.right - pane.left;
   const height = pane.bottom - pane.top;
   const box = { left: self.x, right: self.x, top: self.y, bottom: self.y };
+  const including = (ids: string[]) => {
+    const next = { ...box };
+    for (const id of ids) {
+      const node = layout.nodes.find((item) => item.id === layout.primaryNodeByPerson[id]);
+      if (!node) continue;
+      next.left = Math.min(next.left, node.x);
+      next.right = Math.max(next.right, node.x);
+      next.top = Math.min(next.top, node.y);
+      next.bottom = Math.max(next.bottom, node.y);
+    }
+    return next;
+  };
+  const wideEnough = (next: typeof box) => (next.right - next.left + HALF_WIDTH * 2) * min <= width;
   // 見せたい順に、読める大きさのまま入るところまで足していく。
   for (const id of family) {
-    const node = layout.nodes.find((item) => item.id === layout.primaryNodeByPerson[id]);
-    if (!node) continue;
-    const next = {
-      left: Math.min(box.left, node.x),
-      right: Math.max(box.right, node.x),
-      top: Math.min(box.top, node.y),
-      bottom: Math.max(box.bottom, node.y),
-    };
-    if ((next.right - next.left + HALF_WIDTH * 2) * min <= width) Object.assign(box, next);
+    const next = including([id]);
+    if (wideEnough(next)) Object.assign(box, next);
+  }
+  // 祖父母より上は、その世代がそろって縦にも横にも入るときだけ足す。
+  for (const row of above) {
+    const next = including(row);
+    if (!wideEnough(next) || (next.bottom - next.top + ABOVE + BELOW) * min > height) break;
+    Object.assign(box, next);
   }
   const fit = Math.min(
     width / (box.right - box.left + HALF_WIDTH * 2),

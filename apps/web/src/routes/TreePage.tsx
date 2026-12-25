@@ -239,6 +239,11 @@ export function TreePage({
     return person?.given ?? person?.family ?? '';
   }, [tree.data, selected]);
 
+  const parentsSide = useMemo(() => {
+    const node = layout?.nodes.find((item) => item.personId === selected && !item.isGhost);
+    return node?.hasHiddenParents ? 'folded' : node?.canHideParents ? 'open' : null;
+  }, [layout, selected]);
+
   if (tree.isLoading || (!layout && calculating)) {
     return <TreeLoading />;
   }
@@ -416,6 +421,8 @@ export function TreePage({
           setAddTarget({ kind, personId, personName: selectedName })
         }
         justAddedId={justAdded?.id}
+        parentsSide={parentsSide}
+        onToggleParents={onToggleParents}
         leaveGuard={leaveGuard}
         onDeleted={(id, name) => {
           setRestoreFailed(false);

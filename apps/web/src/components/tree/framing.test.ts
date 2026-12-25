@@ -1,7 +1,7 @@
 import type { TreePayload } from '@family-tree/shared/pure';
 import type { LayoutNode, LayoutResult } from '@family-tree/tree-layout';
 import { describe, expect, it } from 'vitest';
-import { closeFamily, frameFamily, reveal } from './framing';
+import { closeFamily, elders, frameFamily, reveal } from './framing';
 
 const payload = {
   unions: [
@@ -33,6 +33,39 @@ describe('家系図の最初の位置', () => {
       'sis',
       'wife',
     ]);
+  });
+
+  it('祖父母と曽祖父母は、そろって入るときだけ最初の画面に見せる', () => {
+    const up = {
+      unions: [
+        ...payload.unions,
+        { partnerAId: 'gf', partnerBId: 'gm', children: [{ personId: 'dad' }] },
+        { partnerAId: 'ggf', partnerBId: null, children: [{ personId: 'gf' }] },
+      ],
+    } as unknown as TreePayload;
+    const above = elders(up, 'me');
+    expect(above).toEqual([['gf', 'gm'], ['ggf']]);
+    const layout = layoutOf({
+      me: [0, 636],
+      dad: [0, 424],
+      gf: [-72, 212],
+      gm: [72, 212],
+      ggf: [-72, 0],
+    });
+    const top = (bottom: number) => {
+      const view = frameFamily(
+        layout,
+        'me',
+        new Set(['me', 'dad']),
+        { ...pane, bottom },
+        { above },
+      )!;
+      return (y: number) => y * view.zoom + view.y;
+    };
+    expect(top(800)(0)).toBeGreaterThan(pane.top);
+    // 低い画面では、入りきらない曽祖父をあきらめて、祖父母までにする。
+    expect(top(560)(0)).toBeLessThan(pane.top);
+    expect(top(560)(212)).toBeGreaterThan(pane.top);
   });
 
   it('家族がみんな、見せてよい範囲に入る', () => {
