@@ -20,6 +20,8 @@ export interface LayoutNode {
   hasHiddenParents: boolean;
   /** 子孫を畳んでいる。 */
   hasHiddenChildren: boolean;
+  /** 親側を畳める。 */
+  canHideParents: boolean;
 }
 
 /** 夫婦を結ぶ水平線。 */

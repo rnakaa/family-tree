@@ -6,13 +6,26 @@ import type {
   UnionEndReason,
   UnionType,
 } from '@family-tree/shared';
+import {
+  applySiblingOrder,
+  arrange,
+  type Clan,
+  connected,
+  joinClans,
+  type Proto,
+  type ProtoUnion,
+  type Side,
+} from './joints.js';
 import type { LayoutInput } from './options.js';
+import { buildGraph, computeVisible, partnerOf } from './visible.js';
 
 export interface BlockSlot {
   nodeId: string;
   personId: string;
   isGhost: boolean;
   primaryNodeId?: string;
+  /** 相手は、つないだ先の一族のブロックに描く。ここは場所を空けておくだけ。 */
+  joint?: BlockJoint;
 }
 
 export interface BlockUnion {
@@ -41,58 +54,33 @@ export interface Block {
   parent?: { blockId: string; unionId: string };
 }
 
+/** 夫婦の線でつないだ2つの一族。 */
+export interface BlockJoint {
+  unionId: string;
+  /** 子がぶら下がる側のブロック。 */
+  ownerBlockId: string;
+  partnerBlockId: string;
+  /** owner から見た、相手の側。 */
+  side: Side;
+  /** 夫婦の間隔（アイコンの中心どうし）。配置のときに、両家がぶつからないところまで広げる。 */
+  gap: number;
+}
+
 export interface BlockForest {
   blocks: Map<string, Block>;
-  rootBlockIds: string[];
+  /** つながった一族ごとの、始祖のブロック。左から並べる順。 */
+  components: string[][];
+  joints: BlockJoint[];
   /** 人物ID → 本体ノードID。 */
   primaryNodeByPerson: Map<string, string>;
-  /** 隠れている親を持つ人物。 */
+  /** 親側を畳んでいる人物。 */
   hiddenParents: Set<string>;
   /** 子孫を畳んでいる人物。 */
   hiddenChildren: Set<string>;
+  /** 親側を畳める人物。 */
+  collapsible: Set<string>;
   /** 構造木に載せられなかった親子関係（養子縁組など）。 */
   extraLinks: { unionId: string; childPersonId: string; relation: ChildRelation }[];
-}
-
-interface Graph {
-  personById: Map<string, TreePerson>;
-  unionById: Map<string, TreeUnion>;
-  /** 人物 → 配偶者として属するUnion。 */
-  partnerUnions: Map<string, TreeUnion[]>;
-  /** 人物 → 子として属するUnion。 */
-  childUnions: Map<string, TreeUnion[]>;
-}
-
-function buildGraph(payload: TreePayload): Graph {
-  const personById = new Map(payload.persons.map((p) => [p.id, p]));
-  const unionById = new Map<string, TreeUnion>();
-  const partnerUnions = new Map<string, TreeUnion[]>();
-  const childUnions = new Map<string, TreeUnion[]>();
-  const push = (
-    map: Map<string, TreeUnion[]>,
-    key: string | null | undefined,
-    union: TreeUnion,
-  ) => {
-    if (!key || !personById.has(key)) return;
-    const list = map.get(key);
-    if (list) list.push(union);
-    else map.set(key, [union]);
-  };
-  // 並びが入力順に左右されないよう、UnionはIDで整列してから索引を作る。
-  const unions = [...payload.unions].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  for (const union of unions) {
-    unionById.set(union.id, union);
-    push(partnerUnions, union.partnerAId, union);
-    push(partnerUnions, union.partnerBId, union);
-    for (const child of union.children) push(childUnions, child.personId, union);
-  }
-  return { personById, unionById, partnerUnions, childUnions };
-}
-
-function partnerOf(union: TreeUnion, personId: string): string | null {
-  if (union.partnerAId === personId) return union.partnerBId ?? null;
-  if (union.partnerBId === personId) return union.partnerAId ?? null;
-  return null;
 }
 
 /** 子の並べ替え：生年月日 → 手動の出生順 → 登録順（要件 8章 ルール4）。 */
@@ -125,153 +113,109 @@ function compareUnionsForSlots(a: TreeUnion, b: TreeUnion): number {
   return a.id < b.id ? -1 : 1;
 }
 
-export interface VisibleSet {
-  visible: Set<string>;
-  generation: Map<string, number>;
-  /** 折りたたみによって隠された人物（別の木として出さない）。 */
-  suppressed: Set<string>;
-}
-
-/** 表示する人物と世代を決める（要件 8章「表示範囲」「世代」）。 */
-export function computeVisible(graph: Graph, seeds: string[], input: LayoutInput): VisibleSet {
-  const expanded = new Set(input.expandedParents ?? []);
-  const collapsed = new Set(input.collapsedDescendants ?? []);
-  const visible = new Set<string>();
-  const generation = new Map<string, number>();
-  const suppressedSeeds: string[] = [];
-
-  const queue: [string, number][] = seeds.map((id) => [id, 0]);
-  for (let head = 0; head < queue.length; head++) {
-    const [personId, gen] = queue[head]!;
-    if (visible.has(personId)) continue;
-    if (!graph.personById.has(personId)) continue;
-    visible.add(personId);
-    generation.set(personId, gen);
-
-    for (const union of graph.partnerUnions.get(personId) ?? []) {
-      const partner = partnerOf(union, personId);
-      if (partner) queue.push([partner, gen]);
-      if (!collapsed.has(personId)) {
-        for (const child of union.children) queue.push([child.personId, gen + 1]);
-      }
-    }
-    for (const union of graph.childUnions.get(personId) ?? []) {
-      for (const parentId of [union.partnerAId, union.partnerBId]) {
-        if (!parentId) continue;
-        if (expanded.has(personId)) queue.push([parentId, gen - 1]);
-        else suppressedSeeds.push(parentId);
-      }
-    }
-  }
-
-  // 折りたたんだ親側は、別の連結成分として復活させない。
-  const suppressed = new Set<string>();
-  const sq = suppressedSeeds.filter((id) => !visible.has(id));
-  for (let head = 0; head < sq.length; head++) {
-    const personId = sq[head]!;
-    if (visible.has(personId) || suppressed.has(personId)) continue;
-    suppressed.add(personId);
-    for (const union of graph.partnerUnions.get(personId) ?? []) {
-      const partner = partnerOf(union, personId);
-      if (partner) sq.push(partner);
-      for (const child of union.children) sq.push(child.personId);
-    }
-    for (const union of graph.childUnions.get(personId) ?? []) {
-      for (const parentId of [union.partnerAId, union.partnerBId]) if (parentId) sq.push(parentId);
-    }
-  }
-
-  return { visible, generation, suppressed };
-}
-
-/** 起点の人物を決める。 */
-function pickStart(payload: TreePayload, input: LayoutInput, graph: Graph): string | null {
-  const candidates = [input.startPersonId, payload.rootPersonId, payload.selfPersonId];
-  for (const id of candidates) if (id && graph.personById.has(id)) return id;
-  // 親のいない人物のうち、最も古く生まれた人を始祖とみなす。
-  let best: TreePerson | null = null;
-  for (const person of payload.persons) {
-    if ((graph.childUnions.get(person.id) ?? []).length > 0) continue;
-    if (!best) best = person;
-    else {
-      const a = person.birthSort ?? Number.POSITIVE_INFINITY;
-      const b = best.birthSort ?? Number.POSITIVE_INFINITY;
-      if (a < b || (a === b && person.id < best.id)) best = person;
-    }
-  }
-  return best?.id ?? payload.persons[0]?.id ?? null;
-}
-
 /** 家族ブロックの森を作る（要件 8章「家族ブロック」）。 */
 export function buildBlockForest(payload: TreePayload, input: LayoutInput): BlockForest {
   const graph = buildGraph(payload);
-  const collapsed = new Set(input.collapsedDescendants ?? []);
-  const start = pickStart(payload, input, graph);
-
+  const { visible, generation, start, hiddenParents, hiddenChildren, collapsible } = computeVisible(
+    payload,
+    graph,
+    input,
+  );
   const blocks = new Map<string, Block>();
-  const rootBlockIds: string[] = [];
   const primaryNodeByPerson = new Map<string, string>();
-  const hiddenParents = new Set<string>();
-  const hiddenChildren = new Set<string>();
   const extraLinks: BlockForest['extraLinks'] = [];
-  if (!start) {
-    return { blocks, rootBlockIds, primaryNodeByPerson, hiddenParents, hiddenChildren, extraLinks };
-  }
-
-  const { visible, generation, suppressed } = computeVisible(graph, [start], input);
-
-  // 表示対象だがどこからもたどれなかった人物は、別の木として右側に並べる。
-  const extraSeeds: string[] = [];
-  for (const person of payload.persons) {
-    if (visible.has(person.id) || suppressed.has(person.id)) continue;
-    const more = computeVisible(graph, [person.id], input);
-    for (const [id, gen] of more.generation) {
-      if (!visible.has(id)) {
-        visible.add(id);
-        generation.set(id, gen);
-      }
-    }
-    extraSeeds.push(person.id);
-  }
 
   const visibleUnions = (list: TreeUnion[] | undefined): TreeUnion[] =>
     (list ?? []).filter(
       (u) =>
         (!u.partnerAId || visible.has(u.partnerAId)) &&
-        (!u.partnerBId || visible.has(u.partnerBId)) &&
-        (visible.has(u.partnerAId ?? '') || visible.has(u.partnerBId ?? '')),
+        (!u.partnerBId || visible.has(u.partnerBId)),
     );
+  const unionsOf = new Map<string, TreeUnion[]>();
+  for (const id of visible) {
+    unionsOf.set(id, visibleUnions(graph.partnerUnions.get(id)).sort(compareUnionsForSlots));
+  }
 
   /** その人物が「子」として構造木にぶら下がるUnion。 */
   const structuralParentUnion = new Map<string, TreeUnion>();
   for (const personId of visible) {
-    const unions = visibleUnions(graph.childUnions.get(personId)).sort((a, b) => {
-      const ar = a.children.find((c) => c.personId === personId)?.relation ?? 'biological';
-      const br = b.children.find((c) => c.personId === personId)?.relation ?? 'biological';
-      const rank = (r: ChildRelation) => (r === 'biological' ? 0 : 1);
-      if (rank(ar) !== rank(br)) return rank(ar) - rank(br);
-      return a.id < b.id ? -1 : 1;
-    });
-    const chosen = unions[0];
-    if (chosen) {
-      structuralParentUnion.set(personId, chosen);
-      for (const other of unions.slice(1)) {
-        const rel = other.children.find((c) => c.personId === personId)?.relation ?? 'biological';
-        extraLinks.push({ unionId: other.id, childPersonId: personId, relation: rel });
-      }
-    }
-    // 親がデータ上は居るのに、この描画では隠れている人には「＋両親を表示」を出す。
-    if (!chosen && (graph.childUnions.get(personId) ?? []).length > 0) hiddenParents.add(personId);
-    if (
-      collapsed.has(personId) &&
-      (graph.partnerUnions.get(personId) ?? []).some((u) => u.children.length > 0)
-    ) {
-      hiddenChildren.add(personId);
+    const relationIn = (u: TreeUnion): ChildRelation =>
+      u.children.find((c) => c.personId === personId)?.relation ?? 'biological';
+    const rank = (u: TreeUnion) => (relationIn(u) === 'biological' ? 0 : 1);
+    const [chosen, ...others] = visibleUnions(graph.childUnions.get(personId)).sort(
+      (a, b) => rank(a) - rank(b) || (a.id < b.id ? -1 : 1),
+    );
+    if (!chosen) continue;
+    structuralParentUnion.set(personId, chosen);
+    for (const other of others) {
+      extraLinks.push({ unionId: other.id, childPersonId: personId, relation: relationIn(other) });
     }
   }
 
-  // ルートを選ぶ：親が見えていない人物のうち、配偶者に「子として繋がる人」がいない人。
-  const orderedCandidates = [...visible]
+  // 親がいる人と、相手が2人以上いる人は、自分のブロックを持つ。
+  // それ以外の人は、相手のブロックに配偶者として入るだけ。
+  const hasBlock = (id: string) =>
+    structuralParentUnion.has(id) || (unionsOf.get(id)?.length ?? 0) > 1;
+
+  /** 起点の人とその子孫。両方に親がいる夫婦の子は、なるべくこちらの側にぶら下げる。 */
+  const mainLine = new Set<string>(start ? [start] : []);
+  for (const id of mainLine) {
+    for (const union of unionsOf.get(id) ?? []) {
+      for (const child of union.children)
+        if (visible.has(child.personId)) mainLine.add(child.personId);
+    }
+  }
+  const isMale = (id: string) => graph.personById.get(id)!.gender === 'male';
+  /** 子をぶら下げる側の人。 */
+  const ownerOf = (union: TreeUnion): string => {
+    const a = union.partnerAId ?? union.partnerBId!;
+    const b = partnerOf(union, a);
+    if (!b) return a;
+    if (hasBlock(a) !== hasBlock(b)) return hasBlock(a) ? a : b;
+    if (mainLine.has(a) !== mainLine.has(b)) return mainLine.has(a) ? a : b;
+    return isMale(b) && !isMale(a) ? b : a;
+  };
+
+  const protoByAnchor = new Map<string, Proto>();
+  const createProto = (anchor: string, clan: Clan, parent?: Proto['parent']): Proto => {
+    const depth = parent ? parent.proto.depth + 1 : 0;
+    const person = graph.personById.get(anchor)!;
+    const proto: Proto = {
+      anchor,
+      person,
+      clan,
+      depth,
+      maxDepth: depth,
+      parent,
+      unions: [],
+      joints: {},
+    };
+    protoByAnchor.set(anchor, proto);
+    for (const union of unionsOf.get(anchor) ?? []) {
+      const partner = partnerOf(union, anchor);
+      const duplicate = !!partner && hasBlock(partner) && ownerOf(union) !== anchor;
+      const item: ProtoUnion = { union, partner, duplicate, children: [] };
+      proto.unions.push(item);
+      if (duplicate) continue;
+      const children = union.children
+        .filter(
+          (c) =>
+            structuralParentUnion.get(c.personId)?.id === union.id &&
+            !protoByAnchor.has(c.personId),
+        )
+        .map((c) => ({ person: graph.personById.get(c.personId)!, position: c.position }))
+        .sort(compareChildren);
+      for (const { person } of children) {
+        const child = createProto(person.id, clan, { proto, union: item });
+        item.children.push(child);
+        proto.maxDepth = Math.max(proto.maxDepth, child.maxDepth);
+      }
+    }
+    return proto;
+  };
+
+  // 始祖を選ぶ：親が見えていない人。夫婦だけなら、先に出てくるほうを左に置く。
+  const founders = [...visible]
     .filter((id) => !structuralParentUnion.has(id))
     .sort((a, b) => {
       if (a === start) return -1;
@@ -279,46 +223,84 @@ export function buildBlockForest(payload: TreePayload, input: LayoutInput): Bloc
       const ga = generation.get(a) ?? 0;
       const gb = generation.get(b) ?? 0;
       if (ga !== gb) return ga - gb;
-      const pa = graph.personById.get(a)!;
-      const pb = graph.personById.get(b)!;
-      const sa = pa.birthSort ?? Number.POSITIVE_INFINITY;
-      const sb = pb.birthSort ?? Number.POSITIVE_INFINITY;
+      const sa = graph.personById.get(a)!.birthSort ?? Number.POSITIVE_INFINITY;
+      const sb = graph.personById.get(b)!.birthSort ?? Number.POSITIVE_INFINITY;
       if (sa !== sb) return sa - sb;
       return a < b ? -1 : 1;
     });
-
-  const takenAsSpouse = new Set<string>();
-  const rootAnchors: string[] = [];
-  for (const personId of orderedCandidates) {
-    if (takenAsSpouse.has(personId)) continue;
-    const partners = visibleUnions(graph.partnerUnions.get(personId))
-      .map((u) => partnerOf(u, personId))
-      .filter((p): p is string => !!p);
-    if (partners.some((p) => structuralParentUnion.has(p))) {
-      takenAsSpouse.add(personId);
-      continue;
+  const clans: Clan[] = [];
+  const drawnAsSpouse = new Set<string>();
+  const found = (anchor: string) => {
+    const clan = { offset: generation.get(anchor) ?? 0, joints: [] } as unknown as Clan;
+    clan.root = createProto(anchor, clan);
+    clans.push(clan);
+  };
+  for (const id of founders) {
+    if (drawnAsSpouse.has(id)) continue;
+    if (!hasBlock(id)) {
+      const [only] = unionsOf.get(id) ?? [];
+      const partner = only && partnerOf(only, id);
+      if (partner && hasBlock(partner)) continue;
+      if (partner) drawnAsSpouse.add(partner);
     }
-    rootAnchors.push(personId);
-    for (const p of partners) if (!structuralParentUnion.has(p)) takenAsSpouse.add(p);
+    found(id);
   }
-  // 見つからなかった連結成分の起点も確実にルートにする。
-  for (const seed of extraSeeds) {
-    if (
-      !takenAsSpouse.has(seed) &&
-      !structuralParentUnion.has(seed) &&
-      !rootAnchors.includes(seed)
-    ) {
-      rootAnchors.push(seed);
+  // 親子の登録が輪になっているなど、どの始祖からもたどれない人も、必ずどこかに出す。
+  for (const id of visible) if (hasBlock(id) && !protoByAnchor.has(id)) found(id);
+
+  // 両方に親がいる夫婦を、上の世代から順に、分身なしでつなぐ。
+  const clanOf = (id: string | null) => {
+    const own = id && protoByAnchor.get(id);
+    if (own) return own.clan;
+    const [union] = (id && unionsOf.get(id)) || [];
+    const partner = id && union && partnerOf(union, id);
+    return partner ? protoByAnchor.get(partner)?.clan : undefined;
+  };
+  const startClan = clanOf(start);
+  const candidates = [...protoByAnchor.values()]
+    .flatMap((owner) =>
+      owner.unions.flatMap(({ union, partner: id, duplicate }) => {
+        const partner = id && protoByAnchor.get(id);
+        if (duplicate || !partner) return [];
+        // 夫を左に。終わった婚姻の相手は左に置く。
+        const partnerLeft = union.endReason
+          ? true
+          : isMale(partner.anchor) && !isMale(owner.anchor);
+        return [{ union, owner, partner, prefer: (partnerLeft ? 'L' : 'R') as Side }];
+      }),
+    )
+    .sort((a, b) => {
+      const ga = generation.get(a.owner.anchor) ?? 0;
+      const gb = generation.get(b.owner.anchor) ?? 0;
+      if (ga !== gb) return ga - gb;
+      const ca = a.union.children.length > 0 ? 0 : 1;
+      const cb = b.union.children.length > 0 ? 0 : 1;
+      if (ca !== cb) return ca - cb;
+      return a.union.id < b.union.id ? -1 : 1;
+    });
+  const joints = joinClans(candidates, startClan);
+  for (const clan of clans) applySiblingOrder(clan);
+
+  // 起点のいるまとまりをいちばん左に、あとは始祖の順に並べる。いちばん上の世代どうしをそろえ、
+  // つながりのない家族に先祖を足しても、こちらの上に空の行ができないようにする。
+  const groups: Clan[][] = [];
+  const grouped = new Set<Clan>();
+  for (const clan of [...(startClan ? [startClan] : []), ...clans]) {
+    if (grouped.has(clan)) continue;
+    const group = connected(clan);
+    groups.push(group);
+    const top = (list: Clan[]) => Math.min(...list.map((item) => item.offset));
+    const shift = top(groups[0]!) - top(group);
+    for (const item of group) {
+      grouped.add(item);
+      item.offset += shift;
     }
   }
 
-  const anchors = new Set<string>([...rootAnchors, ...structuralParentUnion.keys()]);
-  // 本体ノードはアンカーが必ず取る。残りは最初に使ったブロックが取る。
+  // ここから、描く順にブロックを確定する。自分のブロックを持つ人は、よその欄では分身になる。
   const ghostCount = new Map<string, number>();
-  const usedPrimary = new Set<string>();
-  const nodeIdFor = (personId: string, asAnchor: boolean): BlockSlot => {
-    if (asAnchor || !usedPrimary.has(personId)) {
-      usedPrimary.add(personId);
+  const slotFor = (personId: string, own: boolean): BlockSlot => {
+    if (own || !protoByAnchor.has(personId)) {
       primaryNodeByPerson.set(personId, personId);
       return { nodeId: personId, personId, isGhost: false };
     }
@@ -326,109 +308,91 @@ export function buildBlockForest(payload: TreePayload, input: LayoutInput): Bloc
     ghostCount.set(personId, n);
     return { nodeId: `${personId}#${n}`, personId, isGhost: true, primaryNodeId: personId };
   };
-  // アンカーは自分のブロックで本体になるので、配偶者スロットに出てきたら分身にする。
-  for (const anchor of anchors) usedPrimary.add(anchor);
 
-  const renderedUnions = new Set<string>();
-  let blockSeq = 0;
-
-  const createBlock = (anchorPersonId: string, gen: number, parent?: Block['parent']): Block => {
-    const id = `b${blockSeq++}`;
-    const unions = visibleUnions(graph.partnerUnions.get(anchorPersonId)).sort(
-      compareUnionsForSlots,
-    );
-    const ended = unions.filter((u) => !!u.endReason);
-    const ongoing = unions.filter((u) => !u.endReason);
-
+  const blockJoints = new Map<string, BlockJoint>(
+    joints.map(({ union, side }) => [
+      union.id,
+      { unionId: union.id, ownerBlockId: '', partnerBlockId: '', side, gap: 0 },
+    ]),
+  );
+  const idOf = new Map<Proto, string>();
+  const createBlock = (proto: Proto, parent?: Block['parent']): void => {
+    const id = `b${idOf.size}`;
+    idOf.set(proto, id);
+    const { left, right, singles, joined } = arrange(proto);
     const slots: BlockSlot[] = [];
-    const addSlot = (personId: string, asAnchor = false): number => {
-      slots.push(nodeIdFor(personId, asAnchor));
-      return slots.length - 1;
+    const slotOf = new Map<ProtoUnion, number>();
+    // 相手の側で描く夫婦は、子のぶら下がるこちらにだけ、線と場所を残す。
+    const reserve = (item: ProtoUnion | undefined) => {
+      const joint = item && blockJoints.get(item.union.id);
+      if (!joint) return;
+      if (item.duplicate) {
+        joint.partnerBlockId = id;
+        return;
+      }
+      joint.ownerBlockId = id;
+      slotOf.set(item, slots.length);
+      slots.push({ nodeId: item.partner!, personId: item.partner!, isGhost: false, joint });
     };
-
-    const unionSlot = new Map<string, number>();
-    for (const union of ended) {
-      const partner = partnerOf(union, anchorPersonId);
-      unionSlot.set(union.id, partner ? addSlot(partner) : -1);
-    }
-    const anchorSlot = addSlot(anchorPersonId, true);
-    for (const union of ongoing) {
-      const partner = partnerOf(union, anchorPersonId);
-      unionSlot.set(union.id, partner ? addSlot(partner) : -1);
-    }
-
-    const blockUnions: BlockUnion[] = [];
-    for (const union of [...ended, ...ongoing]) {
-      const partnerIndex = unionSlot.get(union.id) ?? -1;
-      const single = partnerIndex < 0;
-      const leftSlot = single ? anchorSlot : Math.min(anchorSlot, partnerIndex);
-      const rightSlot = single ? anchorSlot : Math.max(anchorSlot, partnerIndex);
-      const duplicate = renderedUnions.has(union.id);
-      renderedUnions.add(union.id);
-      blockUnions.push({
-        unionId: union.id,
-        type: union.type,
-        endReason: union.endReason ?? null,
-        leftSlot,
-        rightSlot,
-        single,
-        duplicate,
-        childBlockIds: [],
-        childRelations: {},
-      });
-    }
+    const seat = (item: ProtoUnion) => {
+      slotOf.set(item, slots.length);
+      slots.push(slotFor(item.partner!, false));
+    };
+    reserve(joined.L);
+    left.forEach(seat);
+    const anchorSlot = slots.length;
+    slots.push(slotFor(proto.anchor, true));
+    for (const item of singles) slotOf.set(item, anchorSlot);
+    right.forEach(seat);
+    reserve(joined.R);
 
     const block: Block = {
       id,
-      anchorPersonId,
+      anchorPersonId: proto.anchor,
       anchorSlot,
-      generation: gen,
+      generation: proto.clan.offset + proto.depth,
       slots,
-      unions: blockUnions,
+      unions: [],
       parent,
     };
     blocks.set(id, block);
-
-    if (!collapsed.has(anchorPersonId)) {
-      for (const blockUnion of blockUnions) {
-        if (blockUnion.duplicate) continue;
-        const union = graph.unionById.get(blockUnion.unionId)!;
-        const children = union.children
-          .filter(
-            (c) =>
-              visible.has(c.personId) && structuralParentUnion.get(c.personId)?.id === union.id,
-          )
-          .map((c) => ({
-            person: graph.personById.get(c.personId)!,
-            position: c.position,
-            relation: c.relation,
-          }))
-          .sort(compareChildren);
-        for (const child of children) {
-          const childBlock = createBlock(child.person.id, gen + 1, {
-            blockId: id,
-            unionId: union.id,
-          });
-          blockUnion.childBlockIds.push(childBlock.id);
-          blockUnion.childRelations[child.person.id] = child.relation;
-        }
+    for (const item of proto.unions) {
+      const slot = slotOf.get(item);
+      if (slot === undefined) continue;
+      const { union } = item;
+      block.unions.push({
+        unionId: union.id,
+        type: union.type,
+        endReason: union.endReason ?? null,
+        leftSlot: Math.min(anchorSlot, slot),
+        rightSlot: Math.max(anchorSlot, slot),
+        single: !item.partner,
+        duplicate: item.duplicate,
+        childBlockIds: [],
+        childRelations: Object.fromEntries(
+          item.children.map((child) => [
+            child.anchor,
+            union.children.find((c) => c.personId === child.anchor)?.relation ?? 'biological',
+          ]),
+        ),
+      });
+      const drawn = block.unions[block.unions.length - 1]!;
+      for (const child of item.children) {
+        createBlock(child, { blockId: id, unionId: union.id });
+        drawn.childBlockIds.push(idOf.get(child)!);
       }
-    } else if (
-      blockUnions.some((u) => (graph.unionById.get(u.unionId)?.children.length ?? 0) > 0)
-    ) {
-      hiddenChildren.add(anchorPersonId);
     }
-
-    return block;
   };
+  for (const clan of clans) createBlock(clan.root);
 
-  const created = new Set<string>();
-  for (const anchor of rootAnchors) {
-    if (created.has(anchor)) continue;
-    created.add(anchor);
-    const root = createBlock(anchor, generation.get(anchor) ?? 0);
-    rootBlockIds.push(root.id);
-  }
-
-  return { blocks, rootBlockIds, primaryNodeByPerson, hiddenParents, hiddenChildren, extraLinks };
+  return {
+    blocks,
+    components: groups.map((group) => group.map((clan) => idOf.get(clan.root)!)),
+    joints: [...blockJoints.values()],
+    primaryNodeByPerson,
+    hiddenParents,
+    hiddenChildren,
+    collapsible,
+    extraLinks,
+  };
 }

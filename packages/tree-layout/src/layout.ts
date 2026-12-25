@@ -40,6 +40,7 @@ export function layoutTree(payload: TreePayload, input: LayoutInput = {}): Layou
     const block = packed.block;
     for (let i = 0; i < block.slots.length; i++) {
       const slot = block.slots[i]!;
+      if (slot.joint) continue; // つないだ先の一族のブロックが描く
       const node: LayoutNode = {
         id: slot.nodeId,
         personId: slot.personId,
@@ -52,6 +53,7 @@ export function layoutTree(payload: TreePayload, input: LayoutInput = {}): Layou
         primaryNodeId: slot.primaryNodeId,
         hasHiddenParents: forest.hiddenParents.has(slot.personId),
         hasHiddenChildren: forest.hiddenChildren.has(slot.personId),
+        canHideParents: !slot.isGhost && forest.collapsible.has(slot.personId),
       };
       nodes.push(node);
       nodeById.set(node.id, node);
@@ -133,6 +135,8 @@ export function layoutTree(payload: TreePayload, input: LayoutInput = {}): Layou
   for (const marriage of marriages) {
     const node = nodeById.get(marriage.aNodeId);
     marriage.y = iconCenterY(node?.generation ?? 0) + marriage.drop;
+    marriage.x1 = node?.x ?? marriage.x1;
+    marriage.x2 = nodeById.get(marriage.bNodeId)?.x ?? marriage.x2;
   }
   const families: FamilyEdge[] = [];
   for (const item of pending) {

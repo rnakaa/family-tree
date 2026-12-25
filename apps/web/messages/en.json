@@ -86,6 +86,7 @@
   "tree_minimap": "Minimap",
   "tree_add_person": "Add a person",
   "tree_show_parents": "Show parents",
+  "tree_hide_parents": "Hide parents’ side",
   "tree_hide_children": "Collapse descendants",
   "tree_show_children": "Expand descendants",
   "tree_highlight": "Ancestors and descendants",

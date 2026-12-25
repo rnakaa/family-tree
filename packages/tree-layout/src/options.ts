@@ -36,10 +36,10 @@ export const defaultLayoutOptions: LayoutOptions = {
 };
 
 export interface LayoutInput {
-  /** 起点。省略時は自分 → 既定の起点 → 最も古い世代の順に選ぶ。 */
+  /** 起点。省略時は既定の起点 → 最も古い世代の順に選ぶ。起点は並べ方だけを決め、誰も隠さない。 */
   startPersonId?: string | null;
-  /** 「＋両親を表示」で親側を開いた人物。 */
-  expandedParents?: readonly string[];
+  /** 見る人が親側を畳んだ人物。書いていない人の親は、いつも見せる。 */
+  collapsedParents?: readonly string[];
   /** 子孫を畳んだ人物。 */
   collapsedDescendants?: readonly string[];
   options?: Partial<LayoutOptions>;
