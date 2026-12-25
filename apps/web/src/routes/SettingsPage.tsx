@@ -507,7 +507,7 @@ function MembersSection({ me }: { me: SessionUser }) {
   const queryClient = useQueryClient();
   const locale = getLocale();
   const users = useQuery({ queryKey: ['admin-users'], queryFn: api.users });
-  const [inviteRole, setInviteRole] = useState<Role>('viewer');
+  const [inviteRole, setInviteRole] = useState<Role>('editor');
   const [invitePerson, setInvitePerson] = useState<string | null>(null);
   const [link, setLink] = useState<{ url: string; label: string } | null>(null);
   const [copied, setCopied] = useState(false);

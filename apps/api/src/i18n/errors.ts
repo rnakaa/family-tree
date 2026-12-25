@@ -155,10 +155,10 @@ export const errorText = {
     en: "That parent–child link isn't recorded.",
     ru: 'Такая связь «родитель — ребёнок» не записана.',
   },
-  editorInvitesViewers: {
-    ja: '編集者が招待できるのは閲覧者だけです',
-    en: 'Editors can only invite viewers.',
-    ru: 'Редакторы могут приглашать только читателей.',
+  editorInvitesUpToEditor: {
+    ja: '編集者が招待できるのは、編集者と閲覧者だけです',
+    en: 'Editors can only invite editors and viewers.',
+    ru: 'Редакторы могут приглашать только редакторов и читателей.',
   },
   inviteInvalid: {
     ja: 'この招待リンクは使えません。もう一度送ってもらってください',

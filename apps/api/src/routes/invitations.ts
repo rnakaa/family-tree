@@ -2,6 +2,7 @@ import {
   acceptInvitationSchema,
   createInvitationSchema,
   invitationSchema,
+  roleAtLeast,
   uuidSchema,
 } from '@family-tree/shared';
 import { and, desc, eq, gt, isNull } from 'drizzle-orm';
@@ -31,7 +32,8 @@ const INVITE_DAYS = 7;
 doc({
   method: 'post',
   path: '/api/v1/invitations',
-  summary: '招待リンクを発行する（メール送信は任意）',
+  summary:
+    '招待リンクを発行する（メール送信は任意。権限を省くと編集者。編集者が招けるのは編集者と閲覧者だけ）',
   tags: ['invitations'],
   body: createInvitationSchema,
   response: invitationSchema,
@@ -40,9 +42,9 @@ doc({
 invitationRoutes.post('/invitations', requireRole('editor'), async (c) => {
   const user = currentUser(c);
   const input = await parseBody(c, createInvitationSchema);
-  // 編集者は閲覧者しか招待できない。権限の引き上げは管理者だけ。
-  if (user.role === 'editor' && input.role !== 'viewer') {
-    throw badRequest(errorText.editorInvitesViewers);
+  // 自分より上の役割では招けない。編集者が招けるのは、編集者と閲覧者だけ。
+  if (user.role === 'editor' && roleAtLeast(input.role, 'admin')) {
+    throw badRequest(errorText.editorInvitesUpToEditor);
   }
   // オーナーを増やせるのはオーナーだけ（管理者が招待で自分をオーナーにできないように）。
   if (input.role === 'owner' && user.role !== 'owner') {

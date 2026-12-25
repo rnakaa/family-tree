@@ -15,6 +15,10 @@ async function openPlaza(page: Page, date?: string): Promise<void> {
   await closeStampCard(page);
 }
 
+// 日付を変えるたびに、ひろばを描き直す。GPU のない CI では1回に5〜7秒かかり、
+// 日ごとのスタンプカードも合わせると、いつもの45秒には収まらないことがある。
+test.beforeEach(() => test.slow());
+
 test('開発用の日付の切り替えで、4つの季節とお正月を見比べられる', async ({ page }) => {
   await openPlaza(page, '2026-04-06');
   const decor = page.getByTestId('plaza-decor');

@@ -46,7 +46,9 @@ test('贈ると広場にいる相手の足元に箱が届き、開けるとク�
     await giver.getByTestId('gift-item-straw-hat').click();
     await giver.getByLabel('ひとこと（40字まで）').fill('いつもありがとう');
     await giver.getByTestId('gift-send').click();
-    await expect(giver.getByTestId('gift-sent')).toBeVisible();
+    // GPU のない端末では、ひろばを描き始めるところで画面が10秒ほど止まることがある。
+    // 贈れるのは1日1回で、ここで落ちるとやり直しも必ず落ちるので、長めに待つ。
+    await expect(giver.getByTestId('gift-sent')).toBeVisible({ timeout: 30_000 });
     await giver.keyboard.press('Escape');
 
     // 相手の足元に箱が落ち、開けると中身が出る。

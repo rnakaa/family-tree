@@ -39,7 +39,7 @@ joinRoutes.post('/join/check', async (c) => {
 doc({
   method: 'post',
   path: '/api/v1/join',
-  summary: '合言葉でアカウントを作る（ログイン不要。閲覧だけの役割で始まる）',
+  summary: '合言葉でアカウントを作る（ログイン不要。はじめから編集者になる）',
   tags: ['join'],
   public: true,
   body: joinSchema,
