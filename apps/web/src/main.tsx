@@ -3,6 +3,7 @@ import { RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ApiError } from '@/lib/api';
+import { watchForUpdates } from '@/lib/app-update';
 import { applyDisplaySettings, getDisplaySettings } from '@/lib/display-settings';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
@@ -35,6 +36,7 @@ document
   ?.setAttribute('href', `/manifest.${getLocale()}.webmanifest`);
 
 const router = buildRouter(queryClient);
+watchForUpdates(router, queryClient);
 const container = document.getElementById('root');
 if (!container) throw new Error('#root が見つかりません');
 

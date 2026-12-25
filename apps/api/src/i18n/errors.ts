@@ -155,6 +155,16 @@ export const errorText = {
     en: 'These two are already recorded as a couple.',
     ru: 'Эти двое уже записаны как пара.',
   },
+  alreadyParent: {
+    ja: 'この2人は、もう親子としてつながっています。つなぎ直さなくて大丈夫です',
+    en: 'These two are already connected as parent and child. There’s no need to connect them again.',
+    ru: 'Эти двое уже связаны как родитель и ребёнок. Связывать их ещё раз не нужно.',
+  },
+  alreadySibling: {
+    ja: 'この2人は、もうきょうだいとしてつながっています。つなぎ直さなくて大丈夫です',
+    en: 'These two are already connected as siblings. There’s no need to connect them again.',
+    ru: 'Эти двое уже связаны как братья и сёстры. Связывать их ещё раз не нужно.',
+  },
   samePerson: {
     ja: '同じ人物同士はつなげません',
     en: "You can't connect a person to themselves.",

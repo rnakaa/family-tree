@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { auth } from '../src/auth.js';
 import { closeDb, getDb, schema } from '../src/db/index.js';
+import { exportGedcom } from '../src/services/gedcom.js';
 
 /** 新しい家族を一から作るときの、つなぎ方と元に戻し方（実際のPostgreSQLで確かめる）。 */
 const app = createApp();
@@ -117,6 +118,43 @@ describe('家族を足す順番を変えても、同じ家族になる', () => {
     const mother = await add('母', { kind: 'parent', personId: child });
     const parents = (await detail(child)).parents;
     expect(parents.map((parent) => parent.personId).sort()).toEqual([father, mother].sort());
+  });
+
+  it('もうつながっている子や親を、もう一度つなぐと、もうつながっていると答える', async () => {
+    const me = await add('本人');
+    await add('相手', { kind: 'spouse', personId: me });
+    const child = await add('子', { kind: 'child', personId: me });
+    const sibling = await add('妹', { kind: 'sibling', personId: child });
+    const again = async (id: string, anchor: Record<string, unknown>) => {
+      const response = await call('POST', `/persons/${id}/relations`, anchor);
+      expect(response.status).toBe(400);
+      return JSON.stringify(await response.json());
+    };
+    expect(await again(child, { kind: 'child', personId: me })).toContain('もう親子として');
+    // 「相手は書かない」を選んでも、別の組の子として二重には残らない。
+    await again(child, { kind: 'child', personId: me, unionId: null });
+    await again(me, { kind: 'parent', personId: child });
+    expect(await again(sibling, { kind: 'sibling', personId: child })).toContain('もうきょうだい');
+    expect((await detail(me)).children.map((row) => row.personId)).toEqual([child, sibling]);
+  });
+
+  it('相手が消された組でも、残った親と子はつながったまま。次の子も同じ組に入る', async () => {
+    const me = await add('本人');
+    const gone = await add('消す相手', { kind: 'spouse', personId: me });
+    const child = await add('子', { kind: 'child', personId: me });
+    await add('今の相手', { kind: 'spouse', personId: me });
+    await call('DELETE', `/persons/${gone}`);
+    expect(await parentIds(child)).toEqual([me]);
+    const { spouses, children } = await detail(me);
+    expect(children.map((row) => row.personId)).toEqual([child]);
+    expect(spouses.map((row) => row.personId)).toContain(null);
+    expect(spouses.map((row) => row.personId)).not.toContain(gone);
+    const next = await add('次の子', { kind: 'child', personId: me, unionId: null });
+    expect((await detail(next)).parents).toMatchObject([
+      { personId: me, unionId: children[0]!.unionId },
+    ]);
+    // 書き出したファイルにも、いない人を指す行は残らない。
+    expect(await exportGedcom(getDb())).not.toContain('@undefined@');
   });
 
   it('同じ2人を、もう一度夫婦としてつなぐことはできない', async () => {

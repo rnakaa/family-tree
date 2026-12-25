@@ -31,3 +31,24 @@ try {
   localStorage.setItem('PARAGLIDE_LOCALE', locale || 'en');
   if (saved.textSize === 'large') document.documentElement.dataset.textSize = 'large';
 } catch {}
+// 新しい版が出た直後は、最初の部品がもう無くて、画面が真っ白になることがある。一度だけ読み込み直す
+// （そのあとの部品は lib/app-update.ts が見る。続けてくり返さない印も、同じものを使う）。
+addEventListener(
+  'error',
+  (event) => {
+    const { target } = event;
+    if (!(target instanceof HTMLScriptElement) || !target.src.includes('/assets/')) return;
+    try {
+      const key = 'family-tree.update-recovered';
+      if (Date.now() - Number(sessionStorage.getItem(key) || 0) < 600000) return;
+      sessionStorage.setItem(key, String(Date.now()));
+    } catch {
+      return;
+    }
+    const worker = navigator.serviceWorker?.getRegistration().then((found) => found?.unregister());
+    Promise.resolve(worker)
+      .catch(() => undefined)
+      .then(() => location.reload());
+  },
+  true,
+);

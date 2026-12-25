@@ -83,6 +83,17 @@ describe('続柄の計算', () => {
     expect(kinship(payload, 'aunt', 'me')?.label).toBe('甥・姪');
   });
 
+  it('間の親が片方消されていても、その先までたどれる', () => {
+    const removed = {
+      ...payload,
+      persons: payload.persons.filter((p) => p.id !== 'gm' && p.id !== 'mother'),
+    };
+    expect(kinship(removed, 'me', 'father')?.label).toBe('親');
+    expect(kinship(removed, 'me', 'gf')?.label).toBe('祖父母');
+    expect(kinship(removed, 'me', 'sister')?.label).toBe('きょうだい');
+    expect(kinship(removed, 'me', 'cousin')?.label).toBe('いとこ');
+  });
+
   it('血縁でない配偶者は「〜の配偶者」にする', () => {
     const result = kinship(payload, 'me', 'uncleByMarriage');
     expect(result?.inLaw).toBe(true);

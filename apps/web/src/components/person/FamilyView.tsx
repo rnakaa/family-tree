@@ -94,12 +94,13 @@ export function FamilyView({
   );
 
   const siblings = useMemo(() => {
-    const parentUnionIds = new Set(data.parents.map((parent) => parent.unionId));
     const out = new Map<string, ChildRelation>();
     for (const union of payload.unions) {
-      if (!parentUnionIds.has(union.id)) continue;
+      // 親が書かれていない組や、親が2人とも消された組でも、きょうだいはきょうだい。
+      if (!union.children.some((child) => child.personId === data.person.id)) continue;
       for (const child of union.children)
-        if (child.personId !== data.person.id) out.set(child.personId, child.relation);
+        if (child.personId !== data.person.id && personById.has(child.personId))
+          out.set(child.personId, child.relation);
     }
     return [...out.keys()].sort(
       (a, b) =>

@@ -165,11 +165,30 @@ describe('先祖の表示', () => {
     }
   });
 
-  it('消された親がいても、残った親と子はつながったまま', () => {
-    const data = payload([person('a'), person('c')], [union('u', 'a', 'gone', ['c'])]);
+  it.each([
+    ['相手の側', 'a', 'gone'],
+    ['先の側', 'gone', 'a'],
+  ])('消された親がいても、残った親と子の線は、人数ぶん出る（%s）', (_, first, second) => {
+    // 祖父母 → 残った親（きょうだいあり）→ 子2人。消された人は persons にいない。
+    const data = payload(
+      ['gf', 'gm', 'a', 'aunt', 'c1', 'c2'].map((id) => person(id)),
+      [union('u0', 'gf', 'gm', ['a', 'aunt']), union('u1', first, second, ['c1', 'c2'])],
+    );
     const result = layoutTree(data);
-    expect(result.families).toHaveLength(1);
-    expect(result.nodes.some((n) => n.hasHiddenParents)).toBe(false);
+    expectEveryoneShown(
+      result,
+      data.persons.map((p) => p.id),
+    );
+    expect(result.nodes.some((n) => n.isGhost || n.hasHiddenParents)).toBe(false);
+    const line = familyOf(result, 'u1');
+    expect(line.soloParentId).toBe('a');
+    expect(line.originX).toBeCloseTo(nodeOf(result, 'a').x);
+    expect(line.links.map((link) => link.childPersonId).sort()).toEqual(['c1', 'c2']);
+    // いない相手との夫婦の線は出さない。
+    expect(result.marriages.map((marriage) => marriage.unionId)).toEqual(['u0']);
+    expect(nodeOf(result, 'c1').generation).toBe(nodeOf(result, 'a').generation + 1);
+    expectNoOverlap(result);
+    expect(tangles(result)).toBe(0);
   });
 });
 

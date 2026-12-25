@@ -52,5 +52,6 @@ RUN pnpm --filter @family-tree/web build
 # 書き出したファイルを共有ボリュームへ置いて終了する。
 FROM alpine:3.21 AS runtime
 RUN apk add --no-cache rsync
+COPY apps/web/place.sh /place.sh
 COPY --from=build /app/apps/web/dist /dist
-CMD ["sh", "-c", "rsync -a --delete /dist/ /srv/ && echo '画面のファイルを配置しました'"]
+CMD ["sh", "/place.sh"]
