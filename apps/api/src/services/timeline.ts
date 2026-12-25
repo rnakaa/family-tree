@@ -101,8 +101,12 @@ export async function buildTimeline(db: Database, locale: Locale): Promise<Timel
     }
   }
 
+  // 消された人は外す。残った人の出来事としては出す。
+  const present = new Set(persons.map((person) => person.id));
   for (const union of unions) {
-    const partners = [union.partnerAId, union.partnerBId].filter((id): id is string => !!id);
+    const partners = [union.partnerAId, union.partnerBId].filter(
+      (id): id is string => !!id && present.has(id),
+    );
     if (partners.length === 0) continue;
     if (union.startDate) {
       events.push({

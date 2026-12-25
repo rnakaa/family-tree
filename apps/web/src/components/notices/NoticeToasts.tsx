@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import { UpdateNotice } from '@/components/shell/UpdateNotice';
 import { Button } from '@/components/ui/button';
 import * as m from '@/paraglide/messages.js';
 import { viewOf } from './kinds';
@@ -10,10 +11,13 @@ const SHOWN = 3;
 /** 画面の上に出る小さな知らせ（#31）。押すと、その場所へ行く。 */
 export function NoticeToasts() {
   const { toasts, dismiss, go, answer } = useNotices();
-  if (toasts.length === 0) return null;
   const shown = toasts.slice(-SHOWN);
   return (
     <div className="pointer-events-none fixed inset-x-0 top-[max(0.75rem,env(safe-area-inset-top))] z-[65] flex flex-col items-center gap-2 px-3 md:top-20">
+      {/* ダイアログを開くと、ほかの部分は読み上げから外れる。先に置いてある aria-live の中だけは残る。 */}
+      <div aria-live="polite" className="contents">
+        <UpdateNotice />
+      </div>
       {shown.map((notice) => {
         const view = viewOf(notice);
         const target = view.target(notice);

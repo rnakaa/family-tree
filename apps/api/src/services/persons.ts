@@ -158,9 +158,8 @@ export async function linkRelation(
       return;
     }
     case 'parent': {
+      if (await isParentOf(db, personId, target.id)) throw badRequest(errorText.alreadyParent);
       const existing = await findParentUnion(db, target.id);
-      // 夫婦ごとつないだあとに、もう片方の親も選んだときなど。すでに親なら、そのままでよい。
-      if (existing && [existing.partnerAId, existing.partnerBId].includes(personId)) return;
       const slot = existing ? await emptySlot(db, existing) : null;
       if (slot && (await descendantsOf(db, target.id)).has(personId))
         throw badRequest(errorText.lineageCycle);
@@ -198,6 +197,8 @@ export async function linkRelation(
       return;
     }
     case 'child': {
+      // もう一度つなぐと、別の相手との子としても二重に残ってしまう。
+      if (await isParentOf(db, target.id, personId)) throw badRequest(errorText.alreadyParent);
       let unionId: string;
       if (anchor.unionId) {
         const [union] = await partnerUnions(db, target.id, anchor.unionId);
@@ -213,6 +214,8 @@ export async function linkRelation(
     }
     case 'sibling': {
       const existing = await findParentUnion(db, target.id);
+      if (existing && (await isChildOf(db, personId, existing.id)))
+        throw badRequest(errorText.alreadySibling);
       const unionId =
         existing?.id ??
         (await createUnionRow(db, user, { partnerAId: null, partnerBId: null, type: 'unknown' }))
@@ -241,6 +244,24 @@ async function partnerUnions(
       ),
     )
     .orderBy(asc(schema.unions.id));
+}
+
+/** もう親子としてつながっているか。 */
+async function isParentOf(db: Database, parentId: string, childId: string): Promise<boolean> {
+  for (const union of await partnerUnions(db, parentId))
+    if (await isChildOf(db, childId, union.id)) return true;
+  return false;
+}
+
+async function isChildOf(db: Database, childId: string, unionId: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: schema.unionChildren.id })
+    .from(schema.unionChildren)
+    .where(
+      and(eq(schema.unionChildren.unionId, unionId), eq(schema.unionChildren.childId, childId)),
+    )
+    .limit(1);
+  return rows.length > 0;
 }
 
 /** 2人の組。続いているものがあれば、それを先に返す。 */
@@ -311,12 +332,10 @@ export async function deleteUnionRow(
   });
 }
 
-/** 相手を書かない子のための組（片親）。なければ作る。 */
+/** 相手を書かない子のための組（片親）。相手が消された組も、片親として使う。なければ作る。 */
 async function ensureSingleUnion(db: Database, user: AuthUser, personId: string): Promise<string> {
-  const single = (await partnerUnions(db, personId)).find(
-    (union) => !union.partnerAId || !union.partnerBId,
-  );
-  if (single) return single.id;
+  for (const union of await partnerUnions(db, personId))
+    if (await emptySlot(db, union)) return union.id;
   const union = await createUnionRow(db, user, {
     partnerAId: personId,
     partnerBId: null,
@@ -386,10 +405,13 @@ export async function addChild(
     .from(schema.unionChildren)
     .where(eq(schema.unionChildren.unionId, unionId));
   const nextPosition = position ?? (maxRow?.max ?? -1) + 1;
-  await db
+  const added = await db
     .insert(schema.unionChildren)
     .values({ id: uuidv7(), unionId, childId, relation, position: nextPosition })
-    .onConflictDoNothing();
+    .onConflictDoNothing()
+    .returning({ id: schema.unionChildren.id });
+  // もうつながっていたら何も変わっていないので、履歴にも書かない。
+  if (added.length === 0) return;
   await recordAudit(db, user, {
     action: 'create',
     entityType: 'union_child',
@@ -608,10 +630,27 @@ export async function loadPersonDetail(
           .where(inArray(schema.places.id, [...placeIds]))
       : [];
 
+  // 消された人は出さない（名前のない人として並んでしまう）。残った人とのつながりは、そのまま返す。
+  const relatives = [
+    ...parentRows.flatMap((row) => [row.partnerAId, row.partnerBId]),
+    ...spouseRows.flatMap((row) => [row.partnerAId, row.partnerBId]),
+    ...childRows.map((row) => row.personId),
+  ].filter((x): x is string => !!x);
+  const present = new Set(
+    relatives.length > 0
+      ? (
+          await db
+            .select({ id: schema.persons.id })
+            .from(schema.persons)
+            .where(and(inArray(schema.persons.id, relatives), isNull(schema.persons.deletedAt)))
+        ).map((row) => row.id)
+      : [],
+  );
+
   const parents: PersonDetail['parents'] = [];
   for (const row of parentRows) {
     for (const parentId of [row.partnerAId, row.partnerBId]) {
-      if (parentId)
+      if (parentId && present.has(parentId))
         parents.push({ unionId: row.unionId, personId: parentId, relation: row.relation });
     }
   }
@@ -664,14 +703,15 @@ export async function loadPersonDetail(
     parents,
     spouses: spouseRows.map((row) => ({
       unionId: row.id,
-      personId: row.partnerAId === id ? row.partnerBId : row.partnerAId,
+      personId:
+        [row.partnerAId, row.partnerBId].find((x) => x && x !== id && present.has(x)) ?? null,
       type: row.type,
       endReason: row.endReason,
       startDate: row.startDate ?? null,
       endDate: row.endDate ?? null,
       version: row.version,
     })),
-    children: childRows,
+    children: childRows.filter((row) => present.has(row.personId)),
     answerCount: answerRows[0]?.count ?? 0,
   };
 }

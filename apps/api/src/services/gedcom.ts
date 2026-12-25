@@ -67,6 +67,7 @@ export async function exportGedcom(db: Database, options: ExportOptions = {}): P
   const famcByChild = new Map<string, { unionId: string; relation: ChildRelation }[]>();
   const childrenByUnion = new Map<string, typeof children>();
   for (const row of children) {
+    if (!personIndex.has(row.childId) || !unionIndex.has(row.unionId)) continue;
     const list = famcByChild.get(row.childId);
     const entry = { unionId: row.unionId, relation: row.relation };
     if (list) list.push(entry);
@@ -170,8 +171,11 @@ export async function exportGedcom(db: Database, options: ExportOptions = {}): P
 
   for (const union of unions) {
     line(0, `@${unionIndex.get(union.id)}@`, 'FAM');
-    if (union.partnerAId) line(1, 'HUSB', `@${personIndex.get(union.partnerAId)}@`);
-    if (union.partnerBId) line(1, 'WIFE', `@${personIndex.get(union.partnerBId)}@`);
+    // 消された人は書き出さないので、その人を指す行も書かない（読み込めないファイルになる）。
+    const husband = union.partnerAId && personIndex.get(union.partnerAId);
+    const wife = union.partnerBId && personIndex.get(union.partnerBId);
+    if (husband) line(1, 'HUSB', `@${husband}@`);
+    if (wife) line(1, 'WIFE', `@${wife}@`);
     for (const child of childrenByUnion.get(union.id) ?? []) {
       line(1, 'CHIL', `@${personIndex.get(child.childId)}@`);
     }

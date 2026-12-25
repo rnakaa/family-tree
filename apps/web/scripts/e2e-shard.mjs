@@ -39,6 +39,7 @@ const minutes = {
   i18n: 1.5,
   edit: 1.5,
   anonymous: 1.2,
+  'stale-page': 2,
   notices: 0.8,
   achievements: 0.7,
   omikuji: 0.7,

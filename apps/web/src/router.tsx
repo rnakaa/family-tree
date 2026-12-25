@@ -9,6 +9,7 @@ import {
 } from '@tanstack/react-router';
 import { lazy, Suspense, useLayoutEffect } from 'react';
 import { AppShell } from '@/components/shell/AppShell';
+import { PageError } from '@/components/shell/PageError';
 import { PageFallback } from '@/components/shell/PageShell';
 import { HintProvider } from '@/components/ui/misc';
 import { api } from '@/lib/api';
@@ -376,6 +377,7 @@ export function buildRouter(queryClient: QueryClient) {
     context: { queryClient },
     defaultPreload: 'intent',
     defaultNotFoundComponent: NotFoundPage,
+    defaultErrorComponent: PageError,
     defaultPendingMs: 200,
     // ページを移るとき、中身だけがふわっと入れ替わる（対応ブラウザだけ）。
     defaultViewTransition: true,

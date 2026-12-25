@@ -220,3 +220,19 @@ test.describe('閲覧者', () => {
     await expect(page.getByLabel('思い出を書く')).toBeVisible();
   });
 });
+
+test('もうつながっている子をもう一度つなぐと、もうつながっていると答え、二重に足さない', async ({
+  page,
+}) => {
+  await startFamily(page, '二重本人');
+  await addRelative(page, '子を追加', '二重長子');
+  await button(page, '子を追加').click();
+  const dialog = page.getByRole('dialog', { name: '子を追加' });
+  await dialog.getByRole('radio', { name: '登録済みの人から' }).click();
+  await dialog.getByRole('textbox').fill('二重長子');
+  await dialog.getByRole('button', { name: /二重長子/ }).click();
+  await button(page, 'この人とつなぐ').click();
+  await expect(dialog.getByRole('alert')).toContainText('もう親子としてつながっています');
+  await button(page, 'やめる').click();
+  await expect(familyRow(page, '二重長子')).toHaveCount(1);
+});
