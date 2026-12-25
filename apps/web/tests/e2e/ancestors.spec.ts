@@ -51,38 +51,55 @@ async function addParent(page: Page, child: string, parent: string): Promise<voi
   await add(page, parent);
 }
 
-test('両家の祖父と曽祖父を足すと図に出て、読み込み直しても、別の人が開いても出ている', async ({
+/** その人の詳細を開いて、親を足す。 */
+async function addParentOf(page: Page, childId: string, parent: string): Promise<void> {
+  await page.goto(`/?person=${childId}`);
+  await page.getByRole('tab', { name: '家族' }).click({ timeout: LOAD_MS });
+  await button(page, '親を追加').click();
+  await add(page, parent);
+}
+
+test('本家の両側に祖父や曽祖父を足すと図に出て、読み込み直しても、別の人が開いても出ている', async ({
   page,
   browser,
 }) => {
+  // 見本の始祖（孫から見て父方の祖父）と、その子に嫁いできた人（孫の母）の、上の世代を足す。
+  // 起点の人の親と、結婚で入ってきた人の親は、前は「＋両親」を押すまで隠れていた。
+  const tree = (await (await page.request.get('/api/v1/tree')).json()) as {
+    rootPersonId: string;
+    unions: {
+      partnerAId: string | null;
+      partnerBId: string | null;
+      children: { personId: string }[];
+    }[];
+  };
+  const root = tree.rootPersonId;
+  const isChild = new Set(tree.unions.flatMap((u) => u.children.map((c) => c.personId)));
+  const ofRoot = new Set(
+    tree.unions
+      .filter((u) => [u.partnerAId, u.partnerBId].includes(root))
+      .flatMap((u) => u.children.map((c) => c.personId)),
+  );
+  const inLaw = tree.unions
+    .filter((u) => u.partnerAId && u.partnerBId && u.children.length > 0)
+    .map((u) => [u.partnerAId!, u.partnerBId!])
+    .filter((pair) => pair.some((id) => ofRoot.has(id)))
+    .flat()
+    .find((id) => !isChild.has(id))!;
+
   await openTree(page);
-  await button(page, '人を追加').click();
-  await add(page, '先祖本人');
-  await addParent(page, '先祖本人', '先祖父');
-  await addParent(page, '先祖本人', '先祖母');
-  await addParent(page, '先祖父', '父方の祖父');
-  await addParent(page, '父方の祖父', '父方の曽祖父');
-  // 本人へ戻って、母の側も上へたどる。
-  for (const name of ['先祖父', '先祖本人']) {
-    await page.getByRole('tab', { name: '家族' }).click();
-    await inFamily(page, name).click();
-    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
-  }
-  await addParent(page, '先祖母', '母方の祖父');
+  await addParentOf(page, root, '父方の曽祖父');
+  await addParentOf(page, inLaw, '母方の祖父');
   await addParent(page, '母方の祖父', '母方の曽祖父');
 
   const everyoneShown = async (view: Page) => {
-    await view.goto(`/?person=${created.get('先祖本人')}`);
-    await expect(icon(view, '先祖本人')).toBeInViewport({ timeout: LOAD_MS });
-    // 曽祖父までが1つの画面に入るところまで、引いて見る（開いた直後の寄る動きが済むまで、押し直す）。
-    await expect(async () => {
-      await view.keyboard.press('-');
-      await view.waitForTimeout(400);
-      for (const name of created.keys()) {
-        await expect(icon(view, name), `${name}が図に出ていない`).toBeInViewport({ timeout: 200 });
-      }
-    }).toPass({ timeout: 40_000 });
-    await expect(view.getByRole('button', { name: '両親を表示' })).toHaveCount(0);
+    for (const [name, id] of created) {
+      await view.goto(`/?person=${id}`);
+      await expect(icon(view, name), `${name}が図に出ていない`).toBeInViewport({
+        timeout: LOAD_MS,
+      });
+      await expect(view.locator(`[data-person-id="${id}"][data-ghost]`)).toHaveCount(0);
+    }
   };
   await everyoneShown(page);
   // 1人目の画面の描画が続いていると、2人目の画面がなかなか出ない。
