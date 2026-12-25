@@ -24,6 +24,7 @@ import { publishChange } from '../services/events.js';
 import { adjustItems } from '../services/inventory.js';
 import { searchTextFor } from '../services/persons.js';
 import { enqueue } from '../services/queue.js';
+import { assertLinkable, lockLink } from '../services/self.js';
 import { refundGiftsTo } from '../services/wardrobe.js';
 
 export const adminRoutes = new Hono<{ Variables: AppVariables }>();
@@ -135,12 +136,14 @@ adminRoutes.patch('/admin/users/:id', requireRole('admin'), async (c) => {
   if (input.role) patch.role = input.role;
   if (input.personId !== undefined) patch.personId = input.personId;
   if (input.disabled !== undefined) patch.disabledAt = input.disabled ? new Date() : null;
-  const [updated] = await getDb()
-    .update(schema.user)
-    .set(patch)
-    .where(eq(schema.user.id, id))
-    .returning();
-  if (!updated) throw notFound();
+  const linkedBefore = await getDb().transaction(async (tx) => {
+    const before = await lockLink(tx, id);
+    // 本人が選ぶときと、同じ決まりにする（1人の人物につながるアカウントは1つだけ）。
+    if (input.personId && input.personId !== before) await assertLinkable(tx, id, input.personId);
+    if (Object.keys(patch).length > 0)
+      await tx.update(schema.user).set(patch).where(eq(schema.user.id, id));
+    return before;
+  });
   if (input.disabled) {
     await getDb().delete(schema.session).where(eq(schema.session.userId, id));
     // 止めた人あての、まだ開けられていない「買った贈り物」は、贈った人にコインを返す（#26）。
@@ -150,6 +153,7 @@ adminRoutes.patch('/admin/users/:id', requireRole('admin'), async (c) => {
     action: 'update',
     entityType: 'user',
     entityId: id,
+    before: input.personId === undefined ? undefined : { personId: linkedBefore },
     after: patch,
   });
   return c.json({ ok: true });

@@ -140,8 +140,9 @@ export function faceCrop(row: {
 /**
  * 内容が変わったときだけ変わる短い文字列。ETagにして、差分がなければ304を返す。
  * ペイロードを組み立てずに済むよう、件数と最終更新日時だけで作る。
+ * 自分（selfPersonId）も入っているので、選び直したら変わるようにする。
  */
-export async function treeVersion(db: Database): Promise<string> {
+export async function treeVersion(db: Database, selfPersonId: string | null): Promise<string> {
   const rows = await db.execute<{ signature: string | null }>(sql`
     select concat_ws(
       ':',
@@ -152,6 +153,6 @@ export async function treeVersion(db: Database): Promise<string> {
       (select coalesce(max(updated_at)::text, '') from app_settings)
     ) as signature
   `);
-  const signature = rows[0]?.signature ?? 'empty';
+  const signature = `${rows[0]?.signature ?? 'empty'}|${selfPersonId ?? ''}`;
   return `W/"${createHash('sha1').update(signature).digest('base64url')}"`;
 }

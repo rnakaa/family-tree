@@ -23,6 +23,7 @@ import type {
   Answer,
   AuditEntry,
   CreatePersonInput,
+  CreateSelfInput,
   Question,
   SearchResult,
   SessionUser,
@@ -349,6 +350,13 @@ export const api = {
     }),
   updateMe: (input: UpdateMeInput) =>
     request<SessionUser>('/me', { method: 'PATCH', body: json(input) }),
+  /** 家系図の中の自分を選ぶ・外す・足す。 */
+  takenPersons: () => request<{ personIds: string[] }>('/me/person/taken'),
+  chooseSelf: (personId: string) =>
+    request<SessionUser>('/me/person', { method: 'PUT', body: json({ personId }) }),
+  clearSelf: () => request<SessionUser>('/me/person', { method: 'DELETE' }),
+  createSelf: (input: CreateSelfInput) =>
+    request<SessionUser>('/me/person', { method: 'POST', body: json(input) }),
   sessions: () =>
     request<
       {

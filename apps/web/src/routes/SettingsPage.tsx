@@ -1,6 +1,7 @@
 import type { SessionUser } from '@family-tree/shared';
 import { roleAtLeast } from '@family-tree/shared/pure';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import {
   Check,
   Compass,
@@ -23,18 +24,22 @@ import {
 } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { LanguagePicker } from '@/components/LanguagePicker';
+import { PersonAvatar } from '@/components/PersonAvatar';
 import { PersonPicker } from '@/components/PersonPicker';
+import { SaveError } from '@/components/person/save-error';
+import { useClaimSelf } from '@/components/self/ClaimSelfProvider';
 import { EconomySection } from '@/components/settings/EconomySection';
 import { JoinPassphrase } from '@/components/settings/JoinPassphrase';
 import { Row, Section } from '@/components/settings/SettingsParts';
 import { PageShell } from '@/components/shell/PageShell';
 import { useTour } from '@/components/tour/TourProvider';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/components/ui/confirm';
 import { Field, Input, Select } from '@/components/ui/field';
 import { Badge, SegmentedControl, Skeleton, Spinner, Toggle } from '@/components/ui/misc';
 import { type AdminUser, ApiError, api } from '@/lib/api';
 import { signOut } from '@/lib/auth-client';
-import { relativeTime } from '@/lib/display';
+import { nameOf, relativeTime } from '@/lib/display';
 import { applyAccentColor, useDisplaySettings } from '@/lib/display-settings';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
@@ -312,9 +317,6 @@ function AccountSection({ me }: { me: SessionUser }) {
       await queryClient.invalidateQueries({ queryKey: ['me'] });
     },
   });
-  const tree = useQuery({ queryKey: ['tree'], queryFn: api.tree, staleTime: 60_000 });
-  const self = me.personId ? tree.data?.persons.find((person) => person.id === me.personId) : null;
-
   return (
     <Section id="account" title={m.settings_account()} icon={<UserRound />}>
       <form
@@ -359,16 +361,7 @@ function AccountSection({ me }: { me: SessionUser }) {
       <Row label={m.invite_role()}>
         <Badge tone="accent">{roleLabel(me.role)}</Badge>
       </Row>
-      <Row
-        label={m.settings_self_person()}
-        description={self ? undefined : m.settings_self_person_none()}
-      >
-        {self && (
-          <span className="serif text-[0.95rem] text-ink">
-            {[self.family, self.given].filter(Boolean).join(' ') || self.givenRomaji || m.unnamed()}
-          </span>
-        )}
-      </Row>
+      <SelfRow me={me} />
       <div className="px-5 py-4">
         <Button
           variant="danger"
@@ -383,6 +376,73 @@ function AccountSection({ me }: { me: SessionUser }) {
         </Button>
       </div>
     </Section>
+  );
+}
+
+/** 家系図の中の自分。いつでも、自分で選ぶ・選び直す・外すができる。 */
+function SelfRow({ me }: { me: SessionUser }) {
+  const locale = getLocale();
+  const claim = useClaimSelf();
+  const [confirm, dialog] = useConfirm();
+  const tree = useQuery({ queryKey: ['tree'], queryFn: api.tree, staleTime: 60_000 });
+  // 選んだ人物が、あとで削除されていれば、選んでいないのと同じに見せる。
+  const self = me.personId ? tree.data?.persons.find((person) => person.id === me.personId) : null;
+  const clear = useMutation({
+    mutationFn: async () => {
+      const updated = await api.clearSelf();
+      // 自分で外した人に、もう一度たずねない。
+      claim.settle();
+      await claim.apply(updated);
+    },
+  });
+  return (
+    <div className="flex flex-col gap-3 px-5 py-4" data-testid="settings-self">
+      <div>
+        <p className="text-[0.95rem] text-ink">{m.settings_self_person()}</p>
+        {!self && !tree.isLoading && (
+          <p className="text-xs leading-relaxed text-muted">{m.settings_self_person_none()}</p>
+        )}
+      </div>
+      {self && (
+        <div className="flex items-center gap-3">
+          <PersonAvatar person={self} locale={locale} size={40} />
+          <span className="serif min-w-0 flex-1 text-[1.0625rem] text-ink [overflow-wrap:anywhere]">
+            {nameOf(self, { locale, calendar: 'gregorian' }) || m.unnamed()}
+          </span>
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant={self ? 'outline' : 'primary'} onClick={claim.open}>
+          {self ? m.self_change() : m.self_choose()}
+        </Button>
+        {self && (
+          <>
+            <Button size="sm" variant="outline" asChild>
+              <Link to="/" search={{ person: self.id }}>
+                {m.self_show()}
+              </Link>
+            </Button>
+            <Button
+              size="sm"
+              variant="quiet"
+              disabled={clear.isPending}
+              onClick={async () => {
+                const sure = await confirm({
+                  title: m.self_remove_title(),
+                  body: m.self_remove_body(),
+                  confirmLabel: m.picker_clear(),
+                });
+                if (sure) clear.mutate();
+              }}
+            >
+              {clear.isPending ? <Spinner className="size-4" /> : m.picker_clear()}
+            </Button>
+          </>
+        )}
+      </div>
+      <SaveError cause={clear.error} />
+      {dialog}
+    </div>
   );
 }
 
@@ -511,7 +571,10 @@ function MembersSection({ me }: { me: SessionUser }) {
   const [invitePerson, setInvitePerson] = useState<string | null>(null);
   const [link, setLink] = useState<{ url: string; label: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const claim = useClaimSelf();
   const [error, setError] = useState<string | null>(null);
+  /** 直せなかった人と、その理由。一覧が長くても見えるよう、その人のところに出す。 */
+  const [refused, setRefused] = useState<{ id: string; message: string } | null>(null);
 
   const createInvite = useMutation({
     mutationFn: () =>
@@ -531,12 +594,14 @@ function MembersSection({ me }: { me: SessionUser }) {
   const updateUser = useMutation({
     mutationFn: (input: { id: string; patch: Parameters<typeof api.updateUser>[1] }) =>
       api.updateUser(input.id, input.patch),
-    onSuccess: async () => {
-      setError(null);
+    onSuccess: async (_, { id, patch }) => {
+      setRefused(null);
       await queryClient.invalidateQueries({ queryKey: ['admin-users'] });
-      await queryClient.invalidateQueries({ queryKey: ['me'] });
+      if (id === me.id && patch.personId !== undefined)
+        await claim.apply({ ...me, personId: patch.personId });
     },
-    onError: (cause) => setError(cause instanceof ApiError ? cause.message : m.error_generic()),
+    onError: (cause, { id }) =>
+      setRefused({ id, message: cause instanceof ApiError ? cause.message : m.error_generic() }),
   });
 
   const resetLink = useMutation({
@@ -696,6 +761,11 @@ function MembersSection({ me }: { me: SessionUser }) {
                     value={user.personId}
                     onChange={(personId) => updateUser.mutate({ id: user.id, patch: { personId } })}
                   />
+                  {refused?.id === user.id && (
+                    <p role="alert" className="mt-2 text-sm text-danger">
+                      {refused.message}
+                    </p>
+                  )}
                 </div>
                 {/* オーナーのアカウントに触れるのはオーナーだけ。 */}
                 {!isSelf && !(user.role === 'owner' && me.role !== 'owner') && (

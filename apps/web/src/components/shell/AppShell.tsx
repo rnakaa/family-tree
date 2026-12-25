@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRouterState } from '@tanstack/react-router';
 import { type ReactNode, useEffect } from 'react';
 import { NoticeProvider } from '@/components/notices/NoticeProvider';
+import { ClaimSelfProvider } from '@/components/self/ClaimSelfProvider';
 import { TourProvider } from '@/components/tour/TourProvider';
 import { rememberSide, sideOf } from '@/lib/side';
 import { CommandPaletteProvider } from './CommandPalette';
@@ -49,12 +50,14 @@ export function AppShell({ me, children }: { me: SessionUser; children: ReactNod
   }, [path]);
   return (
     <CommandPaletteProvider me={me}>
-      <TourProvider me={me}>
-        <NoticeProvider>
-          <NavBar />
-          {children}
-        </NoticeProvider>
-      </TourProvider>
+      <ClaimSelfProvider me={me}>
+        <TourProvider me={me}>
+          <NoticeProvider>
+            <NavBar />
+            {children}
+          </NoticeProvider>
+        </TourProvider>
+      </ClaimSelfProvider>
     </CommandPaletteProvider>
   );
 }

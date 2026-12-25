@@ -46,6 +46,8 @@ export interface NoticePayloads {
   };
   /** 家族の合言葉（/join）で、新しい人が登録した（オーナーへ）。 */
   joined: { member: { id: string; name: string } };
+  /** 家族が、家系図の中の自分を選んだ（オーナーへ）。person の名前は、受け取る人の言語で書く。 */
+  claimed: { member: { id: string; name: string }; person: { id: string; name: string } };
 }
 
 export type NoticeKind = keyof NoticePayloads;
@@ -79,6 +81,7 @@ export const noticeRules: Record<NoticeKind, NoticeRule> = {
   tournament: { keep: true, everywhere: true, ms: 12_000 },
   garden: { keep: true, everywhere: false, ms: 9_000 },
   joined: { keep: true, everywhere: true, ms: 15_000 },
+  claimed: { keep: true, everywhere: true, ms: 15_000 },
 };
 
 export const noticeKinds = Object.keys(noticeRules) as NoticeKind[];

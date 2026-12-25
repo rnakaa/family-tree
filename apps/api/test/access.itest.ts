@@ -50,6 +50,7 @@ const restricted: Record<string, Role> = {
   'POST /api/v1/audit/:id/revert': 'editor',
   'POST /api/v1/import/gedcom': 'admin',
   'POST /api/v1/persons': 'editor',
+  'POST /api/v1/me/person': 'editor',
   'GET /api/v1/persons/deleted': 'editor',
   'DELETE /api/v1/persons/:id': 'editor',
   'POST /api/v1/persons/:id/restore': 'editor',
@@ -85,6 +86,10 @@ const everyone = [
   'DELETE /api/v1/me/sessions/:id',
   'GET /api/v1/me/onboarding',
   'PUT /api/v1/me/onboarding/:tourId',
+  // 家系図の中の自分（自分のつながりだけ。id は受け取らない）。
+  'GET /api/v1/me/person/taken',
+  'PUT /api/v1/me/person',
+  'DELETE /api/v1/me/person',
   'GET /api/v1/openapi.json',
   'GET /api/v1/docs',
   'GET /api/v1/tree',

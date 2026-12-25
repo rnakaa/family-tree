@@ -6,7 +6,6 @@ import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 
 export interface TreeControlsProps {
-  canLocateSelf: boolean;
   canEdit: boolean;
   hasSelection: boolean;
   highlight: boolean;
@@ -107,12 +106,7 @@ export function TreeControls(props: TreeControlsProps) {
         <ControlButton label={m.tree_fit()} onClick={props.onFit} shortcut="⇧1">
           <Maximize2 />
         </ControlButton>
-        <ControlButton
-          label={m.tree_me()}
-          tour="tree-me"
-          onClick={props.onLocateSelf}
-          disabled={!props.canLocateSelf}
-        >
+        <ControlButton label={m.tree_me()} tour="tree-me" onClick={props.onLocateSelf}>
           <Locate />
         </ControlButton>
         <div className="hidden md:block">

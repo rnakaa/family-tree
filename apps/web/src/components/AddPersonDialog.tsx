@@ -17,6 +17,7 @@ import { Field, Input, Select } from '@/components/ui/field';
 import { SegmentedControl, Spinner, Toggle } from '@/components/ui/misc';
 import { ModalContent } from '@/components/ui/sheet';
 import { api } from '@/lib/api';
+import { couplesOf } from '@/lib/couples';
 import { type DisplayContext, listOf, nameOf, partLabel, relativeTime } from '@/lib/display';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
@@ -92,27 +93,10 @@ function AddPersonForm({
   // この人が親・配偶者として入っている組。子の相手を選ぶときと、配偶者を足すときに使う。
   const { couples, single } = useMemo(() => {
     const persons = new Map((payload?.persons ?? []).map((person) => [person.id, person]));
-    const name = (id: string) => {
+    return couplesOf(payload, relative?.personId ?? null, (id) => {
       const person = persons.get(id);
       return person ? nameOf(person, context) || m.unnamed() : '';
-    };
-    const couples: { unionId: string; partner: string; ended: boolean }[] = [];
-    let single: { unionId: string; children: string[] } | null = null;
-    for (const union of payload?.unions ?? []) {
-      if (!relative || ![union.partnerAId, union.partnerBId].includes(relative.personId)) continue;
-      const partnerId =
-        union.partnerAId === relative.personId ? union.partnerBId : union.partnerAId;
-      const partner = partnerId ? name(partnerId) : '';
-      if (partner) couples.push({ unionId: union.id, partner, ended: !!union.endReason });
-      else if (union.children.length > 0)
-        single = {
-          unionId: union.id,
-          children: union.children.map((child) => name(child.personId)).filter(Boolean),
-        };
-    }
-    // いま続いている相手を先に出す。
-    couples.sort((a, b) => Number(a.ended) - Number(b.ended));
-    return { couples, single };
+    });
   }, [payload, relative, context]);
   const [union, setUnion] = useState<string | null>(null);
   const chosenUnion = union ?? couples[0]?.unionId ?? NO_PARTNER;

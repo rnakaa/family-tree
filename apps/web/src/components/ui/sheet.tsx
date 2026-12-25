@@ -1,5 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { Drawer } from 'vaul';
 import { cn } from '@/lib/utils';
 
@@ -80,7 +80,11 @@ export function Sheet({
 
 export const Modal = Dialog;
 
-export function ModalContent({ className, children }: { className?: string; children: ReactNode }) {
+export function ModalContent({
+  className,
+  children,
+  ...props
+}: ComponentProps<typeof Dialog.Content>) {
   return (
     <Dialog.Portal>
       <Dialog.Overlay className="fixed inset-0 z-40 animate-fade-in bg-black/30 backdrop-blur-[3px]" />
@@ -89,6 +93,7 @@ export function ModalContent({ className, children }: { className?: string; chil
           'fixed left-1/2 top-1/2 z-50 max-h-[90dvh] w-[min(520px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[22px] border border-hairline bg-surface p-6 shadow-panel outline-none dark:border-line',
           className,
         )}
+        {...props}
       >
         <div className="animate-pop-in">{children}</div>
       </Dialog.Content>

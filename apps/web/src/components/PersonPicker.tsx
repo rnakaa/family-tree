@@ -55,7 +55,7 @@ export function PersonPicker({
           <span className="size-9 rounded-full border border-dashed border-line" aria-hidden />
         )}
         <div className="min-w-0 flex-1">
-          <p className="serif truncate text-[0.95rem] text-ink">
+          <p className="serif text-[0.95rem] leading-snug text-ink [overflow-wrap:anywhere]">
             {current
               ? nameOf(current, { locale, calendar: 'gregorian' }) || m.unnamed()
               : m.picker_none()}

@@ -24,7 +24,20 @@ export async function limitByIp(
   max: number,
   windowSeconds = 60,
 ): Promise<void> {
-  const key = `${clientIp(c.req.raw.headers) ?? 'no-ip'}|app:${name}`;
+  await limitByKey(`${clientIp(c.req.raw.headers) ?? 'no-ip'}|app:${name}`, max, windowSeconds);
+}
+
+/** ログインした人の、くり返しの書き込みの回数制限。1軒の家族は接続元が同じなので、人ごとに数える。 */
+export async function limitByUser(
+  userId: string,
+  name: string,
+  max: number,
+  windowSeconds = 60,
+): Promise<void> {
+  await limitByKey(`user:${userId}|app:${name}`, max, windowSeconds);
+}
+
+async function limitByKey(key: string, max: number, windowSeconds: number): Promise<void> {
   const now = Date.now();
   const allowed = await getDb().transaction(async (tx) => {
     // key に一意の制約がないので、同じ key の数え上げは順番に行う。

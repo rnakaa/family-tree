@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { settle } from './helpers';
+import { linkAccount, settle } from './helpers';
 
 /** 年表と地図（要件 6章「表示」）。 */
 
@@ -20,6 +20,12 @@ async function years(page: Page, selector: string): Promise<number[]> {
 }
 
 test.describe('年表', () => {
+  /** テストのためにつないだ人物を、もとに戻す。 */
+  let restore: (() => Promise<void>) | undefined;
+  test.afterEach(async () => {
+    await restore?.();
+    restore = undefined;
+  });
   test.beforeEach(async ({ page }) => {
     await page.goto('/timeline');
     await expect(page.getByRole('heading', { name: '一族の年表' })).toBeVisible();
@@ -34,13 +40,15 @@ test.describe('年表', () => {
   });
 
   test('種類では絞れず、自分の家系とそれ以外に分けられる', async ({ page }) => {
+    // アカウントが家系図の人物につながっていないと、分ける基準がないのでボタンを出さない。
+    restore = await linkAccount(page);
+    await page.reload();
     await page.locator('[data-timeline="scroll"] article').first().waitFor();
     await expect(page.getByRole('button', { name: /^結婚/ })).toHaveCount(0);
 
     const mine = page.getByRole('button', { name: /^自分の家系/ });
     const others = page.getByRole('button', { name: /^それ以外/ });
-    // アカウントが家系図の人物につながっていないと、分ける基準がないのでボタンを出さない。
-    test.skip((await mine.count()) === 0, 'このアカウントは家系図の人物につながっていない');
+    await expect(mine).toBeVisible();
 
     const number = async (text: Promise<string>) => Number((await text).match(/\d+/)?.[0]);
     const shown = () =>

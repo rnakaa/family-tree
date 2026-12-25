@@ -140,6 +140,16 @@ export const errorText = {
     en: 'That person was not found.',
     ru: 'Этот человек не найден.',
   },
+  personTaken: {
+    ja: 'この方は、もうほかのアカウントとつながっています。違うときは、オーナーに知らせてください',
+    en: 'This person is already linked to another account. If that’s wrong, please tell the owner.',
+    ru: 'Этот человек уже связан с другой учётной записью. Если это ошибка, сообщите владельцу.',
+  },
+  personNotLiving: {
+    ja: '亡くなった方は、アカウントとつなげません',
+    en: 'You can’t link an account to someone who has passed away.',
+    ru: 'Нельзя связать учётную запись с умершим человеком.',
+  },
   alreadyCouple: {
     ja: 'この2人は、もう夫婦としてつながっています',
     en: 'These two are already recorded as a couple.',

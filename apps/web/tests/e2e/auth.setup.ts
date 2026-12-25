@@ -26,9 +26,10 @@ async function showTree(page: Page): Promise<void> {
  * 案内ツアー（#18・#19）は見たことにしておく。案内が画面に重なると、ほかのテストが押せない。
  * 版（version）は大きくしておき、ツアーの中身を新しくしても出ないようにする。
  * 案内そのものは onboarding.spec.ts で、新しく作った人で確かめる。
+ * 「家系図の中の、あなたはどなたですか？」（claim-self）も同じ。claim-self.spec.ts で確かめる。
  */
 async function skipTours(page: Page): Promise<void> {
-  for (const tour of ['welcome', 'plaza', 'first-theme']) {
+  for (const tour of ['claim-self', 'welcome', 'plaza', 'first-theme']) {
     await page.request.put(`/api/v1/me/onboarding/${tour}`, {
       data: { version: 1000, status: 'completed' },
     });
