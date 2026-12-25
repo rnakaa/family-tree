@@ -228,7 +228,7 @@ test('もうつながっている子をもう一度つなぐと、もうつな�
   await addRelative(page, '子を追加', '二重長子');
   await button(page, '子を追加').click();
   const dialog = page.getByRole('dialog', { name: '子を追加' });
-  await dialog.getByText('登録済みの人から').click();
+  await dialog.getByRole('radio', { name: '登録済みの人から' }).click();
   await dialog.getByRole('textbox').fill('二重長子');
   await dialog.getByRole('button', { name: /二重長子/ }).click();
   await button(page, 'この人とつなぐ').click();
