@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, like, sql } from 'drizzle-orm';
+import sharp from 'sharp';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { auth } from '../src/auth.js';
@@ -48,6 +49,19 @@ const find = async (who: string) =>
       .where(eq(schema.user.email, address(who)))
   )[0];
 
+async function signIn(who: string): Promise<string> {
+  const response = await app.request('http://localhost/api/auth/sign-in/email', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: address(who), password }),
+  });
+  expect(response.status).toBe(200);
+  return response.headers
+    .getSetCookie()
+    .map((value) => value.split(';')[0])
+    .join('; ');
+}
+
 async function forget() {
   await getDb().execute(sql`delete from "rateLimit"`);
   await getDb().delete(schema.loginAttempt).where(eq(schema.loginAttempt.email, 'join-passphrase'));
@@ -60,15 +74,7 @@ beforeAll(async () => {
   });
   ownerId = created.user.id;
   await getDb().update(schema.user).set({ role: 'owner' }).where(eq(schema.user.id, ownerId));
-  const response = await app.request('http://localhost/api/auth/sign-in/email', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email: address('owner'), password }),
-  });
-  cookie = response.headers
-    .getSetCookie()
-    .map((value) => value.split(';')[0])
-    .join('; ');
+  cookie = await signIn('owner');
 });
 
 beforeEach(async () => {
@@ -111,18 +117,76 @@ describe('合言葉を決める', () => {
 });
 
 describe('合言葉で登録する', () => {
-  it('打ち方が少し違っても入れて、閲覧だけ・人物とつながらない形で始まる', async () => {
+  it('打ち方が少し違っても入れて、編集者・人物とつながらない形で始まる', async () => {
     const result = await join('mika', '  みどりのお茶　ｒｉｖｅｒ ﾗﾝﾌﾟ　小舟 ', { locale: 'ru' });
     expect(result.status).toBe(201);
-    expect(await find('mika')).toMatchObject({ role: 'viewer', personId: null, locale: 'ru' });
+    const mika = (await find('mika'))!;
+    expect(mika).toMatchObject({ role: 'editor', personId: null, locale: 'ru' });
+    const [log] = await getDb()
+      .select()
+      .from(schema.auditLog)
+      .where(and(eq(schema.auditLog.entityType, 'user'), eq(schema.auditLog.entityId, mika.id)));
+    expect(log?.after).toMatchObject({ role: 'editor', via: 'join' });
 
     const [notice] = await getDb()
       .select()
       .from(schema.plazaNotices)
       .where(and(eq(schema.plazaNotices.userId, ownerId), eq(schema.plazaNotices.kind, 'joined')));
     expect(notice?.payload).toEqual({
-      member: { id: (await find('mika'))!.id, name: 'mika' },
+      member: { id: mika.id, name: 'mika' },
     });
+  });
+
+  it('登録してすぐ、人物を足して直し、写真も載せられる。管理の口には入れない', async () => {
+    expect((await join('writer', words)).status).toBe(201);
+    const as = await signIn('writer');
+    const added = await call('POST', '/persons', { given: '合言葉', family: '点検' }, { as });
+    expect(added.status).toBe(201);
+    const { id } = JSON.parse(added.text) as { id: string };
+    try {
+      const edited = await call('PATCH', `/persons/${id}`, { isLiving: false, version: 1 }, { as });
+      expect(edited.status).toBe(200);
+
+      const image = await sharp({
+        create: { width: 8, height: 8, channels: 3, background: '#c33' },
+      })
+        .jpeg()
+        .toBuffer();
+      const slot = await call(
+        'POST',
+        '/photos/upload-url',
+        { contentType: 'image/jpeg', contentLength: image.byteLength },
+        { as },
+      );
+      expect(slot.status).toBe(201);
+      const { photoId } = JSON.parse(slot.text) as { photoId: string };
+      const sent = await app.request(`http://localhost/api/v1/photos/${photoId}/raw`, {
+        method: 'PUT',
+        headers: { cookie: as, 'content-type': 'image/jpeg' },
+        body: new Uint8Array(image),
+      });
+      expect(sent.status).toBe(200);
+      // 自分とつながっていない人のページにも載せられる。
+      const placed = await call('POST', `/photos/${photoId}/complete`, { personId: id }, { as });
+      expect(placed.status).toBe(200);
+      const detail = await call('GET', `/persons/${id}`, undefined, { as });
+      expect(detail.text).toContain(photoId);
+
+      const me = (await find('writer'))!.id;
+      for (const [method, path, body] of [
+        ['GET', '/admin/users'],
+        ['PATCH', `/admin/users/${me}`, { role: 'admin' }],
+        ['GET', '/admin/status'],
+        ['GET', '/admin/plaza/economy'],
+        ['GET', '/admin/join-passphrase'],
+        ['PUT', '/admin/join-passphrase', { passphrase: words }],
+      ] as const) {
+        expect((await call(method, path, body, { as })).status, `${method} ${path}`).toBe(403);
+      }
+      expect((await find('writer'))!.role).toBe('editor');
+    } finally {
+      await call('DELETE', `/persons/${id}`, undefined, { as: cookie });
+    }
   });
 
   it('権限や人物を、いっしょに送っても効かない', async () => {
@@ -135,7 +199,7 @@ describe('合言葉で登録する', () => {
       personId: randomUUID(),
     });
     expect(result.status).toBe(201);
-    expect(await find('sneaky')).toMatchObject({ role: 'viewer', personId: null });
+    expect(await find('sneaky')).toMatchObject({ role: 'editor', personId: null });
   });
 
   it('違う合言葉では作れず、決まっていないときと同じ返事をする', async () => {

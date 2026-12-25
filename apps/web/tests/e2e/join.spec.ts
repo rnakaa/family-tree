@@ -95,16 +95,27 @@ test('ログイン画面から合言葉で登録し、家系図が開く', async
   await expect(guest.locator('.react-flow__node').first()).toBeVisible({ timeout: 30_000 });
 
   const me = await (await guest.request.get('/api/v1/me')).json();
-  expect(me).toMatchObject({ email, role: 'viewer', personId: null });
+  expect(me).toMatchObject({ email, role: 'editor', personId: null });
+  // はじめから書ける。設定に、メンバーの管理は出ない。
+  await expect(guest.getByRole('button', { name: '人を追加', exact: true })).toBeVisible();
+  const settings = await context.newPage();
+  await settings.goto('/settings');
+  await expect(settings.getByText('編集者', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(settings.getByRole('button', { name: '招待リンクを作る' })).toHaveCount(0);
+  await expect(settings.getByTestId('join-passphrase')).toHaveCount(0);
+  expect((await guest.request.get('/api/v1/admin/users')).status()).toBe(403);
+  await settings.close();
 
   // オーナーには知らせが届き、メンバーの一覧で権限や人物を変えられる。
   const inbox = await (await page.request.get('/api/v1/plaza/notices')).json();
   expect(JSON.stringify(inbox)).toContain(me.id);
   await page.goto('/settings');
-  await page.getByLabel('あたらしい家族さんの権限').first().selectOption('editor');
+  // 招待リンクの権限も、選ばなければ編集者。
+  await expect(page.getByLabel('権限', { exact: true })).toHaveValue('editor');
+  await page.getByLabel('あたらしい家族さんの権限').first().selectOption('viewer');
   await expect
     .poll(async () => (await (await guest.request.get('/api/v1/me')).json()).role)
-    .toBe('editor');
+    .toBe('viewer');
   await context.close();
 });
 

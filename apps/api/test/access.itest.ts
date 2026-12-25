@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Role } from '@family-tree/shared';
 import { roleAtLeast } from '@family-tree/shared';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { eq, inArray, like, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { auth, createResetLink } from '../src/auth.js';
@@ -351,11 +351,13 @@ describe('オーナーは、管理者からも守る', () => {
     );
   });
 
-  it('管理者は、オーナーの招待を作れない。編集者は、閲覧者だけ招ける', async () => {
+  it('管理者は、オーナーの招待を作れない。編集者が招けるのは、編集者と閲覧者だけ', async () => {
     const invite = (who: string, role: Role) =>
       call(who, 'POST', '/api/v1/invitations', { role, sendEmail: false });
     expect((await invite('admin', 'owner')).status).toBe(400);
-    expect((await invite('editor', 'editor')).status).toBe(400);
+    expect((await invite('editor', 'owner')).status).toBe(400);
+    expect((await invite('editor', 'admin')).status).toBe(400);
+    expect((await invite('editor', 'editor')).status).toBe(201);
     expect((await invite('editor', 'viewer')).status).toBe(201);
     expect((await invite('owner', 'owner')).status).toBe(201);
   });
@@ -393,6 +395,8 @@ describe('招待リンク', () => {
     const response = await call('owner', 'POST', '/api/v1/invitations', { sendEmail: false });
     const body = (await response.json()) as Record<string, string>;
     expect(body.tokenHash).toBeUndefined();
+    // 権限を選ばなければ、編集者の招待になる。
+    expect(body.role).toBe('editor');
     return { id: body.id!, token: body.url!.split('/').at(-1)! };
   };
   const accept = (token: string, name: string) =>
@@ -413,6 +417,11 @@ describe('招待リンク', () => {
     const { token } = await invite();
     const results = await Promise.all([1, 2, 3, 4].map((n) => accept(token, `guest${n}`)));
     expect(results.map((r) => r.status).sort()).toEqual([201, 400, 400, 400]);
+    const made = await getDb()
+      .select({ role: schema.user.role })
+      .from(schema.user)
+      .where(like(schema.user.email, `access-guest%-${run}@example.com`));
+    expect(made).toEqual([{ role: 'editor' }]);
     expect((await accept(token, 'guest9')).status).toBe(400);
     expect((await call(null, 'GET', `/api/v1/invitations/lookup?token=${token}`)).status).toBe(404);
   });
