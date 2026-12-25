@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { account, closeStampCard, openTree, stateFile } from './helpers';
+import { account, answerLater, closeStampCard, openTree, stateFile } from './helpers';
 
 /** 「家系図」と「ゲーム」の2つの側と、ログイン・登録のあとに開く画面。 */
 
@@ -55,6 +55,8 @@ test.describe('ログインしていない人', () => {
     await page.getByLabel('パスワード').fill('familytree-joined');
     await page.locator('form button[type="submit"]').click();
     await expectTree(page);
+    // 先に、家系図の中の自分をたずねる。
+    await answerLater(page);
     await expect(page.getByRole('dialog', { name: 'ようこそ' })).toBeVisible();
   });
 });
