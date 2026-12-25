@@ -136,6 +136,24 @@ export const createPersonSchema = personCoreSchema
   );
 export type CreatePersonInput = z.infer<typeof createPersonSchema>;
 
+/** 家系図の中の自分を選ぶ。 */
+export const chooseSelfSchema = z.object({ personId: uuidSchema });
+
+/** 自分を家系図に足して、同時につなぐ。生きている人としてだけ足せる。 */
+export const createSelfSchema = z
+  .object({
+    family: z.string().trim().max(80).optional(),
+    given: z.string().trim().max(80).optional(),
+    anchor: relationAnchorSchema.optional(),
+    /** いまつながっている人物。サーバーの記録と違えば断る（2回押して、二重に足さないように）。 */
+    replaces: uuidSchema.nullable(),
+  })
+  .refine((p) => !!p.family || !!p.given, {
+    message: '名前を1つ以上入力してください',
+    path: ['given'],
+  });
+export type CreateSelfInput = z.infer<typeof createSelfSchema>;
+
 export const updatePersonSchema = personCoreSchema
   .partial()
   .extend(personDetailExtrasSchema.partial().shape)

@@ -23,6 +23,7 @@ import { plazaRoutes } from './routes/plaza.js';
 import { profileRoutes } from './routes/profile.js';
 import { questionRoutes } from './routes/questions.js';
 import { searchRoutes } from './routes/search.js';
+import { selfRoutes } from './routes/self.js';
 import { treeRoutes } from './routes/tree.js';
 import { unionRoutes } from './routes/unions.js';
 import { viewRoutes } from './routes/views.js';
@@ -83,6 +84,7 @@ export function createApp() {
   guarded.route('/', eventRoutes);
   guarded.route('/', plazaRoutes);
   guarded.route('/', onboardingRoutes);
+  guarded.route('/', selfRoutes);
   app.route('/api/v1', guarded);
 
   app.notFound((c) =>

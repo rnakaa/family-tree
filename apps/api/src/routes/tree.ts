@@ -18,7 +18,7 @@ doc({
 treeRoutes.get('/tree', async (c) => {
   const user = currentUser(c);
   const db = getDb();
-  const etag = await treeVersion(db);
+  const etag = await treeVersion(db, user.personId);
   c.header('Cache-Control', 'private, max-age=0, must-revalidate');
   c.header('ETag', etag);
   if (c.req.header('if-none-match') === etag) return c.body(null, 304);

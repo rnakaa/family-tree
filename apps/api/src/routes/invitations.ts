@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { auth, hashToken, newToken } from '../auth.js';
 import { getDb, schema } from '../db/index.js';
 import { env } from '../env.js';
-import { badRequest, notFound } from '../errors.js';
+import { ApiError, badRequest, notFound } from '../errors.js';
 import { parseBody, parseParams, parseQuery } from '../http.js';
 import { errorText } from '../i18n/errors.js';
 import type { AppVariables } from '../middleware/context.js';
@@ -22,6 +22,7 @@ import { recordAudit } from '../services/audit.js';
 import { mailTemplates } from '../services/mail.js';
 import { enqueue } from '../services/queue.js';
 import { limitByIp } from '../services/rate-limit.js';
+import { assertLinkable } from '../services/self.js';
 import { siteFamilyName } from '../services/site.js';
 
 export const invitationRoutes = new Hono<{ Variables: AppVariables }>();
@@ -49,6 +50,11 @@ invitationRoutes.post('/invitations', requireRole('editor'), async (c) => {
   // オーナーを増やせるのはオーナーだけ（管理者が招待で自分をオーナーにできないように）。
   if (input.role === 'owner' && user.role !== 'owner') {
     throw badRequest(errorText.ownerOnlyAddsOwner);
+  }
+  // もうだれかとつながっている人や、亡くなった人の分は、招待を作るときに断る。
+  if (input.personId) {
+    const personId = input.personId;
+    await getDb().transaction((tx) => assertLinkable(tx, '', personId));
   }
   const token = newToken();
   const expiresAt = new Date(Date.now() + INVITE_DAYS * 24 * 60 * 60 * 1000);
@@ -202,8 +208,20 @@ invitationRoutes.post('/invitations/accept', async (c) => {
     .where(eq(schema.invitations.id, invitation.id));
   await getDb()
     .update(schema.user)
-    .set({ role: invitation.role, personId: invitation.personId, locale })
+    .set({ role: invitation.role, locale })
     .where(eq(schema.user.id, result.user.id));
+  const { personId } = invitation;
+  if (personId) {
+    // 招待のあとで、ほかの人がその人物を選んでいたら、つながないで登録だけすませる（あとで自分で選べる）。
+    await getDb()
+      .transaction(async (tx) => {
+        await assertLinkable(tx, result.user.id, personId);
+        await tx.update(schema.user).set({ personId }).where(eq(schema.user.id, result.user.id));
+      })
+      .catch((error: unknown) => {
+        if (!(error instanceof ApiError)) throw error;
+      });
+  }
 
   return c.json({ ok: true, email: input.email }, 201);
 });
