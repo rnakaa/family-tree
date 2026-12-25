@@ -84,3 +84,41 @@ export function familyOf(result: LayoutResult, unionId: string) {
   expect(family, `union ${unionId} の家族線が見つからない`).toBeDefined();
   return family!;
 }
+
+/** 全員が、本体としてちょうど1か所に出ている。 */
+export function expectEveryoneShown(result: LayoutResult, personIds: string[]): void {
+  const shown = result.nodes.filter((n) => !n.isGhost).map((n) => n.personId);
+  expect([...shown].sort()).toEqual([...personIds].sort());
+  expect(new Set(result.nodes.map((n) => n.id)).size).toBe(result.nodes.length);
+}
+
+/** 線どうしの交わりと、夫婦の線に割り込んだ人の数。 */
+export function tangles(result: LayoutResult): number {
+  type Line = { owner: string; x1: number; x2: number; y1: number; y2: number };
+  const flat: Line[] = [];
+  const upright: Line[] = [];
+  for (const f of result.families) {
+    const add = (list: Line[], x1: number, x2: number, y1: number, y2: number) =>
+      list.push({ owner: f.id, x1, x2, y1, y2 });
+    add(upright, f.originX, f.originX, f.originY, f.stemY);
+    if (f.right - f.left > 1) add(flat, f.left, f.right, f.stemY, f.stemY);
+    for (const link of f.links) add(upright, link.x, link.x, f.stemY, f.childTopY);
+  }
+  for (const m of result.marriages) {
+    flat.push({ owner: `m-${m.unionId}`, x1: m.x1, x2: m.x2, y1: m.y, y2: m.y });
+  }
+  let count = 0;
+  for (const h of flat) {
+    for (const v of upright) {
+      if (v.owner === h.owner || v.x1 <= h.x1 + 0.5 || v.x1 >= h.x2 - 0.5) continue;
+      if (v.y1 < h.y1 - 0.5 && v.y2 > h.y1 + 0.5) count++;
+    }
+  }
+  for (const m of result.marriages) {
+    if (m.drop > 0) continue;
+    for (const n of result.nodes) {
+      if (Math.abs(n.y - m.y) < 1 && n.x > m.x1 + 1 && n.x < m.x2 - 1) count++;
+    }
+  }
+  return count;
+}

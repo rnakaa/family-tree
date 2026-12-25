@@ -1,5 +1,6 @@
 import type { SessionUser } from '@family-tree/shared';
 import { roleAtLeast } from '@family-tree/shared/pure';
+import { openCollapsedFor } from '@family-tree/tree-layout';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ReactFlowProvider } from '@xyflow/react';
 import { RefreshCw, Undo2, UserPlus } from 'lucide-react';
@@ -12,6 +13,7 @@ import { BrandMark } from '@/components/shell/BrandMark';
 import { useCommandPalette } from '@/components/shell/CommandPalette';
 import { useTour } from '@/components/tour/TourProvider';
 import { bloodline } from '@/components/tree/kin';
+import { labelBottoms, reserved } from '@/components/tree/labels';
 import { TreeCanvas, type TreeCanvasApi } from '@/components/tree/TreeCanvas';
 import { TreeControls } from '@/components/tree/TreeControls';
 import { useTreeLayout } from '@/components/tree/useTreeLayout';
@@ -19,13 +21,14 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/misc';
 import { api } from '@/lib/api';
 import type { DisplayContext } from '@/lib/display';
-import { useDisplaySettings } from '@/lib/display-settings';
+import { textScale, useDisplaySettings } from '@/lib/display-settings';
 import { useCompact } from '@/lib/media';
 import { rememberPerson } from '@/lib/recent';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 
-const EXPANDED_KEY = 'family-tree.expandedParents';
+/** 親側を畳んだ人（この端末だけ）。初めは誰も畳まず、先祖まで全員を見せる。 */
+const COLLAPSED_KEY = 'family-tree.collapsedParents';
 /** PCで詳細パネルが開いているとき、右側の操作をこれだけ左へ寄せる。 */
 const PANEL_OFFSET = '452px';
 
@@ -56,9 +59,12 @@ export function TreePage({
   const [justAdded, setJustAdded] = useState<{ id: string; open: boolean } | null>(null);
   const [restoreFailed, setRestoreFailed] = useState(false);
 
-  const [expandedParents, setExpandedParents] = useState<string[]>(() => {
+  /** 畳んだ側にいて、まだ図に出ていない人。開いて並べ直してから寄る。 */
+  const [seeking, setSeeking] = useState<string | null>(null);
+
+  const [collapsedParents, setCollapsedParents] = useState<string[]>(() => {
     try {
-      return JSON.parse(localStorage.getItem(EXPANDED_KEY) ?? '[]') as string[];
+      return JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]') as string[];
     } catch {
       return [];
     }
@@ -92,9 +98,17 @@ export function TreePage({
     [settings.calendar],
   );
 
+  const labels = useMemo(
+    () => labelBottoms(tree.data?.persons ?? [], context, textScale(settings.textSize)),
+    [tree.data, context, settings.textSize],
+  );
   const layoutInput = useMemo(
-    () => ({ startPersonId: tree.data?.rootPersonId ?? null, expandedParents }),
-    [tree.data?.rootPersonId, expandedParents],
+    () => ({
+      startPersonId: tree.data?.rootPersonId ?? null,
+      collapsedParents,
+      labelBottoms: reserved(labels),
+    }),
+    [tree.data?.rootPersonId, collapsedParents, labels],
   );
   const { result: layout, calculating } = useTreeLayout(tree.data, layoutInput);
 
@@ -103,18 +117,59 @@ export function TreePage({
     return bloodline(tree.data, selected);
   }, [highlight, selected, tree.data]);
 
-  const onExpandParents = useCallback((personId: string) => {
-    setExpandedParents((previous) => {
-      if (previous.includes(personId)) return previous;
-      const next = [...previous, personId];
-      try {
-        localStorage.setItem(EXPANDED_KEY, JSON.stringify(next));
-      } catch {
-        // 保存できなくてもその場では開ける。
-      }
-      return next;
-    });
+  useEffect(() => {
+    try {
+      localStorage.setItem(COLLAPSED_KEY, JSON.stringify(collapsedParents));
+    } catch {
+      // 保存できなくてもその場では畳める。
+    }
+  }, [collapsedParents]);
+
+  const onToggleParents = useCallback((personId: string) => {
+    // 足したばかりの人がいる側でも、見る人が畳んだなら、開き直さない。
+    setJustAdded(null);
+    setSeeking(null);
+    setCollapsedParents((previous) =>
+      previous.includes(personId)
+        ? previous.filter((id) => id !== personId)
+        : [...previous, personId],
+    );
   }, []);
+
+  /** 畳んだ側にいる人を、必ず図に出す。 */
+  const uncover = useCallback(
+    (personId: string) => {
+      const payload = tree.data;
+      if (!payload) return;
+      setCollapsedParents((previous) => {
+        const next = openCollapsedFor(payload, previous, personId);
+        return next.length === previous.length ? previous : next;
+      });
+    },
+    [tree.data],
+  );
+
+  /** その人へ寄る。畳んだ側にいるなら、開いて並べ直してから寄る。 */
+  const goTo = useCallback(
+    (personId: string) => {
+      if (layout?.primaryNodeByPerson[personId]) {
+        canvas.current?.focusPerson(personId);
+        return;
+      }
+      uncover(personId);
+      setSeeking(personId);
+    },
+    [layout, uncover],
+  );
+
+  useEffect(() => {
+    if (!seeking || !layout?.primaryNodeByPerson[seeking]) return;
+    const frame = window.requestAnimationFrame(() => {
+      canvas.current?.focusPerson(seeking);
+      setSeeking(null);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [seeking, layout]);
 
   const openPerson = useCallback(
     async (personId: string) => {
@@ -128,9 +183,9 @@ export function TreePage({
 
   const selectAndFocus = useCallback(
     async (personId: string) => {
-      if (await openPerson(personId)) canvas.current?.focusPerson(personId);
+      if (await openPerson(personId)) goTo(personId);
     },
-    [openPerson],
+    [openPerson, goTo],
   );
 
   // 図の中で押した人は、詳細パネルに隠れるときだけ寄せる。
@@ -143,7 +198,11 @@ export function TreePage({
 
   // 足した人は、家系図の並びを計算し直すまで場所が決まらない。決まってから見せる。
   useEffect(() => {
-    if (!justAdded || !layout?.primaryNodeByPerson[justAdded.id]) return;
+    if (!justAdded) return;
+    if (!layout?.primaryNodeByPerson[justAdded.id]) {
+      uncover(justAdded.id);
+      return;
+    }
     const { id, open } = justAdded;
     const frame = window.requestAnimationFrame(() => {
       if (open) canvas.current?.focusPerson(id);
@@ -154,7 +213,7 @@ export function TreePage({
       window.cancelAnimationFrame(frame);
       window.clearTimeout(timer);
     };
-  }, [justAdded, layout]);
+  }, [justAdded, layout, uncover]);
 
   const onCreated = useCallback((personId: string, target: AddPersonTarget) => {
     // 家族を続けて足せるように、もとの人を開いたままにする。
@@ -180,14 +239,19 @@ export function TreePage({
     rememberPerson(focusPersonId);
     setSelected(focusPersonId);
     // 最初の位置合わせが済んでから寄る。
-    window.setTimeout(() => canvas.current?.focusPerson(focusPersonId), 60);
-  }, [focusPersonId, layout]);
+    window.setTimeout(() => goTo(focusPersonId), 60);
+  }, [focusPersonId, layout, goTo]);
 
   const canEdit = roleAtLeast(me.role, 'editor');
   const selectedName = useMemo(() => {
     const person = tree.data?.persons.find((candidate) => candidate.id === selected);
     return person?.given ?? person?.family ?? '';
   }, [tree.data, selected]);
+
+  const parentsSide = useMemo(() => {
+    const node = layout?.nodes.find((item) => item.personId === selected && !item.isGhost);
+    return node?.hasHiddenParents ? 'folded' : node?.canHideParents ? 'open' : null;
+  }, [layout, selected]);
 
   if (tree.isLoading || (!layout && calculating)) {
     return <TreeLoading />;
@@ -245,6 +309,7 @@ export function TreePage({
           <TreeCanvas
             payload={tree.data}
             layout={layout}
+            labels={labels}
             context={context}
             selectedPersonId={selected}
             selfPersonId={me.personId ?? null}
@@ -257,7 +322,7 @@ export function TreePage({
               setSelected(null);
               setHighlight(false);
             }}
-            onExpandParents={onExpandParents}
+            onToggleParents={onToggleParents}
             onReady={(value) => {
               canvas.current = value;
             }}
@@ -366,6 +431,8 @@ export function TreePage({
           setAddTarget({ kind, personId, personName: selectedName })
         }
         justAddedId={justAdded?.id}
+        parentsSide={parentsSide}
+        onToggleParents={onToggleParents}
         leaveGuard={leaveGuard}
         onDeleted={(id, name) => {
           setRestoreFailed(false);

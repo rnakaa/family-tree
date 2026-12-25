@@ -86,6 +86,7 @@
   "tree_minimap": "全体図",
   "tree_add_person": "人を追加",
   "tree_show_parents": "両親を表示",
+  "tree_hide_parents": "両親の側を畳む",
   "tree_hide_children": "子孫を畳む",
   "tree_show_children": "子孫を開く",
   "tree_highlight": "この人の祖先と子孫",

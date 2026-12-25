@@ -20,6 +20,8 @@ export interface LayoutNode {
   hasHiddenParents: boolean;
   /** 子孫を畳んでいる。 */
   hasHiddenChildren: boolean;
+  /** 親側を畳める。 */
+  canHideParents: boolean;
 }
 
 /** 夫婦を結ぶ水平線。 */
@@ -53,8 +55,12 @@ export interface FamilyEdge {
   unionId: string;
   /** 幹の x（婚姻線の中間点。片親なら本人の中心）。 */
   originX: number;
-  /** 幹の開始 y（婚姻線の高さ。片親ならアイコン下端）。 */
+  /** 幹の開始 y（婚姻線の高さ。片親なら名前の下。名前の文字に線を重ねない）。 */
   originY: number;
+  /** 幹がつながる丸の下端 y（夫婦の線からなら originY と同じ）。名前を出さない遠目では、ここから描く。 */
+  attachY: number;
+  /** 片親の家族なら、その親。 */
+  soloParentId: string | null;
   /** きょうだい横線の y。 */
   stemY: number;
   /** 子アイコンの上端 y。 */
@@ -76,6 +82,9 @@ export interface ExtraParentLink {
   relation: ChildRelation;
   fromX: number;
   fromY: number;
+  /** FamilyEdge の attachY・soloParentId と同じ。 */
+  attachY: number;
+  soloParentId: string | null;
   toX: number;
   toY: number;
 }

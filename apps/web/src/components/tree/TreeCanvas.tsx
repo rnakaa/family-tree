@@ -15,8 +15,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DisplayContext } from '@/lib/display';
 import { prefersReducedMotion } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
-import { closeFamily, frameFamily, type Pane, reveal } from './framing';
+import { closeFamily, elders, frameFamily, type Pane, reveal } from './framing';
 import { bloodline } from './kin';
+import type { LabelBottoms } from './labels';
 import { PersonNode, type PersonNodeData } from './PersonNode';
 import './tree.css';
 import { TreeLines } from './TreeLines';
@@ -37,9 +38,19 @@ const PANEL = 480;
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 
+/** 見せてよい範囲の外側の余白。 */
+const paddingOf = (pane: Pane) => ({
+  left: `${pane.left}px` as const,
+  top: `${pane.top}px` as const,
+  right: `${window.innerWidth - pane.right}px` as const,
+  bottom: `${window.innerHeight - pane.bottom}px` as const,
+});
+
 export interface TreeCanvasProps {
   payload: TreePayload;
   layout: LayoutResult;
+  /** 名前の下端。片親の線をその下から描く。 */
+  labels: LabelBottoms;
   context: DisplayContext;
   selectedPersonId: string | null;
   /** ログインしている本人（アイコンに小さな印を付ける）。 */
@@ -51,7 +62,8 @@ export interface TreeCanvasProps {
   onSelect: (personId: string) => void;
   /** 何もないところをたたいたとき（選択を外す）。 */
   onPaneClick?: () => void;
-  onExpandParents: (personId: string) => void;
+  /** 親側を畳む・また開く。 */
+  onToggleParents: (personId: string) => void;
   onReady?: (api: TreeCanvasApi) => void;
 }
 
@@ -68,6 +80,7 @@ export interface TreeCanvasApi {
 export function TreeCanvas({
   payload,
   layout,
+  labels,
   context,
   selectedPersonId,
   selfPersonId,
@@ -76,7 +89,7 @@ export function TreeCanvas({
   initialFocusPersonId,
   onSelect,
   onPaneClick,
-  onExpandParents,
+  onToggleParents,
   onReady,
 }: TreeCanvasProps) {
   const flow = useReactFlow();
@@ -102,6 +115,16 @@ export function TreeCanvas({
     return new Set(layout.nodes.filter((node) => line.has(node.personId)).map((node) => node.id));
   }, [payload, layout, selfPersonId]);
 
+  /** 畳んだ・開いた人。図を並べ直しても、画面の同じところに留める。 */
+  const held = useRef<string | null>(null);
+  const toggleParents = useCallback(
+    (personId: string) => {
+      held.current = personId;
+      onToggleParents(personId);
+    },
+    [onToggleParents],
+  );
+
   const nodes = useMemo<Node<PersonNodeData>[]>(() => {
     return layout.nodes.flatMap((node) => {
       const person = personById.get(node.personId);
@@ -122,10 +145,11 @@ export function TreeCanvas({
             context,
             isGhost: node.isGhost,
             hasHiddenParents: node.hasHiddenParents,
+            canHideParents: node.canHideParents,
             selected: selectedPersonId === node.personId,
             isSelf: !!selfPersonId && selfPersonId === node.personId,
             dimmed: highlightedNodeIds ? !highlightedNodeIds.has(node.id) : false,
-            onExpandParents,
+            onToggleParents: toggleParents,
           },
         },
       ];
@@ -137,7 +161,7 @@ export function TreeCanvas({
     selectedPersonId,
     selfPersonId,
     highlightedNodeIds,
-    onExpandParents,
+    toggleParents,
   ]);
 
   /** ナビと詳細パネルに隠れない範囲。 */
@@ -197,12 +221,7 @@ export function TreeCanvas({
           ease: easeInOut,
           minZoom: MIN_ZOOM,
           maxZoom: 1.1,
-          padding: {
-            left: `${pane.left}px`,
-            top: `${pane.top}px`,
-            right: `${window.innerWidth - pane.right}px`,
-            bottom: `${window.innerHeight - pane.bottom}px`,
-          },
+          padding: paddingOf(pane),
         });
       },
       zoomBy: (factor: number) =>
@@ -226,10 +245,50 @@ export function TreeCanvas({
       initialFocusPersonId &&
       frameFamily(layout, initialFocusPersonId, closeFamily(payload, initialFocusPersonId), pane, {
         min: window.innerWidth < 768 ? 0.6 : 0.74,
+        above: elders(payload, initialFocusPersonId),
       });
     if (view) void instance.setViewport(view);
-    else void instance.fitView({ padding: 0.18, duration: 0, minZoom: MIN_ZOOM });
+    // 上の棒や操作の下に、いちばん上の先祖が隠れないようにする。
+    else
+      void instance.fitView({
+        padding: paddingOf(pane),
+        duration: 0,
+        minZoom: MIN_ZOOM,
+        maxZoom: 1.1,
+      });
   }, [instance, layout, payload, initialFocusPersonId, paneOf]);
+
+  // 先祖が増えると、全員の座標が下や右へずれる。見ていた人（畳んだ人・選んでいる人・
+  // 画面の真ん中に近い人の順）を同じところに留めて、図が飛んだように見せない。
+  const shown = useRef(layout);
+  useEffect(() => {
+    const before = shown.current;
+    shown.current = layout;
+    if (before === layout || fittedFor.current === null) return;
+    const placeIn = (from: LayoutResult, personId: string | null) => {
+      const id = personId && from.primaryNodeByPerson[personId];
+      return id ? from.nodes.find((node) => node.id === id) : undefined;
+    };
+    const view = flow.getViewport();
+    const centerX = (window.innerWidth / 2 - view.x) / view.zoom;
+    const centerY = (window.innerHeight / 2 - view.y) / view.zoom;
+    const nearest = before.nodes
+      .filter((node) => !node.isGhost && layout.primaryNodeByPerson[node.personId])
+      .reduce<{ id: string; far: number } | null>((best, node) => {
+        const far = Math.hypot(node.x - centerX, node.y - centerY);
+        return !best || far < best.far ? { id: node.personId, far } : best;
+      }, null);
+    for (const id of [held.current, selectedPersonId, nearest?.id ?? null]) {
+      const from = placeIn(before, id);
+      const to = placeIn(layout, id);
+      if (!from || !to) continue;
+      const dx = (from.x - to.x) * view.zoom;
+      const dy = (from.y - to.y) * view.zoom;
+      if (dx || dy) void flow.setViewport({ ...view, x: view.x + dx, y: view.y + dy });
+      break;
+    }
+    held.current = null;
+  }, [flow, layout, selectedPersonId]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -272,7 +331,12 @@ export function TreeCanvas({
       aria-label={m.nav_tree()}
     >
       <Background variant={BackgroundVariant.Dots} gap={28} size={1.2} color="var(--tree-dot)" />
-      <TreeLines layout={layout} highlighted={highlightedNodeIds} ownNodeIds={ownNodeIds} />
+      <TreeLines
+        labels={labels}
+        layout={layout}
+        highlighted={highlightedNodeIds}
+        ownNodeIds={ownNodeIds}
+      />
       {showMinimap && (
         <MiniMap
           pannable

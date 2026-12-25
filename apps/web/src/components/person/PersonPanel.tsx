@@ -64,6 +64,9 @@ export interface PersonPanelProps {
   onAddRelative: (personId: string, kind: RelativeKind) => void;
   /** いま足した家族（家族タブで印を付ける）。 */
   justAddedId?: string | null;
+  /** 家系図から開いたとき、この人の親側を畳む・また開く。 */
+  parentsSide?: 'open' | 'folded' | null;
+  onToggleParents?: (personId: string) => void;
   /** 書きかけがあるとき、閉じてよいかをたずねる。閉じてよければ true。 */
   leaveGuard?: RefObject<() => Promise<boolean>>;
   /** 人物を消したあと（元に戻す案内を出すため）。 */
@@ -148,6 +151,8 @@ function PanelBody({
   onAddRelative,
   onDeleted,
   justAddedId,
+  parentsSide,
+  onToggleParents,
   onRequestClose,
   mayLeave,
 }: PersonPanelProps & {
@@ -341,6 +346,8 @@ function PanelBody({
               onSelectPerson={onSelectPerson}
               onAddRelative={(kind) => onAddRelative(personId, kind)}
               justAddedId={justAddedId}
+              parentsSide={parentsSide}
+              onToggleParents={() => onToggleParents?.(personId)}
             />
           </Tabs.Content>
           <Tabs.Content value="history" className="px-5 py-5 outline-none">

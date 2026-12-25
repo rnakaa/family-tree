@@ -136,3 +136,39 @@ export function generatedTree(
   for (const [a, b] of frontier) unions.push(union(`u${unions.length}`, a.id, b.id, []));
   return payload(persons, unions, { rootPersonId: root.id });
 }
+
+/**
+ * 両家の祖父母・曽祖父・おじ・いとこがいる13人の家族（誕生日なし）。
+ * 祖父母や曽祖父母を足しても図に出ない、という困りごとのもとになった形。
+ */
+export function threeGenerationsUp(init: Partial<TreePayload> = {}): TreePayload {
+  const male = { gender: 'male' as const };
+  const female = { gender: 'female' as const };
+  return payload(
+    [
+      person('p01-self', male),
+      person('p02-father', male),
+      person('p03-mother', female),
+      person('p04-ff', male),
+      person('p05-fm', female),
+      person('p06-mf', male),
+      person('p07-mm', female),
+      person('p08-fff', male),
+      person('p09-fmf', male),
+      person('p10-mff', male),
+      person('p11-uncle', male),
+      person('p12-cousin'),
+      person('p13-stranger'),
+    ],
+    [
+      union('u1', 'p02-father', 'p03-mother', ['p01-self']),
+      union('u2', 'p04-ff', 'p05-fm', ['p02-father', 'p11-uncle']),
+      union('u3', 'p06-mf', 'p07-mm', ['p03-mother']),
+      union('u4', 'p08-fff', null, ['p04-ff']),
+      union('u5', 'p09-fmf', null, ['p05-fm']),
+      union('u6', 'p10-mff', null, ['p06-mf']),
+      union('u7', 'p11-uncle', null, ['p12-cousin']),
+    ],
+    { rootPersonId: null, ...init },
+  );
+}

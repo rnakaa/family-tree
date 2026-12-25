@@ -1,22 +1,25 @@
 import type { TreePerson } from '@family-tree/shared/pure';
 import { defaultLayoutOptions } from '@family-tree/tree-layout';
 import { Handle, Position, type ReactFlowState, useStore } from '@xyflow/react';
-import { Plus } from 'lucide-react';
+import { Minus, Plus } from 'lucide-react';
 import { memo } from 'react';
 import { avatarTone, type DisplayContext, initialOf, lifeSpan, nameOf } from '@/lib/display';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
+import { FULL_ZOOM, NAME_ZOOM } from './labels';
 
 export interface PersonNodeData extends Record<string, unknown> {
   person: TreePerson;
   context: DisplayContext;
   isGhost: boolean;
   hasHiddenParents: boolean;
+  canHideParents: boolean;
   selected: boolean;
   dimmed: boolean;
   /** ログインしている本人。小さな印を付けて、自分の位置が一目で分かるようにする。 */
   isSelf: boolean;
-  onExpandParents: (personId: string) => void;
+  /** 親側を畳む・また開く。 */
+  onToggleParents: (personId: string) => void;
 }
 
 const ICON = defaultLayoutOptions.iconDiameter;
@@ -32,8 +35,8 @@ const hidden = '!pointer-events-none !opacity-0';
  */
 function detailOf({ transform }: ReactFlowState): string {
   const zoom = transform[2];
-  if (zoom >= 0.45) return 'full';
-  if (zoom >= 0.2) return 'compact';
+  if (zoom >= FULL_ZOOM) return 'full';
+  if (zoom >= NAME_ZOOM) return 'compact';
   const level = 2 ** (Math.floor(Math.log2(zoom) * 3) / 3);
   return `dot ${Math.min(96, Math.max(30, 6 / level)).toFixed(0)}`;
 }
@@ -45,7 +48,8 @@ function detailOf({ transform }: ReactFlowState): string {
  */
 export const PersonNode = memo(function PersonNode({ data }: { data: PersonNodeData }) {
   const detail = useStore(detailOf);
-  const { person, context, isGhost, hasHiddenParents, selected, dimmed, isSelf } = data;
+  const { person, context, isGhost, hasHiddenParents, canHideParents, selected, dimmed, isSelf } =
+    data;
 
   const name = nameOf(person, context) || m.unnamed();
   const years = lifeSpan(person.birthYear, person.deathYear, person.isLiving);
@@ -96,18 +100,29 @@ export const PersonNode = memo(function PersonNode({ data }: { data: PersonNodeD
     >
       <Handle type="target" position={Position.Top} className={hidden} isConnectable={false} />
 
-      {hasHiddenParents && detail === 'full' && (
+      {(hasHiddenParents || canHideParents) && detail === 'full' && (
         <button
           type="button"
-          aria-label={m.tree_show_parents()}
-          title={m.tree_show_parents()}
+          aria-label={hasHiddenParents ? m.tree_show_parents() : m.tree_hide_parents()}
+          title={hasHiddenParents ? m.tree_show_parents() : m.tree_hide_parents()}
+          tabIndex={hasHiddenParents || selected ? 0 : -1}
           onClick={(event) => {
             event.stopPropagation();
-            data.onExpandParents(person.id);
+            data.onToggleParents(person.id);
           }}
-          className="absolute -top-7 z-10 flex h-7 items-center gap-0.5 rounded-full border border-line bg-surface px-2 text-muted shadow-soft transition-[transform,color] duration-200 before:absolute before:-inset-2 hover:-translate-y-0.5 hover:text-accent"
+          className={cn(
+            'absolute -top-7 z-10 flex h-7 items-center gap-0.5 rounded-full border border-line bg-surface px-2 text-muted shadow-soft transition-[transform,color,opacity] duration-200 before:absolute before:-inset-2 hover:-translate-y-0.5 hover:text-accent',
+            // 畳むボタンは、選んだ人か、指した人にだけ出す。全員に出すと図がうるさい。
+            !hasHiddenParents &&
+              !selected &&
+              'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100',
+          )}
         >
-          <Plus className="size-3.5" aria-hidden />
+          {hasHiddenParents ? (
+            <Plus className="size-3.5" aria-hidden />
+          ) : (
+            <Minus className="size-3.5" aria-hidden />
+          )}
           <span className="text-[0.6875rem] leading-none">{m.tree_parents_short()}</span>
         </button>
       )}
@@ -159,7 +174,8 @@ export const PersonNode = memo(function PersonNode({ data }: { data: PersonNodeD
 
       <p
         className={cn(
-          'tree-name serif mt-3 w-full text-center leading-[1.25] text-ink',
+          // 行の高さと余白を変えたら、線の始まりを決める labels.ts も合わせる。
+          'tree-name serif mt-3 w-full text-center text-ink',
           detail === 'full' ? 'text-[0.9375rem]' : 'text-[1.25rem]',
           selected && 'font-semibold',
         )}

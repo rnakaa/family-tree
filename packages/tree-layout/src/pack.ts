@@ -1,4 +1,4 @@
-import type { Block, BlockForest, BlockUnion } from './blocks.js';
+import type { Block, BlockForest, BlockJoint, BlockUnion } from './blocks.js';
 import type { LayoutOptions } from './options.js';
 
 export interface Extent {
@@ -99,7 +99,9 @@ export function packBlock(forest: BlockForest, block: Block, o: LayoutOptions): 
   }
 
   const slotCount = block.slots.length;
-  const minSlotDistance = o.nodeWidth + o.spouseGap;
+  // つないだ相手との間は、両家がぶつからない広さまで空ける（packForest が決める）。
+  const slotDistance = (i: number) =>
+    (block.slots[i]!.joint ?? block.slots[i - 1]!.joint)?.gap ?? o.nodeWidth + o.spouseGap;
   const slotX = new Array<number>(slotCount).fill(0);
   const unionsByRightSlot = new Map<number, BlockUnion[]>();
   for (const union of block.unions) {
@@ -115,7 +117,7 @@ export function packBlock(forest: BlockForest, block: Block, o: LayoutOptions): 
   let previousGroupRight = Number.NEGATIVE_INFINITY;
 
   for (let i = 0; i < slotCount; i++) {
-    if (i > 0) slotX[i] = slotX[i - 1]! + minSlotDistance;
+    if (i > 0) slotX[i] = slotX[i - 1]! + slotDistance(i);
     for (const union of unionsByRightSlot.get(i) ?? []) {
       let mid = union.single ? slotX[union.leftSlot]! : (slotX[union.leftSlot]! + slotX[i]!) / 2;
       const group = groups.get(union.unionId);
@@ -142,10 +144,15 @@ export function packBlock(forest: BlockForest, block: Block, o: LayoutOptions): 
     }
   }
 
+  block.slots.forEach((slot, i) => {
+    if (slot.joint) slot.joint.gap = Math.abs(slotX[i]! - slotX[block.anchorSlot]!);
+  });
+
   const contour: Contour = new Map();
+  const own = slotX.filter((_, i) => !block.slots[i]!.joint);
   contour.set(block.generation, {
-    left: slotX[0]! - o.nodeWidth / 2,
-    right: slotX[slotCount - 1]! + o.nodeWidth / 2,
+    left: own[0]! - o.nodeWidth / 2,
+    right: own[own.length - 1]! + o.nodeWidth / 2,
   });
   const children: PackedBlock['children'] = [];
   for (const union of block.unions) {
@@ -169,12 +176,124 @@ export function packBlock(forest: BlockForest, block: Block, o: LayoutOptions): 
   };
 }
 
-/** 複数のルート木を横に並べる。 */
+/** 横に並べ終えた、いくつかの一族のまとまり。 */
+interface Placed {
+  roots: { packed: PackedBlock; offset: number }[];
+  /** 行ごとの左右の端。行と行の間（x.5）には、親子の線の端が入る。 */
+  contour: Contour;
+  /** ブロックID → 本人の中心の x。 */
+  anchorX: Map<string, number>;
+}
+
+function placeRoot(forest: BlockForest, rootId: string, o: LayoutOptions): Placed {
+  const packed = packBlock(forest, forest.blocks.get(rootId)!, o);
+  const contour: Contour = new Map();
+  mergeContour(contour, packed.contour, 0);
+  const anchorX = new Map<string, number>();
+  const walk = (item: PackedBlock, origin: number) => {
+    anchorX.set(item.block.id, origin + item.anchorX);
+    const childX = new Map(
+      item.children.map((c) => [c.packed.block.id, origin + c.offset + c.packed.anchorX]),
+    );
+    for (const union of item.block.unions) {
+      if (union.childBlockIds.length === 0) continue;
+      const xs = [
+        origin + (item.unionStemX.get(union.unionId) ?? item.anchorX),
+        ...union.childBlockIds.map((id) => childX.get(id)!),
+      ];
+      const line = { left: Math.min(...xs), right: Math.max(...xs) };
+      mergeContour(contour, new Map([[item.block.generation + 0.5, line]]), 0);
+    }
+    for (const child of item.children) walk(child.packed, origin + child.offset);
+  };
+  walk(packed, 0);
+  return { roots: [{ packed, offset: 0 }], contour, anchorX };
+}
+
+/** left の右に right を置くとき、どの行でもぶつからない最小のずらし量。 */
+function clearShift(left: Contour, right: Contour, o: LayoutOptions): number {
+  let shift = Number.NEGATIVE_INFINITY;
+  for (const [row, extent] of right) {
+    const other = left.get(row);
+    if (other) shift = Math.max(shift, other.right + o.minGap - extent.left);
+  }
+  return shift;
+}
+
+function mergePlaced(into: Placed, from: Placed, shift: number): void {
+  for (const { packed, offset } of from.roots) into.roots.push({ packed, offset: offset + shift });
+  for (const [id, x] of from.anchorX) into.anchorX.set(id, x + shift);
+  mergeContour(into.contour, from.contour, shift);
+}
+
+/** 夫婦の線でつながった一族を、起点の一族から順に、左右へ付けていく。 */
+function placeComponent(forest: BlockForest, rootIds: string[], o: LayoutOptions): Placed {
+  if (rootIds.length === 1) return placeRoot(forest, rootIds[0]!, o);
+
+  const clanOf = new Map<string, string>();
+  for (const id of rootIds) {
+    const walk = (blockId: string) => {
+      clanOf.set(blockId, id);
+      for (const union of forest.blocks.get(blockId)!.unions) union.childBlockIds.forEach(walk);
+    };
+    walk(id);
+  }
+  const jointsOf = new Map<string, BlockJoint[]>(rootIds.map((id) => [id, []]));
+  for (const joint of forest.joints) {
+    if (!clanOf.has(joint.ownerBlockId)) continue;
+    jointsOf.get(clanOf.get(joint.ownerBlockId)!)!.push(joint);
+    jointsOf.get(clanOf.get(joint.partnerBlockId)!)!.push(joint);
+    joint.gap = o.nodeWidth + o.spouseGap;
+  }
+  // 上の世代でつながる一族ほど、内側に置く。
+  const rowOf = (joint: BlockJoint) => forest.blocks.get(joint.ownerBlockId)!.generation;
+  for (const list of jointsOf.values()) list.sort((a, b) => rowOf(a) - rowOf(b));
+
+  let widened = false;
+  const assemble = (rootId: string, entry: BlockJoint | null): Placed => {
+    const placed = placeRoot(forest, rootId, o);
+    for (const joint of jointsOf.get(rootId)!) {
+      if (joint === entry) continue;
+      const mine = clanOf.get(joint.ownerBlockId) === rootId;
+      const [here, there] = mine
+        ? [joint.ownerBlockId, joint.partnerBlockId]
+        : [joint.partnerBlockId, joint.ownerBlockId];
+      const other = assemble(clanOf.get(there)!, joint);
+      const onRight = mine === (joint.side === 'R');
+      const hereX = placed.anchorX.get(here)!;
+      const thereX = other.anchorX.get(there)!;
+      const shift = onRight
+        ? Math.max(hereX + joint.gap - thereX, clearShift(placed.contour, other.contour, o))
+        : Math.min(hereX - joint.gap - thereX, -clearShift(other.contour, placed.contour, o));
+      const actual = Math.abs(thereX + shift - hereX);
+      if (actual > joint.gap + 0.25) {
+        joint.gap = actual;
+        widened = true;
+      }
+      mergePlaced(placed, other, shift);
+    }
+    return placed;
+  };
+
+  // 両家を離すと、子を夫婦の真ん中へ寄せ直すぶん、また少し広がる。落ち着くまで繰り返す。
+  let result = assemble(rootIds[0]!, null);
+  for (let i = 0; widened && i < 24; i++) {
+    widened = false;
+    result = assemble(rootIds[0]!, null);
+  }
+  return result;
+}
+
+/** つながりのないまとまりどうしを、横に並べる。 */
 export function packForest(
   forest: BlockForest,
   o: LayoutOptions,
 ): { packed: PackedBlock; offset: number }[] {
-  const roots = forest.rootBlockIds.map((id) => packBlock(forest, forest.blocks.get(id)!, o));
-  const group = packRow(roots, o);
-  return group.members;
+  const all: Placed = { roots: [], contour: new Map(), anchorX: new Map() };
+  for (const rootIds of forest.components) {
+    const placed = placeComponent(forest, rootIds, o);
+    const shift = clearShift(all.contour, placed.contour, o);
+    mergePlaced(all, placed, Number.isFinite(shift) ? shift : 0);
+  }
+  return all.roots;
 }

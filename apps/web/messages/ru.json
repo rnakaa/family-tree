@@ -86,6 +86,7 @@
   "tree_minimap": "Обзор",
   "tree_add_person": "Добавить человека",
   "tree_show_parents": "Показать родителей",
+  "tree_hide_parents": "Скрыть ветвь родителей",
   "tree_hide_children": "Свернуть потомков",
   "tree_show_children": "Раскрыть потомков",
   "tree_highlight": "Предки и потомки",
