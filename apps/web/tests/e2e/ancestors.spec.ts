@@ -77,6 +77,7 @@ test('本家の両側に祖父や曽祖父を足すと図に出て、読み込�
   // 起点の人の親と、結婚で入ってきた人の親は、前は「＋両親」を押すまで隠れていた。
   const tree = (await (await page.request.get('/api/v1/tree')).json()) as {
     rootPersonId: string;
+    persons: { id: string }[];
     unions: {
       partnerAId: string | null;
       partnerBId: string | null;
@@ -84,7 +85,13 @@ test('本家の両側に祖父や曽祖父を足すと図に出て、読み込�
     }[];
   };
   const root = tree.rootPersonId;
-  const isChild = new Set(tree.unions.flatMap((u) => u.children.map((c) => c.personId)));
+  // 前の回で足して消した親は、数えない（つながりの記録だけが残っている）。
+  const alive = new Set(tree.persons.map((p) => p.id));
+  const hasParent = new Set(
+    tree.unions
+      .filter((u) => [u.partnerAId, u.partnerBId].some((id) => id && alive.has(id)))
+      .flatMap((u) => u.children.map((c) => c.personId)),
+  );
   const ofRoot = new Set(
     tree.unions
       .filter((u) => [u.partnerAId, u.partnerBId].includes(root))
@@ -95,7 +102,7 @@ test('本家の両側に祖父や曽祖父を足すと図に出て、読み込�
     .map((u) => [u.partnerAId!, u.partnerBId!])
     .filter((pair) => pair.some((id) => ofRoot.has(id)))
     .flat()
-    .find((id) => !isChild.has(id))!;
+    .find((id) => !hasParent.has(id))!;
 
   await openTree(page);
   let current = await reopen(page, root);
