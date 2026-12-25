@@ -35,7 +35,7 @@
   "join_words_ok": "Passphrase confirmed",
   "join_words_again": "Enter it again",
   "join_set_title": "Family passphrase",
-  "join_set_lead": "Send your family the sign-up page and the passphrase, and they can sign up themselves. Everyone starts as a viewer. You can change roles and link people to the tree in the list below.",
+  "join_set_lead": "Send your family the sign-up page and the passphrase, and they can sign up themselves. Everyone can edit from the start. You can change roles and link people to the tree in the list below.",
   "join_set_on": "Sign-ups are open (passphrase set {when})",
   "join_set_off": "Sign-ups are closed",
   "join_set_stop": "Stop sign-ups",

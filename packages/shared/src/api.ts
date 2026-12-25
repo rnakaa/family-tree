@@ -44,7 +44,8 @@ export type UpdateMeInput = z.infer<typeof updateMeSchema>;
 
 export const createInvitationSchema = z.object({
   email: z.email().optional(),
-  role: roleSchema.default('viewer'),
+  /** 家族がすぐに書けるように、選ばなければ編集者。 */
+  role: roleSchema.default('editor'),
   /** 家系図上の誰なのか。ログイン直後に自分の位置を出すために使う。 */
   personId: uuidSchema.optional(),
   locale: localeSchema.default('ja'),

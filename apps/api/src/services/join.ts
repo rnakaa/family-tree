@@ -1,4 +1,4 @@
-import { normalizePassphrase } from '@family-tree/shared';
+import { normalizePassphrase, type Role } from '@family-tree/shared';
 import { and, eq, gte, isNull, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import { type AuthUser, auth, hashSecret, newToken, verifySecret } from '../auth.js';
@@ -13,12 +13,14 @@ import { notify } from './notices.js';
  * 家族の合言葉での登録（/join）。
  * - 合言葉は Argon2id のハッシュだけを置く。もとの言葉は、DB にも履歴にもログにも残さない。
  * - 確かめるのと登録するのは、いつもこの中の1回の流れで行う。「前に正しかった」ことを示す札は渡さない。
- * - 入ってくる人は、いちばん弱い役割（閲覧だけ）で、家系図の人物とはつながない。
+ * - 入ってくる人は、はじめから編集者（家族がすぐに書けるように）。家系図の人物とはつながない。
  */
 
 const table = schema.joinPassphrase;
 /** 間違いを数える行の印（login_attempt の email の欄。メールアドレスとは重ならない）。 */
 const ATTEMPT_KEY = 'join-passphrase';
+/** 合言葉で入った人の役割。管理者より上は、オーナーが一覧であとから決める。 */
+const JOIN_ROLE: Role = 'editor';
 const SOURCE_WINDOW = 15 * 60 * 1000;
 const TOTAL_WINDOW = 60 * 60 * 1000;
 export const JOIN_LIMITS = { perSource: 10, total: 100 } as const;
@@ -125,7 +127,7 @@ export async function joinWithPassphrase(
     if (now) {
       await tx
         .update(schema.user)
-        .set({ role: 'viewer', personId: null, locale })
+        .set({ role: JOIN_ROLE, personId: null, locale })
         .where(eq(schema.user.id, member.id));
       return true;
     }
@@ -140,7 +142,7 @@ export async function joinWithPassphrase(
       action: 'create',
       entityType: 'user',
       entityId: member.id,
-      after: { name: input.name, email: input.email, role: 'viewer', via: 'join' },
+      after: { name: input.name, email: input.email, role: JOIN_ROLE, via: 'join' },
     });
     const owners = await db
       .select({ id: schema.user.id })
