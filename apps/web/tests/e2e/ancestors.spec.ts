@@ -51,9 +51,19 @@ async function addParent(page: Page, child: string, parent: string): Promise<voi
   await add(page, parent);
 }
 
+/**
+ * その人を、新しいページで開き直す。GPU のない環境では、触ったあとのページは描画がたまっていて、
+ * 同じページを読み込み直すと、何十秒も出そろわないことがある。
+ */
+async function reopen(page: Page, personId: string): Promise<Page> {
+  const next = await page.context().newPage();
+  await page.close();
+  await next.goto(`/?person=${personId}`);
+  return next;
+}
+
 /** その人の詳細を開いて、親を足す。 */
-async function addParentOf(page: Page, childId: string, parent: string): Promise<void> {
-  await page.goto(`/?person=${childId}`);
+async function addParentOf(page: Page, parent: string): Promise<void> {
   await page.getByRole('tab', { name: '家族' }).click({ timeout: LOAD_MS });
   await button(page, '親を追加').click();
   await add(page, parent);
@@ -88,26 +98,27 @@ test('本家の両側に祖父や曽祖父を足すと図に出て、読み込�
     .find((id) => !isChild.has(id))!;
 
   await openTree(page);
-  await addParentOf(page, root, '父方の曽祖父');
-  await addParentOf(page, inLaw, '母方の祖父');
-  await addParent(page, '母方の祖父', '母方の曽祖父');
+  let current = await reopen(page, root);
+  await addParentOf(current, '父方の曽祖父');
+  current = await reopen(current, inLaw);
+  await addParentOf(current, '母方の祖父');
+  await addParent(current, '母方の祖父', '母方の曽祖父');
 
-  const everyoneShown = async (view: Page) => {
+  const everyoneShown = async (first: Page) => {
+    let view = first;
     for (const [name, id] of created) {
-      await view.goto(`/?person=${id}`);
+      view = await reopen(view, id);
       await expect(icon(view, name), `${name}が図に出ていない`).toBeInViewport({
         timeout: LOAD_MS,
       });
       await expect(view.locator(`[data-person-id="${id}"][data-ghost]`)).toHaveCount(0);
     }
+    await view.close();
   };
-  await everyoneShown(page);
-  // 1人目の画面の描画が続いていると、2人目の画面がなかなか出ない。
-  await page.goto('about:blank');
+  await everyoneShown(current);
 
   const context = await browser.newContext({ storageState: secondStateFile });
-  const other = await context.newPage();
-  await everyoneShown(other);
+  await everyoneShown(await context.newPage());
   await context.close();
 });
 
@@ -126,11 +137,11 @@ test('親側は畳めて、開き直せる。畳んだ側に足した人も、�
   // 畳んだことは、この端末では覚えている。
   await inFamily(page, '両親の側を畳む').click();
   await expect(icon(page, '畳む父')).toHaveCount(0);
-  await page.goto(`/?person=${created.get('畳む本人')}`);
-  await page.getByRole('tab', { name: '家族' }).click({ timeout: LOAD_MS });
-  await expect(inFamily(page, '両親を表示')).toBeVisible();
-  await expect(icon(page, '畳む父')).toHaveCount(0);
+  const again = await reopen(page, created.get('畳む本人')!);
+  await again.getByRole('tab', { name: '家族' }).click({ timeout: LOAD_MS });
+  await expect(inFamily(again, '両親を表示')).toBeVisible();
+  await expect(icon(again, '畳む父')).toHaveCount(0);
 
-  await addParent(page, '畳む本人', '畳む母');
-  await expect(icon(page, '畳む父')).toBeVisible();
+  await addParent(again, '畳む本人', '畳む母');
+  await expect(icon(again, '畳む父')).toBeVisible();
 });
