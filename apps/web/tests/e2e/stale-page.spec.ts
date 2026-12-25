@@ -26,6 +26,14 @@ function countLoads(page: Page): () => number {
   });
   return () => loads;
 }
+/** 知らせの中のボタンを押す（少したつと丸に縮むので、縮んでいたら開いてから）。 */
+async function pressInNotice(page: Page, name: string): Promise<void> {
+  const button = notice(page).getByRole('button', { name, exact: true });
+  const small = notice(page).getByRole('button', { name: '新しい版があります' });
+  await expect(button.or(small)).toBeVisible();
+  if (await small.isVisible()) await small.click();
+  await button.click();
+}
 /** ほかのタブやアプリから、この画面に戻ってきたことにする。 */
 async function comeBack(page: Page): Promise<void> {
   const asked = page.waitForResponse(/\/\?fresh=/);
@@ -86,12 +94,12 @@ test('打っている途中は変えずに知らせ、押したら変わる', as
   await comeBack(page);
   await expect(notice(page)).toBeVisible();
   // 知らせを閉じても、書きかけの窓は閉じない。
-  await notice(page).getByRole('button', { name: '閉じる' }).click();
+  await pressInNotice(page, '閉じる');
   await expect(notice(page)).toHaveCount(0);
   await expect(given).toHaveValue('書きかけ');
   expect(loads()).toBe(0);
   await comeBack(page);
-  await notice(page).getByRole('button', { name: '更新する' }).click();
+  await pressInNotice(page, '更新する');
   await expect.poll(loads).toBe(1);
   await expect(page.locator('.react-flow__node').first()).toBeVisible({ timeout: 100_000 });
 });

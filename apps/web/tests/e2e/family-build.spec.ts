@@ -233,6 +233,6 @@ test('もうつながっている子をもう一度つなぐと、もうつな�
   await dialog.getByRole('button', { name: /二重長子/ }).click();
   await button(page, 'この人とつなぐ').click();
   await expect(dialog.getByRole('alert')).toContainText('もう親子としてつながっています');
-  await button(page, 'キャンセル').click();
+  await button(page, 'やめる').click();
   await expect(familyRow(page, '二重長子')).toHaveCount(1);
 });
