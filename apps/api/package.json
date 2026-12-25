@@ -26,7 +26,7 @@
     "@aws-sdk/s3-request-presigner": "^3.700.0",
     "@family-tree/plaza": "workspace:*",
     "@family-tree/shared": "workspace:*",
-    "@hono/node-server": "^1.19.20",
+    "@hono/node-server": "~2.1.13",
     "@node-rs/argon2": "^2.0.2",
     "better-auth": "1.7.31",
     "blurhash": "^2.0.5",
@@ -49,6 +49,6 @@
     "tsup": "^8.5.1",
     "tsx": "^4.20.0",
     "typescript": "^5.9.2",
-    "vitest": "^3.2.4"
+    "vitest": "^4.1.12"
   }
 }

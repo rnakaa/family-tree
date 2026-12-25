@@ -20,7 +20,7 @@
   "devDependencies": {
     "@biomejs/biome": "^2.3.0",
     "typescript": "^5.9.2",
-    "vitest": "^3.2.4"
+    "vitest": "^4.1.12"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
@@ -28,6 +28,10 @@
       "@biomejs/biome",
       "sharp",
       "better-sqlite3"
-    ]
+    ],
+    "overrides": {
+      "vitest>vite": "^7.3.8",
+      "@esbuild-kit/core-utils>esbuild": "^0.25.12"
+    }
   }
 }
