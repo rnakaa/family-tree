@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { type LayoutInput, layoutTree, openCollapsedFor } from '../src/index.js';
+import {
+  defaultLayoutOptions,
+  type LayoutInput,
+  layoutTree,
+  openCollapsedFor,
+} from '../src/index.js';
 import { payload, person, threeGenerationsUp, union } from './fixtures.js';
 import {
   expectChildrenCentered,
@@ -7,6 +12,7 @@ import {
   expectMarriageLinesHorizontal,
   expectNoOverlap,
   expectRowsAligned,
+  familyOf,
   nodeOf,
   tangles,
 } from './rules.js';
@@ -136,6 +142,26 @@ describe('先祖の表示', () => {
     for (const id of ['a', 'b']) {
       const { x, y } = nodeOf(layoutTree(before), id);
       expect(nodeOf(layoutTree(after), id)).toMatchObject({ x, y });
+    }
+  });
+
+  it('片親の線は、名前の下から、本人の真下に出る', () => {
+    const data = payload(
+      ['pa', 'wife', 'a', 'b', 'c', 'solo'].map((id) => person(id)),
+      [union('u1', 'pa', 'wife', ['a', 'b', 'c']), union('u2', 'wife', null, ['solo'])],
+    );
+    for (const bottom of [103, 138, 190]) {
+      const result = layoutTree(data, { labelBottoms: { wife: bottom } });
+      const wife = nodeOf(result, 'wife');
+      const line = familyOf(result, 'u2');
+      const top = wife.y - defaultLayoutOptions.iconDiameter / 2;
+      expect(line.originX).toBeCloseTo(wife.x);
+      expect(line.originY).toBeGreaterThan(top + bottom + 4);
+      // 横線も、名前より下を通る。
+      for (const f of result.families) expect(f.stemY).toBeGreaterThan(line.originY + 4);
+      expect(line.childTopY).toBeGreaterThan(line.stemY + 10);
+      expectRowsAligned(result);
+      expect(tangles(result)).toBe(0);
     }
   });
 

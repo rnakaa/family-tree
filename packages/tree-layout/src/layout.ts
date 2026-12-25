@@ -11,11 +11,12 @@ import type {
   MarriageEdge,
 } from './types.js';
 
+/** 名前の下から出た線が、横へ曲がる前に、少なくともこれだけは下りる。 */
+const LEAST_STEM = 9;
+
 interface PendingFamily {
   edge: FamilyEdge;
   generation: number;
-  /** 婚姻線（または片親のアイコン下端）の y を決めるための情報。 */
-  fromMarriageLine: boolean;
 }
 
 /**
@@ -32,7 +33,7 @@ export function layoutTree(payload: TreePayload, input: LayoutInput = {}): Layou
   const pending: PendingFamily[] = [];
   const unionOrigin = new Map<
     string,
-    { x: number; generation: number; fromMarriageLine: boolean }
+    { x: number; generation: number; soloParentId: string | null }
   >();
   const nodeById = new Map<string, LayoutNode>();
 
@@ -59,6 +60,15 @@ export function layoutTree(payload: TreePayload, input: LayoutInput = {}): Layou
       nodeById.set(node.id, node);
     }
 
+    // 幹の x。片親の線は、子の並びが横へずれていても、本人の真下から出す。
+    const stemOf = (union: (typeof block.unions)[number]) =>
+      originX +
+      (union.single
+        ? packed.slotX[union.leftSlot]!
+        : (packed.unionStemX.get(union.unionId) ?? packed.anchorX));
+    const soloParentOf = (union: (typeof block.unions)[number]) =>
+      union.single ? block.slots[union.leftSlot]!.personId : null;
+
     for (const union of block.unions) {
       if (!union.single) {
         const span = union.rightSlot - union.leftSlot;
@@ -79,9 +89,9 @@ export function layoutTree(payload: TreePayload, input: LayoutInput = {}): Layou
       }
       if (!unionOrigin.has(union.unionId)) {
         unionOrigin.set(union.unionId, {
-          x: originX + (packed.unionStemX.get(union.unionId) ?? packed.anchorX),
+          x: stemOf(union),
           generation: block.generation,
-          fromMarriageLine: !union.single,
+          soloParentId: soloParentOf(union),
         });
       }
     }
@@ -89,7 +99,7 @@ export function layoutTree(payload: TreePayload, input: LayoutInput = {}): Layou
     const childByBlockId = new Map(packed.children.map((c) => [c.packed.block.id, c]));
     for (const union of block.unions) {
       if (union.childBlockIds.length === 0) continue;
-      const stemX = originX + (packed.unionStemX.get(union.unionId) ?? packed.anchorX);
+      const stemX = stemOf(union);
       const links: ChildLink[] = [];
       for (const childBlockId of union.childBlockIds) {
         const child = childByBlockId.get(childBlockId);
@@ -106,12 +116,13 @@ export function layoutTree(payload: TreePayload, input: LayoutInput = {}): Layou
       const xs = links.map((l) => l.x);
       pending.push({
         generation: block.generation,
-        fromMarriageLine: !union.single,
         edge: {
           id: `f-${union.unionId}@${block.id}`,
           unionId: union.unionId,
           originX: stemX,
           originY: 0,
+          attachY: 0,
+          soloParentId: soloParentOf(union),
           stemY: 0,
           childTopY: 0,
           left: Math.min(...xs, stemX),
@@ -129,7 +140,22 @@ export function layoutTree(payload: TreePayload, input: LayoutInput = {}): Layou
   for (const root of packForest(forest, o)) emit(root.packed, root.offset);
 
   assignLanes(pending, o);
-  const { iconCenterY, rowTopY, generationY } = computeRows(nodes, pending, o);
+  const labelBottom = (personId: string) => input.labelBottoms?.[personId] ?? o.nodeHeight;
+  const { iconCenterY, rowTopY, laneTopY, generationY } = computeRows(
+    nodes,
+    pending,
+    labelBottom,
+    o,
+  );
+  /** 幹の始まり。片親なら名前の下から、夫婦ならその線から。 */
+  const startOf = (generation: number, soloParentId: string | null) => {
+    if (soloParentId === null) {
+      const y = iconCenterY(generation);
+      return { y, attachY: y };
+    }
+    const top = rowTopY(generation);
+    return { y: top + labelBottom(soloParentId) + o.labelGap, attachY: top + o.iconDiameter };
+  };
 
   for (const node of nodes) node.y = iconCenterY(node.generation);
   for (const marriage of marriages) {
@@ -141,10 +167,10 @@ export function layoutTree(payload: TreePayload, input: LayoutInput = {}): Layou
   const families: FamilyEdge[] = [];
   for (const item of pending) {
     const edge = item.edge;
-    edge.originY = item.fromMarriageLine
-      ? iconCenterY(item.generation)
-      : rowTopY(item.generation) + o.iconDiameter;
-    edge.stemY = rowTopY(item.generation) + o.nodeHeight + o.laneOffset + edge.lane * o.laneStep;
+    const start = startOf(item.generation, edge.soloParentId);
+    edge.originY = start.y;
+    edge.attachY = start.attachY;
+    edge.stemY = laneTopY(item.generation) + edge.lane * o.laneStep;
     edge.childTopY = rowTopY(item.generation + 1);
     families.push(edge);
   }
@@ -156,15 +182,16 @@ export function layoutTree(payload: TreePayload, input: LayoutInput = {}): Layou
     const childNodeId = forest.primaryNodeByPerson.get(link.childPersonId);
     const childNode = childNodeId ? nodeById.get(childNodeId) : undefined;
     if (!origin || !childNode) continue;
+    const start = startOf(origin.generation, origin.soloParentId);
     extraParentLinks.push({
       id: `x-${link.unionId}-${link.childPersonId}`,
       unionId: link.unionId,
       childNodeId: childNode.id,
       relation: link.relation,
       fromX: origin.x,
-      fromY: origin.fromMarriageLine
-        ? iconCenterY(origin.generation)
-        : rowTopY(origin.generation) + o.iconDiameter,
+      fromY: start.y,
+      attachY: start.attachY,
+      soloParentId: origin.soloParentId,
       toX: childNode.x,
       toY: childNode.y - o.iconDiameter / 2,
     });
@@ -220,10 +247,13 @@ function assignLanes(pending: PendingFamily[], o: LayoutOptions): void {
 function computeRows(
   nodes: LayoutNode[],
   pending: PendingFamily[],
+  labelBottom: (personId: string) => number,
   o: LayoutOptions,
 ): {
   iconCenterY: (generation: number) => number;
   rowTopY: (generation: number) => number;
+  /** きょうだい横線の、一番上のレーンの y。 */
+  laneTopY: (generation: number) => number;
   generationY: Record<number, number>;
 } {
   let min = 0;
@@ -237,19 +267,27 @@ function computeRows(
     const current = maxLane.get(item.generation) ?? 0;
     if (item.edge.lane > current) maxLane.set(item.generation, item.edge.lane);
   }
+  // 長い名前が何行にもなる行だけ、線が名前の下を通れるように下げる。
+  const laneTops = new Map<number, number>();
+  for (const node of nodes) {
+    const needed = labelBottom(node.personId) + o.labelGap + LEAST_STEM;
+    const current = laneTops.get(node.generation) ?? o.nodeHeight + o.laneOffset;
+    laneTops.set(node.generation, Math.max(current, needed));
+  }
   const tops = new Map<number, number>();
   let y = 0;
   for (let g = min; g <= max; g++) {
     tops.set(g, y);
     const lanes = maxLane.get(g) ?? 0;
     const gap = Math.max(o.rowGap, o.laneOffset + lanes * o.laneStep + 20);
-    y += o.nodeHeight + gap;
+    y += (laneTops.get(g) ?? o.nodeHeight + o.laneOffset) - o.laneOffset + gap;
   }
   const rowTopY = (g: number) => tops.get(g) ?? 0;
+  const laneTopY = (g: number) => rowTopY(g) + (laneTops.get(g) ?? o.nodeHeight + o.laneOffset);
   const iconCenterY = (g: number) => rowTopY(g) + o.iconDiameter / 2;
   const generationY: Record<number, number> = {};
   for (const g of tops.keys()) generationY[g] = iconCenterY(g);
-  return { iconCenterY, rowTopY, generationY };
+  return { iconCenterY, rowTopY, laneTopY, generationY };
 }
 
 /**
@@ -358,6 +396,7 @@ function normalize(
     family.left += dx;
     family.right += dx;
     family.originY += dy;
+    family.attachY += dy;
     family.stemY += dy;
     family.childTopY += dy;
     family.hops = family.hops.map((x) => x + dx);
@@ -367,6 +406,7 @@ function normalize(
     extra.fromX += dx;
     extra.toX += dx;
     extra.fromY += dy;
+    extra.attachY += dy;
     extra.toY += dy;
   }
   for (const key of Object.keys(generationY)) {

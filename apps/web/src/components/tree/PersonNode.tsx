@@ -6,6 +6,7 @@ import { memo } from 'react';
 import { avatarTone, type DisplayContext, initialOf, lifeSpan, nameOf } from '@/lib/display';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
+import { FULL_ZOOM, NAME_ZOOM } from './labels';
 
 export interface PersonNodeData extends Record<string, unknown> {
   person: TreePerson;
@@ -34,8 +35,8 @@ const hidden = '!pointer-events-none !opacity-0';
  */
 function detailOf({ transform }: ReactFlowState): string {
   const zoom = transform[2];
-  if (zoom >= 0.45) return 'full';
-  if (zoom >= 0.2) return 'compact';
+  if (zoom >= FULL_ZOOM) return 'full';
+  if (zoom >= NAME_ZOOM) return 'compact';
   const level = 2 ** (Math.floor(Math.log2(zoom) * 3) / 3);
   return `dot ${Math.min(96, Math.max(30, 6 / level)).toFixed(0)}`;
 }
@@ -173,7 +174,8 @@ export const PersonNode = memo(function PersonNode({ data }: { data: PersonNodeD
 
       <p
         className={cn(
-          'tree-name serif mt-3 w-full text-center leading-[1.25] text-ink',
+          // 行の高さと余白を変えたら、線の始まりを決める labels.ts も合わせる。
+          'tree-name serif mt-3 w-full text-center text-ink',
           detail === 'full' ? 'text-[0.9375rem]' : 'text-[1.25rem]',
           selected && 'font-semibold',
         )}

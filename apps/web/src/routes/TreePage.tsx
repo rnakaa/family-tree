@@ -13,6 +13,7 @@ import { BrandMark } from '@/components/shell/BrandMark';
 import { useCommandPalette } from '@/components/shell/CommandPalette';
 import { useTour } from '@/components/tour/TourProvider';
 import { bloodline } from '@/components/tree/kin';
+import { labelBottoms, reserved } from '@/components/tree/labels';
 import { TreeCanvas, type TreeCanvasApi } from '@/components/tree/TreeCanvas';
 import { TreeControls } from '@/components/tree/TreeControls';
 import { useTreeLayout } from '@/components/tree/useTreeLayout';
@@ -20,7 +21,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/misc';
 import { api } from '@/lib/api';
 import type { DisplayContext } from '@/lib/display';
-import { useDisplaySettings } from '@/lib/display-settings';
+import { textScale, useDisplaySettings } from '@/lib/display-settings';
 import { useCompact } from '@/lib/media';
 import { rememberPerson } from '@/lib/recent';
 import * as m from '@/paraglide/messages.js';
@@ -97,9 +98,17 @@ export function TreePage({
     [settings.calendar],
   );
 
+  const labels = useMemo(
+    () => labelBottoms(tree.data?.persons ?? [], context, textScale(settings.textSize)),
+    [tree.data, context, settings.textSize],
+  );
   const layoutInput = useMemo(
-    () => ({ startPersonId: tree.data?.rootPersonId ?? null, collapsedParents }),
-    [tree.data?.rootPersonId, collapsedParents],
+    () => ({
+      startPersonId: tree.data?.rootPersonId ?? null,
+      collapsedParents,
+      labelBottoms: reserved(labels),
+    }),
+    [tree.data?.rootPersonId, collapsedParents, labels],
   );
   const { result: layout, calculating } = useTreeLayout(tree.data, layoutInput);
 
@@ -300,6 +309,7 @@ export function TreePage({
           <TreeCanvas
             payload={tree.data}
             layout={layout}
+            labels={labels}
             context={context}
             selectedPersonId={selected}
             selfPersonId={me.personId ?? null}

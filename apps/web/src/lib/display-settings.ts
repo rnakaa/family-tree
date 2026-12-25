@@ -3,6 +3,8 @@ import type { CalendarPreference } from './display.js';
 
 export type Theme = 'system' | 'light' | 'dark';
 export type TextSize = 'normal' | 'large';
+/** 文字の大きさの設定ぶんの倍率（styles.css の html の font-size と同じ）。 */
+export const textScale = (size: TextSize): number => (size === 'large' ? 18 / 16 : 1);
 /** 動きの演出。system は端末の「動きを減らす」設定に合わせる。 */
 export type Motion = 'system' | 'full' | 'reduce';
 

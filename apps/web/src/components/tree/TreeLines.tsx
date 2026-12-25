@@ -1,10 +1,12 @@
-import type { LayoutResult } from '@family-tree/tree-layout';
+import { defaultLayoutOptions, type LayoutResult } from '@family-tree/tree-layout';
 import { type ReactFlowState, useStore, ViewportPortal } from '@xyflow/react';
 import { memo, useMemo } from 'react';
+import { FULL_ZOOM, type LabelBottoms, NAME_ZOOM } from './labels';
 import { childPath, divorceMarks, familyPaths, marriagePath } from './lines';
 
 // 婚姻線はアイコンの白い縁の下にもぐらせる（線はアイコンの下に敷いている）。
 const ICON_RADIUS = 34;
+const { iconDiameter: ICON, labelGap: LABEL_GAP } = defaultLayoutOptions;
 const MARGIN = 600;
 /** 見えている範囲は、この刻み（画面の px）で見る。少し動いただけでは、線を選び直さない。 */
 const STEP = 300;
@@ -23,8 +25,30 @@ function viewKey({ transform: [x, y, zoom], width, height }: ReactFlowState): st
   ].join(' ');
 }
 
+type Detail = 'near' | 'far' | 'dot';
+
+/** PersonNode と同じ段。名前の大きさが変わると、線の始まりも変わる。 */
+function detailOf({ transform }: ReactFlowState): Detail {
+  const zoom = transform[2];
+  if (zoom >= FULL_ZOOM) return 'near';
+  return zoom >= NAME_ZOOM ? 'far' : 'dot';
+}
+
+/** 線の始まり。片親なら名前のすぐ下から。名前を出さない遠目では、丸からつなげる。 */
+function startY(
+  line: { attachY: number; soloParentId: string | null },
+  fallback: number,
+  detail: Detail,
+  labels: LabelBottoms,
+): number {
+  if (line.soloParentId === null || detail === 'dot') return line.attachY;
+  const label = labels[line.soloParentId];
+  return label ? line.attachY - ICON + label[detail] + LABEL_GAP : fallback;
+}
+
 export interface TreeLinesProps {
   layout: LayoutResult;
+  labels: LabelBottoms;
   /** 強調表示（選んだ人の祖先と子孫）。空なら全部くっきり。 */
   highlighted: Set<string> | null;
   /** 自分と祖先。ここへつながる線は、いつも少し濃くする。 */
@@ -37,6 +61,7 @@ export interface TreeLinesProps {
  */
 export const TreeLines = memo(function TreeLines({
   layout,
+  labels,
   highlighted,
   ownNodeIds,
 }: TreeLinesProps) {
@@ -61,9 +86,16 @@ export const TreeLines = memo(function TreeLines({
           edge.right >= view.left &&
           edge.left <= view.right &&
           edge.childTopY >= view.top &&
-          edge.originY <= view.bottom,
+          edge.attachY <= view.bottom,
       ),
     [layout, view],
+  );
+
+  const detail = useStore(detailOf);
+  const lines = useMemo(
+    () =>
+      families.map((edge) => ({ ...edge, originY: startY(edge, edge.originY, detail, labels) })),
+    [families, detail, labels],
   );
 
   const marriages = useMemo(
@@ -100,7 +132,7 @@ export const TreeLines = memo(function TreeLines({
           strokeLinecap="round"
           strokeLinejoin="round"
         >
-          {families.map((edge) => {
+          {lines.map((edge) => {
             const paths = familyPaths(edge);
             const opacity = dim(edge.links.map((link) => link.childNodeId));
             return (
@@ -138,7 +170,7 @@ export const TreeLines = memo(function TreeLines({
           {/* 自分へつながる道。強調しているあいだは、そちらを優先する。 */}
           {!highlighted &&
             ownNodeIds &&
-            families.flatMap((edge) =>
+            lines.flatMap((edge) =>
               edge.links
                 .filter((link) => ownNodeIds.has(link.childNodeId))
                 .map((link) => (
@@ -154,7 +186,7 @@ export const TreeLines = memo(function TreeLines({
 
           {/* 夫婦の線から子へ分かれるところの、小さな結び目。 */}
           {!view.far &&
-            families.map((edge) => (
+            lines.map((edge) => (
               <circle
                 key={`knot-${edge.id}`}
                 cx={edge.originX}
@@ -165,14 +197,18 @@ export const TreeLines = memo(function TreeLines({
               />
             ))}
 
-          {layout.extraParentLinks.map((link) => (
-            <path
-              key={link.id}
-              d={`M ${link.fromX} ${link.fromY} C ${link.fromX} ${(link.fromY + link.toY) / 2} ${link.toX} ${(link.fromY + link.toY) / 2} ${link.toX} ${link.toY}`}
-              strokeDasharray="4 5"
-              opacity={0.7}
-            />
-          ))}
+          {layout.extraParentLinks.map((link) => {
+            const fromY = startY(link, link.fromY, detail, labels);
+            const midY = (fromY + link.toY) / 2;
+            return (
+              <path
+                key={link.id}
+                d={`M ${link.fromX} ${fromY} C ${link.fromX} ${midY} ${link.toX} ${midY} ${link.toX} ${link.toY}`}
+                strokeDasharray="4 5"
+                opacity={0.7}
+              />
+            );
+          })}
         </g>
       </svg>
     </ViewportPortal>

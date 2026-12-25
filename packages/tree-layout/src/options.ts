@@ -21,6 +21,8 @@ export interface LayoutOptions {
   laneStep: number;
   /** 横線の一番上のレーンを、親の行の下からどれだけ下げるか。 */
   laneOffset: number;
+  /** 名前の下端から、片親の線の始まりまでのすき間。 */
+  labelGap: number;
 }
 
 export const defaultLayoutOptions: LayoutOptions = {
@@ -33,6 +35,7 @@ export const defaultLayoutOptions: LayoutOptions = {
   rowGap: 84,
   laneStep: 14,
   laneOffset: 26,
+  labelGap: 7,
 };
 
 export interface LayoutInput {
@@ -42,6 +45,8 @@ export interface LayoutInput {
   collapsedParents?: readonly string[];
   /** 子孫を畳んだ人物。 */
   collapsedDescendants?: readonly string[];
+  /** 人物ごとの、アイコンの上端から名前・生没年の下端までの高さ。省略した人は nodeHeight とみなす。 */
+  labelBottoms?: Readonly<Record<string, number>>;
   options?: Partial<LayoutOptions>;
 }
 

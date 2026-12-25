@@ -17,6 +17,7 @@ import { prefersReducedMotion } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { closeFamily, elders, frameFamily, type Pane, reveal } from './framing';
 import { bloodline } from './kin';
+import type { LabelBottoms } from './labels';
 import { PersonNode, type PersonNodeData } from './PersonNode';
 import './tree.css';
 import { TreeLines } from './TreeLines';
@@ -48,6 +49,8 @@ const paddingOf = (pane: Pane) => ({
 export interface TreeCanvasProps {
   payload: TreePayload;
   layout: LayoutResult;
+  /** 名前の下端。片親の線をその下から描く。 */
+  labels: LabelBottoms;
   context: DisplayContext;
   selectedPersonId: string | null;
   /** ログインしている本人（アイコンに小さな印を付ける）。 */
@@ -77,6 +80,7 @@ export interface TreeCanvasApi {
 export function TreeCanvas({
   payload,
   layout,
+  labels,
   context,
   selectedPersonId,
   selfPersonId,
@@ -327,7 +331,12 @@ export function TreeCanvas({
       aria-label={m.nav_tree()}
     >
       <Background variant={BackgroundVariant.Dots} gap={28} size={1.2} color="var(--tree-dot)" />
-      <TreeLines layout={layout} highlighted={highlightedNodeIds} ownNodeIds={ownNodeIds} />
+      <TreeLines
+        labels={labels}
+        layout={layout}
+        highlighted={highlightedNodeIds}
+        ownNodeIds={ownNodeIds}
+      />
       {showMinimap && (
         <MiniMap
           pannable
