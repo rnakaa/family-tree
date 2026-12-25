@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
-import { stateFile } from './helpers';
+import { answerLater, stateFile } from './helpers';
 
 /**
  * 家族の合言葉での登録（/join）。
@@ -90,12 +90,13 @@ test('ログイン画面から合言葉で登録し、家系図が開く', async
   await guest.getByLabel('メールアドレス').fill(email);
   await guest.getByLabel('パスワード').fill(password);
   await guest.getByRole('button', { name: 'はじめる' }).click();
-  // 登録が済むと、そのまま家系図が開いて、はじめての案内が始まる。
+  // 登録が済むと、そのまま家系図が開く。家系図の中の自分をたずねてから、はじめての案内が始まる。
   await guest.waitForURL('/');
   await expect(guest.locator('.react-flow__node').first()).toBeVisible({ timeout: 30_000 });
 
   const me = await (await guest.request.get('/api/v1/me')).json();
   expect(me).toMatchObject({ email, role: 'editor', personId: null });
+  await answerLater(guest);
   // はじめから書ける。設定に、メンバーの管理は出ない。
   await expect(guest.getByRole('button', { name: '人を追加', exact: true })).toBeVisible();
   // 案内が続いているあいだは、どの画面を開いても案内の画面へ戻るので、先にやめる。

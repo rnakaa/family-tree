@@ -28,6 +28,7 @@ const minutes = {
   rooms: 3.3,
   'profile-edit': 3.2,
   views: 3.1,
+  'claim-self': 3,
   bench: 2.9,
   fireworks: 2.9,
   garden: 2.4,

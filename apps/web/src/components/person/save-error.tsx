@@ -4,7 +4,7 @@ import * as m from '@/paraglide/messages.js';
 /** 失敗の理由を、次に何をすればよいか分かる言葉にする。 */
 export function errorMessage(cause: unknown): string {
   if (!(cause instanceof ApiError)) return m.error_generic();
-  if (cause.status === 409) return m.error_conflict();
+  if (cause.code === 'version_conflict') return m.error_conflict();
   if (cause.status >= 500) return m.error_generic();
   return cause.message;
 }

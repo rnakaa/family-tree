@@ -83,7 +83,7 @@ async function signIn(context: BrowserContext, account: (typeof accounts)[number
     data: account,
   });
   if (!response.ok()) throw new Error(`ログインできません（${response.status()}）`);
-  for (const tour of ['welcome', 'plaza', 'first-theme']) {
+  for (const tour of ['claim-self', 'welcome', 'plaza', 'first-theme']) {
     await context.request.put(`${base}/api/v1/me/onboarding/${tour}`, {
       headers: { origin: base },
       data: { version: 1000, status: 'completed' },

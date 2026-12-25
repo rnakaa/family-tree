@@ -5,7 +5,7 @@ import {
   type NoticeKind,
   noticeRules,
 } from '@family-tree/plaza';
-import { Gift, Mail, Sprout, Swords, Trophy, UserPlus } from 'lucide-react';
+import { Gift, Mail, Sprout, Swords, Trophy, UserPlus, UserRoundCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { AchievementBadgeIcon, tierLabel } from '@/components/plaza/achievements/AchievementIcon';
 import { textOf } from '@/components/plaza/ui/ItemIcon';
@@ -167,6 +167,19 @@ export const noticeViews: { [K in NoticeKind]: NoticeView<K> } = {
     text: (notice) => m.join_notice({ name: notice.payload.member.name }),
     target: () => ({ to: '/settings', hash: 'members' }),
     action: m.join_notice_go,
+  },
+  claimed: {
+    testId: 'claimed-notice',
+    icon: () => (
+      <span className={`${round} bg-accent-soft text-accent`}>
+        <UserRoundCheck className="size-5" aria-hidden />
+      </span>
+    ),
+    caption: () => m.self_notice_caption(),
+    text: (notice) =>
+      m.self_notice({ member: notice.payload.member.name, person: notice.payload.person.name }),
+    target: () => ({ to: '/settings', hash: 'members' }),
+    action: m.self_notice_go,
   },
   achievement: {
     testId: 'achievement-notice',

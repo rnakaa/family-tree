@@ -1,5 +1,5 @@
 import { type Browser, expect, type Page, test } from '@playwright/test';
-import { closeStampCard, PLAZA_OPEN_MS, stateFile } from './helpers';
+import { answerLater, closeStampCard, PLAZA_OPEN_MS, stateFile } from './helpers';
 
 /**
  * 初めてログインした人への案内（rnakaa/family-tree#18）。
@@ -40,6 +40,8 @@ async function newcomer(
   await page.getByLabel('パスワード').fill(password);
   await page.getByRole('button', { name: 'ログイン', exact: true }).click();
   await page.waitForURL((current) => !current.pathname.startsWith('/login'));
+  // つながっていない人には、案内の前に、家系図の中の自分をたずねる。
+  if (!options.linked) await answerLater(page);
   return { page, close: () => context.close() };
 }
 

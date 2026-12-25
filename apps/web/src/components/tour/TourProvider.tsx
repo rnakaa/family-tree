@@ -12,13 +12,14 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useClaimSelf } from '@/components/self/ClaimSelfProvider';
 import { api } from '@/lib/api';
 import { getDisplaySettings, holdNight, setDisplaySettings } from '@/lib/display-settings';
 import { PlazaInvitation, ThemeQuestion } from './FirstNight';
 import { FIRST_THEME, inFirstNight, nextQuestion } from './first-night';
 import { forgetLater, laterTours, rememberLater } from './later';
 import { TourOverlay } from './TourOverlay';
-import { type Tour, tourContext, tours } from './tours';
+import { type Tour, tourContext, tours, welcomeTour } from './tours';
 
 interface TourApi {
   /** 最初から案内する（設定の「案内をもう一度見る」）。 */
@@ -54,6 +55,7 @@ export function TourProvider({ me, children }: { me: SessionUser; children: Reac
   const navigate = useNavigate();
   const path = useRouterState({ select: (state) => state.location.pathname });
   const context = useMemo(() => tourContext(me), [me]);
+  const claim = useClaimSelf();
   const [active, setActive] = useState<{ tour: Tour; index: number } | null>(null);
   // このタブで終えた・やめたツアー。保存の知らせが前後しても、もう一度ひとりでに始めない。
   const closed = useRef(new Set<string>());
@@ -95,8 +97,12 @@ export function TourProvider({ me, children }: { me: SessionUser; children: Reac
   useEffect(() => {
     if (first && !marked) save.mutate({ tourId: FIRST_THEME, version: 1, status: 'active' });
   }, [first, marked]);
+  // 「あなたはどなたですか？」をたずねているあいだと、これからたずねるところでは、ほかの質問を出さない。
+  const claiming = claim.busy || (claim.pending && path === '/');
   const question =
-    active || !progress.data ? null : nextQuestion(progress.data.tours, path, laterTours());
+    active || claiming || !progress.data
+      ? null
+      : nextQuestion(progress.data.tours, path, laterTours());
 
   const answerTheme = useCallback(
     (theme: 'dark' | 'light') => {
@@ -132,10 +138,18 @@ export function TourProvider({ me, children }: { me: SessionUser; children: Reac
   // 画面がそろうのを待っているツアーを、少ししてからもう一度たずねるための合図。
   const [recheck, setRecheck] = useState(0);
 
+  // 家系図の中の自分をまだ選んでいない人には、家系図を開いたときに一度だけたずねる。
+  const treeShown = useQuery({ queryKey: ['tree'], queryFn: api.tree, enabled: false }).isSuccess;
+  const ask = claim.pending && !claim.busy && !active && path === '/' && treeShown;
+  const askSelf = claim.open;
+  useEffect(() => {
+    if (ask) askSelf();
+  }, [ask, askSelf]);
+
   // まだ見ていないツアーを、ひとりでに始める（途中なら続きから）。
   // biome-ignore lint/correctness/useExhaustiveDependencies: recheck は、たずね直すための合図
   useEffect(() => {
-    if (active || !progress.data) return;
+    if (active || claim.busy || !progress.data) return;
     for (const tour of Object.values(tours)) {
       if (tour.startsOn && !tour.startsOn(path)) continue;
       const record = progress.data.tours[tour.id];
@@ -149,12 +163,17 @@ export function TourProvider({ me, children }: { me: SessionUser; children: Reac
         const timer = window.setTimeout(() => setRecheck((value) => value + 1), 1000);
         return () => window.clearTimeout(timer);
       }
+      // 先に「あなたはどなたですか？」をたずねる。つないだ人には、自分を指して案内できる。
+      if (tour === welcomeTour && claim.pending) {
+        if (path !== '/') void navigate({ to: '/', search: { person: undefined } });
+        return;
+      }
       const visible = tour.steps.filter((candidate) => !candidate.skip?.(context));
       const resumeAt = seen && record.step ? visible.findIndex((s) => s.id === record.step) : 0;
       setActive({ tour, index: Math.max(0, resumeAt) });
       return;
     }
-  }, [active, progress.data, path, context, recheck]);
+  }, [active, claim.busy, claim.pending, progress.data, path, context, recheck]);
 
   // その画面だけのツアー（ひろばなど）は、ほかの画面へ移ったらいったん止める。
   // 進み具合は覚えているので、戻ってきたら続きから始まる。

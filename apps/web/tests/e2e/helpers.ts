@@ -60,6 +60,42 @@ export async function freeze(page: Page): Promise<void> {
 }
 
 /**
+ * 家系図とつながっていない人が初めて家系図を開くと、案内の前に
+ * 「家系図の中の、あなたはどなたですか？」とたずねる。「あとで」で閉じる。
+ */
+export async function answerLater(page: Page): Promise<void> {
+  const ask = page.getByTestId('claim-choose');
+  await ask.getByRole('button', { name: 'あとで' }).click({ timeout: 30_000 });
+  await expect(ask).toHaveCount(0);
+}
+
+/**
+ * アカウントを、親のいる生きている人とつなぐ。すでにつながっていれば、そのまま使う。
+ * 返した関数で、もとに戻す。
+ */
+export async function linkAccount(page: Page): Promise<() => Promise<void>> {
+  const get = async (path: string) => (await page.request.get(`/api/v1${path}`)).json();
+  if (((await get('/me')) as { personId: string | null }).personId) return async () => {};
+  const tree = (await get('/tree')) as {
+    persons: { id: string; isLiving: boolean; deathYear: number | null }[];
+    unions: { children: { personId: string }[] }[];
+  };
+  const taken = new Set(((await get('/me/person/taken')) as { personIds: string[] }).personIds);
+  const children = new Set(
+    tree.unions.flatMap((union) => union.children.map((child) => child.personId)),
+  );
+  const someone = tree.persons.find(
+    (person) =>
+      person.isLiving && !person.deathYear && children.has(person.id) && !taken.has(person.id),
+  );
+  const linked = await page.request.put('/api/v1/me/person', { data: { personId: someone?.id } });
+  expect(linked.ok()).toBe(true);
+  return async () => {
+    expect((await page.request.delete('/api/v1/me/person')).ok()).toBe(true);
+  };
+}
+
+/**
  * 毎日のスタンプカード（#23）が出ていれば閉じる。出るかどうかが決まるまで待つ。
  * その日に初めてひろばに入ると出て、画面をふさぐ（?date= で日付を変えたときも出る）。
  */

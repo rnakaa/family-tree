@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AddPersonDialog, type AddPersonTarget } from '@/components/AddPersonDialog';
 import { PersonPanel } from '@/components/person/PersonPanel';
 import { QuestionCard } from '@/components/QuestionCard';
+import { useClaimSelf } from '@/components/self/ClaimSelfProvider';
 import { BrandMark } from '@/components/shell/BrandMark';
 import { useCommandPalette } from '@/components/shell/CommandPalette';
 import { useTour } from '@/components/tour/TourProvider';
@@ -20,7 +21,7 @@ import { useTreeLayout } from '@/components/tree/useTreeLayout';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/misc';
 import { api } from '@/lib/api';
-import type { DisplayContext } from '@/lib/display';
+import { type DisplayContext, nameOf } from '@/lib/display';
 import { textScale, useDisplaySettings } from '@/lib/display-settings';
 import { useCompact } from '@/lib/media';
 import { rememberPerson } from '@/lib/recent';
@@ -50,6 +51,7 @@ export function TreePage({
   const [addTarget, setAddTarget] = useState<AddPersonTarget | null>(null);
   const compact = useCompact();
   const tour = useTour();
+  const claim = useClaimSelf();
   const [staleNotice, setStaleNotice] = useState(false);
   const [removed, setRemoved] = useState<{ id: string; name: string } | null>(null);
   const canvas = useRef<TreeCanvasApi | null>(null);
@@ -57,6 +59,8 @@ export function TreePage({
   const leaveGuard = useRef<() => Promise<boolean>>(async () => true);
   /** 足したばかりの人。家系図を描き直してから寄るために覚えておく。 */
   const [justAdded, setJustAdded] = useState<{ id: string; open: boolean } | null>(null);
+  /** つないだばかりの自分。「あなた」の印が付いたことを、言葉でも知らせる。 */
+  const [welcomed, setWelcomed] = useState<string | null>(null);
   const [restoreFailed, setRestoreFailed] = useState(false);
 
   /** 畳んだ側にいて、まだ図に出ていない人。開いて並べ直してから寄る。 */
@@ -196,6 +200,22 @@ export function TreePage({
     [openPerson, compact],
   );
 
+  // 自分を選んだら、その人へ寄る（畳んだ側にいれば開く）。人物のページは開かず、図を見せる。
+  const shownPanel = useRef<string | null>(null);
+  shownPanel.current = selected;
+  const { linked, arrived } = claim;
+  useEffect(() => {
+    if (!linked) return;
+    setJustAdded({ id: linked, open: true });
+    setWelcomed(linked);
+    arrived();
+  }, [linked, arrived]);
+  useEffect(() => {
+    if (!welcomed) return;
+    const timer = window.setTimeout(() => setWelcomed(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [welcomed]);
+
   // 足した人は、家系図の並びを計算し直すまで場所が決まらない。決まってから見せる。
   useEffect(() => {
     if (!justAdded) return;
@@ -205,7 +225,7 @@ export function TreePage({
     }
     const { id, open } = justAdded;
     const frame = window.requestAnimationFrame(() => {
-      if (open) canvas.current?.focusPerson(id);
+      if (open) canvas.current?.focusPerson(id, !!shownPanel.current);
       else canvas.current?.revealPerson(id);
     });
     const timer = window.setTimeout(() => setJustAdded(null), 6000);
@@ -247,6 +267,11 @@ export function TreePage({
     const person = tree.data?.persons.find((candidate) => candidate.id === selected);
     return person?.given ?? person?.family ?? '';
   }, [tree.data, selected]);
+
+  const welcomedName = useMemo(() => {
+    const person = tree.data?.persons.find((candidate) => candidate.id === welcomed);
+    return person ? nameOf(person, context) || m.unnamed() : null;
+  }, [tree.data, welcomed, context]);
 
   const parentsSide = useMemo(() => {
     const node = layout?.nodes.find((item) => item.personId === selected && !item.isGhost);
@@ -331,11 +356,11 @@ export function TreePage({
 
         <TreeControls
           canEdit={canEdit}
-          canLocateSelf={!!me.personId}
           hasSelection={!!selected}
           highlight={highlight}
           minimap={minimap}
-          onLocateSelf={() => me.personId && selectAndFocus(me.personId)}
+          // まだ自分を選んでいない人には、選ぶ画面を開く。
+          onLocateSelf={() => (claim.selfId ? selectAndFocus(claim.selfId) : claim.open())}
           onFit={() => canvas.current?.fit()}
           onZoom={(factor) => canvas.current?.zoomBy(factor)}
           onResetZoom={() => canvas.current?.resetZoom()}
@@ -348,7 +373,7 @@ export function TreePage({
       <div className="pointer-events-none absolute left-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 md:top-[5.25rem]">
         <QuestionCard
           onOpenPerson={selectAndFocus}
-          busy={!!selected || !!addTarget || tour.active}
+          busy={!!selected || !!addTarget || tour.active || claim.busy || claim.pending}
         />
       </div>
 
@@ -373,6 +398,18 @@ export function TreePage({
               <RefreshCw className="size-3" aria-hidden />
               {m.tree_reload()}
             </Button>
+          </motion.div>
+        )}
+        {welcomedName && !removed && !tour.active && (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+            role="status"
+            data-testid="claim-done"
+            className="glass pointer-events-none absolute left-3 right-[5.5rem] bottom-[calc(6rem+env(safe-area-inset-bottom))] z-30 mx-auto w-fit rounded-[20px] px-4 py-2.5 text-balance text-center text-sm text-ink md:right-3 md:bottom-6"
+          >
+            {m.self_done({ name: welcomedName })}
           </motion.div>
         )}
         {removed && (
