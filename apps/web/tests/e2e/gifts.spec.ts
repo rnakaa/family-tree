@@ -17,6 +17,13 @@ async function openLeftoverGifts(page: Page): Promise<void> {
   for (const gift of inbox) await page.request.post(`/api/v1/plaza/gifts/${gift.id}/open`);
 }
 
+/**
+ * 贈ったあと、画面に出るまで待つ長さ。2人分のひろばをソフトウェアで描く CI では、サーバーが0.2秒で
+ * 答えても、画面がその答えを受け取るまで46秒かかったことがある。贈れるのは1日1回で、
+ * ここで落ちるとやり直しも必ず落ちるので、長めに待つ。
+ */
+const GIFT_SHOWN_MS = 90_000;
+
 async function enterPlaza(page: Page): Promise<void> {
   await page.goto('/plaza');
   await expect(page.locator('[data-plaza-status="open"]')).toBeVisible({ timeout: PLAZA_OPEN_MS });
@@ -27,7 +34,7 @@ test('贈ると広場にいる相手の足元に箱が届き、開けるとク�
   page,
   browser,
 }, testInfo) => {
-  test.slow();
+  test.setTimeout(300_000);
   const context = await browser.newContext({ storageState: secondStateFile });
   const other = await context.newPage();
   const [giver, receiver] = testInfo.project.name === 'sp' ? [other, page] : [page, other];
@@ -45,15 +52,18 @@ test('贈ると広場にいる相手の足元に箱が届き、開けるとク�
     await online.click();
     await giver.getByTestId('gift-item-straw-hat').click();
     await giver.getByLabel('ひとこと（40字まで）').fill('いつもありがとう');
+    const sent = giver.waitForResponse(
+      (response) =>
+        response.url().endsWith('/api/v1/plaza/gifts') && response.request().method() === 'POST',
+    );
     await giver.getByTestId('gift-send').click();
-    // GPU のない端末では、ひろばを描き始めるところで画面が10秒ほど止まることがある。
-    // 贈れるのは1日1回で、ここで落ちるとやり直しも必ず落ちるので、長めに待つ。
-    await expect(giver.getByTestId('gift-sent')).toBeVisible({ timeout: 30_000 });
+    expect((await sent).status()).toBe(201);
+    await expect(giver.getByTestId('gift-sent')).toBeVisible({ timeout: GIFT_SHOWN_MS });
     await giver.keyboard.press('Escape');
 
     // 相手の足元に箱が落ち、開けると中身が出る。
     const waiting = receiver.getByTestId('gift-waiting');
-    await expect(waiting).toContainText('いつもありがとう', { timeout: 15_000 });
+    await expect(waiting).toContainText('いつもありがとう', { timeout: GIFT_SHOWN_MS });
     await receiver.getByTestId('gift-open').click();
     await expect(receiver.getByTestId('gift-item-name')).toHaveText('麦わら帽子');
     const saved = receiver.waitForResponse(
