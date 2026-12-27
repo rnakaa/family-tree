@@ -8,7 +8,6 @@
 生まれた土地は地球儀の灯りになり、思い出は一人ひとりのページに残り、歩みは1本の年表になります。
 日本語・英語・ロシア語で使えます。
 
-[![CI](https://github.com/rnakaa/family-tree/actions/workflows/ci.yml/badge.svg)](https://github.com/rnakaa/family-tree/actions/workflows/ci.yml)
 ![React 19](https://img.shields.io/badge/React-19-61dafb)
 ![three.js](https://img.shields.io/badge/three.js-R3F-000000)
 ![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-336791)
