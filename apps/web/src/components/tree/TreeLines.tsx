@@ -1,4 +1,8 @@
-import { defaultLayoutOptions, type LayoutResult } from '@family-tree/tree-layout';
+import {
+  defaultLayoutOptions,
+  type LayoutResult,
+  type MarriageEdge,
+} from '@family-tree/tree-layout';
 import { type ReactFlowState, useStore, ViewportPortal } from '@xyflow/react';
 import { memo, useMemo } from 'react';
 import { FULL_ZOOM, type LabelBottoms, NAME_ZOOM } from './labels';
@@ -6,8 +10,10 @@ import {
   childPath,
   divorceMarks,
   familyPaths,
+  type Hop,
   hopFor,
   marriagePath,
+  ownMarriages,
   samePersonPath,
 } from './lines';
 
@@ -60,6 +66,24 @@ export interface TreeLinesProps {
   highlighted: Set<string> | null;
   /** 自分と祖先。ここへつながる線は、いつも少し濃くする。 */
   ownNodeIds: Set<string> | null;
+}
+
+/** 夫婦の線と、離婚の印。色と太さは、置いた先の <g> に合わせる。 */
+function MarriageLine({ edge, hop, width }: { edge: MarriageEdge; hop: Hop; width?: number }) {
+  // 太い線では、丸い端がすき間を埋めないよう、そのぶん間をあける。
+  const dash = width ? `5 ${width + 2.25}` : '5 4';
+  return (
+    <>
+      <path
+        d={marriagePath(edge, ICON_RADIUS, hop)}
+        strokeDasharray={edge.type === 'partnership' ? dash : undefined}
+      />
+      {edge.endReason === 'divorce' &&
+        divorceMarks(edge).map((mark) => (
+          <line key={`${edge.id}-${mark.x1}`} {...mark} strokeWidth={1.5} />
+        ))}
+    </>
+  );
 }
 
 /**
@@ -119,6 +143,12 @@ export const TreeLines = memo(function TreeLines({
 
   const hop = hopFor(view.level);
 
+  // 自分へつながる道。強調しているあいだは、そちらを優先する。
+  const ownIds = highlighted ? null : ownNodeIds;
+  const ownCouples = useMemo(() => ownMarriages(layout, ownIds), [layout, ownIds]);
+  const ownWidth = Math.max(2.5, 1.9 / view.level);
+  const isOwn = (link: { childNodeId: string }) => !!ownIds?.has(link.childNodeId);
+
   const samePerson = useMemo(
     () =>
       layout.samePersonLinks.filter(
@@ -170,23 +200,17 @@ export const TreeLines = memo(function TreeLines({
             );
           })}
 
-          {marriages.map((edge) => {
-            const a = nodeById.get(edge.aNodeId);
-            const b = nodeById.get(edge.bNodeId);
-            const opacity = dim([a?.id, b?.id]);
-            return (
-              <g key={edge.id} opacity={opacity} {...tint(opacity)}>
-                <path
-                  d={marriagePath(edge, ICON_RADIUS, hop)}
-                  strokeDasharray={edge.type === 'partnership' ? '5 4' : undefined}
-                />
-                {edge.endReason === 'divorce' &&
-                  divorceMarks(edge).map((mark) => (
-                    <line key={`${edge.id}-${mark.x1}`} {...mark} strokeWidth={1.5} />
-                  ))}
-              </g>
-            );
-          })}
+          {/* 光る夫婦の線は、下に重ねず、あとで1本だけ描く（破線のすき間から下の線が見えないように）。 */}
+          {marriages
+            .filter((edge) => !ownCouples.has(edge.id))
+            .map((edge) => {
+              const opacity = dim([nodeById.get(edge.aNodeId)?.id, nodeById.get(edge.bNodeId)?.id]);
+              return (
+                <g key={edge.id} opacity={opacity} {...tint(opacity)}>
+                  <MarriageLine edge={edge} hop={hop} />
+                </g>
+              );
+            })}
 
           {/* 2か所に出ている同じ人。点線の橋で結び、別の家系図に見えないようにする。 */}
           {samePerson.map((link) => {
@@ -203,35 +227,20 @@ export const TreeLines = memo(function TreeLines({
             );
           })}
 
-          {/* 自分へつながる道。強調しているあいだは、そちらを優先する。 */}
-          {!highlighted &&
-            ownNodeIds &&
-            lines.flatMap((edge) =>
-              edge.links
-                .filter((link) => ownNodeIds.has(link.childNodeId))
-                .map((link) => (
-                  <path
-                    key={`own-${edge.id}-${link.childNodeId}`}
-                    d={childPath(edge, link, hop)}
-                    className="tree-line--own"
-                    strokeWidth={Math.max(2.5, 1.9 / view.level)}
-                    strokeDasharray={link.relation === 'biological' ? undefined : '5 4'}
-                  />
-                )),
-            )}
-
           {/* 夫婦の線から子へ分かれるところの、小さな結び目。 */}
           {!view.far &&
-            lines.map((edge) => (
-              <circle
-                key={`knot-${edge.id}`}
-                cx={edge.originX}
-                cy={edge.originY}
-                r={3.25}
-                className="tree-knot"
-                opacity={dim(edge.links.map((link) => link.childNodeId))}
-              />
-            ))}
+            lines
+              .filter((edge) => !edge.links.some(isOwn))
+              .map((edge) => (
+                <circle
+                  key={`knot-${edge.id}`}
+                  cx={edge.originX}
+                  cy={edge.originY}
+                  r={3.25}
+                  className="tree-knot"
+                  opacity={dim(edge.links.map((link) => link.childNodeId))}
+                />
+              ))}
 
           {layout.extraParentLinks.map((link) => {
             const fromY = startY(link, link.fromY, detail, labels);
@@ -245,6 +254,40 @@ export const TreeLines = memo(function TreeLines({
               />
             );
           })}
+
+          {/* 自分へつながる道。光らない線や結び目に隠れないよう、いちばん上に描く。 */}
+          {ownIds && (
+            <g className="tree-line--own" strokeWidth={ownWidth}>
+              {marriages
+                .filter((edge) => ownCouples.has(edge.id))
+                .map((edge) => (
+                  <MarriageLine key={edge.id} edge={edge} hop={hop} width={ownWidth} />
+                ))}
+              {lines.flatMap((edge) =>
+                edge.links
+                  .filter(isOwn)
+                  .map((link) => (
+                    <path
+                      key={`${edge.id}-${link.childNodeId}`}
+                      d={childPath(edge, link, hop)}
+                      strokeDasharray={link.relation === 'biological' ? undefined : '5 4'}
+                    />
+                  )),
+              )}
+              {!view.far &&
+                lines
+                  .filter((edge) => edge.links.some(isOwn))
+                  .map((edge) => (
+                    <circle
+                      key={`knot-${edge.id}`}
+                      cx={edge.originX}
+                      cy={edge.originY}
+                      r={3.25}
+                      className="tree-knot"
+                    />
+                  ))}
+            </g>
+          )}
         </g>
       </svg>
     </ViewportPortal>

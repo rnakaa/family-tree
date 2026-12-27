@@ -1,4 +1,10 @@
-import type { ChildLink, FamilyEdge, MarriageEdge, SamePersonLink } from '@family-tree/tree-layout';
+import type {
+  ChildLink,
+  FamilyEdge,
+  LayoutResult,
+  MarriageEdge,
+  SamePersonLink,
+} from '@family-tree/tree-layout';
 
 const CORNER = 10;
 /** 他の家の線をまたぐ半円の、ふつうの大きさ。 */
@@ -161,6 +167,25 @@ export function marriagePath(edge: MarriageEdge, iconRadius: number, hop = ARC):
     `Q ${edge.x2} ${edge.y} ${edge.x2} ${edge.y - radius}`,
     `L ${edge.x2} ${top + gap}`,
   ].join(' ');
+}
+
+/** 自分へつながる道にある夫婦の線。自分か先祖が、子として下がっている夫婦だけ。 */
+export function ownMarriages(
+  layout: Pick<LayoutResult, 'families' | 'marriages'>,
+  ownNodeIds: Set<string> | null,
+): Set<string> {
+  if (!ownNodeIds) return new Set();
+  const unions = new Set(
+    layout.families
+      .filter((edge) => edge.links.some((link) => ownNodeIds.has(link.childNodeId)))
+      .map((edge) => edge.unionId),
+  );
+  // 分身の側にもう一度出る線は、子が下がっていないので光らせない。
+  return new Set(
+    layout.marriages
+      .filter((edge) => !edge.duplicate && unions.has(edge.unionId))
+      .map((edge) => edge.id),
+  );
 }
 
 /** 離婚を示す、線の上の斜め2本線。 */
