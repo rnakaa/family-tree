@@ -39,6 +39,26 @@ export interface MarriageEdge {
   drop: number;
   /** すでに別の場所で描いた婚姻の複製（子はそちらにぶら下がる）。 */
   duplicate: boolean;
+  /** 間に別の家族が入るとき、その人たちの上を通すために持ち上げる区間。 */
+  over: { left: number; right: number; y: number } | null;
+  /** 上から下りてくる線をまたぐ x（小さな半円で描く）。 */
+  hops: number[];
+}
+
+/** 2か所に出ている同じ人（分身と本体）を結ぶ線。 */
+export interface SamePersonLink {
+  id: string;
+  personId: string;
+  ghostNodeId: string;
+  primaryNodeId: string;
+  /** 分身の丸の縁。 */
+  x1: number;
+  y1: number;
+  /** 本体の丸の縁。 */
+  x2: number;
+  y2: number;
+  /** 横に渡すところの高さ（人の丸の上）。 */
+  y: number;
 }
 
 export interface ChildLink {
@@ -47,6 +67,8 @@ export interface ChildLink {
   relation: ChildRelation;
   /** 子アイコン中心の x。 */
   x: number;
+  /** 子アイコンの上端 y。段をそろえるために下げた子は、きょうだいより下になる。 */
+  topY: number;
 }
 
 /** 婚姻線の中間から子へ下ろす線の一式。 */
@@ -63,7 +85,7 @@ export interface FamilyEdge {
   soloParentId: string | null;
   /** きょうだい横線の y。 */
   stemY: number;
-  /** 子アイコンの上端 y。 */
+  /** 子アイコンの上端 y（いちばん下の子）。 */
   childTopY: number;
   /** 横線の左端・右端。子が1人なら同じ値。 */
   left: number;
@@ -103,6 +125,7 @@ export interface LayoutResult {
   marriages: MarriageEdge[];
   families: FamilyEdge[];
   extraParentLinks: ExtraParentLink[];
+  samePersonLinks: SamePersonLink[];
   bounds: LayoutBounds;
   /** 人物ID → 本体ノードID。検索や「自分へ移動」で使う。 */
   primaryNodeByPerson: Record<string, string>;

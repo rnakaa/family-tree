@@ -96,7 +96,7 @@ export const PersonNode = memo(function PersonNode({ data }: { data: PersonNodeD
       style={{ width: NODE_WIDTH, opacity: dimmed ? 0.22 : 1 }}
       data-person-id={person.id}
       data-ghost={isGhost ? 'true' : undefined}
-      title={years ? `${name}  ${years}` : name}
+      title={isGhost ? m.tree_ghost() : years ? `${name}  ${years}` : name}
     >
       <Handle type="target" position={Position.Top} className={hidden} isConnectable={false} />
 
@@ -165,7 +165,12 @@ export const PersonNode = memo(function PersonNode({ data }: { data: PersonNodeD
             </span>
           )}
         </div>
-        {isSelf && (
+        {isGhost && (
+          <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-surface px-2 py-[3px] text-[0.625rem] font-semibold leading-none text-accent ring-1 ring-[var(--tree-same)]">
+            {m.tree_same_person()}
+          </span>
+        )}
+        {isSelf && !isGhost && (
           <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-accent px-2 py-[3px] text-[0.625rem] font-semibold leading-none text-on-accent ring-2 ring-[var(--disc-edge)]">
             {m.tree_you()}
           </span>

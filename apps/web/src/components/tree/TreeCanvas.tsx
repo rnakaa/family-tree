@@ -59,7 +59,8 @@ export interface TreeCanvasProps {
   showMinimap: boolean;
   /** 最初に画面の真ん中に置く人物。ログイン直後に自分の位置が出るようにする（要件 5章）。 */
   initialFocusPersonId?: string | null;
-  onSelect: (personId: string) => void;
+  /** isGhost は、同じ人がもう1か所に出ているほう（分身）を押したとき。 */
+  onSelect: (personId: string, isGhost: boolean) => void;
   /** 何もないところをたたいたとき（選択を外す）。 */
   onPaneClick?: () => void;
   /** 親側を畳む・また開く。 */
@@ -313,7 +314,7 @@ export function TreeCanvas({
       onInit={setInstance}
       onNodeClick={(_, node) => {
         const data = node.data as PersonNodeData;
-        onSelect(data.person.id);
+        onSelect(data.person.id, data.isGhost);
       }}
       onPaneClick={onPaneClick}
       onlyRenderVisibleElements

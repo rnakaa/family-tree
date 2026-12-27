@@ -2,7 +2,14 @@ import { defaultLayoutOptions, type LayoutResult } from '@family-tree/tree-layou
 import { type ReactFlowState, useStore, ViewportPortal } from '@xyflow/react';
 import { memo, useMemo } from 'react';
 import { FULL_ZOOM, type LabelBottoms, NAME_ZOOM } from './labels';
-import { childPath, divorceMarks, familyPaths, marriagePath } from './lines';
+import {
+  childPath,
+  divorceMarks,
+  familyPaths,
+  hopFor,
+  marriagePath,
+  samePersonPath,
+} from './lines';
 
 // 婚姻線はアイコンの白い縁の下にもぐらせる（線はアイコンの下に敷いている）。
 const ICON_RADIUS = 34;
@@ -110,6 +117,20 @@ export const TreeLines = memo(function TreeLines({
     [layout, view],
   );
 
+  const hop = hopFor(view.level);
+
+  const samePerson = useMemo(
+    () =>
+      layout.samePersonLinks.filter(
+        ({ x1, x2, y, y1, y2 }) =>
+          Math.max(x1, x2) >= view.left &&
+          Math.min(x1, x2) <= view.right &&
+          Math.max(y1, y2) >= view.top &&
+          y <= view.bottom,
+      ),
+    [layout, view],
+  );
+
   const dim = (ids: (string | null | undefined)[]) =>
     highlighted ? (ids.some((id) => id && highlighted.has(id)) ? 1 : 0.16) : 1;
   // 強調しているときは、つながっている線だけをアクセント色にする。
@@ -133,7 +154,7 @@ export const TreeLines = memo(function TreeLines({
           strokeLinejoin="round"
         >
           {lines.map((edge) => {
-            const paths = familyPaths(edge);
+            const paths = familyPaths(edge, hop);
             const opacity = dim(edge.links.map((link) => link.childNodeId));
             return (
               <g key={edge.id} opacity={opacity} {...tint(opacity)}>
@@ -156,7 +177,7 @@ export const TreeLines = memo(function TreeLines({
             return (
               <g key={edge.id} opacity={opacity} {...tint(opacity)}>
                 <path
-                  d={marriagePath(edge, ICON_RADIUS)}
+                  d={marriagePath(edge, ICON_RADIUS, hop)}
                   strokeDasharray={edge.type === 'partnership' ? '5 4' : undefined}
                 />
                 {edge.endReason === 'divorce' &&
@@ -164,6 +185,21 @@ export const TreeLines = memo(function TreeLines({
                     <line key={`${edge.id}-${mark.x1}`} {...mark} strokeWidth={1.5} />
                   ))}
               </g>
+            );
+          })}
+
+          {/* 2か所に出ている同じ人。点線の橋で結び、別の家系図に見えないようにする。 */}
+          {samePerson.map((link) => {
+            const width = Math.max(2, 1.4 / view.level);
+            return (
+              <path
+                key={link.id}
+                d={samePersonPath(link)}
+                className="tree-line--same"
+                strokeWidth={width}
+                strokeDasharray={`${width * 2.5} ${width * 3}`}
+                opacity={dim([link.ghostNodeId, link.primaryNodeId])}
+              />
             );
           })}
 
@@ -176,7 +212,7 @@ export const TreeLines = memo(function TreeLines({
                 .map((link) => (
                   <path
                     key={`own-${edge.id}-${link.childNodeId}`}
-                    d={childPath(edge, link)}
+                    d={childPath(edge, link, hop)}
                     className="tree-line--own"
                     strokeWidth={Math.max(2.5, 1.9 / view.level)}
                     strokeDasharray={link.relation === 'biological' ? undefined : '5 4'}

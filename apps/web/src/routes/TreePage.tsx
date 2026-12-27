@@ -192,12 +192,13 @@ export function TreePage({
     [openPerson, goTo],
   );
 
-  // 図の中で押した人は、詳細パネルに隠れるときだけ寄せる。
+  // 図の中で押した人は、詳細パネルに隠れるときだけ寄せる。分身を押したら、その人の本体へ動く。
   const selectAndReveal = useCallback(
-    async (personId: string) => {
-      if ((await openPerson(personId)) && !compact) canvas.current?.revealPerson(personId);
+    async (personId: string, isGhost: boolean) => {
+      if (isGhost) await selectAndFocus(personId);
+      else if ((await openPerson(personId)) && !compact) canvas.current?.revealPerson(personId);
     },
-    [openPerson, compact],
+    [openPerson, compact, selectAndFocus],
   );
 
   // 自分を選んだら、その人へ寄る（畳んだ側にいれば開く）。人物のページは開かず、図を見せる。

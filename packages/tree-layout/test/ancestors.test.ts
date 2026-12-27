@@ -5,7 +5,7 @@ import {
   layoutTree,
   openCollapsedFor,
 } from '../src/index.js';
-import { payload, person, threeGenerationsUp, union } from './fixtures.js';
+import { payload, person, tangled, threeGenerationsUp, union } from './fixtures.js';
 import {
   expectChildrenCentered,
   expectEveryoneShown,
@@ -191,42 +191,6 @@ describe('先祖の表示', () => {
     expect(tangles(result)).toBe(0);
   });
 });
-
-/** 決まった乱数で、再婚・いとこ婚・養子・片親が入り混じった家系図を作る。 */
-function tangled(seed: number, size: number) {
-  let state = seed * 7919 + 1;
-  const random = () => {
-    state = (state * 48271) % 2147483647;
-    return state / 2147483647;
-  };
-  const pick = <T>(list: T[]) => list[Math.floor(random() * list.length)]!;
-  const persons = Array.from({ length: size }, (_, i) =>
-    person(`p${String(i).padStart(3, '0')}`, {
-      gender: random() < 0.5 ? 'male' : 'female',
-      birthYear: random() < 0.6 ? 1900 + Math.floor(random() * 100) : null,
-    }),
-  );
-  // 番号の小さい人だけが親になれるようにして、親子の輪ができないようにする。
-  const unions = Array.from({ length: Math.floor(size * 0.6) }, (_, i) => {
-    const a = Math.floor(random() * (size - 1));
-    const b = random() < 0.8 ? Math.floor(random() * (size - 1)) : a;
-    const later = persons.slice(Math.max(a, b) + 1).map((p) => p.id);
-    const children = later.length
-      ? [...new Set(Array.from({ length: Math.floor(random() * 4) }, () => pick(later)))]
-      : [];
-    return union(
-      `u${String(i).padStart(3, '0')}`,
-      persons[a]!.id,
-      a === b ? null : persons[b]!.id,
-      children.map((personId) => ({
-        personId,
-        relation: random() < 0.85 ? ('biological' as const) : ('adopted' as const),
-      })),
-      { endReason: random() < 0.2 ? 'divorce' : null },
-    );
-  });
-  return payload(persons, unions, { rootPersonId: random() < 0.5 ? pick(persons).id : null });
-}
 
 describe('入り組んだ家系図', () => {
   it('どんな形でも、全員が1か所ずつ出て、重ならない', () => {
