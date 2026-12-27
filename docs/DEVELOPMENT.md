@@ -2,7 +2,7 @@
 
 README は「何ができるか」の紹介に絞り、開発や運用の細かい話はここにまとめています。
 仕様の全体は [家系図Webアプリ 要件定義書](../家系図Webアプリ%20要件定義書.md)、
-これからの予定は [issue #11](https://github.com/rnakaa/family-tree/issues/11)、
+これからの予定は [issue の一覧](https://github.com/rnakaa/family-tree/issues)、
 ひろばのコイン・お店・景品の決めごとは [ひろばのコインの決めごと](plaza-economy.md) にあります。
 ひろばの3Dの素材の作り方と描き方は [ひろばの3Dのしくみ](plaza-3d.md) に、素材の出典は [CREDITS.md](CREDITS.md) にあります。
 
@@ -47,7 +47,7 @@ imgproxyの代わりにその場で切り出して返します。手元で試す
 | `pnpm --filter @family-tree/api test:integration` | 実DBに対するAPIの疎通テスト |
 | `pnpm e2e` | 画面の自動テスト（スマホとPCの見た目の差分比較、言語のまざりの見張りを含む） |
 | `pnpm --filter @family-tree/web check:i18n` | 訳漏れの検出 |
-| `pnpm --filter @family-tree/web screenshots` | README の画像を撮り直す（`make demo` を立ち上げてから。ffmpeg があれば、動きのわかるアニメーション（WebP）も作る） |
+| `pnpm --filter @family-tree/web screenshots` | README の画像を撮り直す（下の「README の画像を撮り直す」） |
 
 `make help` で運用コマンドの一覧が出ます。
 
@@ -56,7 +56,32 @@ E2E では、APIに `PLAZA_GAME_SEED`（数）を渡すと、遊び（トロッ�
 
 画面の文言は、必ず `apps/web/messages/{ja,en,ru}.json` の3つに足します。
 APIが画面に返すエラーの文は `apps/api/src/i18n/errors.ts` に3つの言語で置きます。
-見た目を変えたら、`screenshots` で README の画像も撮り直してください。
+見た目を変えたら、README の画像も撮り直してください。
+
+## README の画像を撮り直す
+
+```bash
+make demo                                             # 別の端末で。架空の家系図が入る
+pnpm --filter @family-tree/web screenshots            # 全部（GPU のない PC では30分ほど）
+pnpm --filter @family-tree/web screenshots map film   # 名前を並べると、その部分だけ
+```
+
+| 名前 | 撮るもの（`docs/images/`） |
+| --- | --- |
+| `globe`・`globe-en` | 先頭の地球儀 `hero`、地図の画面 `map-globe`・`map-globe-en` |
+| `map` | 平面と立体 `map-flat`・`map-relief`（細かい地図を取りにいくので、通信が要る） |
+| `film` | 「一族の広がりを再生」の動き `map-play` |
+| `login` | 最初の演出 `opening` と、ログイン画面 `login` |
+| `family` | 家系図・人物・年表（明るい画面と、暗い画面 `-dark`） |
+| `tour` | 自分を選ぶ画面 `claim` と、はじめての案内 `tour` |
+| `plaza`・`chess`・`play` | ひろば（`plaza-shots.ts` で撮る）・アバター・チェスと、ひろば・トロッコの動き（`play` は ffmpeg の libwebp が要る） |
+
+- **本物の家族のデータがある環境では撮らないでください。** 撮るのは `make demo` の架空の家系図だけです。
+- 同じ PC で別の環境が動いているときは、名前とポートを変えて立てます。
+  `make demo DEMO_DB=shots-db DEMO_DB_PORT=55471 DEMO_API_PORT=3471 DEMO_WEB_PORT=4471` で立て、撮る側に
+  `SCREENSHOT_BASE_URL=http://localhost:4471` を渡します。片付けは `make demo-down DEMO_DB=shots-db` です。
+- 地図は Chromium で撮ります。動きは、ブラウザの時計を止めて1コマずつ進めるので、GPU のない PC でも滑らかに撮れます。
+- 静止画は1枚 400KB、動きは1つ 4MB までを目安にします。`tour` は、デモに招待した人を1人足します。
 
 ## 画面の細かい仕様
 
