@@ -7,6 +7,7 @@
   --tree-dot: rgb(90 66 34 / 0.16);
   --tree-line: #b8ab95;
   --tree-own: color-mix(in oklab, var(--color-accent) 78%, #6b5a3c);
+  --tree-same: color-mix(in oklab, var(--color-accent) 62%, #b8ab95);
   --disc-edge: #fffdf8;
   background:
     radial-gradient(ellipse 90% 70% at 50% 34%, #fffdf7, transparent 72%),
@@ -16,6 +17,7 @@
   --tree-dot: rgb(255 206 150 / 0.09);
   --tree-line: #6d5645;
   --tree-own: #e0a04c;
+  --tree-same: #b98645;
   --disc-edge: #251b15;
   background:
     radial-gradient(ellipse 80% 65% at 50% 40%, #1d130c, transparent 75%),
@@ -24,6 +26,9 @@
 
 .tree-line--own {
   stroke: var(--tree-own);
+}
+.tree-line--same {
+  stroke: var(--tree-same);
 }
 .tree-knot {
   fill: var(--tree-line);
@@ -68,7 +73,7 @@
 }
 .tree-disc--ghost {
   opacity: 0.8;
-  outline: 2px dashed var(--tree-line);
+  outline: 2px dashed var(--tree-same);
   outline-offset: 4px;
 }
 

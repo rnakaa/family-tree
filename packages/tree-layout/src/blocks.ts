@@ -7,10 +7,13 @@ import type {
   UnionType,
 } from '@family-tree/shared';
 import {
+  alignRows,
   applySiblingOrder,
   arrange,
   type Clan,
+  type Couple,
   connected,
+  entrance,
   joinClans,
   type Proto,
   type ProtoUnion,
@@ -64,6 +67,15 @@ export interface BlockJoint {
   side: Side;
   /** 夫婦の間隔（アイコンの中心どうし）。配置のときに、両家がぶつからないところまで広げる。 */
   gap: number;
+  /** 子を、夫婦の真ん中ではなく、owner のそばに置く。 */
+  near: boolean;
+  /** 相手の一族をすぐ隣に差し込むとき、受け入れる側のブロック。 */
+  hostBlockId?: string;
+  /** 差し込んだ一族の、外側に足すすき間（受け入れた側の親と重ならないように、配置のときに広げる）。 */
+  pad: number;
+  /** 重なりをほどくために広げた回数と、重なった夫婦のブロックごとの、前に離した向きと量。 */
+  pushes: number;
+  tried: Map<string, { right: boolean; need: number }>;
 }
 
 export interface BlockForest {
@@ -71,6 +83,10 @@ export interface BlockForest {
   /** つながった一族ごとの、始祖のブロック。左から並べる順。 */
   components: string[][];
   joints: BlockJoint[];
+  /** 相手の一族を差し込むブロックごとの、差し込む一族。 */
+  jointsByHost: Map<string, BlockJoint[]>;
+  /** 分身でつながる夫婦の、それぞれのブロック。 */
+  apart: { ownerBlockId: string; partnerBlockId: string }[];
   /** 人物ID → 本体ノードID。 */
   primaryNodeByPerson: Map<string, string>;
   /** 親側を畳んでいる人物。 */
@@ -114,7 +130,12 @@ function compareUnionsForSlots(a: TreeUnion, b: TreeUnion): number {
 }
 
 /** 家族ブロックの森を作る（要件 8章「家族ブロック」）。 */
-export function buildBlockForest(payload: TreePayload, input: LayoutInput): BlockForest {
+export function buildBlockForest(
+  payload: TreePayload,
+  input: LayoutInput,
+  /** 相手の一族を差し込んでも置けなかった夫婦。分身に任せる。 */
+  unplaceable: ReadonlySet<string> = new Set(),
+): BlockForest {
   const graph = buildGraph(payload);
   const { visible, generation, start, hiddenParents, hiddenChildren, collapsible } = computeVisible(
     payload,
@@ -178,19 +199,20 @@ export function buildBlockForest(payload: TreePayload, input: LayoutInput): Bloc
 
   const protoByAnchor = new Map<string, Proto>();
   const createProto = (anchor: string, clan: Clan, parent?: Proto['parent']): Proto => {
-    const depth = parent ? parent.proto.depth + 1 : 0;
+    const row = parent ? parent.proto.row + 1 : (generation.get(anchor) ?? 0);
     const person = graph.personById.get(anchor)!;
     const proto: Proto = {
       anchor,
       person,
       clan,
-      depth,
-      maxDepth: depth,
+      row,
+      maxRow: row,
       parent,
       unions: [],
       joints: {},
     };
     protoByAnchor.set(anchor, proto);
+    clan.protos.push(proto);
     for (const union of unionsOf.get(anchor) ?? []) {
       const partner = partnerOf(union, anchor);
       const duplicate = !!partner && hasBlock(partner) && ownerOf(union) !== anchor;
@@ -206,9 +228,7 @@ export function buildBlockForest(payload: TreePayload, input: LayoutInput): Bloc
         .map((c) => ({ person: graph.personById.get(c.personId)!, position: c.position }))
         .sort(compareChildren);
       for (const { person } of children) {
-        const child = createProto(person.id, clan, { proto, union: item });
-        item.children.push(child);
-        proto.maxDepth = Math.max(proto.maxDepth, child.maxDepth);
+        item.children.push(createProto(person.id, clan, { proto, union: item }));
       }
     }
     return proto;
@@ -231,7 +251,7 @@ export function buildBlockForest(payload: TreePayload, input: LayoutInput): Bloc
   const clans: Clan[] = [];
   const drawnAsSpouse = new Set<string>();
   const found = (anchor: string) => {
-    const clan = { offset: generation.get(anchor) ?? 0, joints: [] } as unknown as Clan;
+    const clan = { protos: [], joints: [] } as unknown as Clan;
     clan.root = createProto(anchor, clan);
     clans.push(clan);
   };
@@ -257,7 +277,7 @@ export function buildBlockForest(payload: TreePayload, input: LayoutInput): Bloc
     return partner ? protoByAnchor.get(partner)?.clan : undefined;
   };
   const startClan = clanOf(start);
-  const candidates = [...protoByAnchor.values()]
+  const couples: Couple[] = [...protoByAnchor.values()]
     .flatMap((owner) =>
       owner.unions.flatMap(({ union, partner: id, duplicate }) => {
         const partner = id && protoByAnchor.get(id);
@@ -278,22 +298,47 @@ export function buildBlockForest(payload: TreePayload, input: LayoutInput): Bloc
       if (ca !== cb) return ca - cb;
       return a.union.id < b.union.id ? -1 : 1;
     });
-  const joints = joinClans(candidates, startClan);
+  const relatives = alignRows(clans, couples, startClan);
+  const joints = joinClans(couples, unplaceable);
+  const couplesOf = new Map<Clan, Couple[]>();
+  for (const couple of couples) {
+    for (const clan of new Set([couple.owner.clan, couple.partner.clan])) {
+      const list = couplesOf.get(clan);
+      if (list) list.push(couple);
+      else couplesOf.set(clan, [couple]);
+    }
+  }
   for (const clan of clans) applySiblingOrder(clan);
 
-  // 起点のいるまとまりをいちばん左に、あとは始祖の順に並べる。いちばん上の世代どうしをそろえ、
-  // つながりのない家族に先祖を足しても、こちらの上に空の行ができないようにする。
+  // 起点のいるまとまりをいちばん左に、あとは始祖の順に並べる。分身でつながる一族は、続けて並べる。
+  // つながりのない家族とは、いちばん上の世代どうしをそろえ、先祖を足しても、
+  // こちらの上に空の行ができないようにする。
   const groups: Clan[][] = [];
   const grouped = new Set<Clan>();
+  let top: number | null = null;
   for (const clan of [...(startClan ? [startClan] : []), ...clans]) {
     if (grouped.has(clan)) continue;
-    const group = connected(clan);
-    groups.push(group);
-    const top = (list: Clan[]) => Math.min(...list.map((item) => item.offset));
-    const shift = top(groups[0]!) - top(group);
-    for (const item of group) {
-      grouped.add(item);
-      item.offset += shift;
+    const family = relatives.get(clan)!;
+    const highest = family.reduce((min, item) => Math.min(min, item.root.row), Infinity);
+    top ??= highest;
+    const shift = top - highest;
+    // 分身を何人もはさむときは、近いつながりから順に並べる。
+    const near = [clan];
+    for (const from of near) {
+      if (grouped.has(from)) continue;
+      const group = connected(entrance(from) ?? from);
+      groups.push(group);
+      for (const item of group) {
+        grouped.add(item);
+        if (shift !== 0) {
+          for (const proto of item.protos) {
+            proto.row += shift;
+            proto.maxRow += shift;
+          }
+        }
+        for (const { owner, partner } of couplesOf.get(item) ?? [])
+          near.push(owner.clan, partner.clan);
+      }
     }
   }
 
@@ -310,9 +355,19 @@ export function buildBlockForest(payload: TreePayload, input: LayoutInput): Bloc
   };
 
   const blockJoints = new Map<string, BlockJoint>(
-    joints.map(({ union, side }) => [
+    joints.map(({ union, side, near = false }) => [
       union.id,
-      { unionId: union.id, ownerBlockId: '', partnerBlockId: '', side, gap: 0 },
+      {
+        unionId: union.id,
+        ownerBlockId: '',
+        partnerBlockId: '',
+        side,
+        gap: 0,
+        near,
+        pad: 0,
+        pushes: 0,
+        tried: new Map(),
+      },
     ]),
   );
   const idOf = new Map<Proto, string>();
@@ -350,7 +405,7 @@ export function buildBlockForest(payload: TreePayload, input: LayoutInput): Bloc
       id,
       anchorPersonId: proto.anchor,
       anchorSlot,
-      generation: proto.clan.offset + proto.depth,
+      generation: proto.row,
       slots,
       unions: [],
       parent,
@@ -384,11 +439,27 @@ export function buildBlockForest(payload: TreePayload, input: LayoutInput): Bloc
     }
   };
   for (const clan of clans) createBlock(clan.root);
+  for (const { union, host } of joints)
+    if (host) blockJoints.get(union.id)!.hostBlockId = idOf.get(host);
+  const jointsByHost = new Map<string, BlockJoint[]>();
+  for (const joint of blockJoints.values()) {
+    if (!joint.hostBlockId) continue;
+    const list = jointsByHost.get(joint.hostBlockId);
+    if (list) list.push(joint);
+    else jointsByHost.set(joint.hostBlockId, [joint]);
+  }
 
   return {
     blocks,
     components: groups.map((group) => group.map((clan) => idOf.get(clan.root)!)),
     joints: [...blockJoints.values()],
+    jointsByHost,
+    apart: couples
+      .filter(({ union }) => !blockJoints.has(union.id))
+      .map(({ owner, partner }) => ({
+        ownerBlockId: idOf.get(owner)!,
+        partnerBlockId: idOf.get(partner)!,
+      })),
     primaryNodeByPerson,
     hiddenParents,
     hiddenChildren,

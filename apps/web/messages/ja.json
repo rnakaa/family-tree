@@ -92,6 +92,7 @@
   "tree_highlight": "この人の祖先と子孫",
   "tree_highlight_off": "強調をやめる",
   "tree_ghost": "同じ人がここにも出ています。本体へ移動します。",
+  "tree_same_person": "同じ人",
   "tree_empty": "まだ誰も登録されていません。最初のひとりを追加しましょう。",
   "tree_someone_edited": "ほかの人が家系図を更新しました。",
   "tree_reload": "読み込み直す",

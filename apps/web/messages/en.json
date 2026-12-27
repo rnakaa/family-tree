@@ -92,6 +92,7 @@
   "tree_highlight": "Ancestors and descendants",
   "tree_highlight_off": "Clear highlight",
   "tree_ghost": "This person also appears here. Go to the main icon.",
+  "tree_same_person": "Same person",
   "tree_empty": "No one has been added yet. Start with the first person.",
   "tree_someone_edited": "Someone else updated the tree.",
   "tree_reload": "Reload",

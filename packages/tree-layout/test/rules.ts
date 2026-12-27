@@ -102,7 +102,7 @@ export function tangles(result: LayoutResult): number {
       list.push({ owner: f.id, x1, x2, y1, y2 });
     add(upright, f.originX, f.originX, f.originY, f.stemY);
     if (f.right - f.left > 1) add(flat, f.left, f.right, f.stemY, f.stemY);
-    for (const link of f.links) add(upright, link.x, link.x, f.stemY, f.childTopY);
+    for (const link of f.links) add(upright, link.x, link.x, f.stemY, link.topY);
   }
   for (const m of result.marriages) {
     flat.push({ owner: `m-${m.unionId}`, x1: m.x1, x2: m.x2, y1: m.y, y2: m.y });
@@ -122,3 +122,52 @@ export function tangles(result: LayoutResult): number {
   }
   return count;
 }
+
+/** 同じ人は、本体も分身も、同じ段に出る。 */
+export function expectSamePersonSameRow(result: LayoutResult): void {
+  const nodeById = new Map(result.nodes.map((n) => [n.id, n]));
+  for (const ghost of result.nodes.filter((n) => n.isGhost)) {
+    const primary = nodeById.get(ghost.primaryNodeId!)!;
+    expect(ghost.generation, `${ghost.personId} の本体と分身の世代が違う`).toBe(primary.generation);
+    expect(Math.abs(ghost.y - primary.y)).toBeLessThan(EPS);
+  }
+}
+
+/** どの線も、つながっていない人の丸や名前の上を通らない。 */
+export function expectNoLineOverPeople(
+  result: LayoutResult,
+  o: LayoutOptions = defaultLayoutOptions,
+): void {
+  const half = o.iconDiameter / 2;
+  const hit = (x1: number, x2: number, y1: number, y2: number, ends: string[], what: string) => {
+    for (const n of result.nodes) {
+      if (ends.includes(n.id)) continue;
+      const across = n.x + half > x1 && n.x - half < x2;
+      const along = n.y - half + 1 < y2 && n.y - half + o.nodeHeight - 1 > y1;
+      if (across && along) expect.fail(`${what} が ${n.id} の上を通っている`);
+    }
+  };
+  for (const m of result.marriages) {
+    const ends = [m.aNodeId, m.bNodeId];
+    if (m.drop > 0) continue;
+    if (!m.over) hit(m.x1, m.x2, m.y, m.y, ends, m.id);
+    else {
+      hit(m.x1, m.over.left, m.y, m.y, ends, m.id);
+      hit(m.over.right, m.x2, m.y, m.y, ends, m.id);
+      hit(m.over.left, m.over.right, m.over.y, m.over.y, [], m.id);
+      for (const x of [m.over.left, m.over.right]) hit(x, x, m.over.y, m.y, ends, m.id);
+    }
+  }
+  for (const f of result.families) {
+    const parent = result.nodes.find((n) => n.personId === f.soloParentId && !n.isGhost)?.id ?? '';
+    hit(f.originX, f.originX, f.originY, f.stemY, [parent], f.id);
+    hit(f.left, f.right, f.stemY, f.stemY, [], f.id);
+    for (const l of f.links) hit(l.x, l.x, f.stemY, l.topY, [l.childNodeId], f.id);
+  }
+  for (const s of result.samePersonLinks) {
+    if (nodeAt(result, s.ghostNodeId).y !== nodeAt(result, s.primaryNodeId).y) continue;
+    hit(Math.min(s.x1, s.x2), Math.max(s.x1, s.x2), s.y, s.y, [], s.id);
+  }
+}
+
+const nodeAt = (result: LayoutResult, id: string) => result.nodes.find((n) => n.id === id)!;
