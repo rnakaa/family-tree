@@ -17,6 +17,8 @@ const LEAST_STEM = 9;
 /** 人の上に渡す線（持ち上げた夫婦の線と、同じ人を結ぶ線）の、丸の上端からの高さと、重なるときの間隔。 */
 const OVERHEAD = 13;
 const OVERHEAD_STEP = 9;
+/** 縦線どうしがこれより近いと、1本に見える。 */
+const BESIDE = 14;
 
 interface PendingFamily {
   edge: FamilyEdge;
@@ -199,11 +201,13 @@ export function layoutTree(payload: TreePayload, input: LayoutInput = {}): Layou
       overhead.laneOf.get(link.id)! * OVERHEAD_STEP;
   }
   const families: FamilyEdge[] = [];
+  const dropOf = new Map(marriages.map((marriage) => [marriage.id, marriage.drop]));
   for (const item of pending) {
     const edge = item.edge;
+    const drop = dropOf.get(edge.id.slice(2)) ?? 0;
     const start = startOf(item.generation, edge.soloParentId);
-    edge.originY = start.y;
-    edge.attachY = start.attachY;
+    edge.originY = start.y + drop;
+    edge.attachY = start.attachY + drop;
     edge.stemY = laneTopY(item.generation) + edge.lane * o.laneStep;
     for (const link of edge.links) {
       link.topY = rowTopY(nodeById.get(link.childNodeId)!.generation);
@@ -219,8 +223,7 @@ export function layoutTree(payload: TreePayload, input: LayoutInput = {}): Layou
     edge.originY = over.y;
     edge.attachY = over.y;
   }
-  computeHops(pending, families, nodeById);
-  hopMarriages(marriages, pending, nodeById);
+  markCrossings(marriages, families, o);
 
   const extraParentLinks: ExtraParentLink[] = [];
   for (const link of forest.extraLinks) {
@@ -322,7 +325,8 @@ function assignOverhead(
   for (const xs of rows.values()) xs.sort((a, b) => a - b);
 
   const spans: { id: string; generation: number; left: number; right: number }[] = [];
-  const margin = (o.nodeWidth + o.minGap) / 2;
+  // 丸の縁から少し離して上げ下げする。すぐ手前には、子へ下りる線があるかもしれないので、離しすぎない。
+  const margin = o.iconDiameter / 2 + 16;
   for (const marriage of marriages) {
     const generation = nodeById.get(marriage.aNodeId)?.generation;
     const xs = generation === undefined ? undefined : rows.get(generation);
@@ -365,43 +369,6 @@ function assignOverhead(
   return { laneOf, lanes };
 }
 
-/** 夫婦の線が、上から下りてくる親子の線をまたぐ位置を求める。 */
-function hopMarriages(
-  marriages: MarriageEdge[],
-  pending: PendingFamily[],
-  nodeById: Map<string, LayoutNode>,
-): void {
-  // 段をまたいで下りる線は、途中の段の夫婦の線も横切る。
-  const falling = new Map<number, { x: number; top: number; bottom: number }[]>();
-  for (const { edge, generation } of pending) {
-    for (const link of edge.links) {
-      const child = nodeById.get(link.childNodeId)!;
-      for (let row = generation + 1; row <= child.generation; row++) {
-        const list = falling.get(row);
-        const line = { x: link.x, top: edge.stemY, bottom: link.topY };
-        if (list) list.push(line);
-        else falling.set(row, [line]);
-      }
-    }
-  }
-  for (const list of falling.values()) list.sort((a, b) => a.x - b.x);
-  const xsOf = new Map([...falling].map(([row, list]) => [row, list.map((line) => line.x)]));
-  for (const marriage of marriages) {
-    const row = nodeById.get(marriage.aNodeId)?.generation;
-    const lines = row === undefined ? undefined : falling.get(row);
-    if (!lines) continue;
-    const { over } = marriage;
-    const hops = new Set<number>();
-    for (let i = lowerBound(xsOf.get(row!)!, marriage.x1 + 1); i < lines.length; i++) {
-      const line = lines[i]!;
-      if (line.x >= marriage.x2 - 1) break;
-      const y = over && line.x > over.left && line.x < over.right ? over.y : marriage.y;
-      if (line.top < y - 0.5 && line.bottom > y + 0.5) hops.add(line.x);
-    }
-    marriage.hops = [...hops];
-  }
-}
-
 /**
  * きょうだい横線が重ならないよう、区間の彩色でレーンを割り当てる
  * （要件 8章「左端でソートして貪欲法で十分」）。
@@ -417,13 +384,38 @@ function assignLanes(pending: PendingFamily[], o: LayoutOptions): void {
     const horizontal = list
       .filter((item) => item.edge.right - item.edge.left > 0.5)
       .sort((a, b) => a.edge.left - b.edge.left || (a.edge.id < b.edge.id ? -1 : 1));
-    const laneRight: number[] = [];
+    // 子へ下りる線のすぐ横に、別の家の幹が来るなら、幹の家を上のレーンにする。逆だと、縦線が並んで重なる。
+    const falls = horizontal
+      .flatMap((item) => item.edge.links.map((link) => ({ x: link.x, item })))
+      .sort((a, b) => a.x - b.x);
+    const fallXs = falls.map((fall) => fall.x);
+    const above = new Map<PendingFamily, PendingFamily[]>();
     for (const item of horizontal) {
-      let lane = 0;
-      while (lane < laneRight.length && laneRight[lane]! + o.minGap > item.edge.left) lane++;
-      laneRight[lane] = item.edge.right;
-      item.edge.lane = lane;
+      const { originX } = item.edge;
+      for (let i = lowerBound(fallXs, originX - BESIDE); i < falls.length; i++) {
+        const fall = falls[i]!;
+        if (fall.x > originX + BESIDE) break;
+        if (fall.item !== item) above.set(fall.item, [...(above.get(fall.item) ?? []), item]);
+      }
     }
+    const lanes: FamilyEdge[][] = [];
+    const placed = new Set<PendingFamily>();
+    const place = (item: PendingFamily): void => {
+      if (placed.has(item)) return;
+      placed.add(item);
+      let lane = 0;
+      for (const upper of above.get(item) ?? []) {
+        place(upper);
+        lane = Math.max(lane, upper.edge.lane + 1);
+      }
+      const { left, right } = item.edge;
+      while (lanes[lane]?.some((e) => e.right + o.minGap > left && e.left < right + o.minGap))
+        lane++;
+      while (lanes.length <= lane) lanes.push([]);
+      lanes[lane]!.push(item.edge);
+      item.edge.lane = lane;
+    };
+    horizontal.forEach(place);
   }
 }
 
@@ -477,64 +469,71 @@ function computeRows(
   return { iconCenterY, rowTopY, laneTopY, generationY };
 }
 
+/** 交わりを探すときに、縦線を高さごとに分けておく幅。 */
+const BAND = 120;
+
 /**
- * 横線の上で他の線をまたぐ位置を求める（要件 8章 ルール6「またぎ（小さな半円）」）。
+ * 横線の上で、他の線をまたぐ位置を求める（要件 8章 ルール6「またぎ（小さな半円）」）。
+ * どの世代のどの線かは見ずに、決まった座標だけで調べる。形が増えても、印の付け忘れが出ないようにするため。
  */
-function computeHops(
-  pending: PendingFamily[],
-  families: FamilyEdge[],
-  nodeById: Map<string, LayoutNode>,
-): void {
+function markCrossings(marriages: MarriageEdge[], families: FamilyEdge[], o: LayoutOptions): void {
   interface Vertical {
     x: number;
     top: number;
     bottom: number;
-    familyId: string;
+    owner: FamilyEdge | MarriageEdge;
   }
-  const byGeneration = new Map<number, { lines: FamilyEdge[]; verticals: Vertical[] }>();
-  const long: { vertical: Vertical; from: number; to: number }[] = [];
-  for (let i = 0; i < pending.length; i++) {
-    const item = pending[i]!;
-    const edge = families[i]!;
-    let band = byGeneration.get(item.generation);
-    if (!band) {
-      band = { lines: [], verticals: [] };
-      byGeneration.set(item.generation, band);
-    }
-    band.lines.push(edge);
-    band.verticals.push({
-      x: edge.originX,
-      top: edge.originY,
-      bottom: edge.stemY,
-      familyId: edge.id,
-    });
-    for (const link of edge.links) {
-      const vertical = { x: link.x, top: edge.stemY, bottom: link.topY, familyId: edge.id };
-      band.verticals.push(vertical);
-      const to = nodeById.get(link.childNodeId)!.generation;
-      if (to > item.generation + 1) long.push({ vertical, from: item.generation + 1, to });
+  const verticals: Vertical[] = [];
+  for (const edge of families) {
+    // 真下の子へは、幹と枝が1本につながる。分けて調べると、つなぎ目の高さの横線を見落とす。
+    const trunk = { x: edge.originX, top: edge.originY, bottom: edge.stemY, owner: edge };
+    verticals.push(trunk);
+    for (const { x, topY } of edge.links) {
+      if (Math.abs(x - trunk.x) <= 1) trunk.bottom = Math.max(trunk.bottom, topY);
+      else verticals.push({ x, top: edge.stemY, bottom: topY, owner: edge });
     }
   }
-  // 段をまたいで下りる線は、途中の段の横線も横切る。
-  for (const { vertical, from, to } of long)
-    for (let row = from; row < to; row++) byGeneration.get(row)?.verticals.push(vertical);
+  for (const edge of marriages) {
+    const { x1, x2, y, drop, over } = edge;
+    if (over)
+      for (const x of [over.left, over.right])
+        verticals.push({ x, top: over.y, bottom: y, owner: edge });
+    if (drop > 0)
+      for (const x of [x1, x2])
+        verticals.push({ x, top: y - drop + o.iconDiameter / 2, bottom: y, owner: edge });
+  }
 
-  for (const band of byGeneration.values()) {
-    if (band.lines.length < 2) continue;
-    band.verticals.sort((a, b) => a.x - b.x);
-    const xs = band.verticals.map((v) => v.x);
-    for (const line of band.lines) {
-      if (line.right - line.left <= 0.5) continue;
-      const hops: number[] = [];
-      for (let i = lowerBound(xs, line.left); i < band.verticals.length; i++) {
-        const vertical = band.verticals[i]!;
-        if (vertical.x > line.right) break;
-        if (vertical.familyId === line.id) continue;
-        if (vertical.top < line.stemY - 0.5 && vertical.bottom > line.stemY + 0.5)
-          hops.push(vertical.x);
-      }
-      if (hops.length > 0) line.hops = [...new Set(hops)].sort((a, b) => a - b);
+  const bands = new Map<number, { list: Vertical[]; xs: number[] }>();
+  for (const line of verticals.sort((a, b) => a.x - b.x)) {
+    for (let at = Math.floor(line.top / BAND); at <= Math.floor(line.bottom / BAND); at++) {
+      const band = bands.get(at) ?? { list: [], xs: [] };
+      band.list.push(line);
+      band.xs.push(line.x);
+      bands.set(at, band);
     }
+  }
+  const crossed = (owner: FamilyEdge | MarriageEdge, left: number, right: number, y: number) => {
+    const hops: number[] = [];
+    const band = bands.get(Math.floor(y / BAND));
+    if (!band) return hops;
+    for (let i = lowerBound(band.xs, left + 0.5); i < band.list.length; i++) {
+      const line = band.list[i]!;
+      if (line.x > right - 0.5) break;
+      if (line.owner === owner || line.top >= y - 0.5 || line.bottom <= y + 0.5) continue;
+      if (hops.at(-1) !== line.x) hops.push(line.x);
+    }
+    return hops;
+  };
+  for (const edge of families) edge.hops = crossed(edge, edge.left, edge.right, edge.stemY);
+  for (const edge of marriages) {
+    const { x1, x2, y, over } = edge;
+    edge.hops = over
+      ? [
+          ...crossed(edge, x1, over.left, y),
+          ...crossed(edge, over.left, over.right, over.y),
+          ...crossed(edge, over.right, x2, y),
+        ]
+      : crossed(edge, x1, x2, y);
   }
 }
 

@@ -171,3 +171,95 @@ export function expectNoLineOverPeople(
 }
 
 const nodeAt = (result: LayoutResult, id: string) => result.nodes.find((n) => n.id === id)!;
+
+/** 縦か横の、まっすぐな線の1区間。owner が同じなら、つながっていてよい。 */
+interface Stroke {
+  owner: string;
+  /** その人から出ている線なら、その人。同じ人から出る線どうしは、重なってもよい。 */
+  from?: string;
+  /** 縦線なら x、横線なら y。 */
+  at: number;
+  start: number;
+  end: number;
+  hops: number[];
+}
+
+/** 図の実線を、横線と縦線に分ける。まっすぐつながる縦線は、1本にまとめる。 */
+function strokes(result: LayoutResult, o: LayoutOptions): { flat: Stroke[]; upright: Stroke[] } {
+  const flat: Stroke[] = [];
+  const upright: Stroke[] = [];
+  for (const f of result.families) {
+    if (f.right - f.left > 1)
+      flat.push({ owner: f.id, at: f.stemY, start: f.left, end: f.right, hops: f.hops });
+    const falls = [
+      { x: f.originX, top: f.originY, bottom: f.stemY, from: f.soloParentId ?? undefined },
+    ];
+    for (const { x, topY } of f.links) {
+      const straight = falls.find((fall) => Math.abs(fall.x - x) <= 1);
+      if (straight) straight.bottom = Math.max(straight.bottom, topY);
+      else falls.push({ x, top: f.stemY, bottom: topY, from: undefined });
+    }
+    for (const { x, top, bottom, from } of falls)
+      upright.push({ owner: f.id, from, at: x, start: top, end: bottom, hops: [] });
+  }
+  for (const m of result.marriages) {
+    const { id: owner, x1, x2, y, over, hops } = m;
+    const level = (start: number, end: number, at = y) =>
+      flat.push({ owner, at, start, end, hops });
+    const rise = (x: number, start: number, end: number, from?: string) =>
+      upright.push({ owner, from, at: x, start, end, hops: [] });
+    if (over) {
+      level(x1, over.left);
+      level(over.left, over.right, over.y);
+      level(over.right, x2);
+      rise(over.left, over.y, y);
+      rise(over.right, over.y, y);
+    } else level(x1, x2);
+    if (m.drop > 0) {
+      const top = y - m.drop + o.iconDiameter / 2;
+      rise(x1, top, y, m.aNodeId);
+      rise(x2, top, y, m.bNodeId);
+    }
+  }
+  return { flat, upright };
+}
+
+/** 別の家の線の交わり方の、よくない所。またぐ印のない交わりと、重なって走る線。 */
+export function badCrossings(
+  result: LayoutResult,
+  o: LayoutOptions = defaultLayoutOptions,
+): string[] {
+  const { flat, upright } = strokes(result, o);
+  const bad: string[] = [];
+  // 夫婦の線と、その夫婦の子へ下りる線は、つながっている。
+  const related = (a: Stroke, b: Stroke) =>
+    a.owner.replace(/^f-/, '') === b.owner.replace(/^f-/, '');
+  for (const h of flat) {
+    for (const v of upright) {
+      if (related(v, h)) continue;
+      if (v.at <= h.start + 0.5 || v.at >= h.end - 0.5) continue;
+      if (v.start >= h.at - 0.5 || v.end <= h.at + 0.5) continue;
+      if (!h.hops.some((x) => Math.abs(x - v.at) < 0.5))
+        bad.push(`印なし：${h.owner} と ${v.owner}`);
+    }
+  }
+  const alongside = (list: Stroke[], near: number, what: string) => {
+    const sorted = [...list].sort((a, b) => a.at - b.at);
+    sorted.forEach((a, i) => {
+      for (let j = i + 1; j < sorted.length && sorted[j]!.at - a.at < near; j++) {
+        const b = sorted[j]!;
+        if (related(a, b) || (a.from && a.from === b.from)) continue;
+        if (Math.min(a.end, b.end) - Math.max(a.start, b.start) > 1)
+          bad.push(`${what}：${a.owner} と ${b.owner}`);
+      }
+    });
+  };
+  alongside(flat, 6, '横線の重なり');
+  alongside(upright, 6, '縦線の重なり');
+  return bad;
+}
+
+/** 別の家の線が交わる所には、必ずまたぐ印がある。重なって走る線もない。 */
+export function expectCrossingsMarked(result: LayoutResult): void {
+  expect(badCrossings(result)).toEqual([]);
+}

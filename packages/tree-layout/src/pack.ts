@@ -116,10 +116,6 @@ export function packBlock(
     const children = union.childBlockIds.map((id) =>
       packBlock(forest, forest.blocks.get(id)!, o, assemble),
     );
-    // 何段も下に出る子（段をそろえるために下げた人）へは、途中の段に線の通り道を空ける。
-    for (const { block: child, contour, anchorX: x } of children)
-      for (let row = block.generation + 1; row < child.generation; row++)
-        mergeContour(contour, new Map([[row, { left: x, right: x }]]), 0);
     groups.set(union.unionId, packRow(children, o));
   }
 
@@ -183,6 +179,12 @@ export function packBlock(
   const own = slotX.filter((_, i) => !block.slots[i]!.joint);
   const self = { left: own[0]! - o.nodeWidth / 2, right: own[own.length - 1]! + o.nodeWidth / 2 };
   contour.set(block.generation, { ...self });
+  // 親より何段も下に出る人（段をそろえるために下げた人）へは、途中の段に線の通り道を空ける。
+  const parentRow = block.parent && forest.blocks.get(block.parent.blockId)!.generation;
+  const anchorX = slotX[block.anchorSlot]!;
+  const passing = { left: anchorX, right: anchorX };
+  for (let row = (parentRow ?? block.generation) + 1; row < block.generation; row++)
+    contour.set(row, { ...passing });
   const children: PackedBlock['children'] = [];
   const guests: Guest[] = [];
   for (const union of block.unions) {
@@ -207,15 +209,25 @@ export function packBlock(
       self.right = Math.max(self.right, stem);
     }
     for (const { joint, side, placed, offset } of guests) {
-      const row = placed.contour.get(block.generation);
-      if (!row) continue;
-      const toRight = self.right + o.minGap - (row.left + offset);
-      const toLeft = row.right + offset + o.minGap - self.left;
-      if (toRight <= 0.25 || toLeft <= 0.25) continue;
+      // この夫婦と、この人へ上から下りてくる線の、いちばん重なっている段を見る。
+      let clash: { toRight: number; toLeft: number; right: boolean } | null = null;
+      for (let at = (parentRow ?? block.generation - 1) + 1; at <= block.generation; at++) {
+        const row = placed.contour.get(at);
+        if (!row) continue;
+        const mine = at === block.generation ? self : passing;
+        const toRight = mine.right + o.minGap - (row.left + offset);
+        const toLeft = row.right + offset + o.minGap - mine.left;
+        if (toRight <= 0.25 || toLeft <= 0.25) continue;
+        const right = row.left + row.right + offset * 2 >= mine.left + mine.right;
+        if (!clash || Math.min(toRight, toLeft) > Math.min(clash.toRight, clash.toLeft))
+          clash = { toRight, toLeft, right };
+      }
+      if (!clash) continue;
+      const { toRight, toLeft } = clash;
       // 近いほうへ離す。親は子の真ん中に来るので、一緒に動いて離れないことがある。そのときは反対へ、
       // 半分しか離れないこともあるので、2回目からは多めに離す。
       const last = joint.tried.get(block.id);
-      let right = last?.right ?? row.left + row.right + offset * 2 >= self.left + self.right;
+      let right = last?.right ?? clash.right;
       if (last && (right ? toRight : toLeft) > last.need - 1) right = !right;
       const need = right ? toRight : toLeft;
       const push = need * (last?.right === right ? 2 : 1);
@@ -235,12 +247,12 @@ export function packBlock(
 
   function insert(joint: BlockJoint): number {
     const side = joint.ownerBlockId === block.id ? joint.side : opposite(joint.side);
-    const { placed, anchorX } = assemble(joint);
-    const at = slotX[block.anchorSlot]!;
+    const { placed, anchorX: guestX } = assemble(joint);
+    const at = anchorX;
     const offset =
       side === 'R'
-        ? Math.max(at + joint.gap - anchorX, clearShift(contour, placed.contour, o))
-        : Math.min(at - joint.gap - anchorX, -clearShift(placed.contour, contour, o));
+        ? Math.max(at + joint.gap - guestX, clearShift(contour, placed.contour, o))
+        : Math.min(at - joint.gap - guestX, -clearShift(placed.contour, contour, o));
     mergeContour(contour, placed.contour, offset);
     const row = placed.contour.get(block.generation)!;
     const pad = { left: row.left + offset, right: row.right + offset };
@@ -248,13 +260,13 @@ export function packBlock(
     else pad.left -= joint.pad;
     mergeContour(contour, new Map([[block.generation, pad]]), 0);
     guests.push({ joint, side, placed, offset });
-    return anchorX + offset;
+    return guestX + offset;
   }
 
   return {
     block,
     slotX,
-    anchorX: slotX[block.anchorSlot]!,
+    anchorX,
     contour,
     children,
     unionMidX,

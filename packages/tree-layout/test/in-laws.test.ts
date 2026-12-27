@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { layoutTree } from '../src/index.js';
-import { familiesOnBothSides, grownTree, payload, person, union } from './fixtures.js';
+import { familiesOnBothSides, grownTree, payload, person, tangled, union } from './fixtures.js';
 import {
   expectChildrenCentered,
+  expectCrossingsMarked,
   expectEveryoneShown,
   expectMarriageLinesHorizontal,
   expectNoLineOverPeople,
@@ -20,6 +21,7 @@ function expectAllRules(result: ReturnType<typeof layoutTree>): void {
   expectMarriageLinesHorizontal(result);
   expectSamePersonSameRow(result);
   expectNoLineOverPeople(result);
+  expectCrossingsMarked(result);
 }
 
 describe('両方に実家がある夫婦', () => {
@@ -63,6 +65,65 @@ describe('両方に実家がある夫婦', () => {
     }
     expect(result.bounds.minY).toBe(0);
     for (const { over } of lifted) expect(over!.y).toBeGreaterThanOrEqual(0);
+  });
+
+  /** 夫婦の両方の実家に、さらに上の世代やおじ・おばを足す。 */
+  const elders = {
+    夫の父の両親: [union('x1', 'hff', 'hfm', ['p20-hf'])],
+    夫の父の両親ときょうだい: [
+      union('x1', 'hff', 'hfm', ['p20-hf', 'hf-bro']),
+      union('x2', 'hf-bro', 'hf-bro-wife', ['h-cousin']),
+    ],
+    '夫の父と母の、それぞれの両親': [
+      union('x1', 'hff', 'hfm', ['p20-hf']),
+      union('x3', 'hmf', 'hmm', ['p21-hm']),
+    ],
+    妻の父の両親: [union('x5', 'wff', 'wfm', ['p15-wf'])],
+    '両家の全部と、さらに1世代上': [
+      union('x1', 'hff', 'hfm', ['p20-hf', 'hf-bro']),
+      union('x2', 'hf-bro', 'hf-bro-wife', ['h-cousin']),
+      union('x3', 'hmf', 'hmm', ['p21-hm', 'hm-bro']),
+      union('x4', 'hfff', 'hffm', ['hff']),
+      union('x5', 'wff', 'wfm', ['p15-wf']),
+    ],
+  };
+  it.each(Object.entries(elders))(
+    '%sを足しても、分身なしでつながり、交わりには印がある',
+    (_, more) => {
+      const base = familiesOnBothSides();
+      const known = new Set(base.persons.map((p) => p.id));
+      const added = [
+        ...new Set(
+          more.flatMap((u) => [u.partnerAId!, u.partnerBId!, ...u.children.map((c) => c.personId)]),
+        ),
+      ].filter((id) => !known.has(id));
+      const data = payload(
+        [...base.persons, ...added.map((id) => person(id))],
+        [...base.unions, ...more],
+        { rootPersonId: null },
+      );
+      const result = layoutTree(data);
+      expectAllRules(result);
+      expectChildrenCentered(result);
+      expectEveryoneShown(
+        result,
+        data.persons.map((p) => p.id),
+      );
+      expect(ghosts(result)).toHaveLength(0);
+    },
+  );
+
+  it('1人っ子へまっすぐ下りる線も、よその家のきょうだいの横線の上に、またぐ印を付ける', () => {
+    const base = familiesOnBothSides();
+    const result = layoutTree(
+      payload(
+        [...base.persons, person('wff'), person('wfm')],
+        [...base.unions, union('x5', 'wff', 'wfm', ['p15-wf'])],
+        { rootPersonId: null },
+      ),
+    );
+    const siblings = result.families.find((f) => f.unionId === 'u01')!;
+    expect(siblings.hops).toEqual([nodeOf(result, 'p15-wf').x]);
   });
 
   it('3人きょうだいの全員が、相手の実家とつながる', () => {
@@ -146,6 +207,25 @@ describe('分身が残る形', () => {
     const result = layoutTree(data);
     expectRowsAligned(result);
     expectNoOverlap(result);
+  });
+});
+
+describe('線の交わり', () => {
+  it('入り組んだ家系図でも、交わる所には必ず印があり、線が重なって走らない', () => {
+    for (let seed = 1; seed <= 300; seed++)
+      expectCrossingsMarked(layoutTree(tangled(seed, 6 + (seed % 40))));
+  });
+
+  it('大きな家系図でも同じ', () => {
+    for (let seed = 1; seed <= 40; seed++) expectCrossingsMarked(layoutTree(grownTree(seed, 200)));
+  });
+
+  it('夫婦の子と、片方だけの子がいる人では、2本の線が並んで重ならない', () => {
+    const data = payload(
+      ['a', 'b', 'c1', 'c2', 's1', 's2', 's3'].map((id) => person(id)),
+      [union('u1', 'a', 'b', ['c1', 'c2']), union('u2', 'b', null, ['s1', 's2', 's3'])],
+    );
+    expectAllRules(layoutTree(data));
   });
 });
 

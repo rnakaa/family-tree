@@ -2,7 +2,14 @@ import { defaultLayoutOptions, type LayoutResult } from '@family-tree/tree-layou
 import { type ReactFlowState, useStore, ViewportPortal } from '@xyflow/react';
 import { memo, useMemo } from 'react';
 import { FULL_ZOOM, type LabelBottoms, NAME_ZOOM } from './labels';
-import { childPath, divorceMarks, familyPaths, marriagePath, samePersonPath } from './lines';
+import {
+  childPath,
+  divorceMarks,
+  familyPaths,
+  hopFor,
+  marriagePath,
+  samePersonPath,
+} from './lines';
 
 // 婚姻線はアイコンの白い縁の下にもぐらせる（線はアイコンの下に敷いている）。
 const ICON_RADIUS = 34;
@@ -110,6 +117,8 @@ export const TreeLines = memo(function TreeLines({
     [layout, view],
   );
 
+  const hop = hopFor(view.level);
+
   const samePerson = useMemo(
     () =>
       layout.samePersonLinks.filter(
@@ -145,7 +154,7 @@ export const TreeLines = memo(function TreeLines({
           strokeLinejoin="round"
         >
           {lines.map((edge) => {
-            const paths = familyPaths(edge);
+            const paths = familyPaths(edge, hop);
             const opacity = dim(edge.links.map((link) => link.childNodeId));
             return (
               <g key={edge.id} opacity={opacity} {...tint(opacity)}>
@@ -168,7 +177,7 @@ export const TreeLines = memo(function TreeLines({
             return (
               <g key={edge.id} opacity={opacity} {...tint(opacity)}>
                 <path
-                  d={marriagePath(edge, ICON_RADIUS)}
+                  d={marriagePath(edge, ICON_RADIUS, hop)}
                   strokeDasharray={edge.type === 'partnership' ? '5 4' : undefined}
                 />
                 {edge.endReason === 'divorce' &&
@@ -203,7 +212,7 @@ export const TreeLines = memo(function TreeLines({
                 .map((link) => (
                   <path
                     key={`own-${edge.id}-${link.childNodeId}`}
-                    d={childPath(edge, link)}
+                    d={childPath(edge, link, hop)}
                     className="tree-line--own"
                     strokeWidth={Math.max(2.5, 1.9 / view.level)}
                     strokeDasharray={link.relation === 'biological' ? undefined : '5 4'}

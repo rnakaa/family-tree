@@ -268,8 +268,8 @@ function staysClear(from: Clan, look: Look): boolean {
       const joints = clan.joints
         .filter((joint) => joint.host?.clan !== clan && sideFrom(joint, clan) === side)
         .sort((a, b) => jointRow(a) - jointRow(b));
-      // 差し込んだ一族は、受け入れた側を向くほうでは、ほかの一族とつながない。
-      if (joints.length > 1 && joints.some((joint) => guestClan(joint) === clan)) return false;
+      // 差し込んだ一族は、受け入れた側を向くほうでは、それより下の段で、ほかの一族とつながない。
+      if (joints.slice(0, -1).some((joint) => guestClan(joint) === clan)) return false;
       for (let i = 1; i < joints.length; i++) {
         if (look(joints[i - 1]!, clan).bottom >= jointRow(joints[i]!)) return false;
       }

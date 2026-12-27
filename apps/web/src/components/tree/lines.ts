@@ -1,6 +1,30 @@
 import type { ChildLink, FamilyEdge, MarriageEdge, SamePersonLink } from '@family-tree/tree-layout';
 
 const CORNER = 10;
+/** 他の家の線をまたぐ半円の、ふつうの大きさ。 */
+const HOP = 6;
+const SMALLEST_HOP = 3;
+
+/** これより縮めると、半円は線の太さに埋もれて「つながった点」に見える。 */
+const GAP_ZOOM = 0.3;
+
+/** 他の家の線との交わり方。半円でまたぐか、横線を短く切るか。 */
+export interface Hop {
+  shape: 'arc' | 'gap';
+  /** 半円の半径。切るときは、すき間の幅の半分。 */
+  size: number;
+}
+
+const ARC: Hop = { shape: 'arc', size: HOP };
+
+/**
+ * 拡大率に合わせた、またぐ印。縮めても、画面で見分けられる大きさを保つ。
+ * 半円は、隣のレーン（14px 上）に届かないところまで。もっと遠くでは、横線を切って見せる。
+ */
+export const hopFor = (zoom: number): Hop =>
+  zoom < GAP_ZOOM
+    ? { shape: 'gap', size: 3 / zoom }
+    : { shape: 'arc', size: Math.min(11, Math.max(HOP, 5 / zoom)) };
 
 export interface FamilyPaths {
   /** 幹と、きょうだいの横線。 */
@@ -11,9 +35,9 @@ export interface FamilyPaths {
 
 /**
  * 婚姻線の中間から子へ下ろす線を組み立てる（要件 8章「線の形」）。
- * 曲がり角は半径10pxの角丸、交差箇所は小さな半円でまたぐ。
+ * 曲がり角は半径10pxの角丸、交差箇所は小さな半円でまたぐ（遠目では横線を切る）。
  */
-export function familyPaths(edge: FamilyEdge): FamilyPaths {
+export function familyPaths(edge: FamilyEdge, hop = ARC): FamilyPaths {
   const { originX, originY, stemY, left, right, links, hops } = edge;
   const hasHorizontal = right - left > 1;
 
@@ -42,7 +66,7 @@ export function familyPaths(edge: FamilyEdge): FamilyPaths {
   const parts: string[] = [`M ${originX} ${originY} L ${originX} ${stemY}`];
   parts.push(`M ${left} ${stemY + (leftGoesDown ? radius : -radius)}`);
   parts.push(`Q ${left} ${stemY} ${left + radius} ${stemY}`);
-  parts.push(across(left + radius, right - radius, stemY, hops));
+  parts.push(across(left + radius, right - radius, stemY, hops, hop));
   parts.push(`Q ${right} ${stemY} ${right} ${stemY + (rightGoesDown ? radius : -radius)}`);
 
   const branches = links.map((link) => {
@@ -58,21 +82,35 @@ export function familyPaths(edge: FamilyEdge): FamilyPaths {
   return { spine: parts.join(' '), branches };
 }
 
-/** 横線。他の家族の線をまたぐところは小さな半円にして、つながっていないことを示す。 */
-function across(from: number, to: number, y: number, hops: number[]): string {
+/**
+ * 横線。他の家族の線をまたぐところは小さな半円にして、つながっていないことを示す。
+ * 右から左へも引ける。曲がり角や隣の半円が近いときは、省かずに、入る大きさまで縮める。
+ */
+function across(from: number, to: number, y: number, hops: number[], hop: Hop): string {
+  const way = to < from ? -1 : 1;
+  const inside = hops.filter((x) => (x - from) * way > 0 && (to - x) * way > 0);
+  inside.sort((a, b) => (a - b) * way);
   const parts: string[] = [];
-  let cursor = from;
-  for (const hop of hops) {
-    if (hop <= cursor + 4 || hop >= to - 4) continue;
-    parts.push(`L ${hop - 4} ${y}`, `A 4 4 0 0 1 ${hop + 4} ${y}`);
-    cursor = hop + 4;
-  }
+  inside.forEach((x, i) => {
+    const before = inside[i - 1];
+    const after = inside[i + 1];
+    const room = Math.min(
+      before === undefined ? Math.abs(x - from) : Math.abs(x - before) / 2,
+      after === undefined ? Math.abs(to - x) : Math.abs(after - x) / 2,
+    );
+    // 切るときは、すき間どうしの間にも線が残るようにする。
+    const most = hop.shape === 'gap' ? room * 0.7 : room;
+    const r = Math.max(SMALLEST_HOP, Math.min(hop.size, most));
+    const end = `${x + way * r} ${y}`;
+    parts.push(`L ${x - way * r} ${y}`);
+    parts.push(hop.shape === 'gap' ? `M ${end}` : `A ${r} ${r} 0 0 ${way > 0 ? 1 : 0} ${end}`);
+  });
   parts.push(`L ${to} ${y}`);
   return parts.join(' ');
 }
 
 /** 親の線の真ん中から、子1人までの道。 */
-export function childPath(edge: FamilyEdge, link: ChildLink): string {
+export function childPath(edge: FamilyEdge, link: ChildLink, hop = ARC): string {
   const { originX, originY, stemY } = edge;
   const dx = link.x - originX;
   if (Math.abs(dx) < 1) return `M ${originX} ${originY} L ${originX} ${link.topY}`;
@@ -81,7 +119,7 @@ export function childPath(edge: FamilyEdge, link: ChildLink): string {
   const radius = isEnd ? Math.min(CORNER, (edge.right - edge.left) / 2, Math.abs(dx)) : 0;
   return [
     `M ${originX} ${originY} L ${originX} ${stemY}`,
-    `L ${link.x - side * radius} ${stemY}`,
+    across(originX, link.x - side * radius, stemY, edge.hops, hop),
     `Q ${link.x} ${stemY} ${link.x} ${stemY + radius}`,
     `L ${link.x} ${link.topY}`,
   ].join(' ');
@@ -91,7 +129,7 @@ export function childPath(edge: FamilyEdge, link: ChildLink): string {
  * 婚姻線。隣り合わない相手は下にずらして、間のアイコンを避ける。
  * 間に別の家族が入るときは、その人たちの上へ、なだらかに持ち上げる。
  */
-export function marriagePath(edge: MarriageEdge, iconRadius: number): string {
+export function marriagePath(edge: MarriageEdge, iconRadius: number, hop = ARC): string {
   // 円のふちにぴたりと付ける。離すと切れて見え、詰めすぎると円に食い込む。
   const gap = iconRadius;
   if (edge.over) {
@@ -99,19 +137,19 @@ export function marriagePath(edge: MarriageEdge, iconRadius: number): string {
     const bend = 16;
     return [
       `M ${edge.x1 + gap} ${edge.y}`,
-      across(edge.x1 + gap, left - bend, edge.y, edge.hops),
+      across(edge.x1 + gap, left - bend, edge.y, edge.hops, hop),
       `Q ${left} ${edge.y} ${left} ${edge.y - bend}`,
       `L ${left} ${y + bend}`,
       `Q ${left} ${y} ${left + bend} ${y}`,
-      across(left + bend, right - bend, y, edge.hops),
+      across(left + bend, right - bend, y, edge.hops, hop),
       `Q ${right} ${y} ${right} ${y + bend}`,
       `L ${right} ${edge.y - bend}`,
       `Q ${right} ${edge.y} ${right + bend} ${edge.y}`,
-      across(right + bend, edge.x2 - gap, edge.y, edge.hops),
+      across(right + bend, edge.x2 - gap, edge.y, edge.hops, hop),
     ].join(' ');
   }
   if (edge.drop === 0) {
-    return `M ${edge.x1 + gap} ${edge.y} ${across(edge.x1 + gap, edge.x2 - gap, edge.y, edge.hops)}`;
+    return `M ${edge.x1 + gap} ${edge.y} ${across(edge.x1 + gap, edge.x2 - gap, edge.y, edge.hops, hop)}`;
   }
   const top = edge.y - edge.drop;
   const radius = 8;
@@ -119,7 +157,7 @@ export function marriagePath(edge: MarriageEdge, iconRadius: number): string {
     `M ${edge.x1} ${top + gap}`,
     `L ${edge.x1} ${edge.y - radius}`,
     `Q ${edge.x1} ${edge.y} ${edge.x1 + radius} ${edge.y}`,
-    `L ${edge.x2 - radius} ${edge.y}`,
+    across(edge.x1 + radius, edge.x2 - radius, edge.y, edge.hops, hop),
     `Q ${edge.x2} ${edge.y} ${edge.x2} ${edge.y - radius}`,
     `L ${edge.x2} ${top + gap}`,
   ].join(' ');
