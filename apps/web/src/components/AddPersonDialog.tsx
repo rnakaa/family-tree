@@ -8,7 +8,7 @@ import { childRelations } from '@family-tree/shared/pure';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronRight, Search, Undo2, UserPlus, Users } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AmbiguousDateField } from '@/components/person/AmbiguousDateField';
 import { childRelationLabel, parentRelationLabel } from '@/components/person/labels';
 import {
@@ -22,10 +22,10 @@ import { SaveError } from '@/components/person/save-error';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select } from '@/components/ui/field';
 import { SegmentedControl, Spinner, Toggle } from '@/components/ui/misc';
-import { ModalContent } from '@/components/ui/sheet';
+import { ModalActions, ModalWithActions } from '@/components/ui/sheet';
 import { api } from '@/lib/api';
 import { type DisplayContext, partLabel, relativeTime } from '@/lib/display';
-import { cn } from '@/lib/utils';
+import { cn, prefersReducedMotion } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 
@@ -66,9 +66,9 @@ export function AddPersonDialog({ target, onClose, ...rest }: AddPersonDialogPro
   if (target && target !== shown) setShown(target);
   return (
     <Dialog.Root open={target !== null} onOpenChange={(next) => !next && onClose()}>
-      <ModalContent>
+      <ModalWithActions>
         {shown && <AddPersonForm key={keyOf(shown)} {...rest} target={shown} onClose={onClose} />}
-      </ModalContent>
+      </ModalWithActions>
     </Dialog.Root>
   );
 }
@@ -113,6 +113,21 @@ function AddPersonForm({
     (relative?.kind === 'child' && chosenUnion === null) ||
     (relative?.kind === 'spouse' && !!single && joinChildren === null);
   const [asked, setAsked] = useState(false);
+  const formId = useId();
+  const top = useRef<HTMLDivElement>(null);
+  /** ボタンはいつも押せるので、答えていない問いや空の名前が上に隠れていれば、そこまで戻して見せる。 */
+  const showMissing = () =>
+    window.requestAnimationFrame(() => {
+      const body = top.current?.closest('[data-modal-body]');
+      const notice = body?.querySelector('[role="alert"]:not(:empty)');
+      const question = notice?.closest('fieldset');
+      // 問いごと収まるなら、問いの初めから見せる。
+      const whole = body && question && question.clientHeight < body.clientHeight - 48;
+      (whole ? question : notice)?.scrollIntoView({
+        block: 'center',
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      });
+    });
 
   const familyName = useMemo(() => {
     const person = relative && payload?.persons.find((item) => item.id === relative.personId);
@@ -245,7 +260,7 @@ function AddPersonForm({
 
   return (
     <>
-      <div className="flex items-start gap-3">
+      <div ref={top} className="flex items-start gap-3">
         <span className="grid size-10 shrink-0 place-items-center rounded-[12px] bg-accent-soft text-accent">
           <UserPlus className="size-5" aria-hidden />
         </span>
@@ -312,13 +327,15 @@ function AddPersonForm({
 
       {mode === 'new' && (
         <form
+          id={formId}
           className="mt-5 flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();
             const nameless = ![family, given, familyKana, givenKana].some((value) => value.trim());
             setNameMissing(nameless);
             setAsked(unanswered);
-            if (!nameless && !unanswered) create.mutate();
+            if (nameless || unanswered) showMissing();
+            else create.mutate();
           }}
         >
           <p className="-mt-1 text-sm leading-relaxed text-muted">{m.add_name_only()}</p>
@@ -374,15 +391,17 @@ function AddPersonForm({
             </div>
           )}
 
-          <SaveError cause={create.error} />
-          <div className="mt-2 flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={onClose}>
-              {m.cancel()}
-            </Button>
-            <Button type="submit" variant="primary" disabled={create.isPending}>
-              {create.isPending ? <Spinner className="size-4" /> : m.add()}
-            </Button>
-          </div>
+          <ModalActions>
+            <SaveError cause={create.error} />
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={onClose}>
+                {m.cancel()}
+              </Button>
+              <Button type="submit" form={formId} variant="primary" disabled={create.isPending}>
+                {create.isPending ? <Spinner className="size-4" /> : m.add()}
+              </Button>
+            </div>
+          </ModalActions>
         </form>
       )}
 
@@ -392,6 +411,7 @@ function AddPersonForm({
           anchor={anchor}
           mayLink={() => {
             setAsked(unanswered);
+            if (unanswered) showMissing();
             return !unanswered;
           }}
           onClose={onClose}
@@ -500,20 +520,22 @@ function ExistingPicker({
           />
         ))}
       </ul>
-      <SaveError cause={link.error ?? results.error} />
-      <div className="mt-1 flex justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={onClose}>
-          {m.cancel()}
-        </Button>
-        <Button
-          type="button"
-          variant="primary"
-          disabled={!picked || link.isPending}
-          onClick={() => picked && mayLink() && link.mutate(picked)}
-        >
-          {link.isPending ? <Spinner className="size-4" /> : m.add_link()}
-        </Button>
-      </div>
+      <ModalActions>
+        <SaveError cause={link.error ?? results.error} />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>
+            {m.cancel()}
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            disabled={!picked || link.isPending}
+            onClick={() => picked && mayLink() && link.mutate(picked)}
+          >
+            {link.isPending ? <Spinner className="size-4" /> : m.add_link()}
+          </Button>
+        </div>
+      </ModalActions>
     </div>
   );
 }
@@ -552,20 +574,22 @@ function DeletedPicker({
           />
         ))}
       </ul>
-      <SaveError cause={restore.error} />
-      <div className="mt-1 flex justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={onClose}>
-          {m.cancel()}
-        </Button>
-        <Button
-          type="button"
-          variant="primary"
-          disabled={!picked || restore.isPending}
-          onClick={() => picked && restore.mutate(picked)}
-        >
-          {restore.isPending ? <Spinner className="size-4" /> : m.person_restore()}
-        </Button>
-      </div>
+      <ModalActions>
+        <SaveError cause={restore.error} />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>
+            {m.cancel()}
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            disabled={!picked || restore.isPending}
+            onClick={() => picked && restore.mutate(picked)}
+          >
+            {restore.isPending ? <Spinner className="size-4" /> : m.person_restore()}
+          </Button>
+        </div>
+      </ModalActions>
     </div>
   );
 }
