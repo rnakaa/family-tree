@@ -6,14 +6,21 @@ import { ChevronRight, Search, UserPlus } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { PersonAvatar } from '@/components/PersonAvatar';
 import { PersonPicker } from '@/components/PersonPicker';
+import {
+  JoinChildrenChoice,
+  NO_PARTNER,
+  OtherParentChoice,
+  otherParentOf,
+  useCouples,
+} from '@/components/person/ParentChoice';
 import { SaveError } from '@/components/person/save-error';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select } from '@/components/ui/field';
-import { Skeleton, Spinner, Toggle } from '@/components/ui/misc';
+import { Skeleton, Spinner } from '@/components/ui/misc';
 import { ModalContent } from '@/components/ui/sheet';
 import { ApiError, api } from '@/lib/api';
 import { couplesOf } from '@/lib/couples';
-import { type DisplayContext, listOf, nameOf } from '@/lib/display';
+import { type DisplayContext, nameOf } from '@/lib/display';
 import { useDisplaySettings } from '@/lib/display-settings';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
@@ -87,7 +94,7 @@ function ClaimSelf({
     kind: 'later',
     personId: null,
     unionId: null,
-    joinChildren: true,
+    joinChildren: null,
   }));
 
   const taken = useQuery({
@@ -482,12 +489,9 @@ interface Draft {
   personId: string | null;
   /** だれかの子のとき、もう1人の親との組（null は、まだ選んでいない）。 */
   unionId: string | null;
-  /** だれかの配偶者のとき、その人の子の親にもなるか。 */
-  joinChildren: boolean;
+  /** だれかの配偶者のとき、その人の子の親にもなるか（null は、まだ答えていない）。 */
+  joinChildren: boolean | null;
 }
-
-/** 「もう1人の親は、ほかの人・わからない」を選んだときの値。 */
-const NO_PARTNER = 'none';
 
 function anchorOf(draft: Draft, payload: TreePayload | undefined): RelationAnchor | undefined {
   const { kind, personId } = draft;
@@ -501,7 +505,7 @@ function anchorOf(draft: Draft, payload: TreePayload | undefined): RelationAncho
       unionId: single && draft.joinChildren ? single.unionId : undefined,
     };
   if (kind === 'child') {
-    const union = draft.unionId ?? couples[0]?.unionId;
+    const union = couples.length > 0 ? otherParentOf(couples, draft.unionId) : undefined;
     return {
       kind,
       personId,
@@ -534,15 +538,13 @@ function AddSelf({
   onSubmit: () => void;
 }) {
   const [tried, setTried] = useState(false);
-  const { couples, single } = useMemo(() => {
-    const persons = new Map((payload?.persons ?? []).map((person) => [person.id, person]));
-    return couplesOf(payload, draft.personId, (id) => {
-      const person = persons.get(id);
-      return person ? nameOf(person, context) || m.unnamed() : '';
-    });
-  }, [payload, draft.personId, context]);
+  const { couples, single } = useCouples(payload, draft.personId, context);
   const nameMissing = !draft.family.trim() && !draft.given.trim();
   const personMissing = draft.kind !== 'later' && !draft.personId;
+  const chosenUnion = otherParentOf(couples, draft.unionId);
+  const unanswered =
+    (draft.kind === 'child' && chosenUnion === null) ||
+    (draft.kind === 'spouse' && !!single && draft.joinChildren === null);
 
   const names = (['family', 'given'] as const).map((part) => (
     <Field key={part} label={part === 'family' ? m.field_family_name() : m.field_given_name()}>
@@ -565,7 +567,7 @@ function AddSelf({
       onSubmit={(event) => {
         event.preventDefault();
         setTried(true);
-        if (!nameMissing && !personMissing && !pending) onSubmit();
+        if (!nameMissing && !personMissing && !unanswered && !pending) onSubmit();
       }}
     >
       <Heading ref={title}>{m.self_add_title()}</Heading>
@@ -600,34 +602,29 @@ function AddSelf({
           <PersonPicker
             label={m.self_relation_person()}
             value={draft.personId}
-            onChange={(personId) => onChange({ personId, unionId: null })}
+            onChange={(personId) => onChange({ personId, unionId: null, joinChildren: null })}
           />
           {draft.kind === 'child' && couples.length > 0 && (
-            <Field className="mt-3" label={m.add_other_parent()}>
-              {(id) => (
-                <Select
-                  id={id}
-                  value={draft.unionId ?? couples[0]!.unionId}
-                  onChange={(event) => onChange({ unionId: event.target.value })}
-                >
-                  {couples.map((couple) => (
-                    <option key={couple.unionId} value={couple.unionId}>
-                      {couple.partner}
-                    </option>
-                  ))}
-                  <option value={NO_PARTNER}>{m.add_other_parent_none()}</option>
-                </Select>
-              )}
-            </Field>
+            <OtherParentChoice
+              className="mt-4"
+              couples={couples}
+              payload={payload}
+              context={context}
+              value={chosenUnion}
+              onChange={(unionId) => onChange({ unionId })}
+              missing={tried && unanswered}
+            />
           )}
           {draft.kind === 'spouse' && single && (
-            <div className="mt-3">
-              <Toggle
-                label={m.add_join_children({ names: listOf(single.children, context.locale) })}
-                checked={draft.joinChildren}
-                onCheckedChange={(joinChildren) => onChange({ joinChildren })}
-              />
-            </div>
+            <JoinChildrenChoice
+              className="mt-4"
+              single={single}
+              payload={payload}
+              context={context}
+              value={draft.joinChildren}
+              onChange={(joinChildren) => onChange({ joinChildren })}
+              missing={tried && unanswered}
+            />
           )}
         </div>
       )}

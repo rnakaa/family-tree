@@ -178,8 +178,8 @@ export function PeoplePage({ me }: { me: SessionUser }) {
           selfPersonId={me.personId ?? null}
           onClose={() => setSelected(null)}
           onSelectPerson={open}
-          onAddRelative={(personId, kind) =>
-            setAddTarget({ kind, personId, personName: current?.name ?? '' })
+          onAddRelative={(personId, kind, unionId) =>
+            setAddTarget({ kind, personId, personName: current?.name ?? '', unionId })
           }
           justAddedId={justAdded}
           leaveGuard={leaveGuard}

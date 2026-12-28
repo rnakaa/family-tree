@@ -39,7 +39,7 @@ import { ContactsEditor } from './ContactsEditor';
 import { FacePositionDialog } from './FacePositionDialog';
 import { FactsEditor } from './FactsEditor';
 import { FamilyEditor } from './FamilyEditor';
-import { FamilyView, type RelativeKind } from './FamilyView';
+import { type AddRelative, FamilyView, type RelativeKind } from './FamilyView';
 import { HistoryList } from './HistoryList';
 import { LifeRecord } from './LifeRecord';
 import { FormSection, PersonEditForm } from './PersonEditForm';
@@ -61,7 +61,7 @@ export interface PersonPanelProps {
   selfPersonId: string | null;
   onClose: () => void;
   onSelectPerson: (personId: string) => void;
-  onAddRelative: (personId: string, kind: RelativeKind) => void;
+  onAddRelative: (personId: string, kind: RelativeKind, unionId?: string | null) => void;
   /** いま足した家族（家族タブで印を付ける）。 */
   justAddedId?: string | null;
   /** 家系図から開いたとき、この人の親側を畳む・また開く。 */
@@ -256,7 +256,7 @@ function PanelBody({
           context={context}
           canEdit={canEdit}
           display={display}
-          onAddRelative={(kind) => onAddRelative(personId, kind)}
+          onAddRelative={(kind, unionId) => onAddRelative(personId, kind, unionId)}
           onSaved={() => switchEditing(false)}
           onDone={async () => {
             if (await mayLeave()) switchEditing(false);
@@ -344,7 +344,7 @@ function PanelBody({
               context={context}
               canEdit={canEdit}
               onSelectPerson={onSelectPerson}
-              onAddRelative={(kind) => onAddRelative(personId, kind)}
+              onAddRelative={(kind, unionId) => onAddRelative(personId, kind, unionId)}
               justAddedId={justAddedId}
               parentsSide={parentsSide}
               onToggleParents={() => onToggleParents?.(personId)}
@@ -690,7 +690,7 @@ function EditView({
   context: DisplayContext;
   canEdit: boolean;
   display: string;
-  onAddRelative: (kind: RelativeKind) => void;
+  onAddRelative: AddRelative;
   /** プロフィールを保存し終えた（書きかけは残っていない）。 */
   onSaved: () => void;
   onDone: () => void;

@@ -12,7 +12,7 @@ export interface LayoutNode {
   blockId: string;
   /** ブロック内での並び（0が左端）。 */
   slot: number;
-  /** 分身（破線の枠）。タップで本体へ移動する。 */
+  /** 分身（淡い光の輪で包む）。タップで本体へ移動する。 */
   isGhost: boolean;
   /** 分身のときの本体ノードID。 */
   primaryNodeId?: string;
@@ -35,11 +35,12 @@ export interface MarriageEdge {
   y: number;
   type: UnionType;
   endReason?: UnionEndReason | null;
-  /** 同じ人物の2つ目以降の婚姻で、隣り合わない相手を結ぶときの下方向のずらし量。 */
-  drop: number;
   /** すでに別の場所で描いた婚姻の複製（子はそちらにぶら下がる）。 */
   duplicate: boolean;
-  /** 間に別の家族が入るとき、その人たちの上を通すために持ち上げる区間。 */
+  /**
+   * 間に別の人が入るとき、その人たちの上を通すために持ち上げる区間。
+   * 何人もの相手がいる人の側では、線をその人の丸の肩から出す（端が丸の中に来る）。
+   */
   over: { left: number; right: number; y: number } | null;
   /** 上から下りてくる線をまたぐ x（小さな半円で描く）。 */
   hops: number[];
@@ -96,7 +97,7 @@ export interface FamilyEdge {
   hops: number[];
 }
 
-/** 構造上の親子関係とは別に張る、点線の親子リンク（養子縁組など）。 */
+/** 構造上の親子関係とは別に張る、2組目の親からの線（養子縁組など）。 */
 export interface ExtraParentLink {
   id: string;
   unionId: string;

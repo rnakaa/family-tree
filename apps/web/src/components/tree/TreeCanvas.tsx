@@ -21,6 +21,7 @@ import type { LabelBottoms } from './labels';
 import { PersonNode, type PersonNodeData } from './PersonNode';
 import './tree.css';
 import { TreeLines } from './TreeLines';
+import { UnionNotes } from './UnionNotes';
 
 const nodeTypes = { person: PersonNode };
 // ノードの箱の大きさは配置計算と必ず同じ値を使う。
@@ -338,6 +339,7 @@ export function TreeCanvas({
         highlighted={highlightedNodeIds}
         ownNodeIds={ownNodeIds}
       />
+      <UnionNotes payload={payload} layout={layout} context={context} />
       {showMinimap && (
         <MiniMap
           pannable

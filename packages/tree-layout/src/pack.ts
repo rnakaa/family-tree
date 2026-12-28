@@ -124,13 +124,16 @@ export function packBlock(
   const slotDistance = (i: number) =>
     (block.slots[i]!.joint ?? block.slots[i - 1]!.joint)?.gap ?? o.nodeWidth + o.spouseGap;
   const slotX = new Array<number>(slotCount).fill(0);
-  const unionsByRightSlot = new Map<number, BlockUnion[]>();
+  // 子は、相手と、その内側の隣の人との間に下げる。本人から遠い相手の子が、間の人の下に来ないようにする。
+  const unionsAt = new Map<number, BlockUnion[]>();
   for (const union of block.unions) {
-    const list = unionsByRightSlot.get(union.rightSlot);
+    const outer = union.leftSlot < block.anchorSlot;
+    const at = outer ? union.leftSlot + 1 : union.rightSlot;
+    const list = unionsAt.get(at);
     if (list) list.push(union);
-    else unionsByRightSlot.set(union.rightSlot, [union]);
+    else unionsAt.set(at, [union]);
   }
-  for (const list of unionsByRightSlot.values()) list.sort((a, b) => a.leftSlot - b.leftSlot);
+  for (const list of unionsAt.values()) list.sort((a, b) => a.leftSlot - b.leftSlot);
 
   const unionMidX = new Map<string, number>();
   const unionStemX = new Map<string, number>();
@@ -140,10 +143,10 @@ export function packBlock(
 
   for (let i = 0; i < slotCount; i++) {
     if (i > 0) slotX[i] = slotX[i - 1]! + slotDistance(i);
-    for (const union of unionsByRightSlot.get(i) ?? []) {
+    for (const union of unionsAt.get(i) ?? []) {
       const joint = (block.slots[i]!.joint ?? block.slots[union.leftSlot]!.joint)?.near;
       const near = !union.single && joint;
-      let mid = union.single ? slotX[union.leftSlot]! : (slotX[union.leftSlot]! + slotX[i]!) / 2;
+      let mid = union.single ? slotX[union.leftSlot]! : (slotX[i - 1]! + slotX[i]!) / 2;
       if (near) mid = i === block.anchorSlot ? slotX[i]! - halfCouple : slotX[i - 1]! + halfCouple;
       const group = groups.get(union.unionId);
       if (group) {
@@ -157,7 +160,7 @@ export function packBlock(
           // 配偶者どうしを離して、子グループの中央を中間点の真下に保つ。
           slotX[i] = near
             ? Math.max(slotX[i]!, minimumMid + halfCouple)
-            : 2 * minimumMid - slotX[union.leftSlot]!;
+            : 2 * minimumMid - slotX[i - 1]!;
           mid = minimumMid;
         }
         const stem = Math.max(mid, minimumMid);

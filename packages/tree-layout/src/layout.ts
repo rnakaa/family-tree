@@ -17,6 +17,9 @@ const LEAST_STEM = 9;
 /** 人の上に渡す線（持ち上げた夫婦の線と、同じ人を結ぶ線）の、丸の上端からの高さと、重なるときの間隔。 */
 const OVERHEAD = 13;
 const OVERHEAD_STEP = 9;
+/** 遠い相手への線を、本人の丸の肩から出すところ（中心からの距離）と、何本もあるときの間隔。 */
+const SHOULDER = 17;
+const SHOULDER_STEP = 6;
 /** 縦線どうしがこれより近いと、1本に見える。 */
 const BESIDE = 14;
 
@@ -45,6 +48,8 @@ export function layoutTree(payload: TreePayload, input: LayoutInput = {}): Layou
   const nodes: LayoutNode[] = [];
   const marriages: MarriageEdge[] = [];
   const pending: PendingFamily[] = [];
+  /** 本人から見て、間にほかの相手が入る夫婦の線と、本人の丸。 */
+  const farFrom = new Map<string, string>();
   const unionOrigin = new Map<
     string,
     { x: number; generation: number; soloParentId: string | null }
@@ -85,7 +90,8 @@ export function layoutTree(payload: TreePayload, input: LayoutInput = {}): Layou
 
     for (const union of block.unions) {
       if (!union.single) {
-        const span = union.rightSlot - union.leftSlot;
+        if (union.rightSlot - union.leftSlot > 1)
+          farFrom.set(`${union.unionId}@${block.id}`, block.slots[block.anchorSlot]!.nodeId);
         marriages.push({
           id: `${union.unionId}@${block.id}`,
           unionId: union.unionId,
@@ -96,8 +102,6 @@ export function layoutTree(payload: TreePayload, input: LayoutInput = {}): Layou
           y: 0,
           type: union.type,
           endReason: union.endReason ?? null,
-          // 隣り合わない相手（2人目以降の元配偶者など）は線を下にずらしてアイコンを避ける。
-          drop: span <= 1 ? 0 : o.iconDiameter / 2 + 12 + (span - 2) * 10,
           duplicate: union.duplicate,
           over: null,
           hops: [],
@@ -161,7 +165,7 @@ export function layoutTree(payload: TreePayload, input: LayoutInput = {}): Layou
     marriage.x2 = nodeById.get(marriage.bNodeId)?.x ?? marriage.x2;
   }
   const samePersonLinks = linkSamePerson(marriages, nodeById, o);
-  const overhead = assignOverhead(nodes, marriages, samePersonLinks, nodeById, o);
+  const overhead = assignOverhead(nodes, marriages, samePersonLinks, nodeById, farFrom, o);
 
   assignLanes(pending, o);
   const labelBottom = (personId: string) => input.labelBottoms?.[personId] ?? o.nodeHeight;
@@ -185,7 +189,7 @@ export function layoutTree(payload: TreePayload, input: LayoutInput = {}): Layou
   for (const node of nodes) node.y = iconCenterY(node.generation);
   for (const marriage of marriages) {
     const generation = nodeById.get(marriage.aNodeId)?.generation ?? 0;
-    marriage.y = iconCenterY(generation) + marriage.drop;
+    marriage.y = iconCenterY(generation);
     if (marriage.over)
       marriage.over.y =
         rowTopY(generation) - OVERHEAD - overhead.laneOf.get(marriage.id)! * OVERHEAD_STEP;
@@ -201,13 +205,11 @@ export function layoutTree(payload: TreePayload, input: LayoutInput = {}): Layou
       overhead.laneOf.get(link.id)! * OVERHEAD_STEP;
   }
   const families: FamilyEdge[] = [];
-  const dropOf = new Map(marriages.map((marriage) => [marriage.id, marriage.drop]));
   for (const item of pending) {
     const edge = item.edge;
-    const drop = dropOf.get(edge.id.slice(2)) ?? 0;
     const start = startOf(item.generation, edge.soloParentId);
-    edge.originY = start.y + drop;
-    edge.attachY = start.attachY + drop;
+    edge.originY = start.y;
+    edge.attachY = start.attachY;
     edge.stemY = laneTopY(item.generation) + edge.lane * o.laneStep;
     for (const link of edge.links) {
       link.topY = rowTopY(nodeById.get(link.childNodeId)!.generation);
@@ -223,7 +225,7 @@ export function layoutTree(payload: TreePayload, input: LayoutInput = {}): Layou
     edge.originY = over.y;
     edge.attachY = over.y;
   }
-  markCrossings(marriages, families, o);
+  markCrossings(marriages, families);
 
   const extraParentLinks: ExtraParentLink[] = [];
   for (const link of forest.extraLinks) {
@@ -314,6 +316,7 @@ function assignOverhead(
   marriages: MarriageEdge[],
   links: SamePersonLink[],
   nodeById: Map<string, LayoutNode>,
+  farFrom: Map<string, string>,
   o: LayoutOptions,
 ): { laneOf: Map<string, number>; lanes: Map<number, number> } {
   const rows = new Map<number, number[]>();
@@ -327,14 +330,31 @@ function assignOverhead(
   const spans: { id: string; generation: number; left: number; right: number }[] = [];
   // 丸の縁から少し離して上げ下げする。すぐ手前には、子へ下りる線があるかもしれないので、離しすぎない。
   const margin = o.iconDiameter / 2 + 16;
+  // 相手が何人もいる人からは、隣の相手への線と重ならないよう、丸の肩から上げる。遠い相手ほど内側から出す。
+  const shoulders = new Map<string, number>();
+  const reach = (marriage: MarriageEdge) => marriage.x2 - marriage.x1;
+  for (const marriage of [...marriages].sort((a, b) => reach(a) - reach(b))) {
+    const from = farFrom.get(marriage.id);
+    if (!from) continue;
+    const side = `${from} ${from === marriage.aNodeId ? 'R' : 'L'}`;
+    const before = shoulders.get(side) ?? 0;
+    shoulders.set(side, before + 1);
+    shoulders.set(marriage.id, Math.max(SHOULDER_STEP, SHOULDER - before * SHOULDER_STEP));
+  }
   for (const marriage of marriages) {
     const generation = nodeById.get(marriage.aNodeId)?.generation;
     const xs = generation === undefined ? undefined : rows.get(generation);
-    if (marriage.drop > 0 || generation === undefined || !xs) continue;
+    if (generation === undefined || !xs) continue;
     const first = xs[lowerBound(xs, marriage.x1 + 1)];
     const last = xs[lowerBound(xs, marriage.x2 - 1) - 1];
     if (first === undefined || last === undefined || first > marriage.x2 - 1) continue;
     marriage.over = { left: first - margin, right: last + margin, y: 0 };
+    const shoulder = shoulders.get(marriage.id);
+    if (shoulder !== undefined) {
+      if (farFrom.get(marriage.id) === marriage.aNodeId)
+        marriage.over.left = marriage.x1 + shoulder;
+      else marriage.over.right = marriage.x2 - shoulder;
+    }
     spans.push({ id: marriage.id, generation, ...marriage.over });
   }
   const couples = spans.length;
@@ -476,7 +496,7 @@ const BAND = 120;
  * 横線の上で、他の線をまたぐ位置を求める（要件 8章 ルール6「またぎ（小さな半円）」）。
  * どの世代のどの線かは見ずに、決まった座標だけで調べる。形が増えても、印の付け忘れが出ないようにするため。
  */
-function markCrossings(marriages: MarriageEdge[], families: FamilyEdge[], o: LayoutOptions): void {
+function markCrossings(marriages: MarriageEdge[], families: FamilyEdge[]): void {
   interface Vertical {
     x: number;
     top: number;
@@ -494,13 +514,10 @@ function markCrossings(marriages: MarriageEdge[], families: FamilyEdge[], o: Lay
     }
   }
   for (const edge of marriages) {
-    const { x1, x2, y, drop, over } = edge;
+    const { y, over } = edge;
     if (over)
       for (const x of [over.left, over.right])
         verticals.push({ x, top: over.y, bottom: y, owner: edge });
-    if (drop > 0)
-      for (const x of [x1, x2])
-        verticals.push({ x, top: y - drop + o.iconDiameter / 2, bottom: y, owner: edge });
   }
 
   const bands = new Map<number, { list: Vertical[]; xs: number[] }>();

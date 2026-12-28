@@ -18,7 +18,7 @@ import { api, type PersonDetail } from '@/lib/api';
 import { type DisplayContext, nameOf, withNote } from '@/lib/display';
 import * as m from '@/paraglide/messages.js';
 import { AmbiguousDateField } from './AmbiguousDateField';
-import { AddRelativeButtons, type RelativeKind } from './FamilyView';
+import { type AddRelative, AddRelativeButtons, childGroups } from './FamilyView';
 import { childRelationLabel, endReasonLabel, parentRelationLabel, unionTypeLabel } from './labels';
 import { SaveError } from './save-error';
 import { useUnsaved } from './unsaved';
@@ -38,7 +38,7 @@ export function FamilyEditor({
   data: PersonDetail;
   payload: TreePayload;
   context: DisplayContext;
-  onAddRelative: (kind: RelativeKind) => void;
+  onAddRelative: AddRelative;
 }) {
   const queryClient = useQueryClient();
   const [confirm, confirmDialog] = useConfirm();
@@ -251,9 +251,11 @@ export function FamilyEditor({
           const spouse = spouseOf(unionId);
           return (
             <li key={unionId} className="rounded-[16px] border border-line bg-surface p-2">
-              {data.spouses.length > 1 && (
+              {childGroups(data) && (
                 <p className="px-2 pb-1 pt-1 text-xs text-muted">
-                  {m.family_children_with({ name: nameFor(spouse?.personId) })}
+                  {spouse?.personId
+                    ? m.family_children_with({ name: nameFor(spouse.personId) })
+                    : m.family_children_other()}
                 </p>
               )}
               <ol className="flex flex-col">

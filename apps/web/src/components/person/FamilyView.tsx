@@ -17,6 +17,33 @@ import { childRelationLabel, endReasonLabel, parentRelationLabel, unionTypeLabel
 
 export type RelativeKind = 'parent' | 'spouse' | 'child' | 'sibling';
 
+/** 家族を足す。子なら、どの相手との子か（null は、ほかの人との子。省くと、あとでたずねる）。 */
+export type AddRelative = (kind: RelativeKind, unionId?: string | null) => void;
+
+export interface ChildGroup {
+  /** 相手との組。相手を書いていない子のまとまりは null。 */
+  unionId: string | null;
+  partnerId: string | null;
+  children: PersonDetail['children'];
+}
+
+/**
+ * 子を、相手ごとに分ける。相手が2人以上いるか、相手のほかに連れ子などがいるときだけ。
+ * 分けなくてよい（だれとの子か、迷わない）ときは null。
+ */
+export function childGroups(data: Pick<PersonDetail, 'spouses' | 'children'>): ChildGroup[] | null {
+  const partnered = data.spouses.filter((spouse) => !!spouse.personId);
+  const groups: ChildGroup[] = partnered.map((spouse) => ({
+    unionId: spouse.unionId,
+    partnerId: spouse.personId,
+    children: data.children.filter((child) => child.unionId === spouse.unionId),
+  }));
+  const known = new Set(partnered.map((spouse) => spouse.unionId));
+  const others = data.children.filter((child) => !known.has(child.unionId));
+  if (others.length > 0) groups.push({ unionId: null, partnerId: null, children: others });
+  return groups.length > 1 ? groups : null;
+}
+
 /** 婚姻の説明（「婚姻 1970年 — 離婚 1990年頃」）。 */
 export function unionSummary(
   spouse: PersonDetail['spouses'][number],
@@ -36,11 +63,7 @@ export function unionSummary(
 }
 
 /** 親・配偶者・子・兄弟姉妹を足すボタン。 */
-export function AddRelativeButtons({
-  onAddRelative,
-}: {
-  onAddRelative: (kind: RelativeKind) => void;
-}) {
+export function AddRelativeButtons({ onAddRelative }: { onAddRelative: AddRelative }) {
   return (
     <div className="grid grid-cols-2 gap-2">
       {(
@@ -81,7 +104,7 @@ export function FamilyView({
   context: DisplayContext;
   canEdit: boolean;
   onSelectPerson: (personId: string) => void;
-  onAddRelative: (kind: RelativeKind) => void;
+  onAddRelative: AddRelative;
   /** いま足した人。どこに入ったか分かるよう、少しのあいだ印を付ける。 */
   justAddedId?: string | null;
   /** 家系図で、この人の親側が開いているか、畳んであるか。どちらでもなければ（畳めないなど）null。 */
@@ -149,14 +172,17 @@ export function FamilyView({
     );
   };
 
+  const heading = (title: string, icon: ReactNode, count: number) => (
+    <h3 className="mb-1.5 flex items-center gap-2 px-2 text-xs font-medium text-muted [&_svg]:size-3.5 [&_svg]:shrink-0">
+      {icon}
+      {title}
+      <span className="year text-subtle">{count}</span>
+    </h3>
+  );
   const group = (title: string, icon: ReactNode, items: ReactNode[]) =>
     items.length === 0 ? null : (
       <section key={title}>
-        <h3 className="mb-1.5 flex items-center gap-2 px-2 text-xs font-medium text-muted [&_svg]:size-3.5">
-          {icon}
-          {title}
-          <span className="year text-subtle">{items.length}</span>
-        </h3>
+        {heading(title, icon, items.length)}
         <ul className="flex flex-col">{items}</ul>
       </section>
     );
@@ -165,6 +191,14 @@ export function FamilyView({
     relation !== 'biological' ? (
       <Badge tone="outline">{labels[relation as ChildRelation]?.() ?? relation}</Badge>
     ) : undefined;
+
+  const childRow = (child: PersonDetail['children'][number]) =>
+    row(child.personId, relationBadge(child.relation, childRelationLabel));
+  const nameFor = (id: string) => {
+    const person = personById.get(id);
+    return person ? nameOf(person, context) || m.unnamed() : m.unnamed();
+  };
+  const groups = childGroups(data);
 
   const empty =
     data.parents.length === 0 &&
@@ -210,13 +244,30 @@ export function FamilyView({
         <Users />,
         siblings.map((id) => row(id)),
       )}
-      {group(
-        m.profile_children(),
-        <Baby />,
-        data.children.map((child) =>
-          row(child.personId, relationBadge(child.relation, childRelationLabel)),
-        ),
-      )}
+      {groups
+        ? groups.map(({ unionId, partnerId, children }) => {
+            const title = partnerId
+              ? m.family_children_with({ name: nameFor(partnerId) })
+              : m.family_children_other();
+            return (
+              <section key={unionId ?? 'other'} aria-label={title}>
+                {heading(title, <Baby />, children.length)}
+                <ul className="flex flex-col">{children.map(childRow)}</ul>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => onAddRelative('child', unionId)}
+                    aria-label={`${title} · ${m.add_child()}`}
+                    className="ml-2 mt-0.5 flex min-h-11 items-center gap-1.5 rounded-full border border-line px-3.5 text-[0.8125rem] text-muted transition-colors hover:border-accent/50 hover:text-ink"
+                  >
+                    <Plus className="size-3.5" aria-hidden />
+                    {partnerId ? m.family_add_child_here() : m.family_add_child_other()}
+                  </button>
+                )}
+              </section>
+            );
+          })
+        : group(m.profile_children(), <Baby />, data.children.map(childRow))}
 
       {canEdit && (
         <section>

@@ -1,5 +1,14 @@
 import * as Dialog from '@radix-ui/react-dialog';
-import type { ComponentProps, ReactNode } from 'react';
+import {
+  type ComponentProps,
+  createContext,
+  type ReactNode,
+  use,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import { createPortal } from 'react-dom';
 import { Drawer } from 'vaul';
 import { cn } from '@/lib/utils';
 
@@ -99,4 +108,78 @@ export function ModalContent({
       </Dialog.Content>
     </Dialog.Portal>
   );
+}
+
+const ActionsSlot = createContext<HTMLElement | null>(null);
+
+/**
+ * 中身が長くなる窓。中身だけがスクロールし、`ModalActions` に書いたボタンは、いつも窓の下に見えている。
+ * スマホでキーボードが出ているあいだは、残った画面の中に窓を収める。
+ */
+export function ModalWithActions({ children }: { children: ReactNode }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const room = useRoomAboveKeyboard();
+  const height = room?.height;
+
+  // 窓が縮むと、書いている欄がボタンの帯の下へ回ることがあるので、見えるところへ戻す。
+  useEffect(() => {
+    const field = document.activeElement;
+    if (height && field && body.current?.contains(field)) field.scrollIntoView({ block: 'center' });
+  }, [height]);
+
+  return (
+    <Dialog.Portal>
+      <Dialog.Overlay className="fixed inset-0 z-40 animate-fade-in bg-black/30 backdrop-blur-[3px]" />
+      <Dialog.Content
+        className="fixed left-1/2 top-1/2 z-50 flex max-h-[90dvh] w-[min(520px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-clip rounded-[22px] border border-hairline bg-surface shadow-panel outline-none dark:border-line"
+        style={room ? { top: room.top + room.height / 2, maxHeight: room.height - 16 } : undefined}
+      >
+        <ActionsSlot value={slot}>
+          <div
+            ref={body}
+            data-modal-body
+            className="min-h-0 flex-1 scroll-py-6 overflow-y-auto overscroll-contain p-6 pb-5"
+          >
+            <div className="animate-pop-in">{children}</div>
+          </div>
+        </ActionsSlot>
+        <div
+          ref={setSlot}
+          className="flex shrink-0 flex-col gap-2 border-t border-hairline px-6 py-3 empty:hidden dark:border-line"
+        />
+      </Dialog.Content>
+    </Dialog.Portal>
+  );
+}
+
+/** 窓の下に、いつも見えているボタンの帯。`ModalWithActions` の中で使う。 */
+export function ModalActions({ children }: { children: ReactNode }) {
+  const slot = use(ActionsSlot);
+  return slot && createPortal(children, slot);
+}
+
+/** キーボードが画面の下を隠しているあいだの、残った画面。隠していなければ null。 */
+function useRoomAboveKeyboard(): { top: number; height: number } | null {
+  const [room, setRoom] = useState<{ top: number; height: number } | null>(null);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const update = () => {
+      const { offsetTop: top, height, scale } = viewport;
+      // 指で拡大しているときも小さくなるが、そのときは窓を動かさない。棒の出入りくらいの差も除く。
+      const covered = scale < 1.05 && window.innerHeight - height > 120;
+      setRoom((now) =>
+        !covered ? null : now?.top === top && now.height === height ? now : { top, height },
+      );
+    };
+    viewport.addEventListener('resize', update);
+    viewport.addEventListener('scroll', update);
+    update();
+    return () => {
+      viewport.removeEventListener('resize', update);
+      viewport.removeEventListener('scroll', update);
+    };
+  }, []);
+  return room;
 }

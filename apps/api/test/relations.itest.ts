@@ -251,3 +251,24 @@ describe('元に戻す', () => {
     expect(await parentIds(child)).toEqual([me]);
   });
 });
+
+describe('家系図のデータ', () => {
+  it('離婚の印に添える年を、結婚と離婚の日付から渡す', async () => {
+    const me = await add('本人');
+    await add('前の相手', { kind: 'spouse', personId: me });
+    const { unionId } = (await detail(me)).spouses[0]!;
+    const patched = await call('PATCH', `/unions/${unionId}`, {
+      version: 1,
+      startDate: { year: 1980 },
+      endDate: { year: 1990, month: 3 },
+      endReason: 'divorce',
+    });
+    expect(patched.status).toBe(200);
+    const tree = (await (await call('GET', '/tree')).json()) as { unions: { id: string }[] };
+    expect(tree.unions.find((union) => union.id === unionId)).toMatchObject({
+      endReason: 'divorce',
+      startYear: 1980,
+      endYear: 1990,
+    });
+  });
+});
