@@ -26,9 +26,18 @@ import { Spinner } from '@/components/ui/misc';
 import { api } from '@/lib/api';
 import { type DisplayContext, withNote } from '@/lib/display';
 import * as m from '@/paraglide/messages.js';
+import type { Pane } from '../framing';
 import { endText } from '../UnionNotes';
-import { type Ask, type Grip, type Plan, partnersOf, planKey, type Target } from './links';
-import type { TreeEdit } from './useTreeEdit';
+import {
+  type Ask,
+  type Family,
+  type Grip,
+  type Plan,
+  partnersOf,
+  planKey,
+  type Target,
+} from './links';
+import type { Step, TreeEdit } from './useTreeEdit';
 import { parentsText } from './words';
 
 /** 一覧に一度に出す数。多いときは、名前でしぼってもらう。 */
@@ -43,9 +52,12 @@ export function EditCard({
   context,
   onOpenPerson,
   onAddChild,
+  onShown,
 }: {
   edit: TreeEdit;
   context: DisplayContext;
+  /** カードが出た。選んでいる人が下に隠れるときは、図のほうをずらしてもらう。 */
+  onShown: (personId: string, card: Pane) => void;
   onOpenPerson: (personId: string) => void;
   onAddChild: (personId: string, unionId: string) => void;
 }) {
@@ -57,11 +69,21 @@ export function EditCard({
     [payload],
   );
   const key = step ? JSON.stringify(step) : null;
+  const about = step && personOf(step, family);
+  const shown = useRef(onShown);
+  shown.current = onShown;
 
   // キーボードや読み上げで選んだときも、続けて操作できるように、カードへ移る。
   useEffect(() => {
     if (key) box.current?.focus({ preventScroll: true });
   }, [key]);
+  useEffect(() => {
+    const card = box.current;
+    if (!key || !about || !card) return;
+    // 出てくる動きの途中でも正しく測れるよう、変形を含まない値を使う。
+    const { offsetLeft: left, offsetTop: top, offsetWidth, offsetHeight } = card;
+    shown.current(about, { left, top, right: left + offsetWidth, bottom: top + offsetHeight });
+  }, [key, about]);
 
   if (!step) return confirmDialog;
 
@@ -264,6 +286,17 @@ export function EditCard({
     step.ask.kind === 'which-kind' ? [step.ask.aId, step.ask.bId] : [step.ask.childId],
     <Answers ask={step.ask} edit={edit} persons={persons} context={context} />,
   );
+}
+
+/** そのカードが、だれの話か。 */
+function personOf(step: Step, family: Family): string | null {
+  if (step.kind === 'link') return step.childId;
+  if (step.kind === 'person') return step.personId;
+  if (step.kind === 'pick')
+    return step.grip.kind === 'link' ? step.grip.childId : step.grip.personId;
+  if (step.kind === 'ask') return step.ask.kind === 'which-kind' ? step.ask.aId : step.ask.childId;
+  const union = family.unions.get(step.unionId);
+  return union ? (partnersOf(family, union)[0] ?? null) : null;
 }
 
 function questionOf(ask: Ask, { words }: TreeEdit): string {

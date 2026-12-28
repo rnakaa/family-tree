@@ -124,7 +124,9 @@
 
 /* 編集モード。つまみが人の丸に隠れないよう、手前に置く（選んだ人の丸は 1000 まで上がる）。 */
 .tree-edit {
-  position: relative;
+  position: absolute;
+  top: 0;
+  left: 0;
   z-index: 1001;
 }
 /* 選んだ線は淡く、つなげる先は少し明るく。引いている線も実線。 */
@@ -139,6 +141,10 @@
 }
 .tree-edit__aim {
   stroke: color-mix(in oklab, var(--color-accent) 48%, transparent);
+}
+/* 引いている線は、図とは別の層に描く（1コマごとに図を描き直さない）。 */
+.tree-edit-drag {
+  will-change: transform;
 }
 .tree-edit__line {
   stroke: var(--color-accent);
@@ -204,7 +210,7 @@
   left: 0.75rem;
   right: 0.75rem;
   bottom: calc(5.75rem + env(safe-area-inset-bottom));
-  max-height: min(24rem, 52dvh);
+  max-height: min(24rem, 42dvh);
 }
 @media (min-width: 768px) {
   .tree-edit-bar {

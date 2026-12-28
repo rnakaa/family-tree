@@ -15,7 +15,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import type { DisplayContext } from '@/lib/display';
 import { prefersReducedMotion } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
-import { closeFamily, elders, frameFamily, type Pane, reveal } from './framing';
+import { clearOf, closeFamily, elders, frameFamily, type Pane, reveal } from './framing';
 import { bloodline } from './kin';
 import type { LabelBottoms } from './labels';
 import { PersonNode, type PersonNodeData } from './PersonNode';
@@ -81,6 +81,8 @@ export interface TreeCanvasApi {
   focusPerson: (personId: string, withPanel?: boolean) => void;
   /** 詳細パネルに隠れるときだけ、見えるところまで寄せる。 */
   revealPerson: (personId: string, withPanel?: boolean) => void;
+  /** 編集中のカードに隠れるときだけ、カードの外へずらす。 */
+  keepClear: (personId: string, card: Pane) => void;
   /** これから並びが変わる。この人を、画面の同じところに留める。 */
   hold: (personId: string) => void;
   fit: () => void;
@@ -230,6 +232,12 @@ export function TreeCanvas({
       focusPerson,
       hold: (personId) => {
         held.current = personId;
+      },
+      keepClear: (personId, card) => {
+        const node = layout.nodes.find((item) => item.id === layout.primaryNodeByPerson[personId]);
+        const to = node && clearOf(flow.getViewport(), node, card);
+        if (to)
+          void flow.setViewport(to, { duration: prefersReducedMotion() ? 0 : 320, ease: easeOut });
       },
       revealPerson: (personId, withPanel = true) => {
         const node = layout.nodes.find((item) => item.id === layout.primaryNodeByPerson[personId]);

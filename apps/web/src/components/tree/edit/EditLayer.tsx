@@ -1,5 +1,5 @@
 import { defaultLayoutOptions, type LayoutResult } from '@family-tree/tree-layout';
-import { useReactFlow, useStore, ViewportPortal } from '@xyflow/react';
+import { useReactFlow, useStore } from '@xyflow/react';
 import { Link2 } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -21,17 +21,27 @@ const DRAG_START = 5;
 /** つなぐ先が、これだけ近ければ吸い付く（画面の px）。 */
 const SNAP = 26;
 
-/** 人のつまみを出す所（丸の右下）。名前にも、夫婦の線にも重ならない。 */
-const personGrip = (node: Point): Point => ({
-  x: node.x + RADIUS * 0.8,
-  y: node.y + RADIUS * 0.72,
-});
+/**
+ * 人のつまみを出す所（丸の右下）。名前にも、夫婦の線にも重ならない。
+ * 小さく見ているときは、丸の真ん中を押せるように、つまみのほうを外へ離す。
+ */
+const personGrip = (node: Point, size: number): Point => {
+  const far = Math.max(RADIUS * 1.08, RADIUS * 0.45 + size / 2);
+  return { x: node.x + far * 0.74, y: node.y + far * 0.67 };
+};
 
 /**
  * 編集中だけ、図の上に重ねるもの。線のつまみ、選んだ線の光、つなげる先の光、引いている線。
  * どの線も実線で描く。点線や破線は使わない（オーナーの決定）。
  */
-export function EditLayer({ edit, layout }: { edit: TreeEdit; layout: LayoutResult }) {
+export function EditLayer(props: { edit: TreeEdit; layout: LayoutResult }) {
+  // React Flow の ViewportPortal は、線を人の丸の下に敷くために使っている。つまみは丸の手前に
+  // 出したいので、図の座標の入れ物に、じかに置く。
+  const viewport = useStore((state) => state.domNode?.querySelector('.react-flow__viewport'));
+  return viewport ? createPortal(<Handles {...props} />, viewport) : null;
+}
+
+function Handles({ edit, layout }: { edit: TreeEdit; layout: LayoutResult }) {
   const view = useTreeView();
   const coarse = useMediaQuery('(pointer: coarse)');
   const root = useRef<HTMLDivElement>(null);
@@ -117,138 +127,131 @@ export function EditLayer({ edit, layout }: { edit: TreeEdit; layout: LayoutResu
   const personIds = new Set([hovered, step?.kind === 'person' ? nodeOf(step.personId)?.id : null]);
 
   return (
-    <ViewportPortal>
-      <div ref={root} className="tree-edit">
-        <svg
-          className="pointer-events-none absolute left-0 top-0 overflow-visible"
-          width={1}
-          height={1}
-          aria-hidden
-        >
-          <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-            {glow.map(({ key, d }) => (
-              <path
-                key={key}
-                d={d}
-                className="tree-edit__chosen"
-                strokeWidth={Math.max(11, px(9))}
-              />
-            ))}
-            {targets &&
-              layout.marriages
-                .filter(
-                  (edge) =>
-                    targets.unions.has(edge.unionId) &&
-                    edge.x2 >= view.left &&
-                    edge.x1 <= view.right &&
-                    shown({ x: Math.max(view.left, Math.min(view.right, edge.x1)), y: edge.y }),
-                )
-                .map((edge) => (
-                  <path
-                    key={edge.id}
-                    d={marriagePath(edge, RADIUS)}
-                    className="tree-edit__target"
-                    data-edit-target={edge.unionId}
-                    strokeWidth={Math.max(13, px(10))}
-                  />
-                ))}
-            {targets &&
-              layout.nodes
-                .filter((node) => targets.persons.has(node.personId) && shown(node))
-                .map((node) => (
-                  <circle
-                    key={node.id}
-                    cx={node.x}
-                    cy={node.y}
-                    r={RADIUS + 7}
-                    className="tree-edit__target tree-edit__target--person"
-                    strokeWidth={3.5}
-                  />
-                ))}
-          </g>
-        </svg>
-
-        {near && !picking && (
-          <>
-            {[...middles.entries()]
-              .filter(([, at]) => shown(at))
-              .map(([id, at]) => (
-                <GripButton
-                  key={id}
-                  at={at}
-                  size={px(target)}
-                  label={m.tree_edit_line_couple({
-                    couple: parentsText(family, at.unionId, words),
-                  })}
-                  pressed={step?.kind === 'couple' && step.unionId === at.unionId}
-                  onClick={() => edit.setStep({ kind: 'couple', unionId: at.unionId })}
-                >
-                  <span
-                    className={cn(
-                      'tree-edit__knob tree-edit__knob--couple',
-                      family.unions.get(at.unionId)?.endReason === 'divorce' &&
-                        'tree-edit__knob--quiet',
-                    )}
-                    style={{ width: px(12), height: px(12), borderWidth: px(2.5) }}
-                  />
-                </GripButton>
+    <div ref={root} className="tree-edit">
+      <svg
+        className="pointer-events-none absolute left-0 top-0 overflow-visible"
+        width={1}
+        height={1}
+        aria-hidden
+      >
+        <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+          {glow.map(({ key, d }) => (
+            <path key={key} d={d} className="tree-edit__chosen" strokeWidth={Math.max(11, px(9))} />
+          ))}
+          {targets &&
+            layout.marriages
+              .filter(
+                (edge) =>
+                  targets.unions.has(edge.unionId) &&
+                  edge.x2 >= view.left &&
+                  edge.x1 <= view.right &&
+                  shown({ x: Math.max(view.left, Math.min(view.right, edge.x1)), y: edge.y }),
+              )
+              .map((edge) => (
+                <path
+                  key={edge.id}
+                  d={marriagePath(edge, RADIUS)}
+                  className="tree-edit__target"
+                  data-edit-target={edge.unionId}
+                  strokeWidth={Math.max(13, px(10))}
+                />
               ))}
-            {childGrips.map(({ key, childId, unionId, x, y }) => {
-              const grip: Grip = { kind: 'link', childId, unionId };
+          {targets &&
+            layout.nodes
+              .filter((node) => targets.persons.has(node.personId) && shown(node))
+              .map((node) => (
+                <circle
+                  key={node.id}
+                  cx={node.x}
+                  cy={node.y}
+                  r={RADIUS + 7}
+                  className="tree-edit__target tree-edit__target--person"
+                  strokeWidth={3.5}
+                />
+              ))}
+        </g>
+      </svg>
+
+      {near && !picking && (
+        <>
+          {[...middles.entries()]
+            .filter(([, at]) => shown(at))
+            .map(([id, at]) => (
+              <GripButton
+                key={id}
+                at={at}
+                size={px(target)}
+                label={m.tree_edit_line_couple({
+                  couple: parentsText(family, at.unionId, words),
+                })}
+                pressed={step?.kind === 'couple' && step.unionId === at.unionId}
+                onClick={() => edit.setStep({ kind: 'couple', unionId: at.unionId })}
+              >
+                <span
+                  className={cn(
+                    'tree-edit__knob tree-edit__knob--couple',
+                    family.unions.get(at.unionId)?.endReason === 'divorce' &&
+                      'tree-edit__knob--quiet',
+                  )}
+                  style={{ width: px(12), height: px(12), borderWidth: px(2.5) }}
+                />
+              </GripButton>
+            ))}
+          {childGrips.map(({ key, childId, unionId, x, y }) => {
+            const grip: Grip = { kind: 'link', childId, unionId };
+            return (
+              <GripButton
+                key={key}
+                // 押せる所は丸の上に広げる。人の丸を押したときに、線を選んでしまわないように。
+                at={{ x, y: y - px(target / 2) }}
+                size={px(target)}
+                label={m.tree_edit_line_child({ child: words.name(childId) })}
+                pressed={
+                  step?.kind === 'link' && step.childId === childId && step.unionId === unionId
+                }
+                dataGrip={childId}
+                className="cursor-grab items-end"
+                style={{ paddingBottom: px(3) }}
+                onPointerDown={(event) => begin(event, grip, { x, y })}
+                onClick={() => edit.setStep(grip)}
+              >
+                <span
+                  className="tree-edit__knob"
+                  style={{ width: px(14), height: px(14), borderWidth: px(3) }}
+                />
+              </GripButton>
+            );
+          })}
+          {layout.nodes
+            .filter((node) => personIds.has(node.id))
+            .map((node) => {
+              const at = personGrip(node, px(target));
+              const grip: Grip = { kind: 'person', personId: node.personId };
               return (
                 <GripButton
-                  key={key}
-                  // 押せる所は丸の上に広げる。人の丸を押したときに、線を選んでしまわないように。
-                  at={{ x, y: y - px(target / 2) }}
+                  key={node.id}
+                  at={at}
                   size={px(target)}
-                  label={m.tree_edit_line_child({ child: words.name(childId) })}
-                  pressed={
-                    step?.kind === 'link' && step.childId === childId && step.unionId === unionId
-                  }
-                  dataGrip={childId}
-                  className="cursor-grab items-end"
-                  style={{ paddingBottom: px(3) }}
-                  onPointerDown={(event) => begin(event, grip, { x, y })}
-                  onClick={() => edit.setStep(grip)}
+                  label={`${m.tree_edit_person_connect()} · ${words.name(node.personId)}`}
+                  className="cursor-grab"
+                  personGrip
+                  onPointerDown={(event) => begin(event, grip, at)}
+                  onClick={() => edit.setStep({ kind: 'pick', grip })}
                 >
                   <span
-                    className="tree-edit__knob"
-                    style={{ width: px(14), height: px(14), borderWidth: px(3) }}
-                  />
+                    className="tree-edit__plug"
+                    style={{ width: px(26), height: px(26), fontSize: px(15) }}
+                  >
+                    <Link2 style={{ width: '1em', height: '1em' }} aria-hidden />
+                  </span>
                 </GripButton>
               );
             })}
-            {layout.nodes
-              .filter((node) => personIds.has(node.id))
-              .map((node) => {
-                const at = personGrip(node);
-                const grip: Grip = { kind: 'person', personId: node.personId };
-                return (
-                  <GripButton
-                    key={node.id}
-                    at={at}
-                    size={px(target)}
-                    label={`${m.tree_edit_person_connect()} · ${words.name(node.personId)}`}
-                    className="cursor-grab"
-                    personGrip
-                    onPointerDown={(event) => begin(event, grip, at)}
-                    onClick={() => edit.setStep({ kind: 'pick', grip })}
-                  >
-                    <span
-                      className="tree-edit__plug"
-                      style={{ width: px(26), height: px(26), fontSize: px(15) }}
-                    >
-                      <Link2 style={{ width: '1em', height: '1em' }} aria-hidden />
-                    </span>
-                  </GripButton>
-                );
-              })}
-          </>
-        )}
+        </>
+      )}
 
-        {dragging && <DragPreview edit={edit} layout={layout} middles={middles} />}
-      </div>
-    </ViewportPortal>
+      {dragging && <DragPreview edit={edit} layout={layout} middles={middles} />}
+    </div>
   );
 }
 
@@ -449,15 +452,16 @@ function DragPreview({
     target?.kind === 'union'
       ? layout.marriages.filter((edge) => edge.unionId === target.unionId)
       : [];
-  return (
+  // 図の中に描くと、1コマごとに図まで描き直されて重い（とくに Firefox）。画面に固定した別の層に描く。
+  return createPortal(
     <>
-      <svg
-        className="pointer-events-none absolute left-0 top-0 overflow-visible"
-        width={1}
-        height={1}
-        aria-hidden
-      >
-        <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <svg className="tree-edit-drag pointer-events-none fixed inset-0 z-10 size-full" aria-hidden>
+        <g
+          transform={`translate(${x} ${y}) scale(${zoom})`}
+          fill="none"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
           {lit.map((edge) => (
             <path
               key={edge.id}
@@ -483,8 +487,9 @@ function DragPreview({
           <circle cx={to.x} cy={to.y} r={Math.max(5, 6 / zoom)} className="tree-edit__tip" />
         </g>
       </svg>
-      {createPortal(<Saying pointer={drag.pointer} text={text} />, document.body)}
-    </>
+      <Saying pointer={drag.pointer} text={text} />
+    </>,
+    document.body,
   );
 }
 

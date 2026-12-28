@@ -1,7 +1,7 @@
 import type { TreePayload } from '@family-tree/shared/pure';
 import type { LayoutNode, LayoutResult } from '@family-tree/tree-layout';
 import { describe, expect, it } from 'vitest';
-import { closeFamily, elders, frameFamily, reveal } from './framing';
+import { clearOf, closeFamily, elders, frameFamily, reveal } from './framing';
 
 const payload = {
   unions: [
@@ -112,5 +112,28 @@ describe('家系図の最初の位置', () => {
     const moved = reveal(view, { x: 1200, y: 400 }, pane)!;
     expect(1200 + moved.x).toBeLessThan(pane.right);
     expect(moved.y).toBe(0);
+  });
+});
+
+describe('カードに隠れた人を、外へ出す', () => {
+  const view = { x: 0, y: 0, zoom: 1 };
+  const phone = { left: 12, top: 400, right: 378, bottom: 750 };
+  const desk = { left: 20, top: 500, right: 396, bottom: 880 };
+
+  it('隠れていなければ、動かさない', () => {
+    expect(clearOf(view, { x: 200, y: 200 }, phone, 390)).toBeNull();
+    expect(clearOf(view, { x: 700, y: 700 }, desk, 1440)).toBeNull();
+  });
+
+  it('スマホでは、カードの上へ出す', () => {
+    const to = clearOf(view, { x: 200, y: 460 }, phone, 390)!;
+    expect(to.x).toBe(0);
+    expect(clearOf(to, { x: 200, y: 460 }, phone, 390)).toBeNull();
+  });
+
+  it('PC では、近いほうへ出す', () => {
+    const to = clearOf(view, { x: 380, y: 800 }, desk, 1440)!;
+    expect(to.y).toBe(0);
+    expect(clearOf(to, { x: 380, y: 800 }, desk, 1440)).toBeNull();
   });
 });

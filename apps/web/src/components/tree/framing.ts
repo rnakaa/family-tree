@@ -131,3 +131,27 @@ export function reveal(view: View, point: { x: number; y: number }, pane: Pane):
   if (Math.abs(toX - x) < 1 && Math.abs(toY - y) < 1) return null;
   return { x: view.x + toX - x, y: view.y + toY - y, zoom: view.zoom };
 }
+
+/**
+ * 人（丸と名前）がカードの下に隠れるとき、上か右のうち、少ない動きで外へ出る場所。隠れなければ null。
+ * 右へ出すと画面からはみ出す（スマホのように、カードが横いっぱいの）ときは、上へ出す。
+ */
+export function clearOf(
+  view: View,
+  point: { x: number; y: number },
+  card: Pane,
+  width = window.innerWidth,
+): View | null {
+  const x = point.x * view.zoom + view.x;
+  const y = point.y * view.zoom + view.y;
+  const half = 48 * view.zoom + 12;
+  const below = 84 * view.zoom + 12;
+  const hidden =
+    x + half > card.left && x - half < card.right && y + below > card.top && y - half < card.bottom;
+  if (!hidden) return null;
+  const up = y + below - card.top;
+  const right = card.right - (x - half);
+  return right < up && x + right + half < width
+    ? { ...view, x: view.x + right }
+    : { ...view, y: view.y - up };
+}

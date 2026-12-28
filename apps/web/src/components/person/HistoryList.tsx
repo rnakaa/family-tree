@@ -47,6 +47,7 @@ const fieldLabels: Record<string, () => string> = {
   endDate: m.family_union_end_date,
   // 親子のつながり
   relation: m.family_relation_to_parents,
+  unionId: m.profile_parents,
 };
 
 const ignored = new Set([

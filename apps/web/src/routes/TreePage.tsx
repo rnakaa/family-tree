@@ -278,6 +278,8 @@ export function TreePage({
       if (!current || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
       const typing =
         event.target instanceof HTMLElement && event.target.closest('input, textarea, select');
+      // 線を引いているあいだの Esc は、引くのをやめるだけ（EditLayer が受け取る）。
+      if (current.dragging) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         if (current.step) current.setStep(null);
@@ -465,6 +467,7 @@ export function TreePage({
         <EditCard
           edit={edit}
           context={context}
+          onShown={(personId, card) => canvas.current?.keepClear(personId, card)}
           onOpenPerson={(personId) => {
             edit.setStep(null);
             void selectAndFocus(personId);
