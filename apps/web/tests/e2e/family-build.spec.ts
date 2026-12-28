@@ -132,6 +132,83 @@ test('再婚した人の子は、相手を選んで足せる', async ({ page }) 
   await expect(familyRow(page, '前の相手')).toHaveCount(0);
 });
 
+/** 相手が3人いて、子を足す窓がいちばん長くなる人。 */
+async function threePartners(page: Page): Promise<string> {
+  const add = async (given: string, anchor?: object) => {
+    const response = await page.request.post('/api/v1/persons', { data: { given, anchor } });
+    const { id } = (await response.json()) as { id: string };
+    created.push(id);
+    return id;
+  };
+  const personId = await add('窓の本人');
+  for (const given of ['窓の一人目', '窓の二人目', '窓の三人目'])
+    await add(given, { kind: 'spouse', personId, unionType: 'marriage' });
+  return personId;
+}
+
+for (const size of [
+  { width: 390, height: 760 },
+  { width: 375, height: 667 },
+]) {
+  test(`窓の中身が長くても、押すボタンはいつも見えている（${size.width}×${size.height}）`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    // 画面の下からキーボードが出たときの高さを、まねできるようにしておく。
+    await page.addInitScript(() => {
+      const fake = Object.assign(new EventTarget(), { offsetTop: 0, scale: 1, height: 0 });
+      Object.defineProperty(fake, 'height', {
+        get: () => window.innerHeight - ((window as { keyboard?: number }).keyboard ?? 0),
+      });
+      Object.defineProperty(window, 'visualViewport', { value: fake });
+    });
+    const personId = await threePartners(page);
+    await openTree(page);
+    await page.goto(`/?person=${personId}`);
+    await page.getByRole('tab', { name: '家族' }).click();
+    await button(page, '子を追加').click();
+    const dialog = page.getByRole('dialog', { name: '子を追加' });
+    const add = button(page, '追加');
+    const cancel = dialog.getByRole('button', { name: 'やめる' });
+    await expect(add).toBeInViewport({ ratio: 1 });
+    await expect(cancel).toBeInViewport({ ratio: 1 });
+
+    // 上の問いを見ないまま押しても、答えていないと分かる。
+    const given = page.getByLabel('名', { exact: true });
+    await given.fill('窓の子');
+    await dialog.getByRole('button', { name: 'ふりがな・生年月日も書く' }).click();
+    await dialog.getByLabel('ふりがな（名）').focus();
+    await add.click();
+    await expect(dialog.getByRole('alert')).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByText('もう1人の親はだれですか？')).toBeInViewport({ ratio: 1 });
+
+    // キーボードが出ても、書いている欄もボタンも、残った画面の中にあり、重ならない。
+    for (const label of ['ふりがな（名）', '名']) {
+      const field = dialog.getByLabel(label, { exact: true });
+      await field.focus();
+      await page.evaluate(() => {
+        (window as { keyboard?: number }).keyboard = 300;
+        window.visualViewport?.dispatchEvent(new Event('resize'));
+      });
+      await expect(async () => {
+        const at = (await field.boundingBox())!;
+        const below = (await add.boundingBox())!;
+        expect(at.y).toBeGreaterThanOrEqual(0);
+        expect(at.y + at.height).toBeLessThanOrEqual(below.y);
+        expect(below.y + below.height).toBeLessThanOrEqual(size.height - 300);
+      }).toPass({ timeout: 5000 });
+    }
+    await page.evaluate(() => {
+      (window as { keyboard?: number }).keyboard = 0;
+      window.visualViewport?.dispatchEvent(new Event('resize'));
+    });
+
+    await dialog.getByRole('radio', { name: '登録済みの人から' }).check();
+    await expect(button(page, 'この人とつなぐ')).toBeInViewport({ ratio: 1 });
+    await expect(cancel).toBeInViewport({ ratio: 1 });
+  });
+}
+
 test('名前がないと足せず、ない日付は知らせる。元号でも書ける', async ({ page }) => {
   await openTree(page);
   await button(page, '人を追加').click();
