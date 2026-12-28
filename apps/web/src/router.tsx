@@ -38,6 +38,10 @@ const PeoplePage = lazy(() =>
 const MapPage = lazy(() =>
   import('@/routes/MapPage').then((module) => ({ default: module.MapPage })),
 );
+// 立体の家系図（試作）。three.js を使うので、開いた人にだけ届ける。
+const Tree3DPage = lazy(() =>
+  import('@/routes/Tree3DPage').then((module) => ({ default: module.Tree3DPage })),
+);
 // ひろばは3Dの描画ライブラリ（three.js）を使うので、開いた人にだけ届ける。
 const PlazaPage = lazy(() =>
   import('@/routes/PlazaPage').then((module) => ({ default: module.PlazaPage })),
@@ -141,6 +145,16 @@ const treeRoute = createRoute({
     const { person } = treeRoute.useSearch();
     return <TreePage me={me} focusPersonId={person ?? null} />;
   },
+});
+
+const tree3dRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/tree-3d',
+  component: () => (
+    <Suspense fallback={<PageFallback />}>
+      <Tree3DPage />
+    </Suspense>
+  ),
 });
 
 const timelineRoute = createRoute({
@@ -351,6 +365,7 @@ const routeTree = rootRoute.addChildren([
   appRoute.addChildren([
     startRoute,
     treeRoute,
+    tree3dRoute,
     timelineRoute,
     mapRoute,
     peopleRoute,
