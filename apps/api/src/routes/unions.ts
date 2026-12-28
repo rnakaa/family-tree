@@ -71,7 +71,7 @@ unionRoutes.patch('/unions/:id', requireRole('editor'), async (c) => {
     .where(and(eq(schema.unions.id, id), eq(schema.unions.version, version)))
     .returning();
   if (!updated) throw conflict();
-  await recordAudit(db, user, {
+  const auditId = await recordAudit(db, user, {
     action: 'update',
     entityType: 'union',
     entityId: id,
@@ -79,7 +79,7 @@ unionRoutes.patch('/unions/:id', requireRole('editor'), async (c) => {
     after: updated,
   });
   publishChange({ type: 'tree', entityId: id, actorUserId: user.id });
-  return c.json(updated);
+  return c.json({ ...updated, auditIds: [auditId] });
 });
 
 doc({

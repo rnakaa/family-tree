@@ -57,6 +57,7 @@ export async function buildTreePayload(
         startSort: schema.unions.startSort,
         startDate: schema.unions.startDate,
         endDate: schema.unions.endDate,
+        version: schema.unions.version,
       })
       .from(schema.unions)
       .where(isNull(schema.unions.deletedAt))
@@ -117,6 +118,7 @@ export async function buildTreePayload(
     startSort: row.startSort,
     startYear: row.startDate?.year ?? null,
     endYear: row.endDate?.year ?? null,
+    version: row.version,
     children: childrenByUnion.get(row.id) ?? [],
   }));
 
@@ -143,7 +145,8 @@ export function faceCrop(row: {
 
 /**
  * 内容が変わったときだけ変わる短い文字列。ETagにして、差分がなければ304を返す。
- * ペイロードを組み立てずに済むよう、件数と最終更新日時だけで作る。
+ * ペイロードを組み立てずに済むよう、件数と最終更新日時で作る。
+ * 親子のつながりには更新日時がないので、中身（だれの子か・種類・並び）から作る。
  * 自分（selfPersonId）も入っているので、選び直したら変わるようにする。
  */
 export async function treeVersion(db: Database, selfPersonId: string | null): Promise<string> {
@@ -152,7 +155,7 @@ export async function treeVersion(db: Database, selfPersonId: string | null): Pr
       ':',
       (select concat(count(*), '-', coalesce(max(updated_at)::text, '')) from persons where deleted_at is null),
       (select concat(count(*), '-', coalesce(max(updated_at)::text, '')) from unions where deleted_at is null),
-      (select concat(count(*), '-', coalesce(max(created_at)::text, '')) from union_children),
+      (select md5(coalesce(string_agg(concat_ws(',', union_id, child_id, relation, position), ';' order by id), '')) from union_children),
       (select concat(count(*), '-', coalesce(max(created_at)::text, '')) from photo_people),
       (select coalesce(max(updated_at)::text, '') from app_settings)
     ) as signature

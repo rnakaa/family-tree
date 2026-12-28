@@ -265,7 +265,11 @@ async function isChildOf(db: Database, childId: string, unionId: string): Promis
 }
 
 /** 2人の組。続いているものがあれば、それを先に返す。 */
-async function findCoupleUnion(db: Database, a: string, b: string): Promise<UnionRow | null> {
+export async function findCoupleUnion(
+  db: Database,
+  a: string,
+  b: string,
+): Promise<UnionRow | null> {
   const unions = (await partnerUnions(db, a)).filter(
     (union) => union.partnerAId === b || union.partnerBId === b,
   );
@@ -332,15 +336,17 @@ export async function deleteUnionRow(
   });
 }
 
-/** 相手を書かない子のための組（片親）。相手が消された組も、片親として使う。なければ作る。 */
-async function ensureSingleUnion(db: Database, user: AuthUser, personId: string): Promise<string> {
+/** 相手を書かない子のための組（片親）。相手が消された組も、片親として使う。 */
+export async function singleUnion(db: Database, personId: string): Promise<UnionRow | null> {
   for (const union of await partnerUnions(db, personId))
-    if (await emptySlot(db, union)) return union.id;
-  const union = await createUnionRow(db, user, {
-    partnerAId: personId,
-    partnerBId: null,
-    type: 'unknown',
-  });
+    if (await emptySlot(db, union)) return union;
+  return null;
+}
+
+async function ensureSingleUnion(db: Database, user: AuthUser, personId: string): Promise<string> {
+  const union =
+    (await singleUnion(db, personId)) ??
+    (await createUnionRow(db, user, { partnerAId: personId, partnerBId: null, type: 'unknown' }));
   return union.id;
 }
 
@@ -367,11 +373,11 @@ async function ensurePartnerUnion(db: Database, user: AuthUser, personId: string
   return union.id;
 }
 
-export async function createUnionRow(
+/** 夫婦の記録を入れるだけ（履歴は呼び出し側で残す）。 */
+export async function insertUnion(
   db: Database,
-  user: AuthUser,
   input: Partial<typeof schema.unions.$inferInsert>,
-) {
+): Promise<UnionRow> {
   const values = {
     ...input,
     id: uuidv7(),
@@ -380,6 +386,15 @@ export async function createUnionRow(
   };
   const [union] = await db.insert(schema.unions).values(values).returning();
   if (!union) throw badRequest(errorText.unionCreateFailed);
+  return union;
+}
+
+export async function createUnionRow(
+  db: Database,
+  user: AuthUser,
+  input: Partial<typeof schema.unions.$inferInsert>,
+): Promise<UnionRow> {
+  const union = await insertUnion(db, input);
   await recordAudit(db, user, {
     action: 'create',
     entityType: 'union',
@@ -440,7 +455,7 @@ async function isDescendantOrSelf(
 }
 
 /** 自分を含む、すべての子孫。 */
-async function descendantsOf(db: Database, personId: string): Promise<Set<string>> {
+export async function descendantsOf(db: Database, personId: string): Promise<Set<string>> {
   const rows = await db.execute<{ id: string }>(sql`
     with recursive descendants(id) as (
       select ${personId}::uuid

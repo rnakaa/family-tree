@@ -275,3 +275,20 @@ export const photoSchema = z.object({
   createdAt: z.iso.datetime(),
 });
 export type Photo = z.infer<typeof photoSchema>;
+
+/**
+ * 子をどの夫婦（か1人の親）の子にするか。図の上で線を引いてつなぎ替えるときに使う。
+ */
+export const setParentsSchema = z.object({
+  /** いまの組。ここから離れる。null なら、親を新しく足す。 */
+  from: uuidSchema.nullable(),
+  to: z.union([
+    /** 図にある夫婦へ。`version` は画面で見ていた版（変わっていたら断る）。 */
+    z.object({ unionId: uuidSchema, version: z.int().min(1) }),
+    /** 1人の親、または2人へ。その2人の記録がなければ作る。 */
+    z.object({ parents: z.array(uuidSchema).min(1).max(2) }),
+  ]),
+  /** 親を新しく足すときの種類。移すときは、今の種類を保つ。 */
+  relation: childRelationSchema.default('biological'),
+});
+export type SetParentsInput = z.infer<typeof setParentsSchema>;
