@@ -1,16 +1,11 @@
-import {
-  defaultLayoutOptions,
-  type LayoutResult,
-  type MarriageEdge,
-} from '@family-tree/tree-layout';
+import { defaultLayoutOptions, type LayoutResult } from '@family-tree/tree-layout';
 import { type ReactFlowState, useStore, ViewportPortal } from '@xyflow/react';
 import { memo, useMemo } from 'react';
 import { FULL_ZOOM, type LabelBottoms, NAME_ZOOM } from './labels';
 import {
   childPath,
-  divorceMarks,
+  divorceMark,
   familyPaths,
-  type Hop,
   hopFor,
   marriagePath,
   ownMarriages,
@@ -66,24 +61,6 @@ export interface TreeLinesProps {
   highlighted: Set<string> | null;
   /** 自分と祖先。ここへつながる線は、いつも少し濃くする。 */
   ownNodeIds: Set<string> | null;
-}
-
-/** 夫婦の線と、離婚の印。色と太さは、置いた先の <g> に合わせる。 */
-function MarriageLine({ edge, hop, width }: { edge: MarriageEdge; hop: Hop; width?: number }) {
-  // 太い線では、丸い端がすき間を埋めないよう、そのぶん間をあける。
-  const dash = width ? `5 ${width + 2.25}` : '5 4';
-  return (
-    <>
-      <path
-        d={marriagePath(edge, ICON_RADIUS, hop)}
-        strokeDasharray={edge.type === 'partnership' ? dash : undefined}
-      />
-      {edge.endReason === 'divorce' &&
-        divorceMarks(edge).map((mark) => (
-          <line key={`${edge.id}-${mark.x1}`} {...mark} strokeWidth={1.5} />
-        ))}
-    </>
-  );
 }
 
 /**
@@ -143,6 +120,19 @@ export const TreeLines = memo(function TreeLines({
 
   const hop = hopFor(view.level);
 
+  /** 子への線が下りるところ。離婚の印を、そこに重ねる。結び目は、印に埋もれるので描かない。 */
+  const stems = useMemo(
+    () => new Map(lines.map((edge) => [edge.id.slice(2), { x: edge.originX, y: edge.originY }])),
+    [lines],
+  );
+  const divorced = useMemo(
+    () =>
+      new Set(
+        marriages.filter((edge) => edge.endReason === 'divorce').map((edge) => `f-${edge.id}`),
+      ),
+    [marriages],
+  );
+
   // 自分へつながる道。強調しているあいだは、そちらを優先する。
   const ownIds = highlighted ? null : ownNodeIds;
   const ownCouples = useMemo(() => ownMarriages(layout, ownIds), [layout, ownIds]);
@@ -183,6 +173,22 @@ export const TreeLines = memo(function TreeLines({
           strokeLinecap="round"
           strokeLinejoin="round"
         >
+          {/* 2か所に出ている同じ人。親子や夫婦の線と間違えないよう、淡い光の帯で結ぶ。 */}
+          {samePerson.map((link) => {
+            const width = Math.max(1, 0.7 / view.level);
+            return (
+              <g
+                key={link.id}
+                className="tree-line--same"
+                opacity={dim([link.ghostNodeId, link.primaryNodeId])}
+              >
+                {[13, 8, 4].map((step) => (
+                  <path key={step} d={samePersonPath(link)} strokeWidth={width * step} />
+                ))}
+              </g>
+            );
+          })}
+
           {lines.map((edge) => {
             const paths = familyPaths(edge, hop);
             const opacity = dim(edge.links.map((link) => link.childNodeId));
@@ -190,47 +196,28 @@ export const TreeLines = memo(function TreeLines({
               <g key={edge.id} opacity={opacity} {...tint(opacity)}>
                 <path d={paths.spine} />
                 {paths.branches.map((branch) => (
-                  <path
-                    key={branch.key}
-                    d={branch.d}
-                    strokeDasharray={branch.dashed && !view.far ? '5 4' : undefined}
-                  />
+                  <path key={branch.key} d={branch.d} />
                 ))}
               </g>
             );
           })}
 
-          {/* 光る夫婦の線は、下に重ねず、あとで1本だけ描く（破線のすき間から下の線が見えないように）。 */}
+          {/* 光る夫婦の線は、下に重ねず、あとで1本だけ描く。 */}
           {marriages
             .filter((edge) => !ownCouples.has(edge.id))
             .map((edge) => {
               const opacity = dim([nodeById.get(edge.aNodeId)?.id, nodeById.get(edge.bNodeId)?.id]);
               return (
                 <g key={edge.id} opacity={opacity} {...tint(opacity)}>
-                  <MarriageLine edge={edge} hop={hop} />
+                  <path d={marriagePath(edge, ICON_RADIUS, hop)} />
                 </g>
               );
             })}
 
-          {/* 2か所に出ている同じ人。点線の橋で結び、別の家系図に見えないようにする。 */}
-          {samePerson.map((link) => {
-            const width = Math.max(2, 1.4 / view.level);
-            return (
-              <path
-                key={link.id}
-                d={samePersonPath(link)}
-                className="tree-line--same"
-                strokeWidth={width}
-                strokeDasharray={`${width * 2.5} ${width * 3}`}
-                opacity={dim([link.ghostNodeId, link.primaryNodeId])}
-              />
-            );
-          })}
-
           {/* 夫婦の線から子へ分かれるところの、小さな結び目。 */}
           {!view.far &&
             lines
-              .filter((edge) => !edge.links.some(isOwn))
+              .filter((edge) => !edge.links.some(isOwn) && !divorced.has(edge.id))
               .map((edge) => (
                 <circle
                   key={`knot-${edge.id}`}
@@ -249,8 +236,7 @@ export const TreeLines = memo(function TreeLines({
               <path
                 key={link.id}
                 d={`M ${link.fromX} ${fromY} C ${link.fromX} ${midY} ${link.toX} ${midY} ${link.toX} ${link.toY}`}
-                strokeDasharray="4 5"
-                opacity={0.7}
+                opacity={dim([link.childNodeId])}
               />
             );
           })}
@@ -261,22 +247,18 @@ export const TreeLines = memo(function TreeLines({
               {marriages
                 .filter((edge) => ownCouples.has(edge.id))
                 .map((edge) => (
-                  <MarriageLine key={edge.id} edge={edge} hop={hop} width={ownWidth} />
+                  <path key={edge.id} d={marriagePath(edge, ICON_RADIUS, hop)} />
                 ))}
               {lines.flatMap((edge) =>
                 edge.links
                   .filter(isOwn)
                   .map((link) => (
-                    <path
-                      key={`${edge.id}-${link.childNodeId}`}
-                      d={childPath(edge, link, hop)}
-                      strokeDasharray={link.relation === 'biological' ? undefined : '5 4'}
-                    />
+                    <path key={`${edge.id}-${link.childNodeId}`} d={childPath(edge, link, hop)} />
                   )),
               )}
               {!view.far &&
                 lines
-                  .filter((edge) => edge.links.some(isOwn))
+                  .filter((edge) => edge.links.some(isOwn) && !divorced.has(edge.id))
                   .map((edge) => (
                     <circle
                       key={`knot-${edge.id}`}
@@ -288,6 +270,24 @@ export const TreeLines = memo(function TreeLines({
                   ))}
             </g>
           )}
+
+          {/* 離婚の印。光る道よりも上に描く。線は切らない（子との縁は切れていないので）。 */}
+          {marriages
+            .filter((edge) => edge.endReason === 'divorce')
+            .map((edge) => {
+              const stem = stems.get(edge.id);
+              const mark = divorceMark(edge, stem ?? null, view.level);
+              return (
+                <path
+                  key={edge.id}
+                  d={mark.d}
+                  className="tree-divorce"
+                  data-divorce={edge.unionId}
+                  strokeWidth={mark.stroke}
+                  opacity={dim([edge.aNodeId, edge.bNodeId])}
+                />
+              );
+            })}
         </g>
       </svg>
     </ViewportPortal>

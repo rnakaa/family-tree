@@ -1,13 +1,6 @@
 import type { FamilyEdge, MarriageEdge } from '@family-tree/tree-layout';
 import { describe, expect, it } from 'vitest';
-import {
-  childPath,
-  divorceMarks,
-  familyPaths,
-  hopFor,
-  marriagePath,
-  samePersonPath,
-} from './lines';
+import { childPath, divorceMark, familyPaths, hopFor, marriagePath, samePersonPath } from './lines';
 
 const couple = (init: Partial<MarriageEdge> = {}): MarriageEdge => ({
   id: 'm',
@@ -18,7 +11,6 @@ const couple = (init: Partial<MarriageEdge> = {}): MarriageEdge => ({
   x2: 600,
   y: 100,
   type: 'marriage',
-  drop: 0,
   duplicate: false,
   over: null,
   hops: [],
@@ -36,12 +28,47 @@ describe('夫婦の線', () => {
     expect(path).toMatch(/^M 34 100 L 184 100 /);
     expect(path).toContain('L 384 50');
     expect(path).toMatch(/ L 566 100$/);
-    // 離婚の印も、持ち上げた線の上に付ける。
-    for (const mark of divorceMarks(couple({ over }))) expect((mark.y1 + mark.y2) / 2).toBe(50);
   });
 
   it('上から下りてくる線は、小さな半円でまたぐ', () => {
     expect(marriagePath(couple({ hops: [300] }), 34)).toContain('A 6 6 0 0 1 306 100');
+  });
+});
+
+describe('何人も相手がいる人の、遠い相手への線', () => {
+  it('本人の丸の肩から上げる。丸の中には線を描かない', () => {
+    const path = marriagePath(couple({ over: { left: 17, right: 400, y: 50 } }), 34);
+    // 肩は、丸のふち（半径34）の上。
+    expect(path).toMatch(/^M 17 70\.\d+ L 17 66 Q 17 50 33 50 /);
+    expect(path).toMatch(/ L 566 100$/);
+    const back = marriagePath(couple({ over: { left: 200, right: 583, y: 50 } }), 34);
+    expect(back).toMatch(/^M 34 100 L 184 100 /);
+    expect(back).toMatch(/ Q 583 50 583 66 L 583 70\.\d+$/);
+  });
+});
+
+describe('離婚の印', () => {
+  const near = couple({ x2: 144 });
+
+  it('子への線が下りるところに置く。どちらの親にも寄せない', () => {
+    expect(divorceMark(near, { x: 72, y: 100 }, 1)).toMatchObject({ x: 72, y: 100 });
+    // 夫婦の線の真ん中とずれるときは、子への線を優先する。
+    const over = { left: 92, right: 583, y: 50 };
+    expect(divorceMark(couple({ over }), { x: 72, y: 100 }, 1)).toMatchObject({ x: 72, y: 100 });
+  });
+
+  it('子がいなければ、線の真ん中。持ち上げた線なら、その上', () => {
+    expect(divorceMark(near, null, 1)).toMatchObject({ x: 72, y: 100 });
+    const over = { left: 200, right: 400, y: 50 };
+    expect(divorceMark(couple({ over }), null, 1)).toMatchObject({ x: 300, y: 50 });
+  });
+
+  it('どの拡大率でも、画面で 12px 以上の高さと 1.8px 以上の太さがある', () => {
+    for (const zoom of [0.05, 0.1, 0.2, 0.45, 0.74, 1, 2]) {
+      const mark = divorceMark(near, null, zoom);
+      expect(mark.height * zoom).toBeGreaterThanOrEqual(11.99);
+      expect(mark.stroke * zoom).toBeGreaterThanOrEqual(1.79);
+    }
   });
 });
 

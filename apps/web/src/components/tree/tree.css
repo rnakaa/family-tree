@@ -7,7 +7,8 @@
   --tree-dot: rgb(90 66 34 / 0.16);
   --tree-line: #b8ab95;
   --tree-own: color-mix(in oklab, var(--color-accent) 78%, #6b5a3c);
-  --tree-same: color-mix(in oklab, var(--color-accent) 62%, #b8ab95);
+  --tree-same: #d9a441;
+  --tree-mark: #6b5a3c;
   --disc-edge: #fffdf8;
   background:
     radial-gradient(ellipse 90% 70% at 50% 34%, #fffdf7, transparent 72%),
@@ -18,6 +19,7 @@
   --tree-line: #6d5645;
   --tree-own: #e0a04c;
   --tree-same: #b98645;
+  --tree-mark: #ecd3ae;
   --disc-edge: #251b15;
   background:
     radial-gradient(ellipse 80% 65% at 50% 40%, #1d130c, transparent 75%),
@@ -28,7 +30,10 @@
   stroke: var(--tree-own);
 }
 .tree-line--same {
-  stroke: var(--tree-same);
+  stroke: color-mix(in oklab, var(--tree-same) 20%, transparent);
+}
+.tree-divorce {
+  stroke: var(--tree-mark);
 }
 .tree-knot {
   fill: var(--tree-line);
@@ -75,9 +80,7 @@
   filter: saturate(0.7) brightness(0.86);
 }
 .tree-disc--ghost {
-  opacity: 0.8;
-  outline: 2px dashed var(--tree-same);
-  outline-offset: 4px;
+  opacity: 0.86;
 }
 
 /* 押した瞬間に、指の下で少し沈む。 */
@@ -107,4 +110,14 @@
 /* 遠くから見たときの点。暗い画面では、窓の灯りのように見える。 */
 :root[data-theme="dark"] .tree-far[data-living] {
   box-shadow: 0 0 1.2em 0.2em rgb(255 170 80 / 0.5);
+}
+/* 同じ人の、もう1か所のほう。線ではなく、淡い光の輪で包む。 */
+.tree-disc--ghost,
+.tree-node:hover .tree-disc--ghost,
+:root[data-theme="dark"] .tree-disc--ghost,
+:root[data-theme="dark"] .tree-node:hover .tree-disc--ghost {
+  box-shadow:
+    0 0 0 3px var(--disc-edge),
+    0 0 0 8px color-mix(in oklab, var(--tree-same) 38%, transparent),
+    0 0 14px 11px color-mix(in oklab, var(--tree-same) 24%, transparent);
 }

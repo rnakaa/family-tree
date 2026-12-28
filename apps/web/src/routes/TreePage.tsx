@@ -266,8 +266,8 @@ export function TreePage({
   const canEdit = roleAtLeast(me.role, 'editor');
   const selectedName = useMemo(() => {
     const person = tree.data?.persons.find((candidate) => candidate.id === selected);
-    return person?.given ?? person?.family ?? '';
-  }, [tree.data, selected]);
+    return person ? nameOf(person, context) || m.unnamed() : '';
+  }, [tree.data, selected, context]);
 
   const welcomedName = useMemo(() => {
     const person = tree.data?.persons.find((candidate) => candidate.id === welcomed);
@@ -465,8 +465,8 @@ export function TreePage({
           setHighlight(false);
         }}
         onSelectPerson={selectAndFocus}
-        onAddRelative={(personId, kind) =>
-          setAddTarget({ kind, personId, personName: selectedName })
+        onAddRelative={(personId, kind, unionId) =>
+          setAddTarget({ kind, personId, personName: selectedName, unionId })
         }
         justAddedId={justAdded?.id}
         parentsSide={parentsSide}

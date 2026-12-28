@@ -11,21 +11,33 @@ import { Check, ChevronRight, Search, Undo2, UserPlus, Users } from 'lucide-reac
 import { useEffect, useMemo, useState } from 'react';
 import { AmbiguousDateField } from '@/components/person/AmbiguousDateField';
 import { childRelationLabel, parentRelationLabel } from '@/components/person/labels';
+import {
+  JoinChildrenChoice,
+  NO_PARTNER,
+  OtherParentChoice,
+  otherParentOf,
+  useCouples,
+} from '@/components/person/ParentChoice';
 import { SaveError } from '@/components/person/save-error';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select } from '@/components/ui/field';
 import { SegmentedControl, Spinner, Toggle } from '@/components/ui/misc';
 import { ModalContent } from '@/components/ui/sheet';
 import { api } from '@/lib/api';
-import { couplesOf } from '@/lib/couples';
-import { type DisplayContext, listOf, nameOf, partLabel, relativeTime } from '@/lib/display';
+import { type DisplayContext, partLabel, relativeTime } from '@/lib/display';
 import { cn } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
 
 export type AddPersonTarget =
   | { kind: 'standalone' }
-  | { kind: 'parent' | 'spouse' | 'child' | 'sibling'; personId: string; personName: string };
+  | {
+      kind: 'parent' | 'spouse' | 'child' | 'sibling';
+      personId: string;
+      personName: string;
+      /** 子を足すとき、どの相手との子かがもう分かっていれば、その組（null は、ほかの人との子）。 */
+      unionId?: string | null;
+    };
 
 const titles: Record<AddPersonTarget['kind'], () => string> = {
   standalone: () => m.tree_add_person(),
@@ -34,9 +46,6 @@ const titles: Record<AddPersonTarget['kind'], () => string> = {
   child: () => m.add_child(),
   sibling: () => m.add_sibling(),
 };
-
-/** 「相手は書かない」を選んだときの値。 */
-const NO_PARTNER = 'none';
 
 interface AddPersonDialogProps {
   target: AddPersonTarget | null;
@@ -65,7 +74,9 @@ export function AddPersonDialog({ target, onClose, ...rest }: AddPersonDialogPro
 }
 
 const keyOf = (target: AddPersonTarget) =>
-  target.kind === 'standalone' ? target.kind : `${target.kind}-${target.personId}`;
+  target.kind === 'standalone'
+    ? target.kind
+    : `${target.kind}-${target.personId}-${target.unionId}`;
 
 type Mode = 'new' | 'existing' | 'deleted';
 
@@ -91,16 +102,17 @@ function AddPersonForm({
   const [nameMissing, setNameMissing] = useState(false);
 
   // この人が親・配偶者として入っている組。子の相手を選ぶときと、配偶者を足すときに使う。
-  const { couples, single } = useMemo(() => {
-    const persons = new Map((payload?.persons ?? []).map((person) => [person.id, person]));
-    return couplesOf(payload, relative?.personId ?? null, (id) => {
-      const person = persons.get(id);
-      return person ? nameOf(person, context) || m.unnamed() : '';
-    });
-  }, [payload, relative, context]);
-  const [union, setUnion] = useState<string | null>(null);
-  const chosenUnion = union ?? couples[0]?.unionId ?? NO_PARTNER;
-  const [joinChildren, setJoinChildren] = useState(true);
+  const { couples, single } = useCouples(payload, relative?.personId ?? null, context);
+  const [union, setUnion] = useState<string | null>(
+    relative?.unionId === null ? NO_PARTNER : (relative?.unionId ?? null),
+  );
+  const chosenUnion = otherParentOf(couples, union);
+  const [joinChildren, setJoinChildren] = useState<boolean | null>(null);
+  /** 答えないと足せない問い。黙って決めると、違う人の子になってしまう。 */
+  const unanswered =
+    (relative?.kind === 'child' && chosenUnion === null) ||
+    (relative?.kind === 'spouse' && !!single && joinChildren === null);
+  const [asked, setAsked] = useState(false);
 
   const familyName = useMemo(() => {
     const person = relative && payload?.persons.find((item) => item.id === relative.personId);
@@ -224,7 +236,8 @@ function AddPersonForm({
           onChange={(event) => setGiven(event.target.value)}
           autoComplete="off"
           aria-invalid={nameMissing}
-          autoFocus
+          // 先に答えてもらう問いがあるときは、名前の欄へ飛ばさない。
+          autoFocus={!unanswered}
         />
       )}
     </Field>
@@ -246,6 +259,29 @@ function AddPersonForm({
         </div>
       </div>
 
+      {relative?.kind === 'child' && couples.length > 0 && (
+        <OtherParentChoice
+          className="mt-5"
+          couples={couples}
+          payload={payload}
+          context={context}
+          value={chosenUnion}
+          onChange={setUnion}
+          missing={asked && unanswered}
+        />
+      )}
+      {relative?.kind === 'spouse' && single && (
+        <JoinChildrenChoice
+          className="mt-5"
+          single={single}
+          payload={payload}
+          context={context}
+          value={joinChildren}
+          onChange={setJoinChildren}
+          missing={asked && unanswered}
+        />
+      )}
+
       {modes.length > 1 && (
         <SegmentedControl
           className="mt-5 w-full [&>label]:flex-1"
@@ -254,31 +290,6 @@ function AddPersonForm({
           onChange={setMode}
           options={modes}
         />
-      )}
-
-      {mode !== 'deleted' && relative?.kind === 'child' && couples.length > 0 && (
-        <Field className="mt-4" label={m.add_other_parent()}>
-          {(id) => (
-            <Select id={id} value={chosenUnion} onChange={(event) => setUnion(event.target.value)}>
-              {couples.map((couple) => (
-                <option key={couple.unionId} value={couple.unionId}>
-                  {couple.partner}
-                </option>
-              ))}
-              <option value={NO_PARTNER}>{m.add_other_parent_none()}</option>
-            </Select>
-          )}
-        </Field>
-      )}
-
-      {relative?.kind === 'spouse' && single && (
-        <div className="mt-4 rounded-[16px] border border-line bg-raised px-4 py-2">
-          <Toggle
-            label={m.add_join_children({ names: listOf(single.children, getLocale()) })}
-            checked={joinChildren}
-            onCheckedChange={setJoinChildren}
-          />
-        </div>
       )}
 
       {mode !== 'deleted' && relative && relative.kind !== 'spouse' && (
@@ -304,11 +315,10 @@ function AddPersonForm({
           className="mt-5 flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();
-            if (![family, given, familyKana, givenKana].some((value) => value.trim())) {
-              setNameMissing(true);
-              return;
-            }
-            create.mutate();
+            const nameless = ![family, given, familyKana, givenKana].some((value) => value.trim());
+            setNameMissing(nameless);
+            setAsked(unanswered);
+            if (!nameless && !unanswered) create.mutate();
           }}
         >
           <p className="-mt-1 text-sm leading-relaxed text-muted">{m.add_name_only()}</p>
@@ -380,6 +390,10 @@ function AddPersonForm({
         <ExistingPicker
           personId={relative.personId}
           anchor={anchor}
+          mayLink={() => {
+            setAsked(unanswered);
+            return !unanswered;
+          }}
           onClose={onClose}
           onDone={done}
         />
@@ -403,11 +417,14 @@ const listClass =
 function ExistingPicker({
   personId,
   anchor,
+  mayLink,
   onClose,
   onDone,
 }: {
   personId: string;
   anchor: () => RelationAnchor | undefined;
+  /** 先に答える問いが残っていれば、それを知らせて false を返す。 */
+  mayLink: () => boolean;
   onClose: () => void;
   onDone: (personId: string) => Promise<void>;
 }) {
@@ -492,7 +509,7 @@ function ExistingPicker({
           type="button"
           variant="primary"
           disabled={!picked || link.isPending}
-          onClick={() => picked && link.mutate(picked)}
+          onClick={() => picked && mayLink() && link.mutate(picked)}
         >
           {link.isPending ? <Spinner className="size-4" /> : m.add_link()}
         </Button>
