@@ -40,10 +40,10 @@ const style = output
 
 // 出てくる文字の範囲だけ、書体を入れる。
 const text = new Set(
-  JSON.stringify([
+  `${JSON.stringify([
     ...[70, 200, 500].map((count) => demoFamily(count).persons),
     ...(['ja', 'en', 'ru'] as const).map(wordsFor),
-  ]) + '日本語 English Русский 0123456789–?—·・',
+  ])}日本語 English Русский 0123456789–?—·・`,
 );
 const codes = [...text].map((char) => char.codePointAt(0)!);
 const modules = at('../node_modules/');

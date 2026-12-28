@@ -250,11 +250,17 @@
     left: 8px;
     bottom: calc(8px + env(safe-area-inset-bottom));
     width: auto;
-    max-height: 40%;
+    height: 40%;
+    max-height: none;
     padding: 14px 16px;
   }
   .t3[data-card] .t3-controls {
-    bottom: calc(40% + 20px);
+    right: 8px;
+    left: 8px;
+    bottom: calc(40% + 16px);
+    justify-content: center;
+  }
+  .t3[data-card] .t3-replay {
     display: none;
   }
   .t3-hint {

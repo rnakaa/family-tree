@@ -135,7 +135,7 @@ export function Tree3D({
     const beside = box.clientWidth >= 720;
     stage.current?.aside(
       selected && beside ? -Math.min(0.32, 370 / box.clientWidth) : 0,
-      selected && !beside ? 0.36 : 0,
+      selected && !beside ? 0.41 : 0,
     );
   }, [selected]);
 
@@ -219,7 +219,7 @@ export function Tree3D({
           {!still && (
             <button
               type="button"
-              className="t3-button"
+              className="t3-button t3-replay"
               onClick={() => {
                 setSelected(null);
                 stage.current?.playIntro();

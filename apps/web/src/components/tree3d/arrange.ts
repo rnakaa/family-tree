@@ -112,7 +112,7 @@ export function arrange(
   const radii = slots.map((n) => radiusFor(n, spacing));
   const radius = Math.max(...radii);
   // 大人数で輪が広がったら、段の差も広げて、上の段が下の段に隠れないようにする。
-  const rise = spacing * Math.max(1.28, 0.24 * (radius / spacing));
+  const rise = spacing * Math.max(1.28, 0.17 * (radius / spacing));
   const rings = generations.map((generation, i) => ({
     generation,
     y: i === 0 ? 0 : -(generation - generations[0]!) * rise,

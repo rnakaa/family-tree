@@ -98,9 +98,9 @@ export function createStage(options: StageOptions) {
     const seat = self ? at.get(self)! : made.seats[0];
     return seat ? Math.atan2(seat.x, seat.z) - 0.45 : 0;
   };
-  const tilt = () => (width / height < 0.8 ? 0.36 : 0.3);
+  const tilt = () => (width / height < 0.8 ? 0.42 : 0.3);
   const whole = (yaw: number, pitch = tilt()) =>
-    wholePose(made, width / height, yaw, pitch, { x: 0.93, y: height < 700 ? 0.8 : 0.84 });
+    wholePose(made, width / height, yaw, pitch, { x: 0.93, y: 0.8 });
   const rig = createRig(whole(facing()));
 
   // ---- 描く時計 ----
@@ -257,6 +257,9 @@ export function createStage(options: StageOptions) {
     }
   }
 
+  /** せまい画面では、となりの名前と重ならないように、近くても名だけにする（姓は欄に出る）。 */
+  const slim = () => width < 720;
+
   const range = (): [number, number] => {
     const { distance } = rig.pose();
     const reach = Math.max(made.radius, made.rise * 1.5);
@@ -286,7 +289,7 @@ export function createStage(options: StageOptions) {
       const close = p.body > 24 || id === hovered || id === selected;
       const size = close ? 15 : 13;
       const wide = Math.max(
-        measure(close ? text.full : text.short, size),
+        measure(close && !slim() ? text.full : text.short, size),
         close ? measure(text.years, 11) : 0,
       );
       const away = (p.depth - near) / Math.max(0.01, far - near);
@@ -336,7 +339,7 @@ export function createStage(options: StageOptions) {
         entry.near = tag.near;
         const text = texts.get(tag.id)!;
         entry.element.classList.toggle('is-near', tag.near);
-        entry.element.textContent = tag.near ? text.full : text.short;
+        entry.element.textContent = tag.near && !slim() ? text.full : text.short;
         if (tag.near && text.years) {
           const years = document.createElement('span');
           years.textContent = text.years;

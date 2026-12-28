@@ -114,8 +114,9 @@ export default defineConfig({
         // 書体は文字の範囲ごとに数百あるので、先には取り込まず、使ったぶんだけを下で残す。
         globPatterns: ['**/*.{js,css,html,svg}'],
         // ひろばはつながっているときしか遊べないので、3Dの描画ライブラリは先に取り込まない。
+        // 立体の家系図（試作）も、開いた人にだけ届ける。
         // ディープライン（Godot の Web 書き出し、#61）も、ひろばの中でしか遊ばないので取り込まない。
-        globIgnores: ['**/three-*.js', '**/PlazaPage-*.js', 'games/**'],
+        globIgnores: ['**/three-*.js', '**/PlazaPage-*.js', '**/Tree3DPage-*', 'games/**'],
         // ディープラインは iframe で開くページなので、アプリの画面（index.html）に置き換えない。
         navigateFallbackDenylist: [/^\/api/, /^\/img/, /^\/games\//],
         runtimeCaching: [

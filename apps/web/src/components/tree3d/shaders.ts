@@ -215,6 +215,7 @@ out vec2 vAt;
 out float vLight;
 out float vNear;
 out float vQuiet;
+out float vRim;
 const float REACH = 1.0;
 void main() {
   vec4 middle = viewMatrix * vec4(aHome, 1.0);
@@ -228,6 +229,8 @@ void main() {
   float size = max(REACH, 7.0 * far / uScale);
   float state = stateOf(aWho.x);
   vLight = state * air(far) * (shown + flash) * smoothstep(0.5, 1.6, far);
+  // 縁の光は、粒が集まり終えてから。
+  vRim = vNear * smoothstep(aWho.y - 0.02, aWho.y + 0.3, uGrow);
   vQuiet = aWho.z;
   vAt = position;
   gl_Position = vLight < 0.004 ? vec4(2.0, 2.0, 2.0, 1.0)
@@ -240,6 +243,7 @@ in vec2 vAt;
 in float vLight;
 in float vNear;
 in float vQuiet;
+in float vRim;
 out vec4 color;
 ${WARM}
 void main() {
@@ -249,11 +253,15 @@ void main() {
   float core = exp(-d * d * 70.0) * mix(1.0, 0.0, vNear);
   float body = exp(-d * d * 13.0) * mix(1.0, 0.35, vNear);
   float mist = exp(-d * d * 3.4) * fade;
+  // 寄ると、縁の粒のあいだが、橙の光で満ちる。
+  float rim = exp(-pow((d - 0.275) / 0.062, 2.0)) * vRim;
   vec3 sum = vec3(1.0, 0.93, 0.74) * core * 0.95
+    + vec3(1.0, 0.50, 0.13) * rim * 0.62
     + vec3(1.0, 0.56, 0.17) * body * 0.78
     + vec3(0.85, 0.30, 0.06) * mist * 0.34;
   // 亡くなった人の灯りは、消さずに、月あかりのように静かに。
   vec3 calm = vec3(0.98, 0.88, 0.76) * core * 0.62
+    + vec3(0.80, 0.46, 0.22) * rim * 0.42
     + vec3(0.86, 0.56, 0.32) * body * 0.42
     + vec3(0.55, 0.30, 0.18) * mist * 0.26;
   color = vec4(mix(sum, calm, vQuiet) * vLight + grit(gl_FragCoord.xy) / 255.0 * fade, 0.0);
@@ -320,8 +328,9 @@ void main() {
   float far = max(0.1, -middle.z);
   float unit = uScale / far;
   // 遠くでも読めるように、小さくなりすぎない。ただし、となりの灯りには重ねない。
-  float half_ = min(max(0.19 * unit, 12.0 * uView.y / 900.0), 0.34 * uSpacing * unit);
-  vLight = stateOf(aWho.x) * mix(1.0, 0.5, smoothstep(uSpan.x, uSpan.y, far)) * smoothstep(aWho.y + 0.1, aWho.y + 0.5, uGrow)
+  float half_ = min(max(0.19 * unit, 12.0 * uView.y / 900.0), 0.24 * uSpacing * unit);
+  // 筋の明るさにかかわらず、遠くからでも読める。ほかの人を選んでいるあいだだけ、控える。
+  vLight = mix(0.2, 1.1, smoothstep(0.12, 0.45, stateOf(aWho.x))) * mix(1.0, 0.6, smoothstep(uSpan.x, uSpan.y, far)) * smoothstep(aWho.y + 0.1, aWho.y + 0.5, uGrow)
     * smoothstep(1.5, 5.0, half_) * smoothstep(0.5, 1.4, far);
   vAt = position;
   gl_Position = vLight < 0.01 ? vec4(2.0, 2.0, 2.0, 1.0)
@@ -346,7 +355,7 @@ void main() {
   float glow = exp(-d * d * 28.0) * 0.5;
   // まわりを少し沈めて、明るい筋の上でも、2本線が読めるように。
   float shade = exp(-d * d * 22.0) * 0.55 * min(1.0, vLight);
-  vec3 sum = vec3(1.0, 0.96, 0.86) * core + vec3(1.0, 0.62, 0.24) * glow * (1.0 - core);
+  vec3 sum = vec3(1.0, 0.95, 0.80) * core + vec3(1.0, 0.62, 0.24) * glow * (1.0 - core);
   float a = max(shade, core * min(1.0, vLight));
   if (a < 0.01) discard;
   color = vec4(sum * min(1.15, vLight), a);

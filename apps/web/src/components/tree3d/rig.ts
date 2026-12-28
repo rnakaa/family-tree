@@ -95,7 +95,7 @@ export function personPose(made: Arrangement, seat: Point, aspect: number, yaw: 
     target: { x: seat.x, y: seat.y - made.spacing * 0.15, z: seat.z },
     yaw: out,
     pitch: 0.16,
-    distance: Math.min(reach, 16),
+    distance: Math.min(reach, 22),
   };
 }
 
