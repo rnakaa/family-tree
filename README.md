@@ -214,8 +214,16 @@ A self-hosted, login-only family tree app: a small archive for one family. Avail
 Try it locally: run `corepack enable && pnpm install`, then `make demo`, and sign in at `http://localhost:4173`
 as `demo@example.com` / `familytree1`. All pictures on this page use made-up demo data.
 
+**License.** Copyright (C) 2026 rnakaa. Licensed under the [GNU AGPL v3](LICENSE) or any later version (`AGPL-3.0-or-later`).
+If you distribute a modified version, or let people use one over a network, share its source under the same license.
+Fonts, images and other third-party material keep their own licenses: see [docs/CREDITS.md](docs/CREDITS.md).
+
 <sub>Detailed map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</sub>
 
 ## ライセンス
 
-依存ライブラリは、商用利用できるOSSライセンスのものだけを使っています。
+Copyright (C) 2026 rnakaa
+
+[GNU AGPL v3](LICENSE) か、それより後の版（`AGPL-3.0-or-later`）で使えます。手を加えたものを配るときや、ネットワーク越しに
+使ってもらうときは、そのソースコードも同じライセンスで公開してください。
+書体・画像などの素材と依存ライブラリは、それぞれ元のライセンスのままです（素材の一覧は [docs/CREDITS.md](docs/CREDITS.md)）。
