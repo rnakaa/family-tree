@@ -397,9 +397,21 @@ export const api = {
       | { kind: 'child'; personId: string; relation?: string; unionId?: string | null }
       | { kind: 'spouse'; personId: string; unionType?: string; unionId?: string },
   ) =>
-    request<{ ok: true }>(`/persons/${personId}/relations`, {
+    request<{ ok: true; auditIds: string[] }>(`/persons/${personId}/relations`, {
       method: 'POST',
       body: json(anchor),
+    }),
+  /** 子を、別の夫婦（か1人の親）の子にする。`from` の組からは離れる。 */
+  setParents: (
+    childId: string,
+    input: {
+      from: string | null;
+      to: { unionId: string; version: number } | { parents: string[] };
+    },
+  ) =>
+    request<{ ok: true; unionId: string; auditIds: string[] }>(`/persons/${childId}/parents`, {
+      method: 'POST',
+      body: json(input),
     }),
   updateUnion: (
     id: string,
@@ -411,14 +423,14 @@ export const api = {
       endReason?: string | null;
     },
   ) =>
-    request<{ id: string; version: number }>(`/unions/${id}`, {
+    request<{ id: string; version: number; auditIds: string[] }>(`/unions/${id}`, {
       method: 'PATCH',
       body: json(input),
     }),
   deleteUnion: (id: string) =>
     request<{ ok: true; auditId: string }>(`/unions/${id}`, { method: 'DELETE' }),
   updateChildRelation: (unionId: string, childId: string, relation: string) =>
-    request<{ ok: true }>(`/unions/${unionId}/children/${childId}`, {
+    request<{ ok: true; auditIds: string[] }>(`/unions/${unionId}/children/${childId}`, {
       method: 'PATCH',
       body: json({ relation }),
     }),
@@ -591,6 +603,9 @@ export const api = {
       `/audit?entityType=${encodeURIComponent(entityType)}&entityId=${encodeURIComponent(entityId)}&limit=50`,
     ),
   revertAudit: (id: string) => request<{ ok: true }>(`/audit/${id}/revert`, { method: 'POST' }),
+  /** 今した操作を取り消す。その操作が残した履歴を、まとめて1回で戻す。 */
+  undoEdit: (ids: string[]) =>
+    request<{ ok: true }>('/audit/revert', { method: 'POST', body: json({ ids }) }),
 
   users: () => request<AdminUser[]>('/admin/users'),
   updateUser: (

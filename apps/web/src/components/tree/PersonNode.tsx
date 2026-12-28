@@ -18,6 +18,8 @@ export interface PersonNodeData extends Record<string, unknown> {
   dimmed: boolean;
   /** ログインしている本人。小さな印を付けて、自分の位置が一目で分かるようにする。 */
   isSelf: boolean;
+  /** つなぎ替えたばかり。どこへ動いたか見失わないよう、少しのあいだ輪で包む。 */
+  marked?: boolean;
   /** 親側を畳む・また開く。 */
   onToggleParents: (personId: string) => void;
 }
@@ -128,6 +130,12 @@ export const PersonNode = memo(function PersonNode({ data }: { data: PersonNodeD
       )}
 
       <div className="tree-node__lift relative rounded-full" style={{ width: ICON, height: ICON }}>
+        {data.marked && (
+          <span
+            className="tree-node__marked pointer-events-none absolute -inset-[5px] animate-pop-in rounded-full"
+            aria-hidden
+          />
+        )}
         {selected && (
           <span
             className="pointer-events-none absolute -inset-[7px] animate-pop-in rounded-full ring-[3px] ring-accent"

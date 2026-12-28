@@ -11,7 +11,7 @@ import {
   useReactFlow,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DisplayContext } from '@/lib/display';
 import { prefersReducedMotion } from '@/lib/utils';
 import * as m from '@/paraglide/messages.js';
@@ -62,18 +62,27 @@ export interface TreeCanvasProps {
   initialFocusPersonId?: string | null;
   /** isGhost は、同じ人がもう1か所に出ているほう（分身）を押したとき。 */
   onSelect: (personId: string, isGhost: boolean) => void;
-  /** 何もないところをたたいたとき（選択を外す）。 */
-  onPaneClick?: () => void;
+  /** 何もないところ（か線の上）をたたいたとき。図の座標と、いまの拡大率も渡す。 */
+  onPaneClick?: (at: { x: number; y: number }, zoom: number) => void;
   /** 親側を畳む・また開く。 */
   onToggleParents: (personId: string) => void;
   onReady?: (api: TreeCanvasApi) => void;
+  /** 編集中。図に重ねる部品（つまみなど）は children で渡す。 */
+  editing?: boolean;
+  /** つなぐ先を選んでいるあいだの、つなげる人。ほかの人は暗くする。 */
+  reachable?: Set<string> | null;
+  /** つなぎ替えたばかりの人。 */
+  markedPersonId?: string | null;
+  children?: ReactNode;
 }
 
 export interface TreeCanvasApi {
   /** 弧を描くように、いったん引いてから寄る（要件 8章）。 */
   focusPerson: (personId: string, withPanel?: boolean) => void;
   /** 詳細パネルに隠れるときだけ、見えるところまで寄せる。 */
-  revealPerson: (personId: string) => void;
+  revealPerson: (personId: string, withPanel?: boolean) => void;
+  /** これから並びが変わる。この人を、画面の同じところに留める。 */
+  hold: (personId: string) => void;
   fit: () => void;
   zoomBy: (factor: number) => void;
   resetZoom: () => void;
@@ -93,6 +102,10 @@ export function TreeCanvas({
   onPaneClick,
   onToggleParents,
   onReady,
+  editing = false,
+  reachable = null,
+  markedPersonId = null,
+  children,
 }: TreeCanvasProps) {
   const flow = useReactFlow();
   const [instance, setInstance] = useState<ReactFlowInstance | null>(null);
@@ -147,10 +160,16 @@ export function TreeCanvas({
             context,
             isGhost: node.isGhost,
             hasHiddenParents: node.hasHiddenParents,
-            canHideParents: node.canHideParents,
+            // 編集中は、線のつまみと重なるので、畳むボタンを出さない。
+            canHideParents: node.canHideParents && !editing,
             selected: selectedPersonId === node.personId,
             isSelf: !!selfPersonId && selfPersonId === node.personId,
-            dimmed: highlightedNodeIds ? !highlightedNodeIds.has(node.id) : false,
+            dimmed: reachable
+              ? !reachable.has(node.personId)
+              : highlightedNodeIds
+                ? !highlightedNodeIds.has(node.id)
+                : false,
+            marked: markedPersonId === node.personId,
             onToggleParents: toggleParents,
           },
         },
@@ -164,14 +183,27 @@ export function TreeCanvas({
     selfPersonId,
     highlightedNodeIds,
     toggleParents,
+    editing,
+    reachable,
+    markedPersonId,
   ]);
 
   /** ナビと詳細パネルに隠れない範囲。 */
-  const paneOf = useCallback((withPanel: boolean): Pane => {
-    const { innerWidth: width, innerHeight: height } = window;
-    if (width < 768) return { left: 8, top: 76, right: width - 8, bottom: height - 112 };
-    return { left: 24, top: 92, right: width - (withPanel ? PANEL : 92), bottom: height - 28 };
-  }, []);
+  const paneOf = useCallback(
+    (withPanel: boolean): Pane => {
+      const { innerWidth: width, innerHeight: height } = window;
+      if (width < 768)
+        return { left: 8, top: editing ? 92 : 76, right: width - 8, bottom: height - 112 };
+      // 編集中は、上の棒の下に人が隠れないようにする。
+      return {
+        left: 24,
+        top: editing ? 150 : 92,
+        right: width - (withPanel ? PANEL : 92),
+        bottom: height - 28,
+      };
+    },
+    [editing],
+  );
 
   const focusPerson = useCallback(
     (personId: string, withPanel = true) => {
@@ -196,9 +228,12 @@ export function TreeCanvas({
   const api = useMemo<TreeCanvasApi>(
     () => ({
       focusPerson,
-      revealPerson: (personId) => {
+      hold: (personId) => {
+        held.current = personId;
+      },
+      revealPerson: (personId, withPanel = true) => {
         const node = layout.nodes.find((item) => item.id === layout.primaryNodeByPerson[personId]);
-        const to = node && reveal(flow.getViewport(), node, paneOf(true));
+        const to = node && reveal(flow.getViewport(), node, paneOf(withPanel));
         if (to)
           void flow.setViewport(to, { duration: prefersReducedMotion() ? 0 : 420, ease: easeOut });
       },
@@ -317,7 +352,12 @@ export function TreeCanvas({
         const data = node.data as PersonNodeData;
         onSelect(data.person.id, data.isGhost);
       }}
-      onPaneClick={onPaneClick}
+      onPaneClick={(event) =>
+        onPaneClick?.(
+          flow.screenToFlowPosition({ x: event.clientX, y: event.clientY }),
+          flow.getZoom(),
+        )
+      }
       onlyRenderVisibleElements
       minZoom={MIN_ZOOM}
       maxZoom={4}
@@ -339,7 +379,8 @@ export function TreeCanvas({
         highlighted={highlightedNodeIds}
         ownNodeIds={ownNodeIds}
       />
-      <UnionNotes payload={payload} layout={layout} context={context} />
+      {!editing && <UnionNotes payload={payload} layout={layout} context={context} />}
+      {children}
       {showMinimap && (
         <MiniMap
           pannable
