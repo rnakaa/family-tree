@@ -133,7 +133,8 @@ export function reveal(view: View, point: { x: number; y: number }, pane: Pane):
 }
 
 /**
- * 人（丸と名前）がカードの下に隠れるとき、上か右のうち、少ない動きで外へ出る場所。隠れなければ null。
+ * 人（丸と名前）がカードの下に隠れるとき、上か右へずらして外へ出す場所。隠れなければ null。
+ * 上へ大きく動かすと、つなぐ先になる親の代が画面から出てしまうので、右へのほうを倍まで選ぶ。
  * 右へ出すと画面からはみ出す（スマホのように、カードが横いっぱいの）ときは、上へ出す。
  */
 export function clearOf(
@@ -151,7 +152,7 @@ export function clearOf(
   if (!hidden) return null;
   const up = y + below - card.top;
   const right = card.right - (x - half);
-  return right < up && x + right + half < width
+  return right < up * 2 && x + right + half < width
     ? { ...view, x: view.x + right }
     : { ...view, y: view.y - up };
 }

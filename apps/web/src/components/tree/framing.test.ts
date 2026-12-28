@@ -131,6 +131,13 @@ describe('カードに隠れた人を、外へ出す', () => {
     expect(clearOf(to, { x: 200, y: 460 }, phone, 390)).toBeNull();
   });
 
+  it('PC で大きく動かすときは、上の親の代が隠れないよう、右へ出す', () => {
+    const to = clearOf(view, { x: 120, y: 700 }, desk, 1440)!;
+    expect(to.y).toBe(0);
+    expect(clearOf(to, { x: 120, y: 700 }, desk, 1440)).toBeNull();
+    expect(clearOf(view, { x: 120, y: 460 }, desk, 1440)!.x).toBe(0);
+  });
+
   it('PC では、近いほうへ出す', () => {
     const to = clearOf(view, { x: 380, y: 800 }, desk, 1440)!;
     expect(to.y).toBe(0);
