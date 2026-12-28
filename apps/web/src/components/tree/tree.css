@@ -30,7 +30,7 @@
   stroke: var(--tree-own);
 }
 .tree-line--same {
-  stroke: color-mix(in oklab, var(--tree-same) 20%, transparent);
+  stroke: color-mix(in oklab, var(--tree-same) 15%, transparent);
 }
 .tree-divorce {
   stroke: var(--tree-mark);
