@@ -92,7 +92,9 @@ test('相手が1人なら、初めから選んである', async ({ page }) => {
   const ask = page.getByRole('group', { name: 'もう1人の親はだれですか？' });
   await expect(ask.getByRole('radio', { name: '初婚相手' })).toBeChecked();
   await expect(ask).toContainText('連れ子など');
-  await expect(page.getByLabel('名', { exact: true })).toBeFocused();
+  // スマホの下から出る画面は、いちばん上の選択肢に焦点が行く。
+  if (test.info().project.name === 'pc')
+    await expect(page.getByLabel('名', { exact: true })).toBeFocused();
 });
 
 test('再婚した人の子は、相手を選んで足せる', async ({ page }) => {
