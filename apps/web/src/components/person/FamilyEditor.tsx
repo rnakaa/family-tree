@@ -426,8 +426,8 @@ function UnlinkButton({
   );
 }
 
-/** 1組の夫婦の記録（種類・婚姻の日・終わり方）。 */
-function SpouseEditor({
+/** 1組の夫婦の記録（種類・婚姻の日・終わり方）。家系図の編集モードでも使う。 */
+export function SpouseEditor({
   spouse,
   partner,
   partnerName,
@@ -444,9 +444,10 @@ function SpouseEditor({
   context: DisplayContext;
   hasChildren: boolean;
   justSaved: boolean;
-  onSaved: () => Promise<void>;
+  onSaved: (saved: { auditIds: string[] }) => Promise<void>;
   onError: (cause: unknown) => void;
-  onRemove: () => void;
+  /** なければ、外すボタンを出さない。 */
+  onRemove?: () => void;
 }) {
   const [type, setType] = useState<UnionType>((spouse.type as UnionType) ?? 'marriage');
   const [start, setStart] = useState<AmbiguousDate | null>(
@@ -489,7 +490,9 @@ function SpouseEditor({
         <div className="flex items-center gap-2">
           {partner && <PersonAvatar person={partner} locale={context.locale} size={32} />}
           <p className="serif min-w-0 flex-1 truncate text-[0.95rem] text-ink">{partnerName}</p>
-          {!hasChildren && <UnlinkButton label={m.family_unlink_spouse()} onClick={onRemove} />}
+          {!hasChildren && onRemove && (
+            <UnlinkButton label={m.family_unlink_spouse()} onClick={onRemove} />
+          )}
         </div>
 
         <Field label={m.family_union_type()}>

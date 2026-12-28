@@ -5,6 +5,7 @@ import {
   displayName,
   relationAnchorSchema,
   reorderChildrenSchema,
+  setParentsSchema,
   updatePersonSchema,
   uuidSchema,
 } from '@family-tree/shared';
@@ -19,8 +20,9 @@ import { unnamed } from '../i18n/text.js';
 import type { AppVariables } from '../middleware/context.js';
 import { currentLocale, currentUser, requireRole } from '../middleware/context.js';
 import { doc } from '../openapi.js';
-import { recordAudit } from '../services/audit.js';
+import { collectAudits, recordAudit } from '../services/audit.js';
 import { publishChange } from '../services/events.js';
+import { lockFamilyLinks, setParents } from '../services/family-links.js';
 import {
   addChild,
   createPerson,
@@ -152,9 +154,33 @@ personRoutes.post('/persons/:id/relations', requireRole('editor'), async (c) => 
   const anchor = await parseBody(c, relationAnchorSchema);
   if (anchor.personId === id) throw badRequest(errorText.samePerson);
   await loadPerson(getDb(), id);
-  await getDb().transaction((tx) => linkRelation(tx as unknown as Database, user, id, anchor));
+  const auditIds = await getDb().transaction((tx) =>
+    collectAudits(tx as unknown as Database, async (inner) => {
+      await lockFamilyLinks(inner);
+      await linkRelation(inner, user, id, anchor);
+    }),
+  );
   publishChange({ type: 'tree', entityId: id, actorUserId: user.id });
-  return c.json({ ok: true }, 201);
+  return c.json({ ok: true, auditIds }, 201);
+});
+
+doc({
+  method: 'post',
+  path: '/api/v1/persons/:id/parents',
+  summary: '子を、別の夫婦（か1人の親）の子にする。`from` の組からは離れ、関係の種類は保つ',
+  tags: ['persons'],
+  params: idParams,
+  body: setParentsSchema,
+});
+personRoutes.post('/persons/:id/parents', requireRole('editor'), async (c) => {
+  const user = currentUser(c);
+  const { id } = parseParams(c, idParams);
+  const input = await parseBody(c, setParentsSchema);
+  const saved = await getDb().transaction((tx) =>
+    setParents(tx as unknown as Database, user, id, input),
+  );
+  publishChange({ type: 'tree', entityId: id, actorUserId: user.id });
+  return c.json({ ok: true, unionId: saved.unionId, auditIds: [saved.auditId] });
 });
 
 const unionIdParams = z.object({ id: uuidSchema });
@@ -235,7 +261,7 @@ personRoutes.patch('/unions/:id/children/:childId', requireRole('editor'), async
     .set({ relation })
     .where(eq(schema.unionChildren.id, before.id))
     .returning();
-  await recordAudit(db, user, {
+  const auditId = await recordAudit(db, user, {
     action: 'update',
     entityType: 'union_child',
     entityId: `${id}:${childId}`,
@@ -243,7 +269,7 @@ personRoutes.patch('/unions/:id/children/:childId', requireRole('editor'), async
     after: updated,
   });
   publishChange({ type: 'tree', entityId: id, actorUserId: user.id });
-  return c.json({ ok: true });
+  return c.json({ ok: true, auditIds: [auditId] });
 });
 
 doc({

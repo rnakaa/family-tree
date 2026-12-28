@@ -33,6 +33,31 @@ function viewKey({ transform: [x, y, zoom], width, height }: ReactFlowState): st
   ].join(' ');
 }
 
+export interface TreeView {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  /** 拡大率（1/4 乗ごとに刻んだもの）。 */
+  level: number;
+  far: boolean;
+}
+
+/** 見えている範囲。少し動いただけでは変わらないので、これを使う部品は描き直しが少ない。 */
+export function useTreeView(): TreeView {
+  const key = useStore(viewKey);
+  return useMemo(() => {
+    const [left, right, top, bottom, level] = key.split(' ').map(Number) as [
+      number,
+      number,
+      number,
+      number,
+      number,
+    ];
+    return { left, right, top, bottom, level, far: level < 0.2 };
+  }, [key]);
+}
+
 type Detail = 'near' | 'far' | 'dot';
 
 /** PersonNode と同じ段。名前の大きさが変わると、線の始まりも変わる。 */
@@ -73,17 +98,7 @@ export const TreeLines = memo(function TreeLines({
   highlighted,
   ownNodeIds,
 }: TreeLinesProps) {
-  const key = useStore(viewKey);
-  const view = useMemo(() => {
-    const [left, right, top, bottom, level] = key.split(' ').map(Number) as [
-      number,
-      number,
-      number,
-      number,
-      number,
-    ];
-    return { left, right, top, bottom, level, far: level < 0.2 };
-  }, [key]);
+  const view = useTreeView();
 
   const nodeById = useMemo(() => new Map(layout.nodes.map((node) => [node.id, node])), [layout]);
 

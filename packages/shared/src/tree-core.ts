@@ -43,6 +43,8 @@ export interface TreeUnion {
   /** 始まった年と終わった年（分かっていれば）。 */
   startYear?: number | null;
   endYear?: number | null;
+  /** 記録の版。直すときに送り、ほかの人の変更とぶつかっていないかを確かめる。 */
+  version?: number;
   children: TreeUnionChild[];
 }
 

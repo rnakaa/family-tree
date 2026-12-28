@@ -1,5 +1,5 @@
 import { useStore } from '@xyflow/react';
-import { Frame, GitFork, Locate, Maximize2, Minus, Plus, UserPlus } from 'lucide-react';
+import { Frame, GitFork, Locate, Maximize2, Minus, Pencil, Plus, UserPlus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Hint } from '@/components/ui/misc';
 import { cn } from '@/lib/utils';
@@ -17,6 +17,8 @@ export interface TreeControlsProps {
   onToggleMinimap: () => void;
   onToggleHighlight: () => void;
   onAddPerson: () => void;
+  editing: boolean;
+  onToggleEdit: () => void;
 }
 
 function ControlButton({
@@ -119,6 +121,23 @@ export function TreeControls(props: TreeControlsProps) {
           </ControlButton>
         </div>
       </div>
+
+      {props.canEdit && (
+        <Hint label={m.tree_edit_open()} side="left">
+          <button
+            type="button"
+            onClick={props.onToggleEdit}
+            aria-pressed={props.editing}
+            className={cn(
+              'glass pointer-events-auto flex h-14 min-w-14 flex-col items-center justify-center gap-0.5 rounded-[18px] px-1.5 text-ink transition-[background-color,color,transform] duration-150 hover:bg-surface active:scale-95',
+              props.editing && 'bg-accent text-on-accent hover:bg-accent dark:bg-accent',
+            )}
+          >
+            <Pencil className="size-[19px]" aria-hidden />
+            <span className="text-[0.6875rem] font-medium leading-tight">{m.edit()}</span>
+          </button>
+        </Hint>
+      )}
 
       {props.canEdit && (
         <Hint label={m.tree_add_person()} side="left">

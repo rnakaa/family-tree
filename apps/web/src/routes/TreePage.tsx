@@ -13,8 +13,13 @@ import { useClaimSelf } from '@/components/self/ClaimSelfProvider';
 import { BrandMark } from '@/components/shell/BrandMark';
 import { useCommandPalette } from '@/components/shell/CommandPalette';
 import { useTour } from '@/components/tour/TourProvider';
+import { EditBar } from '@/components/tree/edit/EditBar';
+import { EditCard } from '@/components/tree/edit/EditCard';
+import { EditLayer } from '@/components/tree/edit/EditLayer';
+import { lineAt, targetAt } from '@/components/tree/edit/geometry';
+import { useTreeEdit } from '@/components/tree/edit/useTreeEdit';
 import { bloodline } from '@/components/tree/kin';
-import { labelBottoms, reserved } from '@/components/tree/labels';
+import { labelBottoms, NAME_ZOOM, reserved } from '@/components/tree/labels';
 import { TreeCanvas, type TreeCanvasApi } from '@/components/tree/TreeCanvas';
 import { TreeControls } from '@/components/tree/TreeControls';
 import { useTreeLayout } from '@/components/tree/useTreeLayout';
@@ -23,7 +28,7 @@ import { Skeleton } from '@/components/ui/misc';
 import { api } from '@/lib/api';
 import { type DisplayContext, nameOf } from '@/lib/display';
 import { textScale, useDisplaySettings } from '@/lib/display-settings';
-import { useCompact } from '@/lib/media';
+import { useCompact, useMediaQuery } from '@/lib/media';
 import { rememberPerson } from '@/lib/recent';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime.js';
@@ -236,6 +241,76 @@ export function TreePage({
     };
   }, [justAdded, layout, uncover]);
 
+  /** つなぎ替えたばかりの人。並びが変わっても見失わないよう、留めて、少しのあいだ印を付ける。 */
+  const [moved, setMoved] = useState<string | null>(null);
+  const onChanging = useCallback((personId: string) => {
+    canvas.current?.hold(personId);
+    setMoved(personId);
+  }, []);
+  const edit = useTreeEdit({ payload: tree.data, context, onChanging });
+  const editing = !!edit?.active;
+  const coarse = useMediaQuery('(pointer: coarse)');
+  useEffect(() => {
+    if (!moved || !layout) return;
+    if (!layout.primaryNodeByPerson[moved]) {
+      uncover(moved);
+      return;
+    }
+    const frame = window.requestAnimationFrame(() =>
+      canvas.current?.revealPerson(moved, !!shownPanel.current),
+    );
+    return () => window.cancelAnimationFrame(frame);
+  }, [moved, layout, uncover]);
+  useEffect(() => {
+    if (!moved || edit?.busy) return;
+    const timer = window.setTimeout(() => setMoved(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [moved, edit?.busy]);
+
+  // Esc は、選んでいるものから1つずつ戻り、何も選んでいなければ編集を終える。⌘Z・Ctrl+Z で元に戻す。
+  const editRef = useRef(edit);
+  editRef.current = edit;
+  useEffect(() => {
+    if (!editing) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const current = editRef.current;
+      // 確認や人物のページが開いているあいだは、そちらの操作にまかせる。
+      if (!current || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      const typing =
+        event.target instanceof HTMLElement && event.target.closest('input, textarea, select');
+      // 線を引いているあいだの Esc は、引くのをやめるだけ（EditLayer が受け取る）。
+      if (current.dragging) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (current.step) current.setStep(null);
+        else current.finish();
+      } else if (
+        !typing &&
+        (event.metaKey || event.ctrlKey) &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === 'z' &&
+        current.canUndo
+      ) {
+        event.preventDefault();
+        current.undo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [editing]);
+
+  /** 編集中に、図の何もない所や線を押したとき。 */
+  const onEditPane = (at: { x: number; y: number }, zoom: number) => {
+    if (!edit || !layout || zoom < NAME_ZOOM * 0.9) return;
+    const reach = (coarse ? 22 : 12) / zoom;
+    if (edit.step?.kind === 'pick') {
+      const target = edit.targets && targetAt(layout, edit.targets, at, reach);
+      if (target) edit.connect(edit.step.grip, target);
+      return;
+    }
+    edit.setStep(lineAt(layout, at, reach));
+  };
+
   const onCreated = useCallback((personId: string, target: AddPersonTarget) => {
     // 家族を続けて足せるように、もとの人を開いたままにする。
     const open = target.kind === 'standalone';
@@ -342,8 +417,20 @@ export function TreePage({
             highlightedPersonIds={highlighted}
             showMinimap={minimap}
             initialFocusPersonId={focusPersonId ?? me.personId ?? tree.data.rootPersonId ?? null}
-            onSelect={selectAndReveal}
-            onPaneClick={async () => {
+            onSelect={(personId, isGhost) => {
+              if (!editing) void selectAndReveal(personId, isGhost);
+              else if (edit?.step?.kind === 'pick')
+                edit.connect(edit.step.grip, { kind: 'person', personId });
+              else edit?.setStep({ kind: 'person', personId });
+            }}
+            editing={editing}
+            reachable={edit?.targets?.persons ?? null}
+            markedPersonId={moved}
+            onPaneClick={async (at, zoom) => {
+              if (editing) {
+                onEditPane(at, zoom);
+                return;
+              }
               if (!(await leaveGuard.current())) return;
               setSelected(null);
               setHighlight(false);
@@ -352,8 +439,11 @@ export function TreePage({
             onReady={(value) => {
               canvas.current = value;
             }}
-          />
+          >
+            {editing && edit && <EditLayer edit={edit} layout={layout} />}
+          </TreeCanvas>
         )}
+        {editing && edit && <EditBar edit={edit} />}
 
         <TreeControls
           canEdit={canEdit}
@@ -368,13 +458,36 @@ export function TreePage({
           onToggleMinimap={() => setMinimap((value) => !value)}
           onToggleHighlight={() => setHighlight((value) => !value)}
           onAddPerson={() => setAddTarget({ kind: 'standalone' })}
+          editing={editing}
+          onToggleEdit={() => (editing ? edit?.finish() : edit?.start())}
         />
       </ReactFlowProvider>
+
+      {editing && edit && (
+        <EditCard
+          edit={edit}
+          context={context}
+          onShown={(personId, card) => canvas.current?.keepClear(personId, card)}
+          onOpenPerson={(personId) => {
+            edit.setStep(null);
+            void selectAndFocus(personId);
+          }}
+          onAddChild={(personId, unionId) => {
+            edit.setStep(null);
+            setAddTarget({
+              kind: 'child',
+              personId,
+              personName: edit.words.name(personId),
+              unionId,
+            });
+          }}
+        />
+      )}
 
       <div className="pointer-events-none absolute left-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 md:top-[5.25rem]">
         <QuestionCard
           onOpenPerson={selectAndFocus}
-          busy={!!selected || !!addTarget || tour.active || claim.busy || claim.pending}
+          busy={editing || !!selected || !!addTarget || tour.active || claim.busy || claim.pending}
         />
       </div>
 

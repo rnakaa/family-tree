@@ -13,6 +13,27 @@ export interface AuditInput {
   after?: unknown;
 }
 
+/** `collectAudits` の間に残した履歴の行き先。 */
+const collectors = new WeakMap<Database, string[]>();
+
+/**
+ * トランザクションの中で残した履歴のIDを集める。
+ * 1つの操作がいくつもの記録を変えるとき、画面の「元に戻す」がまとめて戻せるように返す。
+ */
+export async function collectAudits(
+  tx: Database,
+  work: (tx: Database) => Promise<unknown>,
+): Promise<string[]> {
+  const ids: string[] = [];
+  collectors.set(tx, ids);
+  try {
+    await work(tx);
+  } finally {
+    collectors.delete(tx);
+  }
+  return ids;
+}
+
 /** 誰がいつ何を変えたかを残す（要件 5章）。元に戻すのは before を書き戻すだけで済む。 */
 export async function recordAudit(
   db: Database,
@@ -30,6 +51,7 @@ export async function recordAudit(
     before: (input.before ?? null) as never,
     after: (input.after ?? null) as never,
   });
+  collectors.get(db)?.push(id);
   return id;
 }
 
