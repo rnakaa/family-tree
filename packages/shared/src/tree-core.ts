@@ -40,6 +40,9 @@ export interface TreeUnion {
   type: UnionType;
   endReason?: UnionEndReason | null;
   startSort?: number | null;
+  /** 始まった年と終わった年（分かっていれば）。 */
+  startYear?: number | null;
+  endYear?: number | null;
   children: TreeUnionChild[];
 }
 

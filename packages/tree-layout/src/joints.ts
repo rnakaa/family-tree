@@ -95,6 +95,9 @@ export function arrange(proto: Proto): {
   const ongoing = couples.filter((item) => !item.union.endReason);
   let left = ended;
   let right = ongoing;
+  // 片側だけに並べると、遠い相手への線が、間の人をまたぐ。反対が空いているなら、古い1人をそちらへ置く。
+  if (couples.length > 1 && (left.length === 0 || right.length === 0))
+    [left, right] = [couples.slice(0, 1), couples.slice(1)];
   if (joined.R) [left, right] = [[...ended, ...ongoing], []];
   else if (joined.L) [left, right] = [[], [...ongoing, ...ended]];
   const groups = [joined.L, ...left, ...singles, ...right, joined.R].filter((g) => !!g);

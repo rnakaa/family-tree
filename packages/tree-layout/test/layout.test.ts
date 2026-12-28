@@ -131,7 +131,7 @@ describe('配置ルール（要件8章）', () => {
     expect(result.marriages.find((m) => m.unionId === 'uEx')?.endReason).toBe('divorce');
   });
 
-  it('養子は破線で描けるよう relation が保持される', () => {
+  it('養子の relation が保持される', () => {
     const data = payload(
       [
         person('a'),

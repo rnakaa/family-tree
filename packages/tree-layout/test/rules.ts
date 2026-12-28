@@ -68,7 +68,7 @@ export function expectMarriageLinesHorizontal(result: LayoutResult): void {
     const a = nodeById.get(marriage.aNodeId)!;
     const b = nodeById.get(marriage.bNodeId)!;
     expect(a.generation).toBe(b.generation);
-    expect(Math.abs(marriage.y - (a.y + marriage.drop))).toBeLessThan(EPS);
+    expect(Math.abs(marriage.y - a.y)).toBeLessThan(EPS);
     expect(marriage.x1).toBeLessThan(marriage.x2);
   }
 }
@@ -115,7 +115,6 @@ export function tangles(result: LayoutResult): number {
     }
   }
   for (const m of result.marriages) {
-    if (m.drop > 0) continue;
     for (const n of result.nodes) {
       if (Math.abs(n.y - m.y) < 1 && n.x > m.x1 + 1 && n.x < m.x2 - 1) count++;
     }
@@ -149,7 +148,6 @@ export function expectNoLineOverPeople(
   };
   for (const m of result.marriages) {
     const ends = [m.aNodeId, m.bNodeId];
-    if (m.drop > 0) continue;
     if (!m.over) hit(m.x1, m.x2, m.y, m.y, ends, m.id);
     else {
       hit(m.x1, m.over.left, m.y, m.y, ends, m.id);
@@ -206,20 +204,19 @@ function strokes(result: LayoutResult, o: LayoutOptions): { flat: Stroke[]; upri
     const { id: owner, x1, x2, y, over, hops } = m;
     const level = (start: number, end: number, at = y) =>
       flat.push({ owner, at, start, end, hops });
-    const rise = (x: number, start: number, end: number, from?: string) =>
-      upright.push({ owner, from, at: x, start, end, hops: [] });
+    // 丸の肩から出る線は、丸に隠れるところを除き、その人から出ているものとして見る。
+    const radius = o.iconDiameter / 2;
+    const rise = (x: number) => {
+      const from = x < x1 + radius ? m.aNodeId : x > x2 - radius ? m.bNodeId : undefined;
+      upright.push({ owner, from, at: x, start: over!.y, end: from ? y - radius : y, hops: [] });
+    };
     if (over) {
-      level(x1, over.left);
+      if (over.left > x1 + radius) level(x1, over.left);
       level(over.left, over.right, over.y);
-      level(over.right, x2);
-      rise(over.left, over.y, y);
-      rise(over.right, over.y, y);
+      if (over.right < x2 - radius) level(over.right, x2);
+      rise(over.left);
+      rise(over.right);
     } else level(x1, x2);
-    if (m.drop > 0) {
-      const top = y - m.drop + o.iconDiameter / 2;
-      rise(x1, top, y, m.aNodeId);
-      rise(x2, top, y, m.bNodeId);
-    }
   }
   return { flat, upright };
 }

@@ -55,6 +55,8 @@ export async function buildTreePayload(
         type: schema.unions.type,
         endReason: schema.unions.endReason,
         startSort: schema.unions.startSort,
+        startDate: schema.unions.startDate,
+        endDate: schema.unions.endDate,
       })
       .from(schema.unions)
       .where(isNull(schema.unions.deletedAt))
@@ -113,6 +115,8 @@ export async function buildTreePayload(
     type: row.type,
     endReason: row.endReason,
     startSort: row.startSort,
+    startYear: row.startDate?.year ?? null,
+    endYear: row.endDate?.year ?? null,
     children: childrenByUnion.get(row.id) ?? [],
   }));
 
