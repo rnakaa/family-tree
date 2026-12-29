@@ -1,6 +1,7 @@
 # 使っている素材の出典
 
 公開と再配布ができるライセンスのものだけを使います。担当ごとに見出しを作って足してください。
+ここに挙げた他の人の素材は、このリポジトリのライセンス（AGPL-3.0-or-later）ではなく、それぞれ元のライセンスのままです。
 
 ## 書体
 
@@ -24,6 +25,13 @@
 
 クリスマスツリーとプレゼントの箱の灯りの絵（`apps/web/src/components/lights/yule.ts`）と、アプリのアイコン（`apple-touch-icon.png`・`icon-192.png`・
 `icon-512.png`・`favicon.svg`）は、このリポジトリのために自作したものです。
+
+## 地図
+
+| 素材 | 使っているところ | 作者 | ライセンス | 出典 |
+| --- | --- | --- | --- | --- |
+| Natural Earth 1:50m Countries | 地図の陸と国境（`apps/web/src/components/map/night-world.webp`。`apps/web/scripts/bake-night-map.ts` で焼いたもの） | Natural Earth | パブリックドメイン | <https://www.naturalearthdata.com/> / <https://github.com/topojson/world-atlas> |
+| OpenStreetMap | 寄ったときの細かい地図（リポジトリには入れず、開いたときに読む。出典は地図の上に出す） | OpenStreetMap への貢献者 | ODbL 1.0 | <https://www.openstreetmap.org/copyright> |
 
 ## トロッコのクイズの画像
 
@@ -112,3 +120,17 @@
 
 建物・噴水・ベンチ・街灯・木・花・草などの形（`world.bin` と画面の中で作るもの）、葉の絵、空と雲は、
 このリポジトリのために自作したものです。
+
+## ディープライン
+
+書体のライセンスの全文は `games/deep-line/assets/fonts/` に、Godot のものは `games/deep-line/GODOT-LICENSE.txt` にあります。
+どちらも、Web に書き出したもの（`/games/deep-line/`）と一緒に配ります。
+
+| 素材 | 使っているところ | 作者 | ライセンス | 出典 |
+| --- | --- | --- | --- | --- |
+| DotGothic16 | ゲームの字 | The DotGothic16 Project Authors | SIL OFL 1.1 | <https://github.com/fontworks-fonts/DotGothic16> |
+| M PLUS Rounded 1c（使う字だけに絞ったもの） | タイトルの字 | The Rounded M+ Project Authors | SIL OFL 1.1 | <https://github.com/google/fonts/tree/main/ofl/mplusrounded1c> |
+| GNU Unifont（キリル文字だけに絞ったもの） | ロシア語の字 | Roman Czyborra、Paul Hardy ほか | SIL OFL 1.1 | <https://unifoundry.com/unifont/> |
+| Godot Engine 4.7 | Web に書き出したものに入る、ゲームを動かす部分 | Godot Engine contributors、Juan Linietsky、Ariel Manzur | MIT（中の部品は [COPYRIGHT.txt](https://github.com/godotengine/godot/blob/4.7.2-stable/COPYRIGHT.txt)） | <https://godotengine.org/license/> |
+
+ドット絵（`art/`・`assets/sprites/`）は、Lua のスクリプトで描いた自作です。
